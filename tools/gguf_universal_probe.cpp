@@ -19,6 +19,7 @@
 // ============================================================================
 #include <algorithm>
 #include <cstdint>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -233,10 +234,10 @@ static ProbeResult probe_blob(const std::string& path, bool run_compute) {
                         ggml_tensor* out = ggml_mul_mat(ctx, w, s);
                         ggml_cgraph* gf = ggml_new_graph(ctx);
                         ggml_build_forward_expand(gf, out);
-                        const auto t0 = steady_clock::now();
+                        const auto t0 = std::chrono::steady_clock::now();
                         const ggml_status st = ggml_backend_graph_compute(backend, gf);
-                        const auto t1 = steady_clock::now();
-                        r.compute_ms = duration<double, std::milli>(t1 - t0).count();
+                        const auto t1 = std::chrono::steady_clock::now();
+                        r.compute_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
                         if (st == GGML_STATUS_SUCCESS && ggml_nelements(out) > 0) {
                             r.compute_ok = true;
                             double sum = 0.0;

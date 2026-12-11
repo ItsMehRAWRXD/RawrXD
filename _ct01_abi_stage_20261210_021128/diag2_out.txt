@@ -1,0 +1,21 @@
+=== CT01: Genesis End-to-End Certification on knowledge_base.json ===
+[STEP 1] Parsing knowledge_base.json ... OK (13232 records: functions + classes)
+[STEP 2] Building sparse index file ... OK (400 records written)
+[STEP 3] Opening memory-mapped sparse index ... OK (capacity=32768, cbFile=15943)
+[STEP 4] Building sparse index ... OK (400 concepts indexed)
+[STEP 5] Allocating Genesis state arena ... OK (arena=49216 bytes)
+[STEP 6] Materializing records into Genesis core ... OK (400 materialized, 0 failed)
+[STEP 7] Verifying graph edges ... OK (0 concepts with edges, 0 total neighbor links)
+[STEP 8] Persisting through RAMF ... OK (100 facts, graph_hash=0xFC90BB3D97BA1D1B)
+[STEP 9] Saving RAMF state for restart ... OK
+[STEP 10] Restarting and reconstructing ... OK (100 facts reconstructed, hash verified)
+[STEP 11] Beaconism eviction and rematerialization ... OK (before=36864 bytes, after=36864 bytes, beacon_evicted=0, index_evicted=0)
+[STEP 12] Measuring memory footprint ... OK (commit limit=67701 MB, commit=35989 MB)
+[STEP 13] Generating SHA-256 evidence manifests ... OK (manifest written to ct01_build\sha256_evidence.txt)
+
+=== CT01 CERTIFICATION COMPLETE ===
+Records parsed: 13232
+Records materialized: 400
+RAMF facts persisted: 100
+Graph hash: 0xFC90BB3D97BA1D1B
+Failures: 0

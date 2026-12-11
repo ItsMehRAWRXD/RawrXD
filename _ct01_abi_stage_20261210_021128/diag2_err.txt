@@ -1,0 +1,5 @@
+[CT01-DBG] genesis_state=000001C0BB480000 arena=49216 first_name=CompareToolOutput
+[CT01-DBG] materialized[0] name=CompareToolOutput rc=1 concept=167 synopsis=4294967295
+[CT01-DBG] materialized[1] name=ContextSensitiveHelp rc=1 concept=455 synopsis=0
+[CT01-DBG] materialized[2] name=CheckerThread rc=1 concept=196 synopsis=4294967295
+[CT01-DBG] direct_edge=0 direct_neighbors=1 dst=1 weight=65536

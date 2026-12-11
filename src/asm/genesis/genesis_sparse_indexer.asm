@@ -18,6 +18,7 @@ EXTERNDEF CreateFileMappingW:PROC
 EXTERNDEF MapViewOfFile:PROC
 EXTERNDEF UnmapViewOfFile:PROC
 EXTERNDEF CloseHandle:PROC
+EXTERNDEF GetLastError:PROC
 EXTERNDEF VirtualAlloc:PROC
 EXTERNDEF VirtualFree:PROC
 
@@ -41,6 +42,7 @@ PUBLIC GenesisIdx_ReadPayload
 PUBLIC GenesisIdx_EvictBeaconStep
 PUBLIC GenesisIdx_Fnv1a64
 PUBLIC g_GenesisState
+PUBLIC g_LastError
 
 ; ----------------------------------------------------------------------------
 ; ----------------------------------------------------------------------------
@@ -95,6 +97,7 @@ DGST_INDEX_STATE ENDS
 .DATA?
 ALIGN 8
 g_GenesisState QWORD ?                 ; legacy private storage; no active caller uses it
+g_LastError DD ?                       ; last Win32 error code from genesis_sparse_indexer
 
 .CODE
 
@@ -273,6 +276,8 @@ GenesisIdx_OpenMapped PROC FRAME
     mov     rcx, rbx
     call    GenesisIdx_CloseMapped
 @@fail_early:
+    call    GetLastError
+    mov     [g_LastError], eax
     xor     eax, eax
 @@exit:
     add     rsp, 38h                    ; Match prologue: 4 pushes + 38h
@@ -573,8 +578,8 @@ GenesisIdx_Lookup PROC FRAME
     .pushreg r13
     push    r14
     .pushreg r14
-    sub     rsp, 30h                    ; 6 pushes + 30h = 8 mod 16 alignment
-    .allocstack 30h
+    sub     rsp, 28h                    ; 6 pushes + 28h = 0 mod 16 alignment
+    .allocstack 28h
     .endprolog
 
     test    rcx, rcx
@@ -677,7 +682,7 @@ GenesisIdx_Lookup PROC FRAME
     mov     rax, -1
 
 @@exit:
-    add     rsp, 30h                    ; Match prologue: 6 pushes + 30h
+    add     rsp, 28h                    ; Match prologue: 6 pushes + 28h
     pop     r14
     pop     r13
     pop     r12

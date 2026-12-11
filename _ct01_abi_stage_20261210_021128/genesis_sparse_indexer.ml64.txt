@@ -1,0 +1,1 @@
+ Assembling: src\asm\genesis\genesis_sparse_indexer.asm

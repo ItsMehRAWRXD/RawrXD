@@ -1,0 +1,75 @@
+MSBuild version 17.14.51+25f168cee for .NET Framework
+Build started 12/10/2026 6:35:19 PM.
+
+     1>Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj" on node 1 (Rebuild target(s)).
+     1>_PrepareForClean:
+         Deleting file "ggml-cpu-x64-feats.dir\Release\ggml-cpu.E37E3E3B.tlog\ggml-cpu-x64-feats.lastbuildstate".
+       CoreClean:
+         Deleting file "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.dir\Release\ggml-cpu-x64-feats.lib".
+     1>Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj" (1) is building "F:\rawrxd\_simd_variants_msvc2\ZERO_CHECK.vcxproj" (2) on node 1 (Clean target(s)).
+     2>_PrepareForClean:
+         Deleting file "x64\Release\ZERO_CHECK\ZERO_CHECK.tlog\ZERO_CHECK.lastbuildstate".
+     2>Done Building Project "F:\rawrxd\_simd_variants_msvc2\ZERO_CHECK.vcxproj" (Clean target(s)).
+     1>Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj" (1) is building "F:\rawrxd\_simd_variants_msvc2\ZERO_CHECK.vcxproj" (2:2) on node 1 (default targets).
+     2>PrepareForBuild:
+         Structured output is enabled. The formatting of compiler diagnostics will reflect the error hierarchy. See https://aka.ms/cpp/structured-output for more details.
+       InitializeBuildStatus:
+         Creating "x64\Release\ZERO_CHECK\ZERO_CHECK.tlog\unsuccessfulbuild" because "AlwaysCreate" was specified.
+         Touching "x64\Release\ZERO_CHECK\ZERO_CHECK.tlog\unsuccessfulbuild".
+       PreBuildEvent:
+         Checking File Globs
+         setlocal
+         "C:\Program Files\CMake\bin\cmake.exe" -P F:/rawrxd/_simd_variants_msvc2/CMakeFiles/VerifyGlobs.cmake
+         if %errorlevel% neq 0 goto :cmEnd
+         :cmEnd
+         endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+         :cmErrorLevel
+         exit /b %1
+         :cmDone
+         if %errorlevel% neq 0 goto :VCEnd
+         :VCEnd
+       CustomBuild:
+         1>Checking Build System
+       FinalizeBuildStatus:
+         Deleting file "x64\Release\ZERO_CHECK\ZERO_CHECK.tlog\unsuccessfulbuild".
+         Touching "x64\Release\ZERO_CHECK\ZERO_CHECK.tlog\ZERO_CHECK.lastbuildstate".
+     2>Done Building Project "F:\rawrxd\_simd_variants_msvc2\ZERO_CHECK.vcxproj" (default targets).
+     1>PrepareForBuild:
+         Structured output is enabled. The formatting of compiler diagnostics will reflect the error hierarchy. See https://aka.ms/cpp/structured-output for more details.
+       InitializeBuildStatus:
+         Creating "ggml-cpu-x64-feats.dir\Release\ggml-cpu.E37E3E3B.tlog\unsuccessfulbuild" because "AlwaysCreate" was specified.
+         Touching "ggml-cpu-x64-feats.dir\Release\ggml-cpu.E37E3E3B.tlog\unsuccessfulbuild".
+       CustomBuild:
+         Building Custom Rule F:/rawrxd/3rdparty/ggml/src/CMakeLists.txt
+       ClCompile:
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\CL.exe /c /IF:\rawrxd\3rdparty\ggml\src\. /IF:\rawrxd\3rdparty\ggml\src\..\include /nologo /W4 /WX- /diagnostics:column /Od /Ob2 /Ot /GL /D _MBCS /D WIN32 /D _WINDOWS /D NDEBUG /D GGML_BACKEND_DL /D GGML_BACKEND_BUILD /D GGML_BACKEND_SHARED /D NOMINMAX /D _WIN32_WINNT=0x0A00 /D RAWRXD_HARDENING=1 /D _FORTIFY_SOURCE=2 /D FORTIFY_SOURCE=2 /D GGML_SCHED_MAX_COPIES=4 /D _XOPEN_SOURCE=600 /D _CRT_SECURE_NO_WARNINGS /D "CMAKE_INTDIR=\"Release\"" /GF /EHa /MD /GS /guard:cf /Gy /arch:SSE2 /guard:ehcont /std:c++17 /permissive- /Fo"ggml-cpu-x64-feats.dir\Release\\" /Fd"ggml-cpu-x64-feats.dir\Release\ggml-cpu-x64-feats.pdb" /external:W0 /TP /errorReport:queue  /external:I "F:/rawrxd/include" /VOLATILE:ISO /Zc:strictStrings /Zc:throwingNew /GL- "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\cpu-feats.cpp"
+     1>cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj]
+         cpu-feats.cpp
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\cpu-feats.cpp(127,14): warning C4458: declaration of 'vendor' hides class member [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj]
+             F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\cpu-feats.cpp(182,17):
+             see declaration of 'cpuid_x86::vendor'
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\cpu-feats.cpp(171,14): warning C4458: declaration of 'brand' hides class member [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj]
+             F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\cpu-feats.cpp(183,17):
+             see declaration of 'cpuid_x86::brand'
+         
+       Lib:
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\Lib.exe /OUT:"ggml-cpu-x64-feats.dir\Release\ggml-cpu-x64-feats.lib" /NOLOGO /MACHINE:X64  /machine:x64 "ggml-cpu-x64-feats.dir\Release\cpu-feats.obj"
+         ggml-cpu-x64-feats.vcxproj -> F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.dir\Release\ggml-cpu-x64-feats.lib
+       FinalizeBuildStatus:
+         Deleting file "ggml-cpu-x64-feats.dir\Release\ggml-cpu.E37E3E3B.tlog\unsuccessfulbuild".
+         Touching "ggml-cpu-x64-feats.dir\Release\ggml-cpu.E37E3E3B.tlog\ggml-cpu-x64-feats.lastbuildstate".
+     1>Done Building Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj" (Rebuild target(s)).
+
+Build succeeded.
+
+       "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj" (Rebuild target) (1) ->
+       (ClCompile target) -> 
+         cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\cpu-feats.cpp(127,14): warning C4458: declaration of 'vendor' hides class member [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\cpu-feats.cpp(171,14): warning C4458: declaration of 'brand' hides class member [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj]
+
+    3 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.97

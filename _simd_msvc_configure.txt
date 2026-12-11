@@ -1,0 +1,234 @@
+-- Selecting Windows SDK version 10.0.26100.0 to target Windows 10.0.26300.
+-- The C compiler identification is MSVC 19.44.35228.0
+-- The CXX compiler identification is MSVC 19.44.35228.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/cl.exe - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/cl.exe - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- aggregate_decode: USE_DEEP2 requested; awaiting parent deep2_engine_lib link
+-- The ASM_MASM compiler identification is MSVC
+-- Found assembler: C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/ml64.exe
+-- ÃŽâ€œÃ‚Â£ÃƒÂ´ MASM assembler enabled for custom ZLIB compression
+-- 64-bit configuration validated: pointer size = 8
+-- Security hardening ENABLED
+-- MSVC LTO enabled: /GL /LTCG /OPT:REF /OPT:ICF
+-- ÃŽâ€œÃƒÂ¤Ã¢â€¢Â£ ZLIB not installed - Using built-in MASM-based compression (BrutalGzip/Deflate)
+--   MASM Compression Engines: BrutalGzip (MASM optimized), Deflate (fallback)
+--   To use native zlib compression:
+--     Option 1: vcpkg install zlib:x64-windows
+--     Option 2: Enable auto-download with -DFETCHCONTENT_ZLIB=ON
+-- rawrxd_compression_core: no zlib provider - compression disabled (Status::Unsupported at runtime). Install zlib or configure with -DFETCHCONTENT_ZLIB=ON to enable compressed GGUF support.
+CMake Warning at CMakeLists.txt:584 (message):
+  CURL not found - HTTP client will use fallback.  Set CURL_DIR or install
+  libcurl for full functionality.
+
+
+-- Native dependency-free build: Qt6 not used (Qt-dependent targets excluded)
+CMake Warning at CMakeLists.txt:593 (message):
+  ZSTD not found - compression will use passthrough.  Set ZSTD_ROOT or
+  install zstd for full functionality.
+
+
+-- Adding ggml submodule for quantized inference
+-- The ASM compiler identification is MSVC
+CMake Warning (policy) at C:/Program Files/CMake/share/cmake-4.4/Modules/CMakeDetermineASMCompiler.cmake:237 (cmake_policy):
+  Policy CMP0194 is not set: MSVC is not an assembler for language ASM.  Run
+  "cmake --help-policy CMP0194" for policy details.  Use the cmake_policy
+  command to set the policy and suppress this warning.
+Call Stack (most recent call first):
+  3rdparty/ggml/CMakeLists.txt:2 (project)
+This warning is for project developers.  Use -Wno-author or -Wno-policy to
+suppress it.
+
+-- Found assembler: C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/cl.exe
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Failed
+-- Looking for pthread_create in pthreads
+-- Looking for pthread_create in pthreads - not found
+-- Looking for pthread_create in pthread
+-- Looking for pthread_create in pthread - not found
+-- Found Threads: TRUE
+-- Warning: ccache not found - consider installing it for faster compilation or disable this warning with GGML_CCACHE=OFF
+-- CMAKE_SYSTEM_PROCESSOR: AMD64
+-- CMAKE_GENERATOR_PLATFORM: x64
+-- GGML_SYSTEM_ARCH: x86
+-- Including CPU backend
+-- Found OpenMP_C: -openmp (found version "2.0")
+-- Found OpenMP_CXX: -openmp (found version "2.0")
+-- Found OpenMP: TRUE (found version "2.0")
+-- x86 detected
+-- Performing Test HAS_AVX_1
+-- Performing Test HAS_AVX_1 - Success
+-- Performing Test HAS_AVX2_1
+-- Performing Test HAS_AVX2_1 - Success
+-- Performing Test HAS_FMA_1
+-- Performing Test HAS_FMA_1 - Success
+-- Performing Test HAS_AVX512_1
+-- Performing Test HAS_AVX512_1 - Success
+-- Adding CPU backend variant ggml-cpu: /arch:AVX512 GGML_AVX512
+-- Found Vulkan: C:/VulkanSDK/1.4.357.0/Lib/vulkan-1.lib (found version "1.4.357") found components: glslc glslangValidator
+-- Vulkan found
+-- GL_KHR_cooperative_matrix supported by glslc
+-- GL_NV_cooperative_matrix2 supported by glslc
+-- GL_EXT_integer_dot_product supported by glslc
+-- GL_EXT_bfloat16 supported by glslc
+-- Including Vulkan backend
+-- ggml version: 0.9.4
+-- ggml commit:  6d54a8e1d2
+-- rawr_run: MSVC security hardening enabled
+-- rawr_fuzz_parsers: fuzz harness enabled (build with RAWRXD_BUILD_FUZZ=ON)
+-- CUDA Toolkit not found - NVIDIA GPU support disabled
+-- ROCm/HIP not found - AMD GPU support disabled
+-- To enable AMD GPU: Install ROCm for Windows and set HIP_PATH
+-- Vulkan found: 1.4.357
+-- Vulkan header: C:/VulkanSDK/1.4.357.0/include/vulkan/vulkan.h
+-- nlohmann_json: using vendored header at include/nlohmann/json.hpp
+-- rawrxd_production_hardening: production hardening runtime enabled
+-- rawrxd_workflow: dependency-free browser testing & GitHub cloud agents enabled
+-- Adding advanced orchestration modules for AI-native IDE
+-- Qt-dependent orchestration modules EXCLUDED (native dependency-free build): RawrXDOrchestration, RawrXDGit, RawrXDTerminal, RawrXDPaint
+-- gguf_universal_probe enabled (any-model GGUF integration)
+-- profiler gate: Vulkan_FOUND=TRUE vulkan_include='C:\VulkanSDK\1.4.357.0/Include'
+-- deep2_token_profiler enabled (ggml + Vulkan SDK)
+-- deep2_parity_trace enabled (Gate 4 dispatch audit; ggml + Vulkan SDK)
+-- deep2_argmax_fixtures enabled (D03-E native argmax A01-A18)
+-- deep2_bench_tps enabled (production timing witness)
+-- deep2_gpu_certify enabled (full-model GPU/CPU logits certification)
+-- deep2_dualgpu_forward enabled (split-device dispatch witness)
+-- deep2_reverse_engineer enabled (native Qwen4Exp contract audit)
+-- deep2_gdn_parity_harness enabled (reference-only GDN contract)
+-- deep2_qwen4exp_operator_harness enabled (PLE/HC/QSA/MoE contracts)
+-- deep2_dynamic_interceptor enabled (real Vulkan topology telemetry)
+-- deep2_qwen4exp_pipeline_probe enabled (physical shader wiring)
+-- deep2_qwen4exp_gdn_probe enabled (real isolated GDN dispatch)
+-- deep2_enterprise_manifest enabled (source-to-parity closure receipt)
+-- deep2_d1_prefill_parity enabled (D1 batched-prefill parity; ggml + Vulkan SDK)
+-- deep2_spec_bench enabled (Speculative verification benchmark; ggml + Vulkan SDK)
+-- HexMag cert targets EXCLUDED: required sources not found
+-- deep2_context_scaling enabled (Long-context KV certification; ggml + Vulkan SDK)
+-- deep2_gguf_lifecycle enabled (GGUF lifecycle certification; ggml + Vulkan SDK)
+-- gpu_quant_dot_verify enabled (native Vulkan quant-dot kernel evidence)
+-- gpu_quant_dot_realweights enabled (native Vulkan quant-dot on real GGUF weights)
+-- deep2_fused_lmhead_verify enabled (Fused speculative LM-head certification; ggml + Vulkan SDK)
+-- deep2_benchmark enabled (production Deep2Engine benchmark; ggml + Vulkan SDK)
+-- deep2_blackboard_native enabled (native polymorphic blackboard; Deep2Engine)
+-- q6k_row_differential_test enabled (Q6_K row-level differential test)
+-- mamba2_ref_probe enabled (independent Mamba2 block-0 reference)
+-- deep2_agentic_loop enabled (Gate 9 agentic E2E harness)
+-- agent_security_smoke enabled (P0 agent security)
+-- rawrxd_sast + sast_scan enabled (TOP50 S1)
+-- rawrxd_secrets + secrets_scan enabled (TOP50 S2)
+-- rawrxd_dependency_audit + dependency_audit enabled (TOP50 S3)
+-- rawrxd_sbom + sbom_export enabled (TOP50 S4)
+-- rawrxd_test_explorer + test_explorer enabled (TOP50 I5/T3)
+-- rawrxd_bin_loaders + bin_info enabled (TOP50 R1)
+-- rawrxd_re_vuln + re_vuln_scan enabled (TOP50 R3)
+-- rawrxd_coverage + coverage_report enabled (TOP50 T2)
+-- fuzz_targets enabled (TOP50 T1)
+-- verify_buildrun_test enabled (deterministic)
+-- process_runner_test enabled (exit codes)
+-- subagent_acceptance enabled (A6/HexMag backend)
+-- hexmag_acceptance enabled (HexMag linkage)
+-- data_breakpoint_test enabled (TOP50 D5)
+-- execution_policy_test enabled (P0 adaptive VRAM)
+-- rawrxd_dast + dast_import enabled (TOP50 S5)
+-- rawrxd_audit + audit_log enabled (TOP50 S7)
+-- rawrxd_rag + rag_index enabled (TOP50 A3)
+-- agentic_loop_bridge_recovery_smoke enabled
+-- deep2_agentic_repair enabled (H01/H02 host-driven autonomous repair)
+-- deep2_exec_trace enabled (RAWRXD_EXEC_TRUTH authoritative trace)
+-- deep2_prefill_parity enabled (H11-P1..P4 parity + H11-P6 dispatch profile)
+-- rawrxd_gpu_compute enabled: Deep2::VulkanCompute buildable from the main tree
+-- deep2_vulkan_gdn_dispatch_probe enabled (class-level stateful GDN dispatch)
+-- MASM stubs mandatory: rawrxd_masm_stubs (7 objects, ml64)
+-- HexMag MASM enabled: F:/rawrxd/_simd_msvc/isolated_masm/hexmag/RawrXD_HexMag_RepeatTuner.obj;F:/rawrxd/_simd_msvc/isolated_masm/hexmag/RawrXD_HexMag_Swarm.obj (2 objects, ml64.exe)
+-- Native toolchain enabled: rawr_native_toolchain_unified.asm (1 unified object, ml64.exe)
+-- deep2_engine_lib enabled (static library; rawrxd_deep2_engine executable enabled)
+-- aggregate_decode: AGGREGATE_DECODE_USE_DEEP2=1 linked deep2_engine_lib
+-- deep2_openai_server enabled (OpenAI HTTP on :11436)
+-- test_api_server enabled (stub HTTP on :11436)
+-- deep2_gpu_decode_roofline enabled (GPU decode bottleneck profiling; ggml + Vulkan SDK)
+-- deep2_uneven_tp_gemv enabled: Vulkan uneven shard diagnostics
+-- S018 deep2_bridge_lifecycle_test enabled
+-- Found Python3: C:/Users/Garrett/AppData/Local/Programs/Python/Python313/python.exe (found version "3.13.15") found components: Interpreter
+-- RawrXD-Win32IDE-Native: RichEdit used as a runtime window class only; no import lib found in this SDK
+-- RawrXD-Win32IDE-Native: linked against rawrxd_production_hardening
+-- RawrXD-Win32IDE-Native: linked against rawrxd_security
+-- RawrXD-Win32IDE-Native: linked rawrxd_sast (I2)
+-- RawrXD-Win32IDE-Native: linked rawrxd_secrets (I3)
+-- RawrXD-Win32IDE-Native: linked rawrxd_dependency_audit (S6)
+-- RawrXD-Win32IDE-Native: linked rawrxd_test_explorer (I5)
+-- RawrXD-Win32IDE-Native: linked rawrxd_coverage (T2)
+-- RawrXD-Win32IDE-Native: linked rawrxd_computer_use
+-- RawrXD-Win32IDE-Native: native dependency-free Win32 IDE enabled
+-- RawrXD-ExtensionHost: product worker target enabled (ExtensionHostWorker_main)
+-- [CI04] Qt6 not found: excluding RawrXD-IDE from default Release build
+-- RawrXD-ModelLoader configured successfully with Clang C++20
+-- Qt target excluded (Qt6 unavailable): bench_deflate_50mb
+-- Qt target excluded (Qt6 unavailable): quant_engine_test
+-- Configuring Pure MASM x64 Native Compiler Suite (ml64.exe)...
+-- MASMCompiler: Skipping rawr_native_toolchain (source not yet placed at F:/rawrxd/src/asm/toolchain/rawr_native_toolchain.asm)
+-- MASMCompiler: Skipping rawr_assembler_x64 (source not yet placed at F:/rawrxd/src/asm/toolchain/rawr_assembler_x64.asm)
+-- MASMCompiler: Skipping rawr_elf_arm64 (source not yet placed at F:/rawrxd/src/asm/toolchain/rawr_elf_arm64.asm)
+-- MASMCompiler: Skipping rawr_macho (source not yet placed at F:/rawrxd/src/asm/toolchain/rawr_macho.asm)
+-- MASMCompiler: Skipping rawr_coff_librarian (source not yet placed at F:/rawrxd/src/asm/toolchain/rawr_coff_librarian.asm)
+-- MASMCompiler: Skipping rawr_linker_core (source not yet placed at F:/rawrxd/src/asm/toolchain/rawr_linker_core.asm)
+-- MASMCompiler: Skipping rawr_resources_packages (source not yet placed at F:/rawrxd/src/asm/toolchain/rawr_resources_packages.asm)
+-- MASMCompiler: Skipping rawr_build (source not yet placed at F:/rawrxd/src/asm/toolchain/rawr_build_orchestrator.asm)
+-- MASMCompiler: Skipping rawr_ide_bridge (source not yet placed at F:/rawrxd/src/asm/toolchain/rawr_ide_bridge.asm)
+-- MASMCompiler: Skipping rawr_beacon_bus (source not yet placed at F:/rawrxd/src/asm/toolchain/rawr_beacon_bus.asm)
+-- MASM Compiler Suite: ENABLED (ml64.exe, zero NASM dependency)
+--   Toolchain dir: F:/rawrxd/src/asm/toolchain
+-- rawrxd_agentic_backend: Deep2 + Ollama unified backend library enabled
+-- RawrXD-Win32IDE-Native: POST-link rawrxd_agentic_backend
+-- q8k parity harness: Q8_K byte-level verification targets enabled
+-- RawrXD-CLI-V2: linked rawrxd_computer_use (C45)
+-- RawrXD-CLI-V2: entry=src/rawr_cli.cpp + ProductExtensionRuntime (C43 product API)
+-- ========================================
+-- RawrXD Project Configuration Summary
+-- ========================================
+-- rawrxd_security: hardening library ENABLED (3 sources)
+-- test_deep2_inference enabled (headless Deep2 inference harness)
+-- q4_0_gpu_parity_test enabled (Q4_0 GPU parity validation)
+-- deep2_q5k_gpu_stress enabled (production Q5_K DispatchGemvQuant)
+-- agent_acceptance_smoke enabled (Qt-free native acceptance)
+-- agent_tool_exec_smoke enabled (real Ollama tool execution)
+-- Native logit parity/capture tools enabled
+-- RawrXD install rules loaded (RawrXD-CLI-V2;RawrXD-Win32IDE-Native;deep2_engine_lib;rawrxd_production_hardening)
+-- RawrXD configuration subsystem enabled (rawrxd_config + config_core_test)
+-- rawrxd_tts: native SAPI TTS enabled (rawrxd_tts + tts_smoke)
+-- Deep2 linkage closure verified: deep2_parity_trace
+-- Deep2 linkage closure verified: deep2_argmax_fixtures
+-- Deep2 linkage closure verified: deep2_descriptor_stress
+-- Deep2 linkage closure verified: deep2_production_greedy
+-- Deep2 linkage closure verified: deep2_bench_tps
+-- Deep2 linkage closure verified: deep2_gpu_certify
+-- Deep2 linkage closure verified: deep2_lifecycle_probe
+-- Deep2 linkage closure verified: deep2_strata_chat
+-- Deep2 linkage closure verified: deep2_strata_chat_session
+-- Deep2 linkage closure verified: deep2_strata_chat_multiturn
+-- Deep2 linkage closure verified: strata_bridge_acceptance
+-- Deep2 linkage closure verified: deep2_strata_bench
+-- Deep2 linkage closure verified: deep2_dualgpu_forward
+-- Deep2 linkage closure verified: deep2_d1_prefill_parity
+-- Deep2 linkage closure verified: deep2_spec_bench
+-- Deep2 linkage closure verified: deep2_context_scaling
+-- Deep2 linkage closure verified: deep2_gguf_lifecycle
+-- Deep2 linkage closure verified: deep2_fused_lmhead_verify
+-- Deep2 linkage closure verified: deep2_benchmark
+-- Deep2 linkage closure verified: deep2_blackboard_native
+-- Deep2 linkage closure verified: deep2_agentic_loop
+-- Deep2 linkage closure verified: deep2_agentic_repair
+-- Deep2 linkage closure verified: deep2_exec_trace
+-- Deep2 linkage closure verified: deep2_prefill_parity
+-- Deep2 linkage closure verified: rawrxd_gpu_compute
+-- Deep2 direct-Vulkan targets audited: deep2_parity_trace, deep2_argmax_fixtures, deep2_descriptor_stress, deep2_production_greedy, deep2_bench_tps, deep2_gpu_certify, deep2_lifecycle_probe, deep2_strata_chat, deep2_strata_chat_session, deep2_strata_chat_multiturn, strata_bridge_acceptance, deep2_strata_bench, deep2_dualgpu_forward, deep2_d1_prefill_parity, deep2_spec_bench, deep2_context_scaling, deep2_gguf_lifecycle, deep2_fused_lmhead_verify, deep2_benchmark, deep2_blackboard_native, deep2_agentic_loop, deep2_agentic_repair, deep2_exec_trace, deep2_prefill_parity, rawrxd_gpu_compute
+-- Configuring done (11.9s)
+-- Generating done (4.0s)
+-- Build files have been written to: F:/rawrxd/_simd_msvc

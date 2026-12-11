@@ -22,6 +22,7 @@
 namespace RawrXD {
 
 extern "C" int Deep2_HasAVX2();
+extern "C" int Deep2_HasFMA();
 extern "C" int Deep2_HasAVX512();
 
 // ============================================================================
@@ -392,7 +393,7 @@ public:
             return ISATarget::AVX512;
         }
 
-        if (Deep2_HasAVX2()) {
+        if (Deep2_HasAVX2() && Deep2_HasFMA()) {
             return ISATarget::AVX2;
         }
 

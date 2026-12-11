@@ -1,0 +1,33 @@
+-- Selecting Windows SDK version 10.0.26100.0 to target Windows 10.0.26300.
+-- aggregate_decode: USE_DEEP2 requested; awaiting parent deep2_engine_lib link
+-- ÃŽâ€œÃ‚Â£ÃƒÂ´ MASM assembler enabled for custom ZLIB compression
+-- 64-bit configuration validated: pointer size = 8
+-- Security hardening ENABLED
+-- MSVC LTO enabled: /GL /LTCG /OPT:REF /OPT:ICF
+-- ÃŽâ€œÃƒÂ¤Ã¢â€¢Â£ ZLIB not installed - Using built-in MASM-based compression (BrutalGzip/Deflate)
+--   MASM Compression Engines: BrutalGzip (MASM optimized), Deflate (fallback)
+--   To use native zlib compression:
+--     Option 1: vcpkg install zlib:x64-windows
+--     Option 2: Enable auto-download with -DFETCHCONTENT_ZLIB=ON
+-- rawrxd_compression_core: no zlib provider - compression disabled (Status::Unsupported at runtime). Install zlib or configure with -DFETCHCONTENT_ZLIB=ON to enable compressed GGUF support.
+CMake Warning at CMakeLists.txt:584 (message):
+  CURL not found - HTTP client will use fallback.  Set CURL_DIR or install
+  libcurl for full functionality.
+
+
+-- Native dependency-free build: Qt6 not used (Qt-dependent targets excluded)
+CMake Warning at CMakeLists.txt:593 (message):
+  ZSTD not found - compression will use passthrough.  Set ZSTD_ROOT or
+  install zstd for full functionality.
+
+-- Adding ggml submodule for quantized inference
+
+-- Warning: ccache not found - consider installing it for faster compilation or disable this warning with GGML_CCACHE=OFF
+-- CMAKE_SYSTEM_PROCESSOR: AMD64
+-- CMAKE_GENERATOR_PLATFORM: x64
+-- GGML_SYSTEM_ARCH: x86
+CMake Error at 3rdparty/ggml/src/CMakeLists.txt:193 (message):
+  GGML_BACKEND_DL requires BUILD_SHARED_LIBS
+
+
+-- Configuring incomplete, errors occurred!

@@ -1,0 +1,14 @@
+ggml_backend_load_best: backend_candidate_path=F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-alderlake.dll backend_candidate_score=108
+ggml_backend_load_best: backend_candidate_path=F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-haswell.dll backend_candidate_score=44
+ggml_backend_load_best: backend_candidate_path=F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-icelake.dll backend_candidate_score=1161
+ggml_backend_load_best: backend_candidate_path=F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-sandybridge.dll backend_candidate_score=17
+ggml_backend_load_best: backend_candidate_path=F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-skylakex.dll backend_candidate_score=137
+ggml_backend_load_best: backend_candidate_path=F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-sse42.dll backend_candidate_score=5
+ggml_backend_load_best: backend_candidate_path=F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-x64.dll backend_candidate_score=1
+ggml_backend_load_best: backend_selected_path=F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-icelake.dll backend_selected_score=1161
+load_backend: loaded CPU backend from F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-icelake.dll score=1161 registration=accepted
+GGML_DEVICES=1
+GGML_REGISTRIES=1
+REGISTRY[0]=CPU
+CPU_DEVICE=CPU
+DYNAMIC_CPU_GRAPH=PASS

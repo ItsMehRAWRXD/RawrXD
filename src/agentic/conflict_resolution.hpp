@@ -323,7 +323,8 @@ public:
         std::string conflictLogPath;
     };
 
-    explicit ConflictManager(const Config& config = Config{});
+    ConflictManager();
+    explicit ConflictManager(const Config& config);
     ~ConflictManager();
 
     // ---- Resolution policy ----

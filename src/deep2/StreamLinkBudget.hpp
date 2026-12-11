@@ -8,7 +8,7 @@
 namespace Deep2 {
 
 inline double StreamLinkBudget_Env(const char* name, double fallback) noexcept {
-#ifdef _WIN32
+#if defined(_MSC_VER)
     char* value = nullptr;
     size_t length = 0;
     if (_dupenv_s(&value, &length, name) == 0 && value) {

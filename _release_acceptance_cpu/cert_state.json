@@ -1,0 +1,32 @@
+﻿{
+    "SourceIntegrity":  {
+                            "status":  "PASS",
+                            "timestamp":  "2026-12-10T03:09:30.8075536-05:00"
+                        },
+    "working_tree_content_sha256":  "ee2f6ff4bd820a3ee69c941ea820b6a56519dbd9b5c26ea57fec7a75c507832e",
+    "Configure":  {
+                      "status":  "PASS",
+                      "timestamp":  "2026-12-10T03:09:34.8736304-05:00"
+                  },
+    "source_commit":  "9281ec00292858512bc1c3f6aa23fdea23091204",
+    "execution_identity":  "fde0d88faf5f93093cc7087aab984dbed162b2d21bf8ee26defc07fc4bdd80f8",
+    "dirty_files":  [
+                        " M CMakeLists.txt",
+                        " M ct01_genesis_cert.cpp",
+                        " M docs/WAVE1_RECOVERY.md",
+                        " M scripts/complete_release_certification.ps1",
+                        " M src/asm/cert/rawr_cert_p06_p20_harness.asm",
+                        "?? _ct01_abi_stage_20261210_021128/",
+                        "?? _release_acceptance_cpu/",
+                        "?? ct01_output.txt",
+                        "?? evidence/closure_c9ea17a47d/",
+                        "?? ramf_build/",
+                        "?? run_final_verify.ps1",
+                        "?? src/asm/cert/minimal_test.asm",
+                        "?? src/asm/genesis/genesis_cert_harness.asm",
+                        "?? src/deep2/beaconism_residency_abi.h"
+                    ],
+    "mandatory_gate_inventory":  "SourceIntegrity,Configure,ReleaseBuild,CoreCTest,GpuParity,Receipt",
+    "configuration_identity":  "Build=F:\\rawrxd\\_release_acceptance_cpu|RunGpu=False|Generator=Ninja|CMake=Release;Tests=ON;Vulkan=ON;ProductDeps=ON",
+    "certification_script_sha256":  "A1CA20C6D7B0DC9C2BC93A24EC54ABA8091CCA6B4C1D95FA8B4DBEE0835FD128"
+}

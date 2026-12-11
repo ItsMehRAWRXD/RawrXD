@@ -14,7 +14,9 @@
 #include <cstdlib>
 #include <cstdio>
 #include <atomic>
+#if defined(_MSC_VER)
 #include <intrin.h>
+#endif
 #include <string>
 
 namespace Deep2 {
@@ -53,7 +55,11 @@ public:
         if (const char* st = std::getenv("RAWRXD_BOT12_STACK"); st && st[0] == '1' && st[1] == '\0') {
             static std::atomic<bool> s_once{false};
             if (!s_once.exchange(true)) {
+#if defined(_MSC_VER)
                 const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
+#else
+                const auto caller = reinterpret_cast<std::uintptr_t>(__builtin_return_address(0));
+#endif
                 HMODULE module = nullptr;
                 if (GetModuleHandleExW(
                         GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |

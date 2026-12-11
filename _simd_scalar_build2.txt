@@ -1,0 +1,421 @@
+MSBuild version 17.14.51+25f168cee for .NET Framework
+
+  Checking File Globs
+  1>Checking Build System
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  ggml-base.vcxproj -> F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\Release\ggml-base.lib
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  1>Performing build step for 'vulkan-shaders-gen'
+  rawrxd_compression_core.vcxproj -> F:\rawrxd\_simd_scalar_msvc\Release\rawrxd_compression_core.lib
+  MSBuild version 17.14.51+25f168cee for .NET Framework
+  
+  ggml-cpu.c
+F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(114,76): warning C4100: 'mo': unreferenced parameter [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(121,65): warning C4100: 'mo': unreferenced parameter [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(128,80): warning C4100: 'mo': unreferenced parameter [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(138,46): warning C4100: 'mo': unreferenced parameter [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(453,42): warning C4324: 'ggml_threadpool': structure was padded due to alignment specifier [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(454,49): warning C4324: 'ggml_threadpool': structure was padded due to alignment specifier [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(455,46): warning C4324: 'ggml_threadpool': structure was padded due to alignment specifier [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(2447,44): warning C4245: '=': conversion from 'int' to 'DWORD', signed/unsigned mismatch [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  ggml-cpu.cpp
+    vulkan-shaders-gen.vcxproj -> F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-vulkan\vulkan-shaders-gen-prefix\src\vulkan-shaders-gen-build\Release\vulkan-shaders-gen.exe
+  Performing install step for 'vulkan-shaders-gen'
+  -- Up-to-date: F:/rawrxd/_simd_scalar_msvc/Release/vulkan-shaders-gen.exe
+  Completed 'vulkan-shaders-gen'
+F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.cpp(44,49): warning C4456: declaration of 'bufts' hides previous local declaration [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+      F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.cpp(43,52):
+      see declaration of 'bufts'
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.cpp(518,43): warning C4456: declaration of 'features' hides previous local declaration [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+      F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.cpp(515,46):
+      see declaration of 'features'
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+  
+  ggml-vulkan.vcxproj -> F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-vulkan\Release\ggml-vulkan.lib
+  repack.cpp
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+  
+  hbm.cpp
+  traits.cpp
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+  
+  amx.cpp
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+  
+  mmq.cpp
+F:\rawrxd\3rdparty\ggml\src\ggml-common.h(180,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-common.h(208,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-common.h(229,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-common.h(270,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-common.h(297,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-common.h(314,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+  
+  binary-ops.cpp
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+  
+  unary-ops.cpp
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+  
+  vec.cpp
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+  
+  ops.cpp
+F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(6618,28): warning C4456: declaration of 'batch_n' hides previous local declaration [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+      F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(6599,19):
+      see declaration of 'batch_n'
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(6671,27): warning C4456: declaration of 'batch_n' hides previous local declaration [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+      F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(6599,19):
+      see declaration of 'batch_n'
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(5786,41): warning C4456: declaration of 'src' hides previous local declaration [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+      F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(5764,21):
+      see declaration of 'src'
+      F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(5786,41):
+      the template instantiation context (the oldest one first) is
+          F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(5807,17):
+          see reference to function template instantiation 'void ggml_compute_forward_rope_flt<ggml_fp16_t>(const ggml_compute_params *,ggml_tensor *,const bool)' being compiled
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(5787,29): warning C4456: declaration of 'dst_data' hides previous local declaration [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+      F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(5765,21):
+      see declaration of 'dst_data'
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+  
+  quants.c
+  quants.c
+  repack.cpp
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+  
+F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\ggml-cpu.vcxproj]
+  (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+  
+  ggml-cpu.vcxproj -> F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\Release\ggml-cpu.lib
+  ggml.vcxproj -> F:\rawrxd\_simd_scalar_msvc\3rdparty\ggml\src\Release\ggml.lib
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+F:\rawrxd\3rdparty\ggml\src\ggml-vulkan\ggml-vulkan.cpp(5532): warning C4701: potentially uninitialized local variable 'index' used [F:\rawrxd\_simd_scalar_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-vulkan\ggml-vulkan.cpp(2974): warning C4701: potentially uninitialized local variable 'l_mmq_wg_denoms_k' used [F:\rawrxd\_simd_scalar_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-vulkan\ggml-vulkan.cpp(2974): warning C4701: potentially uninitialized local variable 'm_mmq_wg_denoms_k' used [F:\rawrxd\_simd_scalar_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-vulkan\ggml-vulkan.cpp(2974): warning C4701: potentially uninitialized local variable 's_mmq_wg_denoms_k' used [F:\rawrxd\_simd_scalar_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-vulkan\ggml-vulkan.cpp(2998): warning C4701: potentially uninitialized local variable 'l_mmqid_wg_denoms' used [F:\rawrxd\_simd_scalar_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-vulkan\ggml-vulkan.cpp(2998): warning C4701: potentially uninitialized local variable 'm_mmqid_wg_denoms' used [F:\rawrxd\_simd_scalar_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-vulkan\ggml-vulkan.cpp(2998): warning C4701: potentially uninitialized local variable 's_mmqid_wg_denoms' used [F:\rawrxd\_simd_scalar_msvc\deep2_parity_trace.vcxproj]
+  deep2_parity_trace.vcxproj -> F:\rawrxd\_simd_scalar_msvc\bin\Release\deep2_parity_trace.exe

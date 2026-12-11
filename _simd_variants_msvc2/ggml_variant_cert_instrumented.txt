@@ -1,0 +1,6 @@
+load_backend: failed to load F:\rawrxd\_simd_variants_msvc2\bin\Release: 
+GGML_DEVICES=1
+GGML_REGISTRIES=1
+REGISTRY[0]=CPU
+CPU_DEVICE=CPU
+DYNAMIC_CPU_GRAPH=PASS

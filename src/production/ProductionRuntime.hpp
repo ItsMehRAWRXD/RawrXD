@@ -102,11 +102,13 @@ public:
     /// Boots the runtime. Returns false when a blocking readiness gate
     /// failed, in which case the caller must not proceed to serve.
     /// Thread-safe and idempotent.
-    static bool init(const Options& options = {});
+    static bool init();
+    static bool init(const Options& options);
 
     /// Same, but throws ConfigError on invalid configuration so a config
     /// problem is not mistaken for a readiness failure.
-    static void init_or_throw(const Options& options = {});
+    static void init_or_throw();
+    static void init_or_throw(const Options& options);
 
     /// Runs every shutdown step. Safe to call without init().
     static void shutdown();

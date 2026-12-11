@@ -72,6 +72,10 @@ g_GlobalSymbolTable                 SYM_ENTRY (MAX_OBJ_MODULES * MAX_SYMBOLS) du
 ; Merged code buffer for linker output (64 KiB)
 g_LinkMergedCode                    db 65536 dup(0)
 
+; Linker error code (0 = success, 1 = input validation, 2 = assembly failed,
+; 3 = duplicate symbol, 4 = unresolved relocation, 5 = PE generation failed)
+g_LinkErrorCode                     dd 0
+
 .code
 
 ; ==============================================================================
@@ -839,21 +843,45 @@ RawrNativeLinkMultiObjectToPe64 proc frame
 
     ; ---- Validate inputs ----------------------------------------------------
     test    rcx, rcx
-    jz      @@link_fail
+    jz      @@validate_fail_1
     test    rdx, rdx
-    jz      @@link_fail
+    jz      @@validate_fail_2
     test    r8d, r8d
-    jz      @@link_fail
+    jz      @@validate_fail_3
     cmp     r8d, MAX_OBJ_MODULES
-    ja      @@link_fail
+    ja      @@validate_fail_4
     test    r9, r9
-    jz      @@link_fail
+    jz      @@validate_fail_5
 
     ; Save ABI parameters
     mov     r12, rcx                    ; r12 = source text pointer array
     mov     r13, rdx                    ; r13 = source text length array
     mov     r14d, r8d                   ; r14d = object count
     mov     r15, r9                     ; r15 = dst PE buffer
+
+    jmp     @@proceed
+
+@@validate_fail_1:
+    mov     dword ptr [g_LinkErrorCode], 1
+    jmp     @@link_fail
+@@validate_fail_2:
+    mov     dword ptr [g_LinkErrorCode], 1
+    jmp     @@link_fail
+@@validate_fail_3:
+    mov     dword ptr [g_LinkErrorCode], 1
+    jmp     @@link_fail
+@@validate_fail_4:
+    mov     dword ptr [g_LinkErrorCode], 1
+    jmp     @@link_fail
+@@validate_fail_5:
+    mov     dword ptr [g_LinkErrorCode], 1
+    jmp     @@link_fail
+
+@@asm_fail:
+    mov     dword ptr [g_LinkErrorCode], 2
+    jmp     @@link_fail
+
+@@proceed:
 
     ; ---- Phase 1: Assemble each object and save symbol/relocation tables ----
     xor     rbx, rbx                    ; rbx = object index
@@ -869,13 +897,21 @@ RawrNativeLinkMultiObjectToPe64 proc frame
     mov     r9, 65536                   ; R9 = scratch capacity
     call    RawrNativeAssembleSourceBuffer
     test    rax, rax
-    jle     @@link_fail
+    jle     @@asm_fail
 
     lea     r11, g_ObjCodeSize
     mov     qword ptr [r11 + rbx*8], rax    ; save code size
     lea     r11, g_ObjBaseOffset
-    mov     qword ptr [r11 + rbx*8], rsi  ; save base offset
+    mov     qword ptr [r11 + rbx*8], rsi    ; save base offset
     add     rsi, rax                              ; advance merged base offset
+
+    ; Copy this object's assembled code to merged buffer at correct offset
+    mov     rcx, rax                    ; rcx = byte count to copy
+    lea     rsi, g_LinkScratchCode      ; rsi = source code
+    lea     rdi, g_LinkMergedCode       ; rdi = dest base
+    mov     rax, qword ptr [r11 + rbx*8] ; rax = objBaseOffset for this object
+    add     rdi, rax                    ; rdi = dest at objBaseOffset
+    rep     movsb                       ; copy code to merged buffer
 
     lea     r11, g_SymbolCount
     mov     eax, dword ptr [r11]
@@ -955,6 +991,7 @@ RawrNativeLinkMultiObjectToPe64 proc frame
     jmp     @@global_dup_scan
 
 @@global_dup_fail:
+    mov     dword ptr [g_LinkErrorCode], 3
     jmp     @@link_fail
 
 @@global_dup_add:
@@ -1063,29 +1100,9 @@ RawrNativeLinkMultiObjectToPe64 proc frame
     inc     rbx
     jmp     @@reloc_scan_obj
 
-    ; ---- Phase 4: Merge relocated code into g_LinkMergedCode ----------------
+    ; ---- Phase 4: Code already copied to g_LinkMergedCode in Phase 1 --------
 @@merge_code:
-    xor     rbx, rbx                    ; rbx = object index
-@@merge_loop:
-    cmp     rbx, r14
-    jae     @@build_pe
-
-    lea     r11, g_ObjCodeSize
-    mov     rax, qword ptr [r11 + rbx*8]
-    test    rax, rax
-    jz      @@merge_next_obj
-
-    mov     rcx, rax                    ; rcx = byte count to copy
-    lea     rsi, g_LinkScratchCode      ; rsi = source
-    lea     r11, g_ObjBaseOffset
-    mov     rax, qword ptr [r11 + rbx*8]
-    lea     r11, g_LinkMergedCode
-    lea     rdi, [r11 + rax]
-    rep     movsb
-
-@@merge_next_obj:
-    inc     rbx
-    jmp     @@merge_loop
+    jmp     @@build_pe                  ; Phase 1 already placed each object's code
 
     ; ---- Phase 5: Build PE32+ from merged code ------------------------------
 @@build_pe:
@@ -1102,11 +1119,18 @@ RawrNativeLinkMultiObjectToPe64 proc frame
 
 @@call_pe:
     mov     rcx, r15                    ; RCX = dst PE buffer
-    mov     rdx, qword ptr [rsp + 4232] ; RDX = dst PE capacity (5th arg on stack: X=4168 + 64 for 7 pushes + return addr)
+    mov     r10, rdx                    ; R10 = total merged code size (saved from sum loop)
+    mov     rdx, qword ptr [rsp + 4216] ; RDX = dst PE capacity (5th arg on stack: after prologue)
     lea     r8, g_LinkMergedCode        ; R8 = merged code buffer
-    mov     r9, rdx                     ; R9 = total merged code size
+    mov     r9, r10                     ; R9 = total merged code size
     call    RawrPe_BuildExe64
-    jmp @@link_done
+    test    rax, rax
+    jz      @@pe_fail
+    jmp     @@link_done
+
+@@pe_fail:
+    mov     dword ptr [g_LinkErrorCode], 5
+    jmp     @@link_fail
 
 @@link_fail:
     xor     eax, eax

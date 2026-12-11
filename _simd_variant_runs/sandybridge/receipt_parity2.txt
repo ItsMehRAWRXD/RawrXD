@@ -1,0 +1,10 @@
+ggml_backend_load_best: backend_candidate_path=F:\rawrxd\_simd_variant_runs\sandybridge\ggml-cpu-sandybridge.dll backend_candidate_score=17
+ggml_backend_load_best: backend_candidate_path=F:\rawrxd\_simd_variant_runs\sandybridge\ggml-cpu-sandybridge.dll backend_candidate_score=17
+ggml_backend_load_best: backend_selected_path=F:\rawrxd\_simd_variant_runs\sandybridge\ggml-cpu-sandybridge.dll backend_selected_score=17
+load_backend: loaded CPU backend from F:\rawrxd\_simd_variant_runs\sandybridge\ggml-cpu-sandybridge.dll score=17 registration=accepted
+GGML_DEVICES=1
+GGML_REGISTRIES=1
+REGISTRY[0]=CPU
+CPU_DEVICE=CPU
+INPUT_A=1,2,3,4 INPUT_B=5,6,7,8 OUTPUT=6,8,10,12
+DYNAMIC_CPU_GRAPH=PASS

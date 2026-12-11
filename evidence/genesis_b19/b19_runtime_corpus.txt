@@ -1,0 +1,3 @@
+alpha causes beta.
+beta requires gamma.
+gamma defines delta.

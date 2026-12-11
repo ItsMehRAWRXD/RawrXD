@@ -872,6 +872,8 @@ std::vector<Conflict> ConflictResolver::resolveAll(std::vector<Conflict> conflic
 // ConflictManager
 // ============================================================================
 
+ConflictManager::ConflictManager() : ConflictManager(Config{}) {}
+
 ConflictManager::ConflictManager(const Config& config)
     : m_config(config)
     , m_detector(std::make_unique<ConflictDetector>())

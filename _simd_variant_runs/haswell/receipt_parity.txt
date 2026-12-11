@@ -1,0 +1,9 @@
+ggml_backend_load_best: backend_candidate_path=F:\rawrxd\_simd_variant_runs\haswell\ggml-cpu-haswell.dll backend_candidate_score=44
+ggml_backend_load_best: backend_candidate_path=F:\rawrxd\_simd_variant_runs\haswell\ggml-cpu-haswell.dll backend_candidate_score=44
+ggml_backend_load_best: backend_selected_path=F:\rawrxd\_simd_variant_runs\haswell\ggml-cpu-haswell.dll backend_selected_score=44
+load_backend: loaded CPU backend from F:\rawrxd\_simd_variant_runs\haswell\ggml-cpu-haswell.dll score=44 registration=accepted
+GGML_DEVICES=1
+GGML_REGISTRIES=1
+REGISTRY[0]=CPU
+CPU_DEVICE=CPU
+DYNAMIC_CPU_GRAPH=PASS

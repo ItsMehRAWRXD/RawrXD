@@ -1,0 +1,854 @@
+[Deep2Engine] Initializing production inference engine...
+  Hidden Dim: 4096
+  Num Layers: 32
+  Num Heads: 32
+  Num KV Heads: 32
+  Head Dim: 128
+  Max Seq Len: 4096
+  Use ThreadPool: YES
+  Use KV Cache: YES
+  Use RoPE: YES
+  ThreadPool: 32 threads (auto-detected)
+[Deep2Engine] KV_CACHE_DEFERRED reason=initialize (model not bound)
+[flight] Recorder started: E:\reap_build\cd01_gemma3\gemma3.reapsc_flight.jsonl
+[HotPatcher] Initialized - The Bottle is ready (with safety systems)
+[Deep2Engine] HotPatcher initialized - The Bottle is ready
+[QuantKernelRegistry] Q4_K GEMV=00007FF6A65C7F60 dequant=00007FF6A65CAEA0 GetGEMV(12)=00007FF6A65C7F60 match=1
+[QuantKernelRegistry] CPU features: AVX512F=1 AVX512BW=1 AVX512DQ=1 AVX512VNNI=1 AVX2=1 FMA=1 F16C=1
+[QuantKernelRegistry] Registered 20 GEMV kernels, 20 dequant kernels
+[Deep2Engine] Telemetry controller initialized (PCIe stall + bandwidth + residency)
+[Deep2Engine] ENHANCEMENT STACK: ON
+[Deep2Engine] Auto dual-GPU: GPU0=AMD Radeon AI PRO R9700 (32479 MB) GPU1=AMD Radeon RX 7800 XT (16176 MB)
+ELASTIC_DYNAMIC warm=2304MB staged=288MB hot=4608MB la=2 ramAvail=33212MB vram=32479MB L=32 pressure=0
+[ElasticResidencyManager] GhostCache enabled: capacity=16384 entries
+[ElasticResidencyManager] Scheduler thread started
+[ElasticResidencyManager] Initialized: warmCompressed=2304 MB, warmStaged=288 MB, hot=4608 MB, lookahead=2
+[Deep2Engine] ElasticResidencyManager DYNAMIC warm=2304 staged=288 hot=4608 la=2
+[Deep2Engine] CycloneScheduler armed for live generate
+[Deep2Engine] Residency telemetry: ENABLED
+[Deep2Engine] Medusa speculative decoding: ENABLED
+[Deep2Engine] NU fused packing: ENABLED
+[Deep2Engine] Warmup scheduler: ENABLED
+[Deep2Engine] Compressed KV cache: ENABLED (Q8_0)
+[Deep2Engine] NVMe streaming: ENABLED
+[Deep2Engine] Sliding window: ENABLED (size=4096)
+[Deep2Engine] Chamber (SM0-DSP) initialized
+[Deep2Engine] Chamber: ENABLED
+[Deep2Engine] PlasmaGovernor initialized
+[Deep2Engine] PlasmaGovernor: ENABLED
+[Deep2Engine] SovereignOutOfCoreRuntime initialized from ExecutionPolicy (ram=42949672960 vram=12884901888)
+[Deep2Engine] SovereignOutOfCoreRuntime: ENABLED
+[MARS] Initialized: GPU0=32.00 GB, GPU1=16.00 GB
+[Deep2Engine] MARS enabled: GPU0=32.00 GB, GPU1=16.00 GB ownership=mars
+[Deep2Engine] MARS startup active=1 vulkan=0 ownership=mars placement=enabled
+[Deep2Engine] Initializing VAL-000 advanced features...
+[Deep2Engine] Medusa decoder initialized (4 heads)
+[Deep2Engine] NU Fused Packer initialized
+[NVMeStream] Mapped E:\reap_build\cd01_gemma3\gemma3.reapsc (0.63 GB)
+[NVMeStream] Max resident: 4.00 GB
+[Deep2Engine] NVMe streaming initialized
+[SlidingWindow] Initialized: window=4096, overlap=512, chunk=2048
+[Deep2Engine] Sliding window initialized (size=4096)
+[Deep2Engine] Advanced features initialization complete
+[Deep2Engine] STACK vk=0 mars=1 elastic=1 cyclone=1 medusa=1 nu=1 warmup=1 ckv=1 nvme=1 slide=1 chamber=1 torus=0 plasma=1 sov=1 prefetch=1 devices=0
+[Deep2Engine] Initialization complete
+[Deep2Engine] Auto dual-GPU: GPU0=AMD Radeon AI PRO R9700 (32479 MB) GPU1=AMD Radeon RX 7800 XT (16176 MB)
+DEEP2_DEVICE_COUNT_DETECTED=3
+DEEP2_DEVICE_COUNT_OPENED=2
+DEEP2_COMPUTE_BACKEND=DUAL_SOVEREIGN
+DEEP2_EXEC_PATH=DUAL_SOVEREIGN
+SHARED_WEIGHT_ARENA=0
+CROSS_GPU_WEIGHT_COPY=0
+CROSS_LANE_SYNC=DEPENDENCIES_ONLY
+DEEP2_EXEC_MODE=5
+DEEP2_GPU_POLICY=6
+DEEP2_PLAN_REASON=auto_dual_gpu_detected
+DEEP2_PRIMARY_INDEX=0
+DEEP2_PRIMARY_STABLE_ID=1002:7551:00000000000167B0
+DEEP2_PRIMARY_NAME=AMD Radeon AI PRO R9700
+DEEP2_DEVICE_0_NAME=AMD Radeon AI PRO R9700
+DEEP2_DEVICE_0_VENDOR=AMD
+DEEP2_DEVICE_0_STABLE_ID=1002:7551:00000000000167B0
+DEEP2_DEVICE_0_VRAM_BYTES=34057322496
+DEEP2_DEVICE_0_SCORE=4294967295
+DEEP2_DEVICE_0_DUTY=COMPUTE_PRIMARY
+DEEP2_DEVICE_0_PROBLEM_CODE=0
+DEEP2_DEVICE_0_HEALTHY=1
+DEEP2_DEVICE_0_RESET_ATTEMPTED=0
+DEEP2_DEVICE_0_RESET_OK=0
+DEEP2_DEVICE_0_RESET_SKIPPED=0
+DEEP2_DEVICE_0_RESET_REQUIRES_ELEVATION=0
+DEEP2_DEVICE_0_ACCESS_DENIED=0
+DEEP2_DEVICE_0_INSTANCE_ID=PCI\VEN_1002&DEV_7551&SUBSYS_E4991DA2&REV_C0\6&8916A45&0&00000009
+DEEP2_DEVICE_1_NAME=AMD Radeon(TM) Graphics
+DEEP2_DEVICE_1_VENDOR=AMD
+DEEP2_DEVICE_1_STABLE_ID=1002:13C0:000000000001BF8C
+DEEP2_DEVICE_1_VRAM_BYTES=2119970816
+DEEP2_DEVICE_1_SCORE=4294967295
+DEEP2_DEVICE_1_DUTY=DETECTED/UNUSED
+DEEP2_DEVICE_1_PROBLEM_CODE=0
+DEEP2_DEVICE_1_HEALTHY=1
+DEEP2_DEVICE_1_RESET_ATTEMPTED=0
+DEEP2_DEVICE_1_RESET_OK=0
+DEEP2_DEVICE_1_RESET_SKIPPED=0
+DEEP2_DEVICE_1_RESET_REQUIRES_ELEVATION=0
+DEEP2_DEVICE_1_ACCESS_DENIED=0
+DEEP2_DEVICE_1_INSTANCE_ID=PCI\VEN_1002&DEV_13C0&SUBSYS_364E1849&REV_E5\4&16012499&0&0041
+DEEP2_DEVICE_2_NAME=AMD Radeon RX 7800 XT
+DEEP2_DEVICE_2_VENDOR=AMD
+DEEP2_DEVICE_2_STABLE_ID=1002:747E:00000000000193CB
+DEEP2_DEVICE_2_VRAM_BYTES=16962633728
+DEEP2_DEVICE_2_SCORE=4294967295
+DEEP2_DEVICE_2_DUTY=COMPUTE_SECONDARY
+DEEP2_DEVICE_2_PROBLEM_CODE=0
+DEEP2_DEVICE_2_HEALTHY=1
+DEEP2_DEVICE_2_RESET_ATTEMPTED=0
+DEEP2_DEVICE_2_RESET_OK=0
+DEEP2_DEVICE_2_RESET_SKIPPED=0
+DEEP2_DEVICE_2_RESET_REQUIRES_ELEVATION=0
+DEEP2_DEVICE_2_ACCESS_DENIED=0
+DEEP2_DEVICE_2_INSTANCE_ID=PCI\VEN_1002&DEV_747E&SUBSYS_53241849&REV_C8\6&2E27FDA8&0&0000000B
+DEEP2_COST_T_BEST=0.000000
+DEEP2_COST_CUT=11
+DEEP2_COST_KEEP=0
+DEEP2_COST_WINNER=SPLIT
+DEEP2_COST_MODEL=PIPELINE_V2
+DEEP2_COST_DUAL_DEVICES_KEPT=2
+DEEP2_COST_SLOT0_LAYERS=0-10
+DEEP2_COST_SLOT1_LAYERS=11-21
+DEEP2_COST_VRAM_GATE=1
+[Deep2Engine] LAYER_EXEC OPEN slot=0 AMD Radeon AI PRO R9700 layers=0-10 kind=GPU
+[Deep2Engine] LAYER_EXEC OPEN slot=1 AMD Radeon RX 7800 XT layers=11-21 kind=GPU
+[Deep2Engine] DUALSTICK_BIND vc0=1 vc1=1 devices=2
+DEEP2_MULTI_GPU_PLAN=ACTIVE
+DEEP2_HYBRID_PLAN=INACTIVE
+DEEP2_DEVICE_OPENED_COUNT=2
+DEEP2_DEVICE_PLANNED_COUNT=2
+DEEP2_DEVICE_EXECUTING_COUNT=0
+DEEP2_LAYERS_EXECUTED=0
+DEEP2_REAL_GPU_LAYER_EXEC=0
+DEEP2_CPU_LAYER_EXEC=0
+DEEP2_REAL_GPU_LAYER_COVERAGE=0
+DEEP2_PLAN_LAYER_COVERAGE=0
+DEEP2_PLAN_DEVICE_COUNT=2
+DEEP2_PLAN_NUM_LAYERS=22
+DEEP2_PLAN_SLOT_0_STABLE_ID=1002:7551:00000000000167B0
+DEEP2_PLAN_SLOT_0_NAME=AMD Radeon AI PRO R9700
+DEEP2_PLAN_SLOT_0_KIND=GPU
+DEEP2_PLAN_SLOT_0_LAYER_RANGE=0-10
+DEEP2_PLAN_SLOT_0_LAYER_EXECS=0
+DEEP2_PLAN_SLOT_0_SCORE=4294967295
+DEEP2_PLAN_SLOT_1_STABLE_ID=1002:747E:00000000000193CB
+DEEP2_PLAN_SLOT_1_NAME=AMD Radeon RX 7800 XT
+DEEP2_PLAN_SLOT_1_KIND=GPU
+DEEP2_PLAN_SLOT_1_LAYER_RANGE=11-21
+DEEP2_PLAN_SLOT_1_LAYER_EXECS=0
+DEEP2_PLAN_SLOT_1_SCORE=4294967295
+DEEP2_LAYER_0_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_0_EXECUTED=0
+DEEP2_LAYER_1_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_1_EXECUTED=0
+DEEP2_LAYER_2_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_2_EXECUTED=0
+DEEP2_LAYER_3_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_3_EXECUTED=0
+DEEP2_LAYER_4_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_4_EXECUTED=0
+DEEP2_LAYER_5_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_5_EXECUTED=0
+DEEP2_LAYER_6_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_6_EXECUTED=0
+DEEP2_LAYER_7_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_7_EXECUTED=0
+DEEP2_LAYER_8_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_8_EXECUTED=0
+DEEP2_LAYER_9_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_9_EXECUTED=0
+DEEP2_LAYER_10_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_10_EXECUTED=0
+DEEP2_LAYER_11_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_11_EXECUTED=0
+DEEP2_LAYER_12_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_12_EXECUTED=0
+DEEP2_LAYER_13_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_13_EXECUTED=0
+DEEP2_LAYER_14_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_14_EXECUTED=0
+DEEP2_LAYER_15_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_15_EXECUTED=0
+DEEP2_LAYER_16_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_16_EXECUTED=0
+DEEP2_LAYER_17_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_17_EXECUTED=0
+DEEP2_LAYER_18_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_18_EXECUTED=0
+DEEP2_LAYER_19_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_19_EXECUTED=0
+DEEP2_LAYER_20_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_20_EXECUTED=0
+DEEP2_LAYER_21_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_21_EXECUTED=0
+[Deep2Engine] MULTI contiguous layers ACTIVE devices=2 strict=0
+[Deep2Engine] Loading model from: E:\reap_build\cd01_gemma3\gemma3.reapsc
+[Deep2Engine] ExecutionPolicy OK version=2 sha=policy:d4d9c00b410f6818 mode=1
+[Deep2Engine] Policy VRAM hard=12884901888 streaming=1
+[Deep2Engine] Auto dual-GPU: GPU0=AMD Radeon AI PRO R9700 (32479 MB) GPU1=AMD Radeon RX 7800 XT (16176 MB)
+[Deep2Engine] MODEL_FIT_ADMITTED model=E:\reap_build\cd01_gemma3\gemma3.reapsc mode=GPU_SINGLE devices=1 kv_per_token=16848 max_ctx_est=24802
+[Deep2Engine] Multi-shard detected: NO (1 files in E:\reap_build\cd01_gemma3)
+[Deep2Engine] REAPSELF metadata directory is authoritative; ReverseHotpatch skipped
+[Deep2Engine] GGUF architecture: 'gemma3'  hidden=1152 layers=26 heads=4 kvHeads=1 inter=6912 vocab=262144
+[Deep2Engine] GEMMA_NUMERIC logitSoftCap=0.0 attnSoftCap=0.0 embedScale=sqrt(hidden) rmsNorm=plain(baked+1) geGlu=1 sandwich=1 swaPattern=6 swaWindow=512 ropeLocal=10000 ropeGlobal=1000000 ropeGlobalScale=1.000
+[Deep2Engine] Context length from metadata: 32768 tokens
+[Deep2Engine] Tokenizer loaded: vocab=262144 bos=2 eos=1 (Spm::encode)
+[Deep2Engine] Layer topology: 26 attention, 0 SSM, 0 unknown of 26 total
+[Deep2Engine] KV cache sized for 26 attention layers (SSM layers excluded)
+[Deep2Engine] headDim post-bind override: was model=288 config=288 -> bound=256 (wq.rows=1024 heads=4)
+[Deep2Engine] HEADDIM_SYNC_POST_BIND config.headDim=256 modelWeights.headDim=256 kvHeads=1
+[Deep2Engine] GEMMA_QK_NORM q=0 bytes=1024 k=0 bytes=1024 attnPost=0 ffnPost=0 ffnNorm=0
+[Deep2Engine] Using tied embeddings
+[ResidencyManager] Initialized: maxResidentBytes=20434393497, alignment=4096, granularity=65536
+[Deep2Engine] ResidencyManager initialized: maxResidentBytes=19487 MB
+[Deep2Engine] ResidencyManager: this=000001ECE1D38C70  registered=0 tensors  bytes=0  max=20434393497
+[Deep2Engine] ElasticResidencyManager: registered all tensors
+[Deep2Engine] ATTN_GEOMETRY_RECONCILED headDim=256 qHeads=4 kvHeads=1
+[KVCache] Lazy pages: layers=26 page=8 virtualMax=24802 heads=1 dim=256
+[KVCache] HOT_BYTES=425984 (not layers*maxSeq*heads)
+[KVCache] Initialization complete
+[Deep2Engine] KV_CACHE_CONFIGURED reason=loadModel layers=26 positions=24802 kvHeads=1 headDim=256
+[Deep2Engine] Model loaded successfully (340 tensors)
+[Deep2Engine] Host Q8_0 GEMV receipts: SAFE
+DEEP2_GPU_RMSNORM_OPS=0
+DEEP2_GPU_QKV_OPS=0
+DEEP2_GPU_ROPE_OPS=0
+DEEP2_GPU_ATTN_SCORE_OPS=0
+DEEP2_GPU_SOFTMAX_OPS=0
+DEEP2_GPU_ATTN_VALUE_OPS=0
+DEEP2_GPU_O_PROJ_OPS=0
+DEEP2_GPU_RESIDUAL_OPS=0
+DEEP2_GPU_FFN_NORM_OPS=0
+DEEP2_GPU_FFN_ACT_OPS=0
+DEEP2_GPU_FFN_RESIDUAL_OPS=0
+DEEP2_GPU_FORWARD_LAYERS=0
+DEEP2_GPU_FORWARD_SLOT_0=0
+DEEP2_GPU_FORWARD_SLOT_1=0
+DEEP2_GPU_FORWARD_HOST_SYNC_BOUNDARIES=0
+DEEP2_GPU_FORWARD_HOST_MATERIALIZATIONS=0
+DEEP2_GPU_OWNERSHIP_TRANSFERS=0
+DEEP2_INTRA_SLOT_HOST_TRANSFERS=0
+LIVE_DECODE_RESIDENT_FORWARD=0
+TOKENS_DECODED=0
+GPU_FORWARD_LAYERS_PER_TOKEN=0
+DEEP2_GPU_FORWARD_FALLBACKS=0
+HOST_FORWARD_LAYER_CALLS=0
+PLANNED_CPU_LAYER_CALLS=0
+DEEP2_GPU_RESIDENT_FORWARD=0
+DEEP2_GPU_LAYER_SUBMITS=0
+DEEP2_GPU_OP_SUBMITS=0
+DEEP2_GPU_HOST_SYNC=0
+DEEP2_REAL_GPU_FORWARD=0
+DEEP2_GPU_Q4K_PACKED_OPS=0
+DEEP2_GPU_Q6K_PACKED_OPS=0
+DEEP2_GPU_Q2K_PACKED_OPS=0
+DEEP2_GPU_CPU_F32_EXPANDS=0
+[Deep2Engine] Completion plan: ALL_NEEDS_SATISFIED ? CALL_GENERATE_STREAM
+AUTO_POLICY_ACTIVE=1
+MANUAL_ARM_FORCING=0
+K2_LIVE_POLICY_ARM=TRAMPOLINE_OUTPUT_CACHE
+K2_LIVE_POLICY_MODE=2
+K2_LIVE_POLICY_REASON=default_auto
+K2_LIVE_POLICY_REUSE_STEPS=234
+K2_LIVE_POLICY_CROSSOVER_STEPS=8
+LAYER_COUNT=26 TOKENS=9
+CACHE_BUDGET=12884901888 PREDICTED_LAYER=1437800000 PREDICTED_OUTPUT=963379200
+BUDGET_FIT=1 LAYER_VETO=0
+POLICY_SWITCHES_PER_REQUEST=1
+LIVE_PATH_ENV=(unset) MECH_ENV=trampoline WANTED=0
+[Deep2Engine] embedToken: type=8 vocabSize=262144 hiddenDim=1152 data=000001ECEC670000 sizeBytes=320864256 rows=262144 cols=1152
+[MARS] Placed 'layer_0' (13.27 MB) on GPU0 (priority=1.00)
+[Deep2Engine] GEMMA_ROPE layer0 local theta=10000 (global=1000000 scale=1.000 pattern=6)
+[Deep2Engine] GEMMA_GEGLU layer0 intermediate=6912
+[Deep2Engine] GEMMA_SANDWICH ffnPostNorm layer0 bytes=4608
+[MARS] Placed 'layer_1' (13.27 MB) on GPU1 (priority=1.00)
+[MARS] Placed 'layer_2' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_3' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_4' (13.27 MB) on GPU1 (priority=1.00)
+[MARS] Placed 'layer_5' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_6' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_7' (13.27 MB) on GPU1 (priority=1.00)
+[MARS] Placed 'layer_8' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_9' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_10' (13.27 MB) on GPU1 (priority=1.00)
+[MARS] Placed 'layer_11' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_12' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_13' (13.27 MB) on GPU1 (priority=1.00)
+[MARS] Placed 'layer_14' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_15' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_16' (13.27 MB) on GPU1 (priority=1.00)
+[MARS] Placed 'layer_17' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_18' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_19' (13.27 MB) on GPU1 (priority=1.00)
+[MARS] Placed 'layer_20' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_21' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_22' (13.27 MB) on GPU1 (priority=1.00)
+[MARS] Placed 'layer_23' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_24' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_25' (13.27 MB) on GPU1 (priority=1.00)
+[MARS] Tensor 'layer_0' already exists on GPU0
+[MARS] Placed 'layer_1' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Tensor 'layer_2' already exists on GPU0
+[MARS] Tensor 'layer_3' already exists on GPU0
+[MARS] Placed 'layer_4' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_5' (13.27 MB) on GPU1 (priority=1.00)
+[MARS] Tensor 'layer_6' already exists on GPU0
+[MARS] Placed 'layer_7' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Tensor 'layer_8' already exists on GPU0
+[MARS] Tensor 'layer_9' already exists on GPU0
+[MARS] Placed 'layer_10' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_11' (13.27 MB) on GPU1 (priority=1.00)
+[MARS] Tensor 'layer_12' already exists on GPU0
+[MARS] Placed 'layer_13' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Tensor 'layer_14' already exists on GPU0
+[MARS] Tensor 'layer_15' already exists on GPU0
+[MARS] Placed 'layer_16' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_17' (13.27 MB) on GPU1 (priority=1.00)
+[MARS] Tensor 'layer_18' already exists on GPU0
+[MARS] Placed 'layer_19' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Tensor 'layer_20' already exists on GPU0
+[MARS] Tensor 'layer_21' already exists on GPU0
+[MARS] Placed 'layer_22' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Placed 'layer_23' (13.27 MB) on GPU1 (priority=1.00)
+[MARS] Tensor 'layer_24' already exists on GPU0
+[MARS] Placed 'layer_25' (13.27 MB) on GPU0 (priority=1.00)
+[MARS] Tensor 'layer_0' already exists on GPU0
+[MARS] Tensor 'layer_1' already exists on GPU0
+[MARS] Tensor 'layer_2' already exists on GPU0
+[MARS] Tensor 'layer_3' already exists on GPU0
+[MARS] Tensor 'layer_4' already exists on GPU0
+[MARS] Tensor 'layer_5' already exists on GPU0
+[MARS] Tensor 'layer_6' already exists on GPU0
+[MARS] Tensor 'layer_7' already exists on GPU0
+[MARS] Tensor 'layer_8' already exists on GPU0
+[MARS] Tensor 'layer_9' already exists on GPU0
+[MARS] Tensor 'layer_10' already exists on GPU0
+[MARS] Tensor 'layer_11' already exists on GPU0
+[MARS] Tensor 'layer_12' already exists on GPU0
+[MARS] Tensor 'layer_13' already exists on GPU0
+[MARS] Tensor 'layer_14' already exists on GPU0
+[MARS] Tensor 'layer_15' already exists on GPU0
+[MARS] Tensor 'layer_16' already exists on GPU0
+[MARS] Tensor 'layer_17' already exists on GPU0
+[MARS] Tensor 'layer_18' already exists on GPU0
+[MARS] Tensor 'layer_19' already exists on GPU0
+[MARS] Tensor 'layer_20' already exists on GPU0
+[MARS] Tensor 'layer_21' already exists on GPU0
+[MARS] Tensor 'layer_22' already exists on GPU0
+[MARS] Tensor 'layer_23' already exists on GPU0
+[MARS] Tensor 'layer_24' already exists on GPU0
+[MARS] Tensor 'layer_25' already exists on GPU0
+[MARS] Tensor 'layer_0' already exists on GPU0
+[MARS] Tensor 'layer_1' already exists on GPU0
+[MARS] Tensor 'layer_2' already exists on GPU0
+[MARS] Tensor 'layer_3' already exists on GPU0
+[MARS] Tensor 'layer_4' already exists on GPU0
+[MARS] Tensor 'layer_5' already exists on GPU0
+[MARS] Tensor 'layer_6' already exists on GPU0
+[MARS] Tensor 'layer_7' already exists on GPU0
+[MARS] Tensor 'layer_8' already exists on GPU0
+[MARS] Tensor 'layer_9' already exists on GPU0
+[MARS] Tensor 'layer_10' already exists on GPU0
+[MARS] Tensor 'layer_11' already exists on GPU0
+[MARS] Tensor 'layer_12' already exists on GPU0
+[MARS] Tensor 'layer_13' already exists on GPU0
+[MARS] Tensor 'layer_14' already exists on GPU0
+[MARS] Tensor 'layer_15' already exists on GPU0
+[MARS] Tensor 'layer_16' already exists on GPU0
+[MARS] Tensor 'layer_17' already exists on GPU0
+[MARS] Tensor 'layer_18' already exists on GPU0
+[MARS] Tensor 'layer_19' already exists on GPU0
+[MARS] Tensor 'layer_20' already exists on GPU0
+[MARS] Tensor 'layer_21' already exists on GPU0
+[MARS] Tensor 'layer_22' already exists on GPU0
+[MARS] Tensor 'layer_23' already exists on GPU0
+[MARS] Tensor 'layer_24' already exists on GPU0
+[MARS] Tensor 'layer_25' already exists on GPU0
+[MARS] Tensor 'layer_0' already exists on GPU0
+[MARS] Tensor 'layer_1' already exists on GPU0
+[MARS] Tensor 'layer_2' already exists on GPU0
+[MARS] Tensor 'layer_3' already exists on GPU0
+[MARS] Tensor 'layer_4' already exists on GPU0
+[MARS] Tensor 'layer_5' already exists on GPU0
+[MARS] Tensor 'layer_6' already exists on GPU0
+[MARS] Tensor 'layer_7' already exists on GPU0
+[MARS] Tensor 'layer_8' already exists on GPU0
+[MARS] Tensor 'layer_9' already exists on GPU0
+[MARS] Tensor 'layer_10' already exists on GPU0
+[MARS] Tensor 'layer_11' already exists on GPU0
+[MARS] Tensor 'layer_12' already exists on GPU0
+[MARS] Tensor 'layer_13' already exists on GPU0
+[MARS] Tensor 'layer_14' already exists on GPU0
+[MARS] Tensor 'layer_15' already exists on GPU0
+[MARS] Tensor 'layer_16' already exists on GPU0
+[MARS] Tensor 'layer_17' already exists on GPU0
+[MARS] Tensor 'layer_18' already exists on GPU0
+[MARS] Tensor 'layer_19' already exists on GPU0
+[MARS] Tensor 'layer_20' already exists on GPU0
+[MARS] Tensor 'layer_21' already exists on GPU0
+[MARS] Tensor 'layer_22' already exists on GPU0
+[MARS] Tensor 'layer_23' already exists on GPU0
+[MARS] Tensor 'layer_24' already exists on GPU0
+[MARS] Tensor 'layer_25' already exists on GPU0
+[AGENT] PREFILL_DONE prompt_tokens=7 prefill_ms=64269.610
+[AGENT] DECODE_BEGIN max_out=9
+[DBG] stateNorm=1.642893e+02 finite=1 pos=7
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=10951 logit=   20.040848 text=' accepted'
+  [ 1] id=144619 logit=   20.008198 text='歓迎'
+  [ 2] id=145401 logit=   19.891983 text=' aceptar'
+  [ 3] id=46862 logit=   19.541214 text=' chế'
+  [ 4] id=130048 logit=   19.465160 text='aminase'
+  [ 5] id=165506 logit=   19.382227 text=' felices'
+  [ 6] id=112578 logit=   18.977371 text=' siento'
+  [ 7] id=157648 logit=   18.794941 text=' カジュアル'
+  [ 8] id=151033 logit=   18.511646 text=' hạnh'
+  [ 9] id=111662 logit=   18.443430 text='成績'
+[Deep2Engine] Sampler selected token: 10951
+[DBG] sampled token=10951 eosId=1
+[AGENT] TOKEN id=10951 piece= accepted
+[MARS] Tensor 'layer_0' already exists on GPU0
+[MARS] Tensor 'layer_1' already exists on GPU0
+[MARS] Tensor 'layer_2' already exists on GPU0
+[MARS] Tensor 'layer_3' already exists on GPU0
+[MARS] Tensor 'layer_4' already exists on GPU0
+[MARS] Tensor 'layer_5' already exists on GPU0
+[MARS] Tensor 'layer_6' already exists on GPU0
+[MARS] Tensor 'layer_7' already exists on GPU0
+[MARS] Tensor 'layer_8' already exists on GPU0
+[MARS] Tensor 'layer_9' already exists on GPU0
+[MARS] Tensor 'layer_10' already exists on GPU0
+[MARS] Tensor 'layer_11' already exists on GPU0
+[MARS] Tensor 'layer_12' already exists on GPU0
+[MARS] Tensor 'layer_13' already exists on GPU0
+[MARS] Tensor 'layer_14' already exists on GPU0
+[MARS] Tensor 'layer_15' already exists on GPU0
+[MARS] Tensor 'layer_16' already exists on GPU0
+[MARS] Tensor 'layer_17' already exists on GPU0
+[MARS] Tensor 'layer_18' already exists on GPU0
+[MARS] Tensor 'layer_19' already exists on GPU0
+[MARS] Tensor 'layer_20' already exists on GPU0
+[MARS] Tensor 'layer_21' already exists on GPU0
+[MARS] Tensor 'layer_22' already exists on GPU0
+[MARS] Tensor 'layer_23' already exists on GPU0
+[MARS] Tensor 'layer_24' already exists on GPU0
+[MARS] Tensor 'layer_25' already exists on GPU0
+[DBG] stateNorm=1.784562e+02 finite=1 pos=8
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=178655 logit=   21.590832 text=' consultez'
+  [ 1] id=  866 logit=   20.013535 text='ne'
+  [ 2] id= 2310 logit=   19.694035 text='न्'
+  [ 3] id=104636 logit=   19.201740 text=' એટ'
+  [ 4] id=36099 logit=   18.445427 text=' Explorer'
+  [ 5] id=46563 logit=   17.433952 text='คา'
+  [ 6] id=  697 logit=   17.220499 text='ack'
+  [ 7] id= 5422 logit=   17.101900 text=' English'
+  [ 8] id=55612 logit=   17.007078 text='Так'
+  [ 9] id=237061 logit=   16.787045 text='ε'
+[Deep2Engine] Sampler selected token: 866
+[DBG] sampled token=866 eosId=1
+[MARS] Tensor 'layer_0' already exists on GPU0
+[KVCache] page grow 8 -> 16 hot (virtualMax=24802 pos=8)
+[MARS] Tensor 'layer_1' already exists on GPU0
+[MARS] Tensor 'layer_2' already exists on GPU0
+[MARS] Tensor 'layer_3' already exists on GPU0
+[MARS] Tensor 'layer_4' already exists on GPU0
+[MARS] Tensor 'layer_5' already exists on GPU0
+[MARS] Tensor 'layer_6' already exists on GPU0
+[MARS] Tensor 'layer_7' already exists on GPU0
+[MARS] Tensor 'layer_8' already exists on GPU0
+[MARS] Tensor 'layer_9' already exists on GPU0
+[MARS] Tensor 'layer_10' already exists on GPU0
+[MARS] Tensor 'layer_11' already exists on GPU0
+[MARS] Tensor 'layer_12' already exists on GPU0
+[MARS] Tensor 'layer_13' already exists on GPU0
+[MARS] Tensor 'layer_14' already exists on GPU0
+[MARS] Tensor 'layer_15' already exists on GPU0
+[MARS] Tensor 'layer_16' already exists on GPU0
+[MARS] Tensor 'layer_17' already exists on GPU0
+[MARS] Tensor 'layer_18' already exists on GPU0
+[MARS] Tensor 'layer_19' already exists on GPU0
+[MARS] Tensor 'layer_20' already exists on GPU0
+[MARS] Tensor 'layer_21' already exists on GPU0
+[MARS] Tensor 'layer_22' already exists on GPU0
+[MARS] Tensor 'layer_23' already exists on GPU0
+[MARS] Tensor 'layer_24' already exists on GPU0
+[MARS] Tensor 'layer_25' already exists on GPU0
+[DBG] stateNorm=1.756924e+02 finite=1 pos=9
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=178655 logit=   23.254498 text=' consultez'
+  [ 1] id=  866 logit=   18.926218 text='ne'
+  [ 2] id=247699 logit=   16.971228 text='깎'
+  [ 3] id=133332 logit=   16.673220 text='гляда'
+  [ 4] id=83539 logit=   16.631351 text='nec'
+  [ 5] id=62146 logit=   16.133469 text='ollipop'
+  [ 6] id=  697 logit=   16.056089 text='ack'
+  [ 7] id=17344 logit=   15.964348 text=' thereof'
+  [ 8] id=176971 logit=   15.675088 text=' majoring'
+  [ 9] id=17144 logit=   15.673229 text=' ό'
+[Deep2Engine] Sampler selected token: 178655
+[DBG] sampled token=178655 eosId=1
+[MARS] Tensor 'layer_0' already exists on GPU0
+[MARS] Tensor 'layer_1' already exists on GPU0
+[MARS] Tensor 'layer_2' already exists on GPU0
+[MARS] Tensor 'layer_3' already exists on GPU0
+[MARS] Tensor 'layer_4' already exists on GPU0
+[MARS] Tensor 'layer_5' already exists on GPU0
+[MARS] Tensor 'layer_6' already exists on GPU0
+[MARS] Tensor 'layer_7' already exists on GPU0
+[MARS] Tensor 'layer_8' already exists on GPU0
+[MARS] Tensor 'layer_9' already exists on GPU0
+[MARS] Tensor 'layer_10' already exists on GPU0
+[MARS] Tensor 'layer_11' already exists on GPU0
+[MARS] Tensor 'layer_12' already exists on GPU0
+[MARS] Tensor 'layer_13' already exists on GPU0
+[MARS] Tensor 'layer_14' already exists on GPU0
+[MARS] Tensor 'layer_15' already exists on GPU0
+[MARS] Tensor 'layer_16' already exists on GPU0
+[MARS] Tensor 'layer_17' already exists on GPU0
+[MARS] Tensor 'layer_18' already exists on GPU0
+[MARS] Tensor 'layer_19' already exists on GPU0
+[MARS] Tensor 'layer_20' already exists on GPU0
+[MARS] Tensor 'layer_21' already exists on GPU0
+[MARS] Tensor 'layer_22' already exists on GPU0
+[MARS] Tensor 'layer_23' already exists on GPU0
+[MARS] Tensor 'layer_24' already exists on GPU0
+[MARS] Tensor 'layer_25' already exists on GPU0
+[DBG] stateNorm=1.533014e+02 finite=1 pos=10
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=158817 logit=   16.292656 text='コイン'
+  [ 1] id=105715 logit=   16.191429 text=' ट्रेड'
+  [ 2] id=97588 logit=   15.485847 text=' Cristiano'
+  [ 3] id=17598 logit=   14.667141 text='ಂತ'
+  [ 4] id=84350 logit=   14.591324 text='inat'
+  [ 5] id=236928 logit=   14.525343 text='í'
+  [ 6] id=80823 logit=   14.402569 text=' Έ'
+  [ 7] id=73067 logit=   14.388826 text=' binomial'
+  [ 8] id=30247 logit=   14.247301 text='cé'
+  [ 9] id=28605 logit=   14.196591 text=' charm'
+[Deep2Engine] Sampler selected token: 38633
+[DBG] sampled token=38633 eosId=1
+[MARS] Tensor 'layer_0' already exists on GPU0
+[MARS] Tensor 'layer_1' already exists on GPU0
+[MARS] Tensor 'layer_2' already exists on GPU0
+[MARS] Tensor 'layer_3' already exists on GPU0
+[MARS] Tensor 'layer_4' already exists on GPU0
+[MARS] Tensor 'layer_5' already exists on GPU0
+[MARS] Tensor 'layer_6' already exists on GPU0
+[MARS] Tensor 'layer_7' already exists on GPU0
+[MARS] Tensor 'layer_8' already exists on GPU0
+[MARS] Tensor 'layer_9' already exists on GPU0
+[MARS] Tensor 'layer_10' already exists on GPU0
+[MARS] Tensor 'layer_11' already exists on GPU0
+[MARS] Tensor 'layer_12' already exists on GPU0
+[MARS] Tensor 'layer_13' already exists on GPU0
+[MARS] Tensor 'layer_14' already exists on GPU0
+[MARS] Tensor 'layer_15' already exists on GPU0
+[MARS] Tensor 'layer_16' already exists on GPU0
+[MARS] Tensor 'layer_17' already exists on GPU0
+[MARS] Tensor 'layer_18' already exists on GPU0
+[MARS] Tensor 'layer_19' already exists on GPU0
+[MARS] Tensor 'layer_20' already exists on GPU0
+[MARS] Tensor 'layer_21' already exists on GPU0
+[MARS] Tensor 'layer_22' already exists on GPU0
+[MARS] Tensor 'layer_23' already exists on GPU0
+[MARS] Tensor 'layer_24' already exists on GPU0
+[MARS] Tensor 'layer_25' already exists on GPU0
+[DBG] stateNorm=1.759814e+02 finite=1 pos=11
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=11647 logit=   18.564529 text='equiv'
+  [ 1] id=135935 logit=   18.425953 text=' serde'
+  [ 2] id=215760 logit=   18.170063 text='CenterX'
+  [ 3] id= 4553 logit=   17.989601 text=' email'
+  [ 4] id= 6774 logit=   17.488993 text='email'
+  [ 5] id=136836 logit=   17.435341 text=' વચ્ચે'
+  [ 6] id=107858 logit=   16.907871 text=' ईमेल'
+  [ 7] id=247351 logit=   16.790176 text='ｪ'
+  [ 8] id=84650 logit=   16.677647 text=' चारों'
+  [ 9] id=209474 logit=   16.610256 text=' sillä'
+[Deep2Engine] Sampler selected token: 11647
+[DBG] sampled token=11647 eosId=1
+[MARS] Tensor 'layer_0' already exists on GPU0
+[MARS] Tensor 'layer_1' already exists on GPU0
+[MARS] Tensor 'layer_2' already exists on GPU0
+[MARS] Tensor 'layer_3' already exists on GPU0
+[MARS] Tensor 'layer_4' already exists on GPU0
+[MARS] Tensor 'layer_5' already exists on GPU0
+[MARS] Tensor 'layer_6' already exists on GPU0
+[MARS] Tensor 'layer_7' already exists on GPU0
+[MARS] Tensor 'layer_8' already exists on GPU0
+[MARS] Tensor 'layer_9' already exists on GPU0
+[MARS] Tensor 'layer_10' already exists on GPU0
+[MARS] Tensor 'layer_11' already exists on GPU0
+[MARS] Tensor 'layer_12' already exists on GPU0
+[MARS] Tensor 'layer_13' already exists on GPU0
+[MARS] Tensor 'layer_14' already exists on GPU0
+[MARS] Tensor 'layer_15' already exists on GPU0
+[MARS] Tensor 'layer_16' already exists on GPU0
+[MARS] Tensor 'layer_17' already exists on GPU0
+[MARS] Tensor 'layer_18' already exists on GPU0
+[MARS] Tensor 'layer_19' already exists on GPU0
+[MARS] Tensor 'layer_20' already exists on GPU0
+[MARS] Tensor 'layer_21' already exists on GPU0
+[MARS] Tensor 'layer_22' already exists on GPU0
+[MARS] Tensor 'layer_23' already exists on GPU0
+[MARS] Tensor 'layer_24' already exists on GPU0
+[MARS] Tensor 'layer_25' already exists on GPU0
+[DBG] stateNorm=1.639788e+02 finite=1 pos=12
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=158840 logit=   15.846229 text=' কাঁদ'
+  [ 1] id=237421 logit=   15.836416 text='使'
+  [ 2] id=41200 logit=   15.791142 text=' देवी'
+  [ 3] id=  565 logit=   15.693226 text=' C'
+  [ 4] id=  640 logit=   15.653419 text=' H'
+  [ 5] id=250924 logit=   15.613032 text='砼'
+  [ 6] id=234560 logit=   15.506173 text=' subiect'
+  [ 7] id=45873 logit=   15.465508 text=' בע'
+  [ 8] id=54794 logit=   15.386820 text='ählt'
+  [ 9] id= 2358 logit=   15.356530 text=' En'
+[Deep2Engine] Sampler selected token: 234560
+[DBG] sampled token=234560 eosId=1
+[MARS] Tensor 'layer_0' already exists on GPU0
+[MARS] Tensor 'layer_1' already exists on GPU0
+[MARS] Tensor 'layer_2' already exists on GPU0
+[MARS] Tensor 'layer_3' already exists on GPU0
+[MARS] Tensor 'layer_4' already exists on GPU0
+[MARS] Tensor 'layer_5' already exists on GPU0
+[MARS] Tensor 'layer_6' already exists on GPU0
+[MARS] Tensor 'layer_7' already exists on GPU0
+[MARS] Tensor 'layer_8' already exists on GPU0
+[MARS] Tensor 'layer_9' already exists on GPU0
+[MARS] Tensor 'layer_10' already exists on GPU0
+[MARS] Tensor 'layer_11' already exists on GPU0
+[MARS] Tensor 'layer_12' already exists on GPU0
+[MARS] Tensor 'layer_13' already exists on GPU0
+[MARS] Tensor 'layer_14' already exists on GPU0
+[MARS] Tensor 'layer_15' already exists on GPU0
+[MARS] Tensor 'layer_16' already exists on GPU0
+[MARS] Tensor 'layer_17' already exists on GPU0
+[MARS] Tensor 'layer_18' already exists on GPU0
+[MARS] Tensor 'layer_19' already exists on GPU0
+[MARS] Tensor 'layer_20' already exists on GPU0
+[MARS] Tensor 'layer_21' already exists on GPU0
+[MARS] Tensor 'layer_22' already exists on GPU0
+[MARS] Tensor 'layer_23' already exists on GPU0
+[MARS] Tensor 'layer_24' already exists on GPU0
+[MARS] Tensor 'layer_25' already exists on GPU0
+[DBG] stateNorm=1.604348e+02 finite=1 pos=13
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=16250 logit=   14.922131 text='คร'
+  [ 1] id=237102 logit=   14.352558 text='క'
+  [ 2] id=57170 logit=   14.167625 text='Trump'
+  [ 3] id=  715 logit=   14.153496 text='//'
+  [ 4] id=47966 logit=   13.776179 text='ดู'
+  [ 5] id=144227 logit=   13.774521 text='מצא'
+  [ 6] id=57275 logit=   13.756367 text=' карти'
+  [ 7] id=237199 logit=   13.600864 text='ท'
+  [ 8] id=77551 logit=   13.470222 text='कता'
+  [ 9] id=236473 logit=   13.197693 text='Ông'
+[Deep2Engine] Sampler selected token: 57170
+[DBG] sampled token=57170 eosId=1
+[MARS] Tensor 'layer_0' already exists on GPU0
+[MARS] Tensor 'layer_1' already exists on GPU0
+[MARS] Tensor 'layer_2' already exists on GPU0
+[MARS] Tensor 'layer_3' already exists on GPU0
+[MARS] Tensor 'layer_4' already exists on GPU0
+[MARS] Tensor 'layer_5' already exists on GPU0
+[MARS] Tensor 'layer_6' already exists on GPU0
+[MARS] Tensor 'layer_7' already exists on GPU0
+[MARS] Tensor 'layer_8' already exists on GPU0
+[MARS] Tensor 'layer_9' already exists on GPU0
+[MARS] Tensor 'layer_10' already exists on GPU0
+[MARS] Tensor 'layer_11' already exists on GPU0
+[MARS] Tensor 'layer_12' already exists on GPU0
+[MARS] Tensor 'layer_13' already exists on GPU0
+[MARS] Tensor 'layer_14' already exists on GPU0
+[MARS] Tensor 'layer_15' already exists on GPU0
+[MARS] Tensor 'layer_16' already exists on GPU0
+[MARS] Tensor 'layer_17' already exists on GPU0
+[MARS] Tensor 'layer_18' already exists on GPU0
+[MARS] Tensor 'layer_19' already exists on GPU0
+[MARS] Tensor 'layer_20' already exists on GPU0
+[MARS] Tensor 'layer_21' already exists on GPU0
+[MARS] Tensor 'layer_22' already exists on GPU0
+[MARS] Tensor 'layer_23' already exists on GPU0
+[MARS] Tensor 'layer_24' already exists on GPU0
+[MARS] Tensor 'layer_25' already exists on GPU0
+[DBG] stateNorm=1.458782e+02 finite=1 pos=14
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=86992 logit=   15.979946 text='frey'
+  [ 1] id=119675 logit=   15.386011 text=' работо'
+  [ 2] id=53004 logit=   13.403034 text=' awake'
+  [ 3] id= 8031 logit=   13.138184 text=' الح'
+  [ 4] id= 9182 logit=   13.104513 text=' 아'
+  [ 5] id=237210 logit=   13.033393 text='ส'
+  [ 6] id= 8264 logit=   12.726082 text=' ส'
+  [ 7] id=96531 logit=   12.693119 text=' શુભ'
+  [ 8] id=189372 logit=   12.692389 text=' சும'
+  [ 9] id=63102 logit=   12.658640 text=' fonctions'
+[Deep2Engine] Sampler selected token: 237031
+[DBG] sampled token=237031 eosId=1
+[MARS] Tensor 'layer_0' already exists on GPU0
+[MARS] Tensor 'layer_1' already exists on GPU0
+[MARS] Tensor 'layer_2' already exists on GPU0
+[MARS] Tensor 'layer_3' already exists on GPU0
+[MARS] Tensor 'layer_4' already exists on GPU0
+[MARS] Tensor 'layer_5' already exists on GPU0
+[MARS] Tensor 'layer_6' already exists on GPU0
+[MARS] Tensor 'layer_7' already exists on GPU0
+[MARS] Tensor 'layer_8' already exists on GPU0
+[MARS] Tensor 'layer_9' already exists on GPU0
+[MARS] Tensor 'layer_10' already exists on GPU0
+[MARS] Tensor 'layer_11' already exists on GPU0
+[MARS] Tensor 'layer_12' already exists on GPU0
+[MARS] Tensor 'layer_13' already exists on GPU0
+[MARS] Tensor 'layer_14' already exists on GPU0
+[MARS] Tensor 'layer_15' already exists on GPU0
+[MARS] Tensor 'layer_16' already exists on GPU0
+[MARS] Tensor 'layer_17' already exists on GPU0
+[MARS] Tensor 'layer_18' already exists on GPU0
+[MARS] Tensor 'layer_19' already exists on GPU0
+[MARS] Tensor 'layer_20' already exists on GPU0
+[MARS] Tensor 'layer_21' already exists on GPU0
+[MARS] Tensor 'layer_22' already exists on GPU0
+[MARS] Tensor 'layer_23' already exists on GPU0
+[MARS] Tensor 'layer_24' already exists on GPU0
+[MARS] Tensor 'layer_25' already exists on GPU0
+[DBG] stateNorm=1.736160e+02 finite=1 pos=15
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=32516 logit=   15.737796 text=' trunk'
+  [ 1] id=237351 logit=   15.587086 text='기'
+  [ 2] id=200679 logit=   15.358415 text='지금'
+  [ 3] id=236950 logit=   15.318199 text='জ'
+  [ 4] id=239119 logit=   15.286161 text='围'
+  [ 5] id=238891 logit=   15.147854 text='構'
+  [ 6] id=237773 logit=   15.100290 text='전'
+  [ 7] id=246040 logit=   14.738255 text='겟'
+  [ 8] id=16434 logit=   14.712296 text='จะ'
+  [ 9] id= 7462 logit=   14.642730 text='?"'
+[Deep2Engine] Sampler selected token: 181181
+[DBG] sampled token=181181 eosId=1
+[Deep2Engine] Generation complete: 9 tokens in 214582.21 ms (E2E 0.04 TPS)
+[Deep2Engine] PREFILL: 7 tok in 64269.61 ms (0.11 tok/s) | DECODE: 9 tok in 150312.58 ms (0.06 tok/s)
+DEEP2_GPU_RMSNORM_OPS=52
+DEEP2_GPU_QKV_OPS=156
+DEEP2_GPU_ROPE_OPS=52
+DEEP2_GPU_ATTN_SCORE_OPS=52
+DEEP2_GPU_SOFTMAX_OPS=52
+DEEP2_GPU_ATTN_VALUE_OPS=52
+DEEP2_GPU_O_PROJ_OPS=52
+DEEP2_GPU_RESIDUAL_OPS=52
+DEEP2_GPU_FFN_NORM_OPS=52
+DEEP2_GPU_FFN_ACT_OPS=52
+DEEP2_GPU_FFN_RESIDUAL_OPS=52
+DEEP2_GPU_FORWARD_LAYERS=52
+DEEP2_GPU_FORWARD_SLOT_0=52
+DEEP2_GPU_FORWARD_SLOT_1=0
+DEEP2_GPU_FORWARD_HOST_SYNC_BOUNDARIES=4
+DEEP2_GPU_FORWARD_HOST_MATERIALIZATIONS=0
+DEEP2_GPU_OWNERSHIP_TRANSFERS=0
+DEEP2_INTRA_SLOT_HOST_TRANSFERS=0
+LIVE_DECODE_RESIDENT_FORWARD=1
+TOKENS_DECODED=2
+GPU_FORWARD_LAYERS_PER_TOKEN=26
+DEEP2_GPU_FORWARD_FALLBACKS=1
+HOST_FORWARD_LAYER_CALLS=0
+PLANNED_CPU_LAYER_CALLS=0
+DEEP2_GPU_RESIDENT_FORWARD=0
+DEEP2_GPU_LAYER_SUBMITS=0
+DEEP2_GPU_OP_SUBMITS=364
+DEEP2_GPU_HOST_SYNC=4
+DEEP2_REAL_GPU_FORWARD=0
+DEEP2_GPU_Q4K_PACKED_OPS=0
+DEEP2_GPU_Q6K_PACKED_OPS=0
+DEEP2_GPU_Q2K_PACKED_OPS=0
+DEEP2_GPU_CPU_F32_EXPANDS=0
+
+============================================================
+RESIDENCY COUNTERS
+============================================================
+forwardCount       = 15
+layerCount         = 338
+remapCount         = 0
+remapBytes         = 0
+unmappedBytes      = 0
+evictedBytes       = 0
+weightLookupCount  = 0
+matMulCount        = 0
+batchedMatMulCount = 0
+totalForwardMs     = 104489.937
+totalLayerMs       = 63070.638
+totalEmbedMs       = 224.393
+totalLogitsMs      = 109518.276
+totalAttnMs        = 28876.562
+totalFfnMs         = 33623.845
+acquiredBytes      = 0
+mappedBytesTotal   = 0
+releasedBytes      = 0
+acquireCount       = 0
+mapCount           = 0
+releaseCount       = 0
+releaseErrorCount  = 0
+tensorAcquireFail  = 0
+mappingErrorCount  = 0
+residencyErrorCount= 0
+staleLeaseCount    = 0
+avgForwardMs       = 6965.996
+avgLayerMs         = 186.600
+============================================================
+
+=== ElasticResidencyManager Telemetry ===
+NVMe read time:        0 us
+RAM stage time:        0 us
+RAM?VRAM upload time:  0 us
+GPU wait time:         0 us
+GPU compute time:      0 us
+Prefetch hits:         0
+Prefetch misses:       2925
+Prefetch hit rate:     0.00%  (B011 ref ~79.96%)
+VRAM eviction time:    0 us
+CPU fallback time:     0 us
+State race blocks:     0
+Compute efficiency:    0.0000
+G04 lease pins issued:  0
+G04 stale leases rej:   0
+G04 evict lease skips:  0
+G04 evictions deferred: 0
+RAWRXD_TICKLATCH_001 warmup_accepted=0 prefetch_requests=0 prefetch_deferred_before_warmup=2925
+B011_FETCH_COST_FRAME  hit=0.00%  io_ref~77.6%  map_ref~99.7%  metric=fetch_not_fit
+FREETOKEN_WITNESS_LIVE=1
+FREETOKEN_WITNESS_ACTIVE_ZONES=8
+FREETOKEN_WITNESS_READY_ZONES=0
+FREETOKEN_WITNESS_OVERWRITES=0
+FREETOKEN_WITNESS_HITS=0
+FREETOKEN_WITNESS_MISSES=0
+FREETOKEN_WITNESS_STICK_RPM_0=0
+FREETOKEN_WITNESS_STICK_RPM_1=0
+Memory: warmCompressed=0/2304 MB, warmStaged=0/288 MB, hot=0/4608 MB
+==========================================
+
+[Deep2Engine] Telemetry health: UNKNOWN
+{"tool":"deep2_benchmark","model":"E:\\reap_build\\cd01_gemma3\\gemma3.reapsc","gpu_requested":"R9700","gpu_device_count":2,"gpu_initialized":true,"gpu_needle":"R9700","ctx":4096,"gen":8,"threads":0,"reps":1,"ok_reps":1,"prefill_tps":0.109,"decode_tps":0.060,"total_tps":0.042,"gemv_ok":0,"gemv_fallback":0,"unplanned_fallback":0,"planned_cpu_ops":0,"planned_gpu_ops":0,"moe_router_ms":0.000,"moe_router_calls":0,"moe_expert_ms":0.000,"moe_expert_calls":0,"cancel_after":0,"cancelled":false,"stop_reason":"COMPLETED","result":"PASS"}
+[Deep2Engine] Unloading model...
+[Deep2Engine] Model unloaded.
+[MARS] Shutdown complete. Total allocated: 517.67 MB, Total freed: 517.67 MB
+[Deep2Engine] MARS shutdown complete
+[ElasticResidencyManager] Scheduler thread exiting
+[ElasticResidencyManager] Shutdown complete
+[ResidencyManager] Shutdown complete

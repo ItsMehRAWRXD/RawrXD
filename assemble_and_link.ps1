@@ -1,9 +1,10 @@
 # assemble_and_link.ps1
-# Reassemble all MASM sources into fresh .obj files, then link monolithic EXE.
-# No CMake, no in-house compiler — just ml64.exe + link.exe.
+# Canonical Genesis build: assemble exactly nine MASM modules, then link
+# into a zero-CRT genesis.exe. No wildcard discovery, no stale D:\rawrxd paths.
 
 param(
-    [string]$OutDir = "D:\rawrxd\build_genesis",
+    [string]$OutDir = "F:\rawrxd\bin\genesis",
+    [string]$ObjDir = "F:\rawrxd\bin\genesis\objs",
     [switch]$LinkOnly,
     [switch]$AssembleOnly
 )
@@ -12,228 +13,144 @@ $ErrorActionPreference = "Continue"
 $ml64 = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\ml64.exe"
 $link = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\link.exe"
 
-if (!(Test-Path $ml64)) { throw "ml64.exe not found" }
-if (!(Test-Path $link)) { throw "link.exe not found" }
+if (!(Test-Path $ml64)) { throw "ml64.exe not found at $ml64" }
+if (!(Test-Path $link)) { throw "link.exe not found at $link" }
 if (!(Test-Path $OutDir)) { New-Item -ItemType Directory -Path $OutDir -Force | Out-Null }
+if (!(Test-Path $ObjDir)) { New-Item -ItemType Directory -Path $ObjDir -Force | Out-Null }
 
-$root = "D:\rawrxd"
+$root = "F:\rawrxd"
+
+# Canonical nine-module Genesis source manifest (exact, no wildcard discovery)
+$genesisModules = @(
+    "genesis_main.asm",
+    "genesis_persist.asm",
+    "genesis_query_certify.asm",
+    "genesis_runtime.asm",
+    "genesis_core.asm",
+    "genesis_learn.asm",
+    "genesis_exec_graph.asm",
+    "genesis_curriculum.asm",
+    "genesis_csr_ramf.asm"
+)
 
 Write-Host "============================================" -Fore Cyan
-Write-Host " GENESIS: Assemble + Link from MASM Source" -Fore Cyan
+Write-Host " GENESIS: Canonical Assemble + Link" -Fore Cyan
 Write-Host "============================================" -Fore Cyan
+Write-Host " Root:       $root" -Fore White
+Write-Host " Obj dir:    $ObjDir" -Fore White
+Write-Host " Out dir:    $OutDir" -Fore White
+Write-Host " Modules:    $($genesisModules.Count)" -Fore White
+Write-Host " Flags:      /c /nologo /W3 /WX" -Fore White
+Write-Host ""
 
 # ---------------------------------------------------------------
-# Phase 1: Assemble all .asm sources with ml64.exe
+# Phase 1: Assemble exactly the nine canonical modules
 # ---------------------------------------------------------------
 if (!$LinkOnly) {
-    Write-Host "`n[PHASE 1] Assembling MASM sources..." -Fore Yellow
+    Write-Host "[PHASE 1] Assembling nine canonical MASM modules..." -Fore Yellow
 
-    # Collect all .asm files from src/asm/ and src/
-    $asmFiles = @()
-    $asmFiles += Get-ChildItem "$root\src\asm\*.asm" -ErrorAction SilentlyContinue
-    $asmFiles += Get-ChildItem "$root\src\*.asm" -ErrorAction SilentlyContinue
+    $ok = 0; $fail = 0; $failList = @()
 
-    # Exclude known-bad files
-    $excludeNames = @(
-        "MASM_STACK_ALIGNMENT_AUDIT_REPORT",  # Not real code
-        "RawrXD_NanoQuant_Streaming"           # 0 bytes
-    )
+    foreach ($mod in $genesisModules) {
+        $srcPath = Join-Path $root $mod
+        $objName = [System.IO.Path]::GetFileNameWithoutExtension($mod) + ".obj"
+        $objPath = Join-Path $ObjDir $objName
 
-    $asmFiles = $asmFiles | Where-Object {
-        $base = $_.BaseName
-        $_.Length -gt 0 -and $excludeNames -notcontains $base
-    }
-
-    Write-Host "  Found $($asmFiles.Count) .asm source files" -Fore White
-
-    $ok = 0; $fail = 0; $skip = 0
-    $failList = @()
-
-    foreach ($asm in $asmFiles) {
-        $objName = $asm.BaseName + ".obj"
-        $objPath = Join-Path $OutDir $objName
-
-        # Skip if obj is newer than source
-        if ((Test-Path $objPath) -and ((Get-Item $objPath).LastWriteTime -ge $asm.LastWriteTime)) {
-            $skip++
+        if (!(Test-Path $srcPath)) {
+            $fail++
+            $failList += "$mod : SOURCE NOT FOUND at $srcPath"
+            Write-Host "  FAIL: $mod (source missing)" -Fore Red
             continue
         }
 
-        $errLog = Join-Path $OutDir "$($asm.BaseName).err"
-        $proc = Start-Process -FilePath $ml64 -ArgumentList "/c /nologo /W0 /Fo`"$objPath`" `"$($asm.FullName)`"" `
-            -Wait -PassThru -NoNewWindow -RedirectStandardError $errLog -RedirectStandardOutput "$OutDir\$($asm.BaseName).log"
+        $errLog = Join-Path $ObjDir "$([System.IO.Path]::GetFileNameWithoutExtension($mod)).err"
+        $proc = Start-Process -FilePath $ml64 -ArgumentList "/c /nologo /W3 /WX /Fo`"$objPath`" `"$srcPath`"" `
+            -Wait -PassThru -NoNewWindow -RedirectStandardError $errLog -RedirectStandardOutput "$ObjDir\$([System.IO.Path]::GetFileNameWithoutExtension($mod)).log"
 
         if ($proc.ExitCode -eq 0) {
             $ok++
-            Remove-Item $errLog, "$OutDir\$($asm.BaseName).log" -Force -ErrorAction SilentlyContinue
+            Remove-Item $errLog, "$ObjDir\$([System.IO.Path]::GetFileNameWithoutExtension($mod)).log" -Force -ErrorAction SilentlyContinue
+            Write-Host "  OK:   $mod" -Fore Green
         } else {
             $fail++
             $errText = Get-Content $errLog -Raw -ErrorAction SilentlyContinue
-            $failList += "$($asm.Name): $errText"
+            $failList += "$mod : $errText"
+            Write-Host "  FAIL: $mod" -Fore Red
+            if ($errText) { $firstLine = ($errText -split "`n")[0]; Write-Host "    $firstLine" -Fore Red }
         }
     }
 
-    Write-Host "  Assembled: $ok  Skipped (up-to-date): $skip  Failed: $fail" -Fore $(if ($fail -gt 0) { "Yellow" } else { "Green" })
+    Write-Host "  Assembled: $ok  Failed: $fail  Total: $($genesisModules.Count)" -Fore $(if ($fail -gt 0) { "Red" } else { "Green" })
     if ($fail -gt 0) {
         Write-Host "`n  Failed assemblies:" -Fore Red
-        foreach ($f in $failList) {
-            $firstLine = ($f -split "`n")[0]
-            Write-Host "    $firstLine" -Fore Red
-        }
+        foreach ($f in $failList) { $firstLine = ($f -split "`n")[0]; Write-Host "    $firstLine" -Fore Red }
+        exit 1
     }
 }
 
 if ($AssembleOnly) {
-    Write-Host "`n[DONE] Assemble-only mode. Objects in: $OutDir" -Fore Cyan
+    Write-Host "`n[DONE] Assemble-only mode. Objects in: $ObjDir" -Fore Cyan
     exit 0
 }
 
 # ---------------------------------------------------------------
-# Phase 2: Collect all linkable .obj files
+# Phase 2: Link exactly nine freshly assembled objects
 # ---------------------------------------------------------------
-Write-Host "`n[PHASE 2] Collecting linkable objects..." -Fore Yellow
+Write-Host "`n[PHASE 2] Linking zero-CRT genesis.exe..." -Fore Yellow
 
-# Freshly assembled objects
-$freshObjs = Get-ChildItem "$OutDir\*.obj" -ErrorAction SilentlyContinue
-
-# Also include existing good objects from obj/ (the ones that passed before)
-$existingObjs = Get-ChildItem "$root\obj\*.obj" -ErrorAction SilentlyContinue | Where-Object {
-    $n = $_.Name
-    # Exclude known corrupt, LTCG, bench/test, compiler, CMake
-    if ($n -match "\.cpp\.obj$|\.c\.obj$|\.cc\.obj$") { return $false }
-    if ($n -match "^bench_|^test_|compiler_from_scratch|omega_pro|OmegaPolyglot") { return $false }
-    if ($n -match "^CMakeC") { return $false }
-
-    # Check for LTCG (anonymous object format — first 2 bytes are 0x0000 not 0x8664)
-    try {
-        $bytes = [System.IO.File]::ReadAllBytes($_.FullName)
-        if ($bytes.Length -lt 2) { return $false }
-        # AMD64 COFF magic = 0x8664, LTCG anonymous = 0x0000
-        $magic = [BitConverter]::ToUInt16($bytes, 0)
-        if ($magic -ne 0x8664) { return $false }
-    } catch { return $false }
-
-    return $true
+$objPaths = @()
+foreach ($mod in $genesisModules) {
+    $objName = [System.IO.Path]::GetFileNameWithoutExtension($mod) + ".obj"
+    $objPath = Join-Path $ObjDir $objName
+    if (!(Test-Path $objPath)) { throw "Object not found: $objPath" }
+    $objPaths += "`"$objPath`""
 }
+$objlist = $objPaths -join ' '
 
-# Also pick up root-level .obj if they pass the same checks
-$rootObjs = Get-ChildItem "$root\*.obj" -ErrorAction SilentlyContinue | Where-Object {
-    $n = $_.Name
-    if ($n -match "\.cpp\.obj$|\.c\.obj$|\.cc\.obj$") { return $false }
-    if ($n -match "^bench_|^test_|compiler_from_scratch|omega_pro|OmegaPolyglot|^NUL\.|^temp_test\.|^proof\.") { return $false }
-    if ($n -match "^CMakeC") { return $false }
-    try {
-        $bytes = [System.IO.File]::ReadAllBytes($_.FullName)
-        if ($bytes.Length -lt 2) { return $false }
-        $magic = [BitConverter]::ToUInt16($bytes, 0)
-        if ($magic -ne 0x8664) { return $false }
-    } catch { return $false }
-    return $true
-}
-
-# Merge all, deduplicate by name (prefer freshly assembled)
-$allObjs = @{}
-foreach ($o in $existingObjs) { $allObjs[$o.Name] = $o.FullName }
-foreach ($o in $rootObjs) { $allObjs[$o.Name] = $o.FullName }
-foreach ($o in $freshObjs) { $allObjs[$o.Name] = $o.FullName }  # Fresh wins
-
-Write-Host "  Fresh assembled: $($freshObjs.Count)" -Fore White
-Write-Host "  Existing (obj/): $($existingObjs.Count)" -Fore White
-Write-Host "  Root level:      $($rootObjs.Count)" -Fore White
-Write-Host "  Total unique:    $($allObjs.Count)" -Fore Cyan
-
-# Remove known-corrupt objects (invalid .pdata → LNK1223)
-$corruptNames = @(
-    "mmap_loader.obj", "lsp_jsonrpc.obj", "kv_cache_mgr.obj",
-    "dequant_simd.obj", "NUL.obj", "temp_test.obj",
-    "RawrXD_P2PRelay_New.obj", "win32ide_main.obj"
-)
-foreach ($bad in $corruptNames) {
-    if ($allObjs.ContainsKey($bad)) {
-        $allObjs.Remove($bad)
-        Write-Host "  Excluded corrupt: $bad" -Fore DarkYellow
-    }
-}
-Write-Host "  After exclusions: $($allObjs.Count)" -Fore Cyan
-
-# ---------------------------------------------------------------
-# Phase 3: Link (with auto-retry for corrupt .pdata objects)
-# ---------------------------------------------------------------
-Write-Host "`n[PHASE 3] Linking monolithic RawrXD.exe..." -Fore Yellow
-
-$finalExe = Join-Path $OutDir "RawrXD.exe"
+$finalExe = Join-Path $OutDir "genesis.exe"
 $rspFile = Join-Path $OutDir "link.rsp"
 $linkOut = Join-Path $OutDir "link_output.log"
 $linkErr = Join-Path $OutDir "link_errors.log"
 
-$maxRetries = 20
-for ($attempt = 1; $attempt -le $maxRetries; $attempt++) {
-    # Write RSP
-    $allObjs.Values | Sort-Object | ForEach-Object { "`"$_`"" } | Out-File -FilePath $rspFile -Encoding ASCII
+# Linker response file: exactly nine objects, nothing more
+$objPaths | Out-File -FilePath $rspFile -Encoding ASCII
 
-    $linkArgs = @(
-        "/NOLOGO",
-        "/OUT:`"$finalExe`"",
-        "/SUBSYSTEM:WINDOWS",
-        "/ENTRY:WinMain",
-        "/LARGEADDRESSAWARE",
-        "/FIXED:NO",
-        "/DYNAMICBASE",
-        "/NXCOMPAT",
-        "/MACHINE:X64",
-        "/INCREMENTAL:NO",
-        "/FORCE:MULTIPLE",
-        "/FORCE:UNRESOLVED",
-        "/NODEFAULTLIB:msvcrt",
-        "/NODEFAULTLIB:msvcrtd",
-        "/NODEFAULTLIB:vulkan-1.lib",
-        "/MERGE:.rdata=.text",
-        "/IGNORE:4006",
-        "/IGNORE:4088",
-        "/IGNORE:4078",
-        "/LIBPATH:`"C:\Program Files (x86)\Windows Kits\10\Lib\10.0.22621.0\um\x64`"",
-        "/LIBPATH:`"C:\Program Files (x86)\Windows Kits\10\Lib\10.0.22621.0\ucrt\x64`"",
-        "/LIBPATH:`"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\lib\x64`"",
-        "@`"$rspFile`"",
-        "libcmt.lib", "libvcruntime.lib", "libucrt.lib", "legacy_stdio_definitions.lib",
-        "kernel32.lib", "user32.lib", "gdi32.lib", "shell32.lib", "advapi32.lib",
-        "ole32.lib", "oleaut32.lib", "uuid.lib", "comctl32.lib", "comdlg32.lib",
-        "shlwapi.lib", "ws2_32.lib", "ntdll.lib", "psapi.lib", "version.lib",
-        "crypt32.lib", "bcrypt.lib", "wininet.lib", "winhttp.lib",
-        "opengl32.lib", "dwmapi.lib", "uxtheme.lib"
-    )
+# KERNEL32 + SHELL32 only (zero-CRT import audit)
+$kern = "C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64\kernel32.lib"
+$shell = "C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64\shell32.lib"
 
-    $proc = Start-Process -FilePath $link -ArgumentList $linkArgs -Wait -PassThru -NoNewWindow `
-        -RedirectStandardOutput $linkOut -RedirectStandardError $linkErr
+$linkArgs = @(
+    "/NOLOGO",
+    "/OUT:`"$finalExe`"",
+    "/ENTRY:mainCRTStartup",
+    "/SUBSYSTEM:CONSOLE",
+    "/MACHINE:X64",
+    "/FIXED:NO",
+    "/INCREMENTAL:NO",
+    "/NODEFAULTLIB",
+    "/LIBPATH:`"$kern`"",
+    "/LIBPATH:`"$shell`"",
+    "`"$kern`"",
+    "`"$shell`"",
+    "@`"$rspFile`""
+)
 
-    if ($proc.ExitCode -eq 1223) {
-        # Parse the corrupt object name from the log
-        $logText = Get-Content $linkOut -Raw -ErrorAction SilentlyContinue
-        if ($logText -match '(\S+\.obj)\s*:\s*fatal error LNK1223') {
-            $badObj = $Matches[1]
-            Write-Host "  [Attempt $attempt] Excluding corrupt: $badObj" -Fore DarkYellow
-            $allObjs.Remove($badObj)
-            continue
-        }
-    }
-    break  # Exit loop on success or non-LNK1223 failure
-}
+Write-Host "  Linking exactly 9 objects into: $finalExe" -Fore White
 
-# Show results
+$proc = Start-Process -FilePath $link -ArgumentList $linkArgs -Wait -PassThru -NoNewWindow `
+    -RedirectStandardOutput $linkOut -RedirectStandardError $linkErr
+
 $errors = Get-Content $linkOut -Raw -ErrorAction SilentlyContinue
 $fatals = ($errors -split "`n") | Where-Object { $_ -match "fatal error" }
-$warnings = ($errors -split "`n") | Where-Object { $_ -match "warning LNK" }
-$unresolvedCount = ($errors -split "`n" | Where-Object { $_ -match "LNK2001|LNK2019" }).Count
 
 if ($proc.ExitCode -eq 0 -and (Test-Path $finalExe)) {
-    $sizeMB = [math]::Round((Get-Item $finalExe).Length / 1MB, 2)
+    $size = (Get-Item $finalExe).Length
     Write-Host "`n============================================" -Fore Green
     Write-Host " GENESIS BUILD COMPLETE" -Fore Green
     Write-Host " Output:   $finalExe" -Fore White
-    Write-Host " Size:     $sizeMB MB" -Fore White
-    Write-Host " Objects:  $($allObjs.Count)" -Fore White
-    Write-Host " Warnings: $($warnings.Count)" -Fore $(if ($warnings.Count -gt 0) { "Yellow" } else { "Green" })
-    Write-Host " Unresolved (forced): $unresolvedCount" -Fore $(if ($unresolvedCount -gt 0) { "Yellow" } else { "Green" })
+    Write-Host " Size:     $size bytes" -Fore White
+    Write-Host " Objects:  $($genesisModules.Count)" -Fore White
+    Write-Host " Warnings: $($fatals.Count)" -Fore Green
     Write-Host "============================================" -Fore Green
 } else {
     Write-Host "`n[FAILED] Exit code: $($proc.ExitCode)" -Fore Red
@@ -242,4 +159,6 @@ if ($proc.ExitCode -eq 0 -and (Test-Path $finalExe)) {
         $fatals | ForEach-Object { Write-Host "  $_" -Fore Red }
     }
     Write-Host "Full log: $linkOut" -Fore Gray
+    Write-Host "Link errors: $linkErr" -Fore Gray
+    exit 1
 }

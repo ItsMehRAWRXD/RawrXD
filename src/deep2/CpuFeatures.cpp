@@ -34,7 +34,15 @@ extern "C" int Deep2_HasAVX2() {
     unsigned int v[4] = {};
     return cpuid_leaf(1, 0, v) && os_avx_enabled(v[2]) && cpuid_leaf(7, 0, v) && (v[1] & (1u << 5)) ? 1 : 0;
 }
+extern "C" int Deep2_HasFMA() {
+    unsigned int v[4] = {};
+    return cpuid_leaf(1, 0, v) && os_avx_enabled(v[2]) && (v[2] & (1u << 12)) ? 1 : 0;
+}
 extern "C" int Deep2_HasAVX512() {
     unsigned int v[4] = {};
-    return cpuid_leaf(1, 0, v) && os_avx_enabled(v[2]) && cpuid_leaf(7, 0, v) && (v[1] & (1u << 16)) ? 1 : 0;
+    if (!cpuid_leaf(1, 0, v) || !os_avx_enabled(v[2])) return 0;
+    if (!cpuid_leaf(7, 0, v)) return 0;
+    const unsigned int ebx = v[1];
+    return (ebx & (1u << 16)) && (ebx & (1u << 17)) &&
+           (ebx & (1u << 30)) && (ebx & (1u << 31)) && Deep2_HasFMA();
 }

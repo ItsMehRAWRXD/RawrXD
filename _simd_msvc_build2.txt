@@ -1,0 +1,655 @@
+MSBuild version 17.14.51+25f168cee for .NET Framework
+
+  Checking File Globs
+  1>Checking Build System
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  ggml-base.vcxproj -> F:\rawrxd\_simd_msvc\3rdparty\ggml\src\Release\ggml-base.lib
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  rawrxd_compression_core.vcxproj -> F:\rawrxd\_simd_msvc\Release\rawrxd_compression_core.lib
+  ggml-cpu.vcxproj -> F:\rawrxd\_simd_msvc\3rdparty\ggml\src\Release\ggml-cpu.lib
+  1>Performing build step for 'vulkan-shaders-gen'
+  MSBuild version 17.14.51+25f168cee for .NET Framework
+  
+    vulkan-shaders-gen.vcxproj -> F:\rawrxd\_simd_msvc\3rdparty\ggml\src\ggml-vulkan\vulkan-shaders-gen-prefix\src\vulkan-shaders-gen-build\Release\vulkan-shaders-gen.exe
+  Performing install step for 'vulkan-shaders-gen'
+  -- Up-to-date: F:/rawrxd/_simd_msvc/Release/vulkan-shaders-gen.exe
+  Completed 'vulkan-shaders-gen'
+  ggml-vulkan.vcxproj -> F:\rawrxd\_simd_msvc\3rdparty\ggml\src\ggml-vulkan\Release\ggml-vulkan.lib
+  ggml.vcxproj -> F:\rawrxd\_simd_msvc\3rdparty\ggml\src\Release\ggml.lib
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  deep2_parity_trace.cpp
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(265,63): warning C4100: 'position': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../tools/deep2_parity_trace.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(299,65): warning C4100: 'position': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../tools/deep2_parity_trace.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(299,45): warning C4100: 'token_index': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../tools/deep2_parity_trace.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(299,25): warning C4100: 'output_size': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../tools/deep2_parity_trace.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(298,69): warning C4100: 'input_name': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../tools/deep2_parity_trace.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(298,37): warning C4100: 'weight_name': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../tools/deep2_parity_trace.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(297,66): warning C4100: 'op_name': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../tools/deep2_parity_trace.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(297,40): warning C4100: 'block': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../tools/deep2_parity_trace.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(297,28): warning C4100: 'op': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../tools/deep2_parity_trace.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(364,40): warning C4100: 'bytes': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../tools/deep2_parity_trace.cpp')
+  
+F:\rawrxd\tools\deep2_parity_trace.cpp(56,20): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\tools\deep2_parity_trace.cpp(59,84): warning C4996: 'strerror': This function or variable may be unsafe. Consider using strerror_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\tools\deep2_parity_trace.cpp(389,26): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\tools\deep2_parity_trace.cpp(526,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  runtime_graph_executor.cpp
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(265,63): warning C4100: 'position': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/runtime_graph_executor.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(299,65): warning C4100: 'position': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/runtime_graph_executor.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(299,45): warning C4100: 'token_index': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/runtime_graph_executor.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(299,25): warning C4100: 'output_size': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/runtime_graph_executor.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(298,69): warning C4100: 'input_name': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/runtime_graph_executor.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(298,37): warning C4100: 'weight_name': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/runtime_graph_executor.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(297,66): warning C4100: 'op_name': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/runtime_graph_executor.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(297,40): warning C4100: 'block': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/runtime_graph_executor.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(297,28): warning C4100: 'op': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/runtime_graph_executor.cpp')
+  
+F:\rawrxd\src\deep2\deep2_execution_trace.hpp(364,40): warning C4100: 'bytes': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/runtime_graph_executor.cpp')
+  
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(131,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1019,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1054,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1257,36): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1259,37): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1367,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1392,22): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1473,45): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1487,46): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1539,25): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1598,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1617,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1652,22): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1675,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1700,29): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1718,33): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1767,22): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1800,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2601,37): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2781,25): warning C4457: declaration of 'k' hides function parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+      F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1889,54):
+      see declaration of 'k'
+  
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1896,39): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1900,34): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1925,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(1988,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2194,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2239,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2325,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2385,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2409,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2454,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2462,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2470,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2566,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2575,45): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2595,36): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2635,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2660,39): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2665,33): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2680,39): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2685,33): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2695,39): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2698,34): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2731,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2751,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2801,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2858,23): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2902,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(2942,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3022,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3138,33): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3964,30): warning C4189: 'cos': local variable is initialized but not referenced [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3123,35): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3125,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3132,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3168,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3269,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3322,44): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3458,41): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3629,51): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3653,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3668,33): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3714,43): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3769,52): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3912,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3984,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(4426,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(4896,42): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5223,17): warning C4458: declaration of 'dot_batch_last_out_slot_' hides class member [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+      F:\rawrxd\src\deep2\runtime_graph_executor.hpp(612,17):
+      see declaration of 'RawrXD::Deep2::RuntimeGraph::Executor::dot_batch_last_out_slot_'
+  
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5547,50): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5086,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5097,31): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5161,15): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5162,15): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5163,15): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5164,49): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5170,38): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5224,33): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5327,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5336,22): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5372,48): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5374,49): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5379,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5409,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5443,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5527,51): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5533,45): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5542,50): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5566,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5590,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5599,37): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5600,37): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5608,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5677,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5682,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5746,51): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5750,46): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5791,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5811,48): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5818,45): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5831,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5843,51): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5847,46): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5914,51): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5917,46): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5944,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5968,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5986,49): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5988,50): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(5994,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6000,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6028,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6047,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6111,42): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6130,28): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6364,33): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6308,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6352,35): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6354,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6383,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6428,22): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6485,39): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6490,33): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6572,35): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6625,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(6771,29): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\runtime_graph_executor.cpp(3049,13): warning C4505: 'RawrXD::Deep2::RuntimeGraph::DequantRange': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  vulkan_fence_guard.cpp
+  QuantKernelRegistry.cpp
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(532,22): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(888,20): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(889,20): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(993,20): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(994,20): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1289,19): warning C4456: declaration of 'end' hides previous local declaration [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+      F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1182,24):
+      see declaration of 'end'
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1143,22): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1280,31): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1286,35): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1288,36): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1550,35): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1641,54): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1750,38): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2106,22): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2135,24): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2177,24): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2289,30): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2352,33): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2564,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2411,45): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2663,45): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2857,48): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\QuantKernelRegistry_K.h(385,20): warning C4189: 'q8i': local variable is initialized but not referenced [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\QuantKernelRegistry_K.h(345,20): warning C4189: 'hm': local variable is initialized but not referenced [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\QuantKernelRegistry_K.h(344,20): warning C4189: 'q4': local variable is initialized but not referenced [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(224,27): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(303,12): warning C4100: 'rows': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(401,46): warning C4456: declaration of 'v' hides previous local declaration [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+      F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(383,24):
+      see declaration of 'v'
+      F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(401,46):
+      the template instantiation context (the oldest one first) is
+          F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(410,12):
+          see reference to function template instantiation 'bool Deep2::ReapSelf::DecodeEntropySource<Deep2::ReapSelf::DecodeEntropy::<lambda_1>>(ReadByte,uint32_t,uint8_t *,uint32_t)' being compiled
+          with
+          [
+              ReadByte=Deep2::ReapSelf::DecodeEntropy::<lambda_1>
+          ]
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2094,73): warning C4244: '=': conversion from 'uint32_t' to 'uint8_t', possible loss of data [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+      F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2094,73):
+      the template instantiation context (the oldest one first) is
+          F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2100,16):
+          see reference to function template instantiation 'bool Deep2::ReapSelf::PackageReader::sha256Source<Deep2::ReapSelf::PackageReader::sha256::<lambda_1>>(Read,uint64_t,uint8_t [])' being compiled
+          with
+          [
+              Read=Deep2::ReapSelf::PackageReader::sha256::<lambda_1>
+          ]
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2094,94): warning C4244: '=': conversion from 'uint32_t' to 'uint8_t', possible loss of data [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2094,113): warning C4244: '=': conversion from 'uint32_t' to 'uint8_t', possible loss of data [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\QuantKernelRegistry_K.h(502,14): warning C4505: 'vec_dot_kquant': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/QuantKernelRegistry.cpp')
+  
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(204,13): warning C4505: 'Deep2::gemv_q4_k_masm': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(218,13): warning C4505: 'Deep2::gemv_q2_k_masm': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(239,13): warning C4505: 'Deep2::gemv_q3_k_masm': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(251,13): warning C4505: 'Deep2::gemv_q4_0_masm': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(275,13): warning C4505: 'Deep2::gemv_q8_0_masm': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(287,13): warning C4505: 'Deep2::gemv_q5_k_masm': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(299,13): warning C4505: 'Deep2::gemv_q6_k_masm': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(559,13): warning C4505: 'Deep2::quantize_row_q8_K': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(590,14): warning C4505: 'Deep2::vec_dot_q4_K_q8_K': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(856,14): warning C4505: 'Deep2::vec_dot_q6_K_q8_K': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(1104,33): warning C4505: 'Deep2::gemv_f16_avx512': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(1132,33): warning C4505: 'Deep2::gemv_q4_k_avx512': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(1142,33): warning C4505: 'Deep2::gemv_q8_0_avx512': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(1225,31): warning C4505: 'Deep2::gemv_f16_avx2': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\QuantKernelRegistry.cpp(1303,31): warning C4505: 'Deep2::gemv_q4_k_avx2': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  asm_stubs.cpp
+F:\rawrxd\src\deep2\asm_stubs.cpp(169,69): warning C4100: 'scales': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\asm_stubs.cpp(201,66): warning C4100: 'scales': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\asm_stubs.cpp(169,13): warning C4505: 'Dequant_NVFP4_AVX2': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\asm_stubs.cpp(201,13): warning C4505: 'NVFP4_GEMV_AVX2': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  op_linear.cpp
+  op_gdn.cpp
+F:\rawrxd\src\deep2\op_gdn.cpp(156,18): warning C4189: 'HkPerHv': local variable is initialized but not referenced [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\op_gdn.cpp(239,51): warning C4100: 'norm': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\op_gdn.cpp(238,51): warning C4100: 'dt_bias': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\op_gdn.cpp(237,51): warning C4100: 'a_log': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\op_gdn.cpp(236,51): warning C4100: 'gate': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  universal_gguf.cpp
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(532,22): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(888,20): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(889,20): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(993,20): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(994,20): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1289,19): warning C4456: declaration of 'end' hides previous local declaration [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+      F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1182,24):
+      see declaration of 'end'
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1143,22): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1280,31): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1286,35): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1288,36): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1550,35): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1641,54): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(1750,38): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2106,22): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2135,24): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2177,24): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2289,30): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2352,33): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2564,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2411,45): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2663,45): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2857,48): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\modelgenie\universal_gguf.cpp(747,55): warning C4244: '=': conversion from 'double' to 'uint64_t', possible loss of data [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\modelgenie\universal_gguf.cpp(949,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\modelgenie\universal_gguf.cpp(1530,36): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\modelgenie\universal_gguf.cpp(1641,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(401,46): warning C4456: declaration of 'v' hides previous local declaration [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+      F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(383,24):
+      see declaration of 'v'
+      F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(401,46):
+      the template instantiation context (the oldest one first) is
+          F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(410,12):
+          see reference to function template instantiation 'bool Deep2::ReapSelf::DecodeEntropySource<Deep2::ReapSelf::DecodeEntropy::<lambda_1>>(ReadByte,uint32_t,uint8_t *,uint32_t)' being compiled
+          with
+          [
+              ReadByte=Deep2::ReapSelf::DecodeEntropy::<lambda_1>
+          ]
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2094,73): warning C4244: '=': conversion from 'uint32_t' to 'uint8_t', possible loss of data [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+      F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2094,73):
+      the template instantiation context (the oldest one first) is
+          F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2100,16):
+          see reference to function template instantiation 'bool Deep2::ReapSelf::PackageReader::sha256Source<Deep2::ReapSelf::PackageReader::sha256::<lambda_1>>(Read,uint64_t,uint8_t [])' being compiled
+          with
+          [
+              Read=Deep2::ReapSelf::PackageReader::sha256::<lambda_1>
+          ]
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2094,94): warning C4244: '=': conversion from 'uint32_t' to 'uint8_t', possible loss of data [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+F:\rawrxd\src\deep2\ReapSelfContainedCodec.hpp(2094,113): warning C4244: '=': conversion from 'uint32_t' to 'uint8_t', possible loss of data [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/modelgenie/universal_gguf.cpp')
+  
+  generic_vulkan_matmul.cpp
+F:\rawrxd\src\deep2\generic_vulkan_matmul.cpp(217,40): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  quant_dot_dispatch.cpp
+F:\rawrxd\src\deep2\quant_dot_dispatch.cpp(157,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\quant_dot_dispatch.cpp(161,5): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\quant_dot_dispatch.cpp(202,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\quant_dot_dispatch.cpp(214,9): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\quant_dot_dispatch.cpp(217,5): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\quant_dot_dispatch.cpp(257,9): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\quant_dot_dispatch.cpp(267,5): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\quant_dot_dispatch.cpp(819,35): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\quant_dot_dispatch.cpp(713,42): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\quant_dot_dispatch.cpp(714,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\quant_dot_dispatch.cpp(904,65): warning C4101: 'e': unreferenced local variable [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\quant_dot_dispatch.cpp(946,69): warning C4101: 'e': unreferenced local variable [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  GpuDeviceLostReset.cpp
+F:\rawrxd\src\deep2\lavapath\GpuDeviceLostReset.cpp(14,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\lavapath\GpuDeviceLostReset.cpp(19,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\lavapath\GpuDeviceLostReset.cpp(27,29): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  GpuDeviceLostReset_Vk.cpp
+  vulkan_compute_attn.cpp
+F:\rawrxd\src\vulkan_compute_attn.cpp(92,31): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute_attn.cpp(321,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  streaming_gguf_loader.cpp
+F:\rawrxd\src\streaming_gguf_loader.cpp(17,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  gguf_loader.cpp
+  gguf_vocab_resolver.cpp
+F:\rawrxd\src\gguf_vocab_resolver.cpp(166,47): warning C4100: 'metadata': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  Diagnostics.cpp
+  input_sanitizer.cpp
+  MoEPlaceLiveCounters.cpp
+F:\rawrxd\src\deep2\lavapath\DualStickImbalance_Det.hpp(19,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/MoEPlaceLiveCounters.cpp')
+  
+F:\rawrxd\src\deep2\lavapath\DualStickImbalance_Det.hpp(23,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/MoEPlaceLiveCounters.cpp')
+  
+F:\rawrxd\src\deep2\lavapath\DualStickImbalance_Det.hpp(25,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/MoEPlaceLiveCounters.cpp')
+  
+  Generating Code...
+cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  vulkan_compute.cpp
+F:\rawrxd\src\core\log_toggle.hpp(39,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/vulkan_compute.cpp')
+  
+F:\rawrxd\src\telemetry\RawrxdPerfV1.hpp(152,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/vulkan_compute.cpp')
+  
+F:\rawrxd\src\telemetry\RawrxdPerfV1.hpp(153,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/vulkan_compute.cpp')
+  
+F:\rawrxd\src\telemetry\RawrxdPerfV1.hpp(154,31): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/vulkan_compute.cpp')
+  
+F:\rawrxd\src\telemetry\RawrxdPerfV1.hpp(179,22): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/deep2/vulkan_compute.cpp')
+  
+F:\rawrxd\src\deep2\vulkan_compute.cpp(71,26): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(686,32): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(1070,28): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(1073,25): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(1112,37): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(1439,36): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(1835,29): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(3384,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(3401,40): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(3741,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(3629,29): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(3657,33): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(3667,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(4042,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(4288,32): warning C4456: declaration of 'lane' hides previous local declaration [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+      F:\rawrxd\src\deep2\vulkan_compute.cpp(4269,22):
+      see declaration of 'lane'
+  
+F:\rawrxd\src\deep2\vulkan_compute.cpp(4383,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(5168,73): warning C4100: 'maxSeq': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(5168,58): warning C4100: 'rope': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(5168,43): warning C4100: 'nope': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(5293,51): warning C4100: 'layer': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(5468,24): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(6173,44): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(6437,41): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(6708,22): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(6722,36): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(6754,37): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(6778,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(6807,35): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(6844,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(7058,38): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(7059,35): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(7064,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(7086,22): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(7204,22): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(7453,24): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(7642,25): warning C4456: declaration of 'g' hides previous local declaration [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+      F:\rawrxd\src\deep2\vulkan_compute.cpp(7619,16):
+      see declaration of 'g'
+  
+F:\rawrxd\src\deep2\vulkan_compute.cpp(7643,25): warning C4456: declaration of 'u' hides previous local declaration [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+      F:\rawrxd\src\deep2\vulkan_compute.cpp(7620,16):
+      see declaration of 'u'
+  
+F:\rawrxd\src\deep2\vulkan_compute.cpp(7684,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(8431,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(9919,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(11033,43): warning C4100: 'epoch': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(12104,29): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(12493,29): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(12680,40): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(12685,22): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(12709,29): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(13161,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\deep2\vulkan_compute.cpp(13291,21): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  vulkan_compute.cpp
+F:\rawrxd\src\telemetry\RawrxdPerfV1.hpp(152,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/vulkan_compute.cpp')
+  
+F:\rawrxd\src\telemetry\RawrxdPerfV1.hpp(153,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/vulkan_compute.cpp')
+  
+F:\rawrxd\src\telemetry\RawrxdPerfV1.hpp(154,31): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/vulkan_compute.cpp')
+  
+F:\rawrxd\src\telemetry\RawrxdPerfV1.hpp(179,22): warning C4996: 'fopen': This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  (compiling source file '../src/vulkan_compute.cpp')
+  
+F:\rawrxd\src\vulkan_compute.cpp(147,24): warning C4267: '=': conversion from 'size_t' to 'int', possible loss of data [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(210,24): warning C4267: '=': conversion from 'size_t' to 'int', possible loss of data [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(611,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(683,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(795,57): warning C4100: 'usage': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(1069,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(1076,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(1083,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(1094,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(1102,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(1110,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(1147,42): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(1608,15): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(1993,9): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2017,5): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2024,9): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2080,18): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2165,5): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2284,5): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2352,5): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2363,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2373,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2389,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2635,5): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2640,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2656,14): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2679,9): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2685,13): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2688,9): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2760,34): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2845,42): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(2926,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(3238,30): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(3440,5): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(3448,32): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(3485,9): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(3538,9): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(3545,5): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(3548,9): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(3554,5): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(3771,5): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(3848,32): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(3849,54): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(4004,94): warning C4100: 'layout': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(4004,56): warning C4100: 'binding_count': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(4011,90): warning C4100: 'descriptor_set': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(4011,65): warning C4100: 'layout': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(4019,65): warning C4100: 'buffer_size': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(4019,50): warning C4100: 'buffer': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(4018,82): warning C4100: 'binding': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\src\vulkan_compute.cpp(4018,57): warning C4100: 'descriptor_set': unreferenced parameter [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-vulkan\ggml-vulkan.cpp(5532): warning C4701: potentially uninitialized local variable 'index' used [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-vulkan\ggml-vulkan.cpp(2974): warning C4701: potentially uninitialized local variable 'l_mmq_wg_denoms_k' used [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-vulkan\ggml-vulkan.cpp(2974): warning C4701: potentially uninitialized local variable 'm_mmq_wg_denoms_k' used [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-vulkan\ggml-vulkan.cpp(2974): warning C4701: potentially uninitialized local variable 's_mmq_wg_denoms_k' used [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-vulkan\ggml-vulkan.cpp(2998): warning C4701: potentially uninitialized local variable 'l_mmqid_wg_denoms' used [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-vulkan\ggml-vulkan.cpp(2998): warning C4701: potentially uninitialized local variable 'm_mmqid_wg_denoms' used [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+F:\rawrxd\3rdparty\ggml\src\ggml-vulkan\ggml-vulkan.cpp(2998): warning C4701: potentially uninitialized local variable 's_mmqid_wg_denoms' used [F:\rawrxd\_simd_msvc\deep2_parity_trace.vcxproj]
+  deep2_parity_trace.vcxproj -> F:\rawrxd\_simd_msvc\bin\Release\deep2_parity_trace.exe

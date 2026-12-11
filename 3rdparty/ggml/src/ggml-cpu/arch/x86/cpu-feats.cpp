@@ -7,10 +7,13 @@
 #endif
 
 #include <cstring>
-#include <vector>
-#include <bitset>
-#include <array>
-#include <string>
+#include <cstdint>
+
+struct ggml_cpu_bitset32 {
+    uint32_t value = 0;
+    bool operator[](size_t bit) const { return (value & (uint32_t(1) << bit)) != 0; }
+    ggml_cpu_bitset32 & operator=(int v) { value = static_cast<uint32_t>(v); return *this; }
+};
 
 // ref: https://cdrdv2-public.intel.com/782156/325383-sdm-vol-2abcd.pdf
 struct cpuid_x86 {
@@ -110,17 +113,18 @@ struct cpuid_x86 {
 #endif
 
     cpuid_x86() {
-        std::array<int, 4> cpui;
-        std::vector<std::array<int, 4>> data;
+        int cpui[4] = {};
+        int data[128][4] = {};
+        int data_count = 0;
 
         // calling __cpuid with 0x0 as the function_id argument
         // gets the number of the highest valid function ID.
-        cpuid(cpui.data(), 0);
+        cpuid(cpui, 0);
         int n_ids = cpui[0];
 
         for (int i = 0; i <= n_ids; ++i) {
-            cpuidex(cpui.data(), i, 0);
-            data.push_back(cpui);
+            cpuidex(cpui, i, 0);
+            if (data_count < 128) { std::memcpy(data[data_count++], cpui, sizeof(cpui)); }
         }
 
         // capture vendor string
@@ -128,10 +132,10 @@ struct cpuid_x86 {
         *reinterpret_cast<int *>(vendor)     = data[0][1];
         *reinterpret_cast<int *>(vendor + 4) = data[0][3];
         *reinterpret_cast<int *>(vendor + 8) = data[0][2];
-        this->vendor = vendor;
-        if (this->vendor == "GenuineIntel") {
+        std::memcpy(this->vendor, vendor, sizeof(this->vendor));
+        if (std::strcmp(this->vendor, "GenuineIntel") == 0) {
             is_intel = true;
-        } else if (this->vendor == "AuthenticAMD") {
+        } else if (std::strcmp(this->vendor, "AuthenticAMD") == 0) {
             is_amd = true;
         }
 
@@ -146,19 +150,20 @@ struct cpuid_x86 {
             f_7_ebx = data[7][1];
             f_7_ecx = data[7][2];
             f_7_edx = data[7][3];
-            cpuidex(cpui.data(), 7, 1);
+            cpuidex(cpui, 7, 1);
             f_7_1_eax = cpui[0];
         }
 
         // calling __cpuid with 0x80000000 as the function_id argument
         // gets the number of the highest valid extended ID.
-        cpuid(cpui.data(), 0x80000000);
+        cpuid(cpui, 0x80000000);
         unsigned int n_ex_ids = cpui[0];
 
-        std::vector<std::array<int, 4>> ext_data;
+        int ext_data[128][4] = {};
+        int ext_data_count = 0;
         for (unsigned int i = 0x80000000; i <= n_ex_ids; ++i) {
-            cpuidex(cpui.data(), i, 0);
-            ext_data.push_back(cpui);
+            cpuidex(cpui, i, 0);
+            if (ext_data_count < 128) { std::memcpy(ext_data[ext_data_count++], cpui, sizeof(cpui)); }
         }
 
         // load bitset with flags for function 0x80000001
@@ -170,25 +175,25 @@ struct cpuid_x86 {
         // interpret CPU brand string if reported
         char brand[0x40] = {};
         if (n_ex_ids >= 0x80000004) {
-            std::memcpy(brand, ext_data[2].data(), sizeof(cpui));
-            std::memcpy(brand + 16, ext_data[3].data(), sizeof(cpui));
-            std::memcpy(brand + 32, ext_data[4].data(), sizeof(cpui));
-            this->brand = brand;
+            std::memcpy(brand, ext_data[2], sizeof(cpui));
+            std::memcpy(brand + 16, ext_data[3], sizeof(cpui));
+            std::memcpy(brand + 32, ext_data[4], sizeof(cpui));
+            std::memcpy(this->brand, brand, sizeof(this->brand));
         }
     }
 
     bool is_intel = false;
     bool is_amd = false;
-    std::string vendor;
-    std::string brand;
-    std::bitset<32> f_1_ecx;
-    std::bitset<32> f_1_edx;
-    std::bitset<32> f_7_ebx;
-    std::bitset<32> f_7_ecx;
-    std::bitset<32> f_7_edx;
-    std::bitset<32> f_7_1_eax;
-    std::bitset<32> f_81_ecx;
-    std::bitset<32> f_81_edx;
+    char vendor[0x20] = {};
+    char brand[0x40] = {};
+    ggml_cpu_bitset32 f_1_ecx;
+    ggml_cpu_bitset32 f_1_edx;
+    ggml_cpu_bitset32 f_7_ebx;
+    ggml_cpu_bitset32 f_7_ecx;
+    ggml_cpu_bitset32 f_7_edx;
+    ggml_cpu_bitset32 f_7_1_eax;
+    ggml_cpu_bitset32 f_81_ecx;
+    ggml_cpu_bitset32 f_81_edx;
 };
 
 #if 0

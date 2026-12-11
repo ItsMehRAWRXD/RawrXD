@@ -1,0 +1,2340 @@
+[Deep2Engine] Initializing production inference engine...
+  Hidden Dim: 4096
+  Num Layers: 32
+  Num Heads: 32
+  Num KV Heads: 32
+  Head Dim: 128
+  Max Seq Len: 4096
+  Use ThreadPool: YES
+  Use KV Cache: YES
+  Use RoPE: YES
+  ThreadPool: 32 threads (auto-detected)
+[Deep2Engine] KV_CACHE_DEFERRED reason=initialize (model not bound)
+[flight] Recorder started: .\gemma3-1b-Q2_K.gguf_flight.jsonl
+[HotPatcher] Initialized - The Bottle is ready (with safety systems)
+[Deep2Engine] HotPatcher initialized - The Bottle is ready
+[QuantKernelRegistry] Q4_K GEMV=00007FF6A65C7F60 dequant=00007FF6A65CAEA0 GetGEMV(12)=00007FF6A65C7F60 match=1
+[QuantKernelRegistry] CPU features: AVX512F=1 AVX512BW=1 AVX512DQ=1 AVX512VNNI=1 AVX2=1 FMA=1 F16C=1
+[QuantKernelRegistry] Registered 20 GEMV kernels, 20 dequant kernels
+[Deep2Engine] Telemetry controller initialized (PCIe stall + bandwidth + residency)
+[Deep2Engine] ENHANCEMENT STACK: ON
+[Deep2Engine] Auto dual-GPU: GPU0=AMD Radeon AI PRO R9700 (32479 MB) GPU1=AMD Radeon RX 7800 XT (16176 MB)
+ELASTIC_DYNAMIC warm=2304MB staged=288MB hot=4608MB la=2 ramAvail=32466MB vram=32479MB L=32 pressure=0
+[ElasticResidencyManager] GhostCache enabled: capacity=16384 entries
+[ElasticResidencyManager] Scheduler thread started
+[ElasticResidencyManager] Initialized: warmCompressed=2304 MB, warmStaged=288 MB, hot=4608 MB, lookahead=2
+[Deep2Engine] ElasticResidencyManager DYNAMIC warm=2304 staged=288 hot=4608 la=2
+[Deep2Engine] CycloneScheduler armed for live generate
+[Deep2Engine] Residency telemetry: ENABLED
+[Deep2Engine] Medusa speculative decoding: ENABLED
+[Deep2Engine] NU fused packing: ENABLED
+[Deep2Engine] Warmup scheduler: ENABLED
+[Deep2Engine] Compressed KV cache: ENABLED (Q8_0)
+[Deep2Engine] NVMe streaming: ENABLED
+[Deep2Engine] Sliding window: ENABLED (size=4096)
+[Deep2Engine] Chamber (SM0-DSP) initialized
+[Deep2Engine] Chamber: ENABLED
+[Deep2Engine] PlasmaGovernor initialized
+[Deep2Engine] PlasmaGovernor: ENABLED
+[Deep2Engine] SovereignOutOfCoreRuntime initialized from ExecutionPolicy (ram=42949672960 vram=12884901888)
+[Deep2Engine] SovereignOutOfCoreRuntime: ENABLED
+[MARS] Initialized: GPU0=32.00 GB, GPU1=16.00 GB
+[Deep2Engine] MARS enabled: GPU0=32.00 GB, GPU1=16.00 GB ownership=mars
+[Deep2Engine] MARS startup active=1 vulkan=0 ownership=mars placement=enabled
+[Deep2Engine] Initializing VAL-000 advanced features...
+[Deep2Engine] Medusa decoder initialized (4 heads)
+[Deep2Engine] NU Fused Packer initialized
+[NVMeStream] Mapped .\gemma3-1b-Q2_K.gguf (0.65 GB)
+[NVMeStream] Max resident: 4.00 GB
+[Deep2Engine] NVMe streaming initialized
+[SlidingWindow] Initialized: window=4096, overlap=512, chunk=2048
+[Deep2Engine] Sliding window initialized (size=4096)
+[Deep2Engine] Advanced features initialization complete
+[Deep2Engine] STACK vk=0 mars=1 elastic=1 cyclone=1 medusa=1 nu=1 warmup=1 ckv=1 nvme=1 slide=1 chamber=1 torus=0 plasma=1 sov=1 prefetch=1 devices=0
+[Deep2Engine] Initialization complete
+[Deep2Engine] Auto dual-GPU: GPU0=AMD Radeon AI PRO R9700 (32479 MB) GPU1=AMD Radeon RX 7800 XT (16176 MB)
+DEEP2_DEVICE_COUNT_DETECTED=3
+DEEP2_DEVICE_COUNT_OPENED=2
+DEEP2_COMPUTE_BACKEND=DUAL_SOVEREIGN
+DEEP2_EXEC_PATH=DUAL_SOVEREIGN
+SHARED_WEIGHT_ARENA=0
+CROSS_GPU_WEIGHT_COPY=0
+CROSS_LANE_SYNC=DEPENDENCIES_ONLY
+DEEP2_EXEC_MODE=5
+DEEP2_GPU_POLICY=6
+DEEP2_PLAN_REASON=auto_dual_gpu_detected
+DEEP2_PRIMARY_INDEX=0
+DEEP2_PRIMARY_STABLE_ID=1002:7551:00000000000167B0
+DEEP2_PRIMARY_NAME=AMD Radeon AI PRO R9700
+DEEP2_DEVICE_0_NAME=AMD Radeon AI PRO R9700
+DEEP2_DEVICE_0_VENDOR=AMD
+DEEP2_DEVICE_0_STABLE_ID=1002:7551:00000000000167B0
+DEEP2_DEVICE_0_VRAM_BYTES=34057322496
+DEEP2_DEVICE_0_SCORE=4294967295
+DEEP2_DEVICE_0_DUTY=COMPUTE_PRIMARY
+DEEP2_DEVICE_0_PROBLEM_CODE=0
+DEEP2_DEVICE_0_HEALTHY=1
+DEEP2_DEVICE_0_RESET_ATTEMPTED=0
+DEEP2_DEVICE_0_RESET_OK=0
+DEEP2_DEVICE_0_RESET_SKIPPED=0
+DEEP2_DEVICE_0_RESET_REQUIRES_ELEVATION=0
+DEEP2_DEVICE_0_ACCESS_DENIED=0
+DEEP2_DEVICE_0_INSTANCE_ID=PCI\VEN_1002&DEV_7551&SUBSYS_E4991DA2&REV_C0\6&8916A45&0&00000009
+DEEP2_DEVICE_1_NAME=AMD Radeon(TM) Graphics
+DEEP2_DEVICE_1_VENDOR=AMD
+DEEP2_DEVICE_1_STABLE_ID=1002:13C0:000000000001BF8C
+DEEP2_DEVICE_1_VRAM_BYTES=2119970816
+DEEP2_DEVICE_1_SCORE=4294967295
+DEEP2_DEVICE_1_DUTY=DETECTED/UNUSED
+DEEP2_DEVICE_1_PROBLEM_CODE=0
+DEEP2_DEVICE_1_HEALTHY=1
+DEEP2_DEVICE_1_RESET_ATTEMPTED=0
+DEEP2_DEVICE_1_RESET_OK=0
+DEEP2_DEVICE_1_RESET_SKIPPED=0
+DEEP2_DEVICE_1_RESET_REQUIRES_ELEVATION=0
+DEEP2_DEVICE_1_ACCESS_DENIED=0
+DEEP2_DEVICE_1_INSTANCE_ID=PCI\VEN_1002&DEV_13C0&SUBSYS_364E1849&REV_E5\4&16012499&0&0041
+DEEP2_DEVICE_2_NAME=AMD Radeon RX 7800 XT
+DEEP2_DEVICE_2_VENDOR=AMD
+DEEP2_DEVICE_2_STABLE_ID=1002:747E:00000000000193CB
+DEEP2_DEVICE_2_VRAM_BYTES=16962633728
+DEEP2_DEVICE_2_SCORE=4294967295
+DEEP2_DEVICE_2_DUTY=COMPUTE_SECONDARY
+DEEP2_DEVICE_2_PROBLEM_CODE=0
+DEEP2_DEVICE_2_HEALTHY=1
+DEEP2_DEVICE_2_RESET_ATTEMPTED=0
+DEEP2_DEVICE_2_RESET_OK=0
+DEEP2_DEVICE_2_RESET_SKIPPED=0
+DEEP2_DEVICE_2_RESET_REQUIRES_ELEVATION=0
+DEEP2_DEVICE_2_ACCESS_DENIED=0
+DEEP2_DEVICE_2_INSTANCE_ID=PCI\VEN_1002&DEV_747E&SUBSYS_53241849&REV_C8\6&2E27FDA8&0&0000000B
+DEEP2_COST_T_BEST=0.000000
+DEEP2_COST_CUT=11
+DEEP2_COST_KEEP=0
+DEEP2_COST_WINNER=SPLIT
+DEEP2_COST_MODEL=PIPELINE_V2
+DEEP2_COST_DUAL_DEVICES_KEPT=2
+DEEP2_COST_SLOT0_LAYERS=0-10
+DEEP2_COST_SLOT1_LAYERS=11-21
+DEEP2_COST_VRAM_GATE=1
+[Deep2Engine] LAYER_EXEC OPEN slot=0 AMD Radeon AI PRO R9700 layers=0-10 kind=GPU
+[Deep2Engine] LAYER_EXEC OPEN slot=1 AMD Radeon RX 7800 XT layers=11-21 kind=GPU
+[Deep2Engine] DUALSTICK_BIND vc0=1 vc1=1 devices=2
+DEEP2_MULTI_GPU_PLAN=ACTIVE
+DEEP2_HYBRID_PLAN=INACTIVE
+DEEP2_DEVICE_OPENED_COUNT=2
+DEEP2_DEVICE_PLANNED_COUNT=2
+DEEP2_DEVICE_EXECUTING_COUNT=0
+DEEP2_LAYERS_EXECUTED=0
+DEEP2_REAL_GPU_LAYER_EXEC=0
+DEEP2_CPU_LAYER_EXEC=0
+DEEP2_REAL_GPU_LAYER_COVERAGE=0
+DEEP2_PLAN_LAYER_COVERAGE=0
+DEEP2_PLAN_DEVICE_COUNT=2
+DEEP2_PLAN_NUM_LAYERS=22
+DEEP2_PLAN_SLOT_0_STABLE_ID=1002:7551:00000000000167B0
+DEEP2_PLAN_SLOT_0_NAME=AMD Radeon AI PRO R9700
+DEEP2_PLAN_SLOT_0_KIND=GPU
+DEEP2_PLAN_SLOT_0_LAYER_RANGE=0-10
+DEEP2_PLAN_SLOT_0_LAYER_EXECS=0
+DEEP2_PLAN_SLOT_0_SCORE=4294967295
+DEEP2_PLAN_SLOT_1_STABLE_ID=1002:747E:00000000000193CB
+DEEP2_PLAN_SLOT_1_NAME=AMD Radeon RX 7800 XT
+DEEP2_PLAN_SLOT_1_KIND=GPU
+DEEP2_PLAN_SLOT_1_LAYER_RANGE=11-21
+DEEP2_PLAN_SLOT_1_LAYER_EXECS=0
+DEEP2_PLAN_SLOT_1_SCORE=4294967295
+DEEP2_LAYER_0_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_0_EXECUTED=0
+DEEP2_LAYER_1_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_1_EXECUTED=0
+DEEP2_LAYER_2_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_2_EXECUTED=0
+DEEP2_LAYER_3_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_3_EXECUTED=0
+DEEP2_LAYER_4_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_4_EXECUTED=0
+DEEP2_LAYER_5_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_5_EXECUTED=0
+DEEP2_LAYER_6_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_6_EXECUTED=0
+DEEP2_LAYER_7_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_7_EXECUTED=0
+DEEP2_LAYER_8_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_8_EXECUTED=0
+DEEP2_LAYER_9_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_9_EXECUTED=0
+DEEP2_LAYER_10_DEVICE=1002:7551:00000000000167B0
+DEEP2_LAYER_10_EXECUTED=0
+DEEP2_LAYER_11_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_11_EXECUTED=0
+DEEP2_LAYER_12_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_12_EXECUTED=0
+DEEP2_LAYER_13_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_13_EXECUTED=0
+DEEP2_LAYER_14_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_14_EXECUTED=0
+DEEP2_LAYER_15_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_15_EXECUTED=0
+DEEP2_LAYER_16_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_16_EXECUTED=0
+DEEP2_LAYER_17_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_17_EXECUTED=0
+DEEP2_LAYER_18_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_18_EXECUTED=0
+DEEP2_LAYER_19_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_19_EXECUTED=0
+DEEP2_LAYER_20_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_20_EXECUTED=0
+DEEP2_LAYER_21_DEVICE=1002:747E:00000000000193CB
+DEEP2_LAYER_21_EXECUTED=0
+[Deep2Engine] MULTI contiguous layers ACTIVE devices=2 strict=0
+[Deep2Engine] Loading model from: .\gemma3-1b-Q2_K.gguf
+[Deep2Engine] ExecutionPolicy OK version=2 sha=policy:d4d9c00b410f6818 mode=1
+[Deep2Engine] Policy VRAM hard=12884901888 streaming=1
+[Deep2Engine] Auto dual-GPU: GPU0=AMD Radeon AI PRO R9700 (32479 MB) GPU1=AMD Radeon RX 7800 XT (16176 MB)
+[Deep2Engine] MODEL_FIT_ADMITTED model=.\gemma3-1b-Q2_K.gguf mode=GPU_SINGLE devices=1 kv_per_token=16848 max_ctx_est=24802
+[Deep2Engine] Multi-shard detected: NO (1 files in .)
+[ReverseHotpatch] === Stage 1: ReverseHop_Discover ===
+[ReverseHotpatch] === Stage 2: ReverseUnlayer_Parse ===
+[ReverseHotpatch] === Stage 3: ReverseUnlayer_Index ===
+[ReverseHotpatch] === Stage 4: ReverseCompute_Graph ===
+[ReverseHotpatch] === Stage 5: ReverseHotpatch_Next ===
+[ReverseHotpatch] === Stage 6: ReverseHop_Verify ===
+[ReverseHotpatch] === Stage 7: ReverseHop_Commit ===
+[ReverseHotpatch] All 7 stages completed. Repairs: 0  Corruptions: 0
+[Deep2Engine] GGUF architecture: 'gemma3'  hidden=1152 layers=26 heads=4 kvHeads=1 inter=6912 vocab=262144
+[Deep2Engine] GEMMA_NUMERIC logitSoftCap=0.0 attnSoftCap=0.0 embedScale=sqrt(hidden) rmsNorm=plain(baked+1) geGlu=1 sandwich=1 swaPattern=6 swaWindow=512 ropeLocal=10000 ropeGlobal=1000000 ropeGlobalScale=1.000
+[Deep2Engine] Context length from metadata: 32768 tokens
+[Deep2Engine] Tokenizer loaded: vocab=262144 bos=2 eos=1 (Spm::encode)
+[Deep2Engine] Layer topology: 26 attention, 0 SSM, 0 unknown of 26 total
+[Deep2Engine] KV cache sized for 26 attention layers (SSM layers excluded)
+[Deep2Engine] headDim post-bind override: was model=288 config=288 -> bound=256 (wq.rows=1024 heads=4)
+[Deep2Engine] HEADDIM_SYNC_POST_BIND config.headDim=256 modelWeights.headDim=256 kvHeads=1
+[Deep2Engine] GEMMA_QK_NORM q=1 bytes=1024 k=1 bytes=1024 attnPost=1 ffnPost=1 ffnNorm=1
+[Deep2Engine] GEMMA_NORM_BAKE meanAbs8=5.156250 rmsNorm=plain w0=5.093750 w1=5.375000 w2=3.875000 w3=5.000000
+[Deep2Engine] Using tied embeddings
+[ResidencyManager] Initialized: maxResidentBytes=20434393497, alignment=4096, granularity=65536
+[Deep2Engine] ResidencyManager initialized: maxResidentBytes=19487 MB
+[ResidencyManager] this=000001FA2B2297F0  Registered 'blk.0.attn_q.weight': shard=0 offset=0 bytes=663552  |  registry_size=1  registeredBytes=663552  zeroOffset=1  maxResidentBytes=20434393497
+[ResidencyManager] this=000001FA2B2297F0  Registered 'blk.9.attn_q.weight': shard=0 offset=0 bytes=663552  |  registry_size=100  registeredBytes=126095616  zeroOffset=100  maxResidentBytes=20434393497
+[ResidencyManager] this=000001FA2B2297F0  Registered 'blk.18.attn_k.weight': shard=0 offset=0 bytes=165888  |  registry_size=200  registeredBytes=251693568  zeroOffset=200  maxResidentBytes=20434393497
+[Deep2Engine] ResidencyManager: this=000001FA2B2297F0  registered=288 tensors  bytes=683228160  max=20434393497
+[Deep2Engine] ElasticResidencyManager: registered all tensors
+[Deep2Engine] Auto dual-GPU: GPU0=AMD Radeon AI PRO R9700 (32479 MB) GPU1=AMD Radeon RX 7800 XT (16176 MB)
+[Deep2Engine] ATTN_GEOMETRY_RECONCILED headDim=256 qHeads=4 kvHeads=1
+[KVCache] Lazy pages: layers=26 page=8 virtualMax=24802 heads=1 dim=256
+[KVCache] HOT_BYTES=425984 (not layers*maxSeq*heads)
+[KVCache] Initialization complete
+[Deep2Engine] KV_CACHE_CONFIGURED reason=loadModel layers=26 positions=24802 kvHeads=1 headDim=256
+[Deep2Engine] Model loaded successfully (340 tensors)
+[Deep2Engine] Host Q8_0 GEMV receipts: SAFE
+DEEP2_GPU_RMSNORM_OPS=0
+DEEP2_GPU_QKV_OPS=0
+DEEP2_GPU_ROPE_OPS=0
+DEEP2_GPU_ATTN_SCORE_OPS=0
+DEEP2_GPU_SOFTMAX_OPS=0
+DEEP2_GPU_ATTN_VALUE_OPS=0
+DEEP2_GPU_O_PROJ_OPS=0
+DEEP2_GPU_RESIDUAL_OPS=0
+DEEP2_GPU_FFN_NORM_OPS=0
+DEEP2_GPU_FFN_ACT_OPS=0
+DEEP2_GPU_FFN_RESIDUAL_OPS=0
+DEEP2_GPU_FORWARD_LAYERS=0
+DEEP2_GPU_FORWARD_SLOT_0=0
+DEEP2_GPU_FORWARD_SLOT_1=0
+DEEP2_GPU_FORWARD_HOST_SYNC_BOUNDARIES=0
+DEEP2_GPU_FORWARD_HOST_MATERIALIZATIONS=0
+DEEP2_GPU_OWNERSHIP_TRANSFERS=0
+DEEP2_INTRA_SLOT_HOST_TRANSFERS=0
+LIVE_DECODE_RESIDENT_FORWARD=0
+TOKENS_DECODED=0
+GPU_FORWARD_LAYERS_PER_TOKEN=0
+DEEP2_GPU_FORWARD_FALLBACKS=0
+HOST_FORWARD_LAYER_CALLS=0
+PLANNED_CPU_LAYER_CALLS=0
+DEEP2_GPU_RESIDENT_FORWARD=0
+DEEP2_GPU_LAYER_SUBMITS=0
+DEEP2_GPU_OP_SUBMITS=0
+DEEP2_GPU_HOST_SYNC=0
+DEEP2_REAL_GPU_FORWARD=0
+DEEP2_GPU_Q4K_PACKED_OPS=0
+DEEP2_GPU_Q6K_PACKED_OPS=0
+DEEP2_GPU_Q2K_PACKED_OPS=0
+DEEP2_GPU_CPU_F32_EXPANDS=0
+[Deep2Engine] Completion plan: ALL_NEEDS_SATISFIED ? CALL_GENERATE_STREAM
+AUTO_POLICY_ACTIVE=1
+MANUAL_ARM_FORCING=0
+K2_LIVE_POLICY_ARM=TRAMPOLINE_OUTPUT_CACHE
+K2_LIVE_POLICY_MODE=2
+K2_LIVE_POLICY_REASON=default_auto
+K2_LIVE_POLICY_REUSE_STEPS=3354
+K2_LIVE_POLICY_CROSSOVER_STEPS=8
+LAYER_COUNT=26 TOKENS=129
+CACHE_BUDGET=12884901888 PREDICTED_LAYER=1437800000 PREDICTED_OUTPUT=963379200
+BUDGET_FIT=1 LAYER_VETO=0
+POLICY_SWITCHES_PER_REQUEST=1
+LIVE_PATH_ENV=(unset) MECH_ENV=trampoline WANTED=0
+[Deep2Engine] embedToken: type=8 vocabSize=262144 hiddenDim=1152 data=000001FABC55EF60 sizeBytes=320864256 rows=262144 cols=1152
+[KVCache] page grow 8 -> 16 hot (virtualMax=24802 pos=8)
+[AGENT] PREFILL_DONE prompt_tokens=10 prefill_ms=835.816
+[AGENT] DECODE_BEGIN max_out=129
+[DBG] stateNorm=2.744110e+02 finite=1 pos=10
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=124483 logit=   32.351013 text='='\'
+  [ 1] id=69536 logit=   29.130997 text=' לש'
+  [ 2] id=237853 logit=   28.422869 text='并'
+  [ 3] id= 1008 logit=   27.605991 text=' et'
+  [ 4] id=86465 logit=   27.017378 text='स्पर'
+  [ 5] id=51934 logit=   26.758753 text='Rod'
+  [ 6] id=153612 logit=   26.168718 text=' וש'
+  [ 7] id=214461 logit=   25.932009 text=' doğr'
+  [ 8] id=238953 logit=   25.851620 text='並'
+  [ 9] id=132002 logit=   25.464052 text='并将'
+[Deep2Engine] Sampler selected token: 124483
+[DBG] sampled token=124483 eosId=1
+[AGENT] TOKEN id=124483 piece=='\
+[DBG] stateNorm=2.656863e+02 finite=1 pos=11
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 3115 logit=   32.124702 text='ку'
+  [ 1] id=24983 logit=   31.159498 text='QUEST'
+  [ 2] id=239172 logit=   30.992821 text='龙'
+  [ 3] id=237084 logit=   30.632866 text='ス'
+  [ 4] id=13539 logit=   30.548134 text=' お'
+  [ 5] id=237553 logit=   30.107182 text='스'
+  [ 6] id=12814 logit=   29.983133 text=' ス'
+  [ 7] id=183819 logit=   29.972771 text='罗马'
+  [ 8] id=237713 logit=   29.844072 text='ס'
+  [ 9] id= 1039 logit=   29.396557 text=' र'
+[Deep2Engine] Sampler selected token: 3115
+[DBG] sampled token=3115 eosId=1
+[DBG] stateNorm=2.746659e+02 finite=1 pos=12
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=236957 logit=   30.039146 text='ো'
+  [ 1] id=45796 logit=   29.883137 text=' MX'
+  [ 2] id=33764 logit=   29.863667 text='}`;'
+  [ 3] id=234248 logit=   29.308195 text='储备'
+  [ 4] id=240213 logit=   29.153051 text='앞'
+  [ 5] id= 7315 logit=   29.124535 text='End'
+  [ 6] id=12378 logit=   28.808746 text='ोन'
+  [ 7] id=224520 logit=   28.501350 text=' 본격'
+  [ 8] id=14332 logit=   28.151901 text='னர்'
+  [ 9] id=108003 logit=   27.793739 text='마다'
+[Deep2Engine] Sampler selected token: 45796
+[DBG] sampled token=45796 eosId=1
+[DBG] stateNorm=2.607620e+02 finite=1 pos=13
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 1039 logit=   35.002552 text=' र'
+  [ 1] id= 5465 logit=   29.540619 text='াপ'
+  [ 2] id=45060 logit=   28.140238 text='Rain'
+  [ 3] id=65265 logit=   28.139412 text='Cum'
+  [ 4] id=62435 logit=   27.541178 text=' הג'
+  [ 5] id=238119 logit=   27.043129 text='ē'
+  [ 6] id=38384 logit=   26.843109 text=' Cum'
+  [ 7] id= 8682 logit=   26.698936 text=' Е'
+  [ 8] id=42938 logit=   26.561016 text='INF'
+  [ 9] id=18075 logit=   26.443768 text='Prop'
+[Deep2Engine] Sampler selected token: 1039
+[DBG] sampled token=1039 eosId=1
+[DBG] stateNorm=2.653577e+02 finite=1 pos=14
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=111141 logit=   33.098862 text=' जेट'
+  [ 1] id=126477 logit=   30.555286 text='杂志'
+  [ 2] id= 3234 logit=   30.331047 text=' го'
+  [ 3] id=87755 logit=   30.171963 text='漫画'
+  [ 4] id=128495 logit=   29.246231 text='各项'
+  [ 5] id=135559 logit=   28.900976 text='mRNA'
+  [ 6] id=114978 logit=   28.695799 text='フィルム'
+  [ 7] id=109755 logit=   28.532360 text='Acts'
+  [ 8] id=22005 logit=   28.447876 text='HTTP'
+  [ 9] id=45796 logit=   28.109554 text=' MX'
+[Deep2Engine] Sampler selected token: 111141
+[DBG] sampled token=111141 eosId=1
+[DBG] stateNorm=2.647486e+02 finite=1 pos=15
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 3234 logit=   32.339920 text=' го'
+  [ 1] id=111141 logit=   32.130074 text=' जेट'
+  [ 2] id=126477 logit=   32.060947 text='杂志'
+  [ 3] id=230838 logit=   31.495214 text='hashMap'
+  [ 4] id=87755 logit=   31.157219 text='漫画'
+  [ 5] id=45796 logit=   30.793543 text=' MX'
+  [ 6] id=114978 logit=   30.068703 text='フィルム'
+  [ 7] id=153995 logit=   29.818924 text=' електрон'
+  [ 8] id=98682 logit=   29.756559 text=' лен'
+  [ 9] id=22005 logit=   29.437445 text='HTTP'
+[Deep2Engine] Sampler selected token: 3234
+[DBG] sampled token=3234 eosId=1
+[DBG] stateNorm=2.727837e+02 finite=1 pos=16
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=62435 logit=   30.820444 text=' הג'
+  [ 1] id= 8682 logit=   29.183378 text=' Е'
+  [ 2] id=125957 logit=   28.711731 text=' চাম'
+  [ 3] id=244315 logit=   28.226797 text='Ě'
+  [ 4] id=14841 logit=   27.995028 text='Sk'
+  [ 5] id=23474 logit=   27.913395 text=' ย'
+  [ 6] id=241267 logit=   27.714924 text='喷'
+  [ 7] id=236775 logit=   27.671694 text='"'
+  [ 8] id=40716 logit=   27.365137 text='Ox'
+  [ 9] id= 1039 logit=   26.816452 text=' र'
+[Deep2Engine] Sampler selected token: 8682
+[DBG] sampled token=8682 eosId=1
+[KVCache] page grow 16 -> 24 hot (virtualMax=24802 pos=16)
+[DBG] stateNorm=2.707320e+02 finite=1 pos=17
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 8682 logit=   33.596611 text=' Е'
+  [ 1] id=101743 logit=   33.532803 text='Provision'
+  [ 2] id=23517 logit=   33.026943 text=' ת'
+  [ 3] id= 1333 logit=   32.347839 text=' на'
+  [ 4] id= 7276 logit=   31.826674 text=' อ'
+  [ 5] id=33367 logit=   31.206852 text='Ре'
+  [ 6] id= 6543 logit=   30.739559 text=' מ'
+  [ 7] id=65734 logit=   30.473112 text=' כי'
+  [ 8] id=33321 logit=   30.131916 text=' いう'
+  [ 9] id=243472 logit=   30.060677 text='鏈'
+[Deep2Engine] Sampler selected token: 101743
+[DBG] sampled token=101743 eosId=1
+[DBG] stateNorm=2.733999e+02 finite=1 pos=18
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=247952 logit=   29.106224 text='敕'
+  [ 1] id=186617 logit=   28.699684 text='Bihar'
+  [ 2] id= 9137 logit=   28.009922 text=' evening'
+  [ 3] id=42091 logit=   27.960602 text=' noche'
+  [ 4] id= 1039 logit=   27.122822 text=' र'
+  [ 5] id=17576 logit=   26.836073 text='[('
+  [ 6] id=46779 logit=   26.793299 text='above'
+  [ 7] id=170377 logit=   26.567074 text=' disbursement'
+  [ 8] id=111958 logit=   26.555592 text='チュー'
+  [ 9] id= 2787 logit=   26.215233 text=' above'
+[Deep2Engine] Sampler selected token: 42091
+[DBG] sampled token=42091 eosId=1
+[DBG] stateNorm=2.691420e+02 finite=1 pos=19
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=17106 logit=   32.808231 text='רו'
+  [ 1] id=237046 logit=   28.729116 text='อ'
+  [ 2] id=208052 logit=   28.377110 text=' यी'
+  [ 3] id=10273 logit=   28.096500 text=' wy'
+  [ 4] id=121557 logit=   26.469099 text=' fearing'
+  [ 5] id=42091 logit=   26.297367 text=' noche'
+  [ 6] id=16624 logit=   26.233088 text='רי'
+  [ 7] id=237002 logit=   26.135756 text='ю'
+  [ 8] id=238533 logit=   26.025972 text='調'
+  [ 9] id=236915 logit=   26.016550 text='б'
+[Deep2Engine] Sampler selected token: 17106
+[DBG] sampled token=17106 eosId=1
+[DBG] stateNorm=2.566065e+02 finite=1 pos=20
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=238220 logit=   25.913702 text='미'
+  [ 1] id=39517 logit=   24.932512 text='וק'
+  [ 2] id=141282 logit=   24.692148 text=' 쿠'
+  [ 3] id=58405 logit=   24.229586 text=' evenings'
+  [ 4] id= 2787 logit=   24.156721 text=' above'
+  [ 5] id=10273 logit=   23.969017 text=' wy'
+  [ 6] id=109754 logit=   23.877630 text=' naik'
+  [ 7] id= 5703 logit=   23.846203 text=',\'
+  [ 8] id=236963 logit=   23.337828 text='ই'
+  [ 9] id=195392 logit=   23.166599 text='Goed'
+[Deep2Engine] Sampler selected token: 141282
+[DBG] sampled token=141282 eosId=1
+[DBG] stateNorm=2.808991e+02 finite=1 pos=21
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 5703 logit=   29.927685 text=',\'
+  [ 1] id=135517 logit=   26.868963 text='ोत्तर'
+  [ 2] id=199959 logit=   26.797316 text=' briefings'
+  [ 3] id=168988 logit=   26.432463 text=' 엄청'
+  [ 4] id=95093 logit=   26.378889 text='तरे'
+  [ 5] id=214118 logit=   26.349749 text=' બાળક'
+  [ 6] id=124483 logit=   26.344685 text='='\'
+  [ 7] id=156926 logit=   26.133709 text=' praxis'
+  [ 8] id=242483 logit=   25.104883 text='颇'
+  [ 9] id= 1380 logit=   24.833681 text='ла'
+[Deep2Engine] Sampler selected token: 5703
+[DBG] sampled token=5703 eosId=1
+[DBG] stateNorm=2.750621e+02 finite=1 pos=22
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=236744 logit=   28.421436 text='e'
+  [ 1] id=237012 logit=   25.367193 text='ধ'
+  [ 2] id=239172 logit=   25.294130 text='龙'
+  [ 3] id=237542 logit=   24.893681 text='ë'
+  [ 4] id= 5703 logit=   24.781729 text=',\'
+  [ 5] id=237131 logit=   24.758917 text='다'
+  [ 6] id=240250 logit=   24.054741 text='龍'
+  [ 7] id=236900 logit=   23.028639 text='，'
+  [ 8] id=94637 logit=   22.753471 text='사업'
+  [ 9] id=237218 logit=   22.662647 text='‌'
+[Deep2Engine] Sampler selected token: 5703
+[DBG] sampled token=5703 eosId=1
+[DBG] stateNorm=2.680720e+02 finite=1 pos=23
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=34741 logit=   29.098751 text=' Horse'
+  [ 1] id=108326 logit=   27.222664 text='Horse'
+  [ 2] id=60220 logit=   26.542044 text='Decode'
+  [ 3] id=14133 logit=   26.465160 text=' Area'
+  [ 4] id=238953 logit=   26.452080 text='並'
+  [ 5] id=77459 logit=   26.184084 text=' Aerospace'
+  [ 6] id= 5095 logit=   26.113836 text='一个'
+  [ 7] id=237853 logit=   25.741220 text='并'
+  [ 8] id=239172 logit=   25.471352 text='龙'
+  [ 9] id=92000 logit=   25.294750 text='तं'
+[Deep2Engine] Sampler selected token: 34741
+[DBG] sampled token=34741 eosId=1
+[DBG] stateNorm=2.697901e+02 finite=1 pos=24
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=34741 logit=   26.931030 text=' Horse'
+  [ 1] id=135517 logit=   26.731916 text='ोत्तर'
+  [ 2] id=108326 logit=   24.957348 text='Horse'
+  [ 3] id=92000 logit=   23.292490 text='तं'
+  [ 4] id=237131 logit=   22.963814 text='다'
+  [ 5] id=45796 logit=   22.802284 text=' MX'
+  [ 6] id=238226 logit=   22.793882 text='条'
+  [ 7] id=47963 logit=   22.106855 text='当时'
+  [ 8] id=23357 logit=   22.068110 text='গণ'
+  [ 9] id=15813 logit=   22.005323 text='ър'
+[Deep2Engine] Sampler selected token: 34741
+[DBG] sampled token=34741 eosId=1
+[KVCache] page grow 24 -> 32 hot (virtualMax=24802 pos=24)
+[DBG] stateNorm=2.615066e+02 finite=1 pos=25
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 5134 logit=   28.109461 text='वर'
+  [ 1] id=212540 logit=   26.173027 text='불어'
+  [ 2] id=251300 logit=   26.161968 text='霭'
+  [ 3] id=56727 logit=   25.911438 text='上一'
+  [ 4] id=151628 logit=   25.797884 text='Мар'
+  [ 5] id=15813 logit=   25.759342 text='ър'
+  [ 6] id=44941 logit=   25.368572 text='カラー'
+  [ 7] id=124786 logit=   25.152378 text='上手'
+  [ 8] id=118066 logit=   25.066219 text='πή'
+  [ 9] id= 3115 logit=   25.029724 text='ку'
+[Deep2Engine] Sampler selected token: 5134
+[DBG] sampled token=5134 eosId=1
+[DBG] stateNorm=2.654804e+02 finite=1 pos=26
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=24000 logit=   29.791088 text=' エ'
+  [ 1] id=13539 logit=   29.161869 text=' お'
+  [ 2] id=58009 logit=   28.963448 text=' プ'
+  [ 3] id=68560 logit=   28.917961 text='('')'
+  [ 4] id=141282 logit=   28.585583 text=' 쿠'
+  [ 5] id=237746 logit=   28.562660 text='エ'
+  [ 6] id=237494 logit=   28.221283 text='자'
+  [ 7] id=241140 logit=   27.914436 text='Έ'
+  [ 8] id=239172 logit=   27.619915 text='龙'
+  [ 9] id=226240 logit=   27.500715 text=' Ux'
+[Deep2Engine] Sampler selected token: 237746
+[DBG] sampled token=237746 eosId=1
+[DBG] stateNorm=2.678436e+02 finite=1 pos=27
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=246381 logit=   32.548450 text='笋'
+  [ 1] id=161930 logit=   30.660755 text='িয়ায়'
+  [ 2] id= 4955 logit=   30.648746 text=' []:'
+  [ 3] id=33321 logit=   30.006067 text=' いう'
+  [ 4] id=70628 logit=   29.921116 text=' Ree'
+  [ 5] id=247952 logit=   29.658911 text='敕'
+  [ 6] id=83557 logit=   29.654757 text=''><'
+  [ 7] id=140384 logit=   29.629974 text='Roh'
+  [ 8] id=186673 logit=   29.326797 text=' badania'
+  [ 9] id=37646 logit=   29.283020 text=' ラ'
+[Deep2Engine] Sampler selected token: 246381
+[DBG] sampled token=246381 eosId=1
+[DBG] stateNorm=2.627645e+02 finite=1 pos=28
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=255196 logit=   32.687496 text='朓'
+  [ 1] id=166829 logit=   29.652384 text=' NPE'
+  [ 2] id=47003 logit=   29.467054 text=' citing'
+  [ 3] id= 9211 logit=   29.329706 text='ей'
+  [ 4] id=98092 logit=   29.223629 text=' colonization'
+  [ 5] id=135517 logit=   28.885910 text='ोत्तर'
+  [ 6] id= 3234 logit=   28.662388 text=' го'
+  [ 7] id=21054 logit=   28.471535 text=' ト'
+  [ 8] id=15813 logit=   28.404982 text='ър'
+  [ 9] id=26778 logit=   28.292761 text=' parliament'
+[Deep2Engine] Sampler selected token: 255196
+[DBG] sampled token=255196 eosId=1
+[DBG] stateNorm=2.743564e+02 finite=1 pos=29
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=238527 logit=   34.227104 text='ï'
+  [ 1] id=23372 logit=   31.676495 text=' BBC'
+  [ 2] id=241699 logit=   31.210264 text='绑'
+  [ 3] id=106576 logit=   31.172447 text='当年'
+  [ 4] id=253593 logit=   31.054079 text='㕮'
+  [ 5] id=250761 logit=   30.970339 text='牘'
+  [ 6] id= 9211 logit=   30.535231 text='ей'
+  [ 7] id=99784 logit=   30.471954 text=' Liaison'
+  [ 8] id=113601 logit=   30.464479 text=' finalement'
+  [ 9] id=173424 logit=   30.340256 text=' тә'
+[Deep2Engine] Sampler selected token: 238527
+[DBG] sampled token=238527 eosId=1
+[DBG] stateNorm=2.687679e+02 finite=1 pos=30
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=71919 logit=   35.049255 text=' テ'
+  [ 1] id=192422 logit=   32.405727 text=' hebat'
+  [ 2] id=238220 logit=   31.744236 text='미'
+  [ 3] id=208052 logit=   31.294388 text=' यी'
+  [ 4] id=218282 logit=   31.168543 text='廣場'
+  [ 5] id=88649 logit=   30.984022 text=' repeal'
+  [ 6] id=212540 logit=   30.841183 text='불어'
+  [ 7] id= 2257 logit=   30.830477 text=' ہ'
+  [ 8] id=62491 logit=   30.760962 text='可愛'
+  [ 9] id=68941 logit=   30.433731 text='Above'
+[Deep2Engine] Sampler selected token: 62491
+[DBG] sampled token=62491 eosId=1
+[DBG] stateNorm=2.733759e+02 finite=1 pos=31
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 5134 logit=   27.683983 text='वर'
+  [ 1] id=237154 logit=   27.162216 text='ด'
+  [ 2] id=20666 logit=   27.090897 text='取り'
+  [ 3] id=22447 logit=   26.369137 text='==''
+  [ 4] id=37646 logit=   26.303116 text=' ラ'
+  [ 5] id= 1039 logit=   25.624725 text=' र'
+  [ 6] id=240623 logit=   24.893311 text='＝'
+  [ 7] id=36978 logit=   24.825649 text='তেন'
+  [ 8] id=239042 logit=   24.454191 text='ヒ'
+  [ 9] id=143515 logit=   24.273693 text=' ગયો'
+[Deep2Engine] Sampler selected token: 5134
+[DBG] sampled token=5134 eosId=1
+[DBG] stateNorm=2.665249e+02 finite=1 pos=32
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 1039 logit=   33.060207 text=' र'
+  [ 1] id=51934 logit=   31.632620 text='Rod'
+  [ 2] id=154622 logit=   31.483915 text=' Cicero'
+  [ 3] id=245583 logit=   30.949314 text='绊'
+  [ 4] id=94895 logit=   30.540752 text=' "").'
+  [ 5] id=20666 logit=   29.610819 text='取り'
+  [ 6] id=92003 logit=   29.570770 text='当初'
+  [ 7] id=48365 logit=   28.786409 text=' paperwork'
+  [ 8] id=37646 logit=   28.477421 text=' ラ'
+  [ 9] id=106576 logit=   28.041599 text='当年'
+[Deep2Engine] Sampler selected token: 154622
+[DBG] sampled token=154622 eosId=1
+[KVCache] page grow 32 -> 40 hot (virtualMax=24802 pos=32)
+[DBG] stateNorm=2.623833e+02 finite=1 pos=33
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=237988 logit=   24.917187 text='ば'
+  [ 1] id=237201 logit=   23.240963 text='ラ'
+  [ 2] id=237790 logit=   23.083624 text='ご'
+  [ 3] id=218116 logit=   22.361118 text='道を'
+  [ 4] id=60338 logit=   22.174267 text=' וא'
+  [ 5] id=237314 logit=   22.040718 text='レ'
+  [ 6] id=145756 logit=   21.739147 text='HCR'
+  [ 7] id= 1039 logit=   21.498537 text=' र'
+  [ 8] id= 5703 logit=   21.315620 text=',\'
+  [ 9] id=20666 logit=   21.204342 text='取り'
+[Deep2Engine] Sampler selected token: 237988
+[DBG] sampled token=237988 eosId=1
+[DBG] stateNorm=2.813045e+02 finite=1 pos=34
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 5703 logit=   27.812855 text=',\'
+  [ 1] id=23290 logit=   27.692820 text='ху'
+  [ 2] id=236805 logit=   27.285229 text='र'
+  [ 3] id=237314 logit=   27.111921 text='レ'
+  [ 4] id= 1039 logit=   26.891031 text=' र'
+  [ 5] id=237618 logit=   26.480127 text='み'
+  [ 6] id=47544 logit=   26.432970 text=' מה'
+  [ 7] id= 1311 logit=   26.219635 text=' по'
+  [ 8] id=248702 logit=   25.881016 text='𝓷'
+  [ 9] id=61711 logit=   25.636761 text=' בה'
+[Deep2Engine] Sampler selected token: 23290
+[DBG] sampled token=23290 eosId=1
+[DBG] stateNorm=2.800115e+02 finite=1 pos=35
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 5703 logit=   30.735022 text=',\'
+  [ 1] id= 2318 logit=   27.571589 text='\['
+  [ 2] id=237314 logit=   26.432247 text='レ'
+  [ 3] id= 3519 logit=   26.172722 text='сь'
+  [ 4] id= 1039 logit=   26.089128 text=' र'
+  [ 5] id=20128 logit=   25.593187 text='rise'
+  [ 6] id=232102 logit=   25.493969 text='税务'
+  [ 7] id=58009 logit=   25.490032 text=' プ'
+  [ 8] id=87722 logit=   25.387304 text=' acima'
+  [ 9] id=68790 logit=   25.162199 text='ریف'
+[Deep2Engine] Sampler selected token: 5703
+[DBG] sampled token=5703 eosId=1
+[DBG] stateNorm=2.629251e+02 finite=1 pos=36
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=237218 logit=   27.211737 text='‌'
+  [ 1] id=16331 logit=   26.738026 text='сті'
+  [ 2] id=104663 logit=   26.240620 text='菓子'
+  [ 3] id=208427 logit=   26.186111 text=' θερ'
+  [ 4] id=29716 logit=   26.176680 text='ープ'
+  [ 5] id=141282 logit=   25.996624 text=' 쿠'
+  [ 6] id=125867 logit=   25.638414 text='辐射'
+  [ 7] id=237243 logit=   25.518923 text='‍'
+  [ 8] id=32868 logit=   25.216076 text='عر'
+  [ 9] id=108968 logit=   25.199001 text=' Nasdaq'
+[Deep2Engine] Sampler selected token: 104663
+[DBG] sampled token=104663 eosId=1
+[DBG] stateNorm=2.684274e+02 finite=1 pos=37
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=239172 logit=   24.440210 text='龙'
+  [ 1] id= 1589 logit=   23.327606 text=' person'
+  [ 2] id=224209 logit=   23.263565 text='čin'
+  [ 3] id=147146 logit=   23.153179 text=' человеку'
+  [ 4] id=240250 logit=   23.131527 text='龍'
+  [ 5] id=32868 logit=   22.979900 text='عر'
+  [ 6] id= 5703 logit=   22.682074 text=',\'
+  [ 7] id=221377 logit=   22.504444 text=' షో'
+  [ 8] id=68019 logit=   22.159603 text=' []);'
+  [ 9] id=119497 logit=   22.043961 text='фера'
+[Deep2Engine] Sampler selected token: 147146
+[DBG] sampled token=147146 eosId=1
+[DBG] stateNorm=2.772684e+02 finite=1 pos=38
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=237314 logit=   26.769415 text='レ'
+  [ 1] id= 1589 logit=   25.911114 text=' person'
+  [ 2] id= 8269 logit=   24.345449 text='person'
+  [ 3] id=  614 logit=   23.863605 text=' an'
+  [ 4] id= 3519 logit=   22.630480 text='сь'
+  [ 5] id= 2787 logit=   22.495167 text=' above'
+  [ 6] id=21054 logit=   22.332640 text=' ト'
+  [ 7] id=15813 logit=   22.072760 text='ър'
+  [ 8] id=20666 logit=   21.803398 text='取り'
+  [ 9] id=  544 logit=   21.096804 text=' re'
+[Deep2Engine] Sampler selected token: 237314
+[DBG] sampled token=237314 eosId=1
+[DBG] stateNorm=2.800305e+02 finite=1 pos=39
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=35778 logit=   40.683571 text=' pursuing'
+  [ 1] id=26813 logit=   36.644806 text=' attempting'
+  [ 2] id=29354 logit=   34.883339 text=' stating'
+  [ 3] id=29716 logit=   34.829597 text='ープ'
+  [ 4] id=12985 logit=   33.159523 text=' seeking'
+  [ 5] id=73063 logit=   32.743168 text=' Seek'
+  [ 6] id=247952 logit=   31.436466 text='敕'
+  [ 7] id=90869 logit=   30.956224 text=' pursuits'
+  [ 8] id=60720 logit=   30.901772 text='ocracy'
+  [ 9] id=110925 logit=   30.851814 text='纷纷'
+[Deep2Engine] Sampler selected token: 35778
+[DBG] sampled token=35778 eosId=1
+[DBG] stateNorm=2.661047e+02 finite=1 pos=40
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 8754 logit=   25.115284 text=' Show'
+  [ 1] id=107584 logit=   24.859642 text=' 폭'
+  [ 2] id=241207 logit=   24.165968 text='폭'
+  [ 3] id=241782 logit=   24.160795 text='ฯ'
+  [ 4] id=237223 logit=   23.254725 text='에'
+  [ 5] id=241059 logit=   22.557268 text='诸'
+  [ 6] id=64303 logit=   22.434898 text=' 법'
+  [ 7] id= 1579 logit=   22.411732 text='OR'
+  [ 8] id=31982 logit=   22.305420 text='тал'
+  [ 9] id= 7320 logit=   21.467976 text='Br'
+[Deep2Engine] Sampler selected token: 8754
+[DBG] sampled token=8754 eosId=1
+[KVCache] page grow 40 -> 48 hot (virtualMax=24802 pos=40)
+[DBG] stateNorm=2.689206e+02 finite=1 pos=41
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 1008 logit=   28.363026 text=' et'
+  [ 1] id=236751 logit=   26.172293 text='s'
+  [ 2] id=237079 logit=   24.639633 text='ו'
+  [ 3] id=18549 logit=   23.199619 text=' мі'
+  [ 4] id=236844 logit=   22.507635 text='त'
+  [ 5] id=65839 logit=   22.328892 text=' לע'
+  [ 6] id=34344 logit=   22.035475 text=' пода'
+  [ 7] id=  543 logit=   22.006506 text='il'
+  [ 8] id= 8671 logit=   21.740185 text=' फिर'
+  [ 9] id=237301 logit=   21.526653 text='ป'
+[Deep2Engine] Sampler selected token: 1008
+[DBG] sampled token=1008 eosId=1
+[DBG] stateNorm=2.642612e+02 finite=1 pos=42
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=71406 logit=   26.488794 text='শেষে'
+  [ 1] id=236841 logit=   26.016476 text='্'
+  [ 2] id= 4466 logit=   23.169094 text=' alt'
+  [ 3] id=239172 logit=   22.992294 text='龙'
+  [ 4] id= 7949 logit=   22.906628 text='Ret'
+  [ 5] id=178059 logit=   22.642973 text='শরীর'
+  [ 6] id= 4575 logit=   22.545668 text=' бо'
+  [ 7] id=158055 logit=   22.492971 text='tray'
+  [ 8] id=154953 logit=   22.272919 text='列車'
+  [ 9] id=116464 logit=   22.176838 text=' Tray'
+[Deep2Engine] Sampler selected token: 71406
+[DBG] sampled token=71406 eosId=1
+[DBG] stateNorm=2.712449e+02 finite=1 pos=43
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=58009 logit=   24.459141 text=' プ'
+  [ 1] id=  481 logit=   23.758341 text='�'
+  [ 2] id=59802 logit=   22.299841 text=' declaring'
+  [ 3] id=12708 logit=   21.964184 text=' vie'
+  [ 4] id=120022 logit=   21.441505 text=' aligning'
+  [ 5] id= 2774 logit=   21.178471 text=' La'
+  [ 6] id=218116 logit=   21.099823 text='道を'
+  [ 7] id=237154 logit=   20.844738 text='ด'
+  [ 8] id=15247 logit=   20.827505 text='RC'
+  [ 9] id= 3519 logit=   20.751175 text='сь'
+[Deep2Engine] Sampler selected token: 58009
+[DBG] sampled token=58009 eosId=1
+[DBG] stateNorm=2.885007e+02 finite=1 pos=44
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=  544 logit=   35.519825 text=' re'
+  [ 1] id= 3519 logit=   34.324081 text='сь'
+  [ 2] id=137447 logit=   34.072052 text=' следующий'
+  [ 3] id= 6839 logit=   31.672092 text=' Na'
+  [ 4] id=87722 logit=   30.803806 text=' acima'
+  [ 5] id=210984 logit=   30.360886 text='新たに'
+  [ 6] id=57452 logit=   30.237511 text='つけ'
+  [ 7] id=177754 logit=   30.179001 text=' следующем'
+  [ 8] id=12708 logit=   29.340687 text=' vie'
+  [ 9] id=58009 logit=   28.875446 text=' プ'
+[Deep2Engine] Sampler selected token: 3519
+[DBG] sampled token=3519 eosId=1
+[DBG] stateNorm=2.642843e+02 finite=1 pos=45
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=20666 logit=   30.893084 text='取り'
+  [ 1] id=37646 logit=   29.836456 text=' ラ'
+  [ 2] id= 5134 logit=   27.997540 text='वर'
+  [ 3] id=52557 logit=   27.631458 text=' ascending'
+  [ 4] id=137949 logit=   26.661720 text=' acesta'
+  [ 5] id=237790 logit=   25.943245 text='ご'
+  [ 6] id=252819 logit=   25.728153 text='赉'
+  [ 7] id=58009 logit=   25.567593 text=' プ'
+  [ 8] id=247991 logit=   25.300674 text='粿'
+  [ 9] id=236963 logit=   25.257700 text='ই'
+[Deep2Engine] Sampler selected token: 20666
+[DBG] sampled token=20666 eosId=1
+[DBG] stateNorm=2.727614e+02 finite=1 pos=46
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=  544 logit=   29.481991 text=' re'
+  [ 1] id=30355 logit=   28.423857 text='状态'
+  [ 2] id=29716 logit=   27.383018 text='ープ'
+  [ 3] id=237923 logit=   26.987984 text='ね'
+  [ 4] id=28622 logit=   25.989597 text=' coup'
+  [ 5] id=115290 logit=   24.860355 text='解除'
+  [ 6] id= 1479 logit=   23.954679 text='Re'
+  [ 7] id=23967 logit=   23.664722 text='过程'
+  [ 8] id= 4581 logit=   22.873211 text='ku'
+  [ 9] id=129446 logit=   22.777843 text='赶紧'
+[Deep2Engine] Sampler selected token: 544
+[DBG] sampled token=544 eosId=1
+[DBG] stateNorm=2.769743e+02 finite=1 pos=47
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 2787 logit=   33.356525 text=' above'
+  [ 1] id=  614 logit=   30.833317 text=' an'
+  [ 2] id= 6713 logit=   28.811516 text=' nu'
+  [ 3] id=  544 logit=   27.678349 text=' re'
+  [ 4] id= 1039 logit=   27.545025 text=' र'
+  [ 5] id=87651 logit=   26.854776 text='加密'
+  [ 6] id=238088 logit=   26.828321 text='头'
+  [ 7] id= 2125 logit=   25.988672 text='ру'
+  [ 8] id=21322 logit=   25.379032 text='のは'
+  [ 9] id= 1092 logit=   25.299835 text=' em'
+[Deep2Engine] Sampler selected token: 2787
+[DBG] sampled token=2787 eosId=1
+[DBG] stateNorm=2.798356e+02 finite=1 pos=48
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=60220 logit=   33.783791 text='Decode'
+  [ 1] id=129436 logit=   27.762297 text='スピード'
+  [ 2] id=129149 logit=   27.661676 text='收购'
+  [ 3] id=239203 logit=   27.460335 text='☆'
+  [ 4] id=237923 logit=   27.428734 text='ね'
+  [ 5] id=12258 logit=   27.312296 text=' Town'
+  [ 6] id=  544 logit=   26.880386 text=' re'
+  [ 7] id=200904 logit=   26.769386 text=' DEI'
+  [ 8] id=111046 logit=   26.479471 text='即将'
+  [ 9] id=15334 logit=   26.266476 text=' ultimately'
+[Deep2Engine] Sampler selected token: 60220
+[DBG] sampled token=60220 eosId=1
+[KVCache] page grow 48 -> 56 hot (virtualMax=24802 pos=48)
+[DBG] stateNorm=2.674310e+02 finite=1 pos=49
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 1556 logit=   28.333519 text=' der'
+  [ 1] id= 9356 logit=   28.214712 text=' Der'
+  [ 2] id=124912 logit=   26.684044 text='Tie'
+  [ 3] id=54993 logit=   26.275370 text=' ঘুম'
+  [ 4] id=239172 logit=   25.685600 text='龙'
+  [ 5] id=51199 logit=   25.159761 text=' Tie'
+  [ 6] id=65843 logit=   25.147913 text=' Agora'
+  [ 7] id=237597 logit=   25.107937 text='라'
+  [ 8] id=91607 logit=   25.073456 text='Ultimately'
+  [ 9] id= 6342 logit=   24.791927 text=' aim'
+[Deep2Engine] Sampler selected token: 1556
+[DBG] sampled token=1556 eosId=1
+[DBG] stateNorm=2.696317e+02 finite=1 pos=50
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 5703 logit=   31.917946 text=',\'
+  [ 1] id=140384 logit=   30.188389 text='Roh'
+  [ 2] id= 2787 logit=   30.120565 text=' above'
+  [ 3] id= 2125 logit=   29.186897 text='ру'
+  [ 4] id=184903 logit=   28.934067 text=' isp'
+  [ 5] id=247991 logit=   28.359146 text='粿'
+  [ 6] id=  523 logit=   28.327076 text='nd'
+  [ 7] id=80931 logit=   28.210331 text='経済'
+  [ 8] id=10677 logit=   28.100983 text='GO'
+  [ 9] id=157955 logit=   28.085371 text='ยาว'
+[Deep2Engine] Sampler selected token: 5703
+[DBG] sampled token=5703 eosId=1
+[DBG] stateNorm=2.663663e+02 finite=1 pos=51
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=173690 logit=   28.942883 text=' কাগজপত্র'
+  [ 1] id=96394 logit=   27.624403 text=' Cumhur'
+  [ 2] id=40874 logit=   26.979650 text=' চাপ'
+  [ 3] id=121684 logit=   26.842634 text='rı'
+  [ 4] id=71440 logit=   26.795910 text=' fleece'
+  [ 5] id= 1479 logit=   26.436954 text='Re'
+  [ 6] id=61711 logit=   26.418966 text=' בה'
+  [ 7] id=117730 logit=   26.212585 text='ன்னா'
+  [ 8] id=238529 logit=   26.149916 text='へ'
+  [ 9] id=83205 logit=   25.963755 text=' herpes'
+[Deep2Engine] Sampler selected token: 173690
+[DBG] sampled token=173690 eosId=1
+[DBG] stateNorm=2.720505e+02 finite=1 pos=52
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 2125 logit=   30.421070 text='ру'
+  [ 1] id=12708 logit=   26.718533 text=' vie'
+  [ 2] id=31561 logit=   25.584248 text=' করবেন'
+  [ 3] id= 1299 logit=   25.517153 text=' then'
+  [ 4] id= 2787 logit=   25.126644 text=' above'
+  [ 5] id= 1492 logit=   24.196203 text=' now'
+  [ 6] id=  789 logit=   23.914133 text='hen'
+  [ 7] id=11460 logit=   22.639765 text='ré'
+  [ 8] id=  668 logit=   22.561548 text=' he'
+  [ 9] id=  834 logit=   22.265343 text=' so'
+[Deep2Engine] Sampler selected token: 2125
+[DBG] sampled token=2125 eosId=1
+[DBG] stateNorm=2.793450e+02 finite=1 pos=53
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=237923 logit=   26.375267 text='ね'
+  [ 1] id=17106 logit=   26.303335 text='רו'
+  [ 2] id= 2125 logit=   26.015648 text='ру'
+  [ 3] id=  834 logit=   24.275835 text=' so'
+  [ 4] id=57700 logit=   23.441345 text='stä'
+  [ 5] id= 2787 logit=   23.220461 text=' above'
+  [ 6] id=46099 logit=   22.406061 text=' Above'
+  [ 7] id=61889 logit=   22.396351 text=' 뒤'
+  [ 8] id=237002 logit=   22.208639 text='ю'
+  [ 9] id=237320 logit=   22.121071 text='ঠ'
+[Deep2Engine] Sampler selected token: 17106
+[DBG] sampled token=17106 eosId=1
+[DBG] stateNorm=2.790733e+02 finite=1 pos=54
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=18282 logit=   30.910421 text=' 스'
+  [ 1] id=15507 logit=   30.554962 text=' Esp'
+  [ 2] id=141282 logit=   30.388237 text=' 쿠'
+  [ 3] id=237923 logit=   29.516268 text='ね'
+  [ 4] id=145945 logit=   29.508801 text=' 중앙'
+  [ 5] id=58009 logit=   29.501856 text=' プ'
+  [ 6] id=17106 logit=   29.145582 text='רו'
+  [ 7] id=45939 logit=   28.984728 text='Esp'
+  [ 8] id=12258 logit=   28.922478 text=' Town'
+  [ 9] id=103482 logit=   28.272030 text=' 휴'
+[Deep2Engine] Sampler selected token: 103482
+[DBG] sampled token=103482 eosId=1
+[DBG] stateNorm=2.777819e+02 finite=1 pos=55
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 2787 logit=   28.695553 text=' above'
+  [ 1] id=121557 logit=   27.897915 text=' fearing'
+  [ 2] id=122651 logit=   27.574465 text=' culminated'
+  [ 3] id=108968 logit=   27.296782 text=' Nasdaq'
+  [ 4] id=46099 logit=   26.468212 text=' Above'
+  [ 5] id=33321 logit=   25.612797 text=' いう'
+  [ 6] id= 1039 logit=   25.528282 text=' र'
+  [ 7] id=238505 logit=   25.342340 text='바'
+  [ 8] id=254583 logit=   25.192665 text='纮'
+  [ 9] id=186215 logit=   25.068954 text=' bolstered'
+[Deep2Engine] Sampler selected token: 2787
+[DBG] sampled token=2787 eosId=1
+[DBG] stateNorm=2.791566e+02 finite=1 pos=56
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=15334 logit=   31.113081 text=' ultimately'
+  [ 1] id= 3519 logit=   27.678474 text='сь'
+  [ 2] id=33321 logit=   27.467896 text=' いう'
+  [ 3] id=17106 logit=   26.991081 text='רו'
+  [ 4] id=15747 logit=   26.956203 text=' increasingly'
+  [ 5] id=108968 logit=   26.776115 text=' Nasdaq'
+  [ 6] id=122651 logit=   26.618237 text=' culminated'
+  [ 7] id=45564 logit=   26.577366 text=' wyn'
+  [ 8] id=117047 logit=   26.518940 text=' către'
+  [ 9] id= 2787 logit=   26.467466 text=' above'
+[Deep2Engine] Sampler selected token: 15334
+[DBG] sampled token=15334 eosId=1
+[KVCache] page grow 56 -> 64 hot (virtualMax=24802 pos=56)
+[DBG] stateNorm=2.689873e+02 finite=1 pos=57
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=241155 logit=   27.849966 text='铺'
+  [ 1] id=222275 logit=   27.725378 text='新兴'
+  [ 2] id=238088 logit=   25.992529 text='头'
+  [ 3] id=240790 logit=   24.898083 text='赶'
+  [ 4] id=239172 logit=   24.881157 text='龙'
+  [ 5] id= 5095 logit=   24.081358 text='一个'
+  [ 6] id=104050 logit=   24.073349 text='发展的'
+  [ 7] id=29121 logit=   23.758034 text=' formerly'
+  [ 8] id=14665 logit=   23.704639 text='ней'
+  [ 9] id=15747 logit=   23.691441 text=' increasingly'
+[Deep2Engine] Sampler selected token: 241155
+[DBG] sampled token=241155 eosId=1
+[DBG] stateNorm=2.762111e+02 finite=1 pos=58
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 1492 logit=   28.150959 text=' now'
+  [ 1] id=237051 logit=   27.300314 text='を'
+  [ 2] id= 8098 logit=   26.249756 text=' Great'
+  [ 3] id=237890 logit=   25.805260 text='여'
+  [ 4] id= 1299 logit=   25.687107 text=' then'
+  [ 5] id=30340 logit=   25.552601 text='Und'
+  [ 6] id=191154 logit=   25.206152 text=' руху'
+  [ 7] id=20418 logit=   24.978388 text='Great'
+  [ 8] id=12708 logit=   24.499727 text=' vie'
+  [ 9] id=189842 logit=   23.735401 text=' вули'
+[Deep2Engine] Sampler selected token: 3017
+[DBG] sampled token=3017 eosId=1
+[DBG] stateNorm=2.618506e+02 finite=1 pos=59
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 1039 logit=   29.619022 text=' र'
+  [ 1] id= 4238 logit=   26.990540 text=' auf'
+  [ 2] id= 5134 logit=   26.628729 text='वर'
+  [ 3] id=236764 logit=   25.969919 text=','
+  [ 4] id= 1658 logit=   25.768850 text='да'
+  [ 5] id=  836 logit=   25.294050 text='ें'
+  [ 6] id=125867 logit=   25.227634 text='辐射'
+  [ 7] id=237471 logit=   24.921764 text='天'
+  [ 8] id=82415 logit=   24.571095 text=' ادامه'
+  [ 9] id=237077 logit=   23.969738 text='이'
+[Deep2Engine] Sampler selected token: 1039
+[DBG] sampled token=1039 eosId=1
+[DBG] stateNorm=2.781048e+02 finite=1 pos=60
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=101254 logit=   30.379314 text='ゴルフ'
+  [ 1] id=45060 logit=   29.931118 text='Rain'
+  [ 2] id=237051 logit=   29.751467 text='を'
+  [ 3] id=24000 logit=   29.325294 text=' エ'
+  [ 4] id=21481 logit=   28.135054 text=' Rain'
+  [ 5] id=217412 logit=   27.752998 text='エー'
+  [ 6] id=12708 logit=   27.513260 text=' vie'
+  [ 7] id=17779 logit=   27.479282 text=' GR'
+  [ 8] id=10960 logit=   27.434341 text='Term'
+  [ 9] id=137348 logit=   27.139698 text=' Heav'
+[Deep2Engine] Sampler selected token: 101254
+[DBG] sampled token=101254 eosId=1
+[DBG] stateNorm=2.645821e+02 finite=1 pos=61
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=125867 logit=   30.895893 text='辐射'
+  [ 1] id=236785 logit=   27.609417 text='\'
+  [ 2] id=236775 logit=   26.729958 text='"'
+  [ 3] id=62435 logit=   26.610704 text=' הג'
+  [ 4] id=82355 logit=   26.376177 text='ਹੀ'
+  [ 5] id= 1380 logit=   25.966534 text='ла'
+  [ 6] id= 4572 logit=   25.741013 text=' fre'
+  [ 7] id=228212 logit=   25.460361 text='天気'
+  [ 8] id=238226 logit=   25.447525 text='条'
+  [ 9] id=224847 logit=   24.732725 text='主教'
+[Deep2Engine] Sampler selected token: 125867
+[DBG] sampled token=125867 eosId=1
+[DBG] stateNorm=2.669343e+02 finite=1 pos=62
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=71919 logit=   28.355436 text=' テ'
+  [ 1] id= 5703 logit=   26.596643 text=',\'
+  [ 2] id=236805 logit=   24.416981 text='र'
+  [ 3] id= 2592 logit=   24.315928 text='sk'
+  [ 4] id=125867 logit=   24.174339 text='辐射'
+  [ 5] id=208427 logit=   24.042662 text=' θερ'
+  [ 6] id=62435 logit=   23.807171 text=' הג'
+  [ 7] id=69414 logit=   23.543264 text=' ขอ'
+  [ 8] id=22849 logit=   23.523010 text='影响'
+  [ 9] id=236785 logit=   23.454649 text='\'
+[Deep2Engine] Sampler selected token: 71919
+[DBG] sampled token=71919 eosId=1
+[DBG] stateNorm=2.655445e+02 finite=1 pos=63
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=68992 logit=   30.585680 text=' والله'
+  [ 1] id=188459 logit=   29.446421 text='网络的'
+  [ 2] id=236785 logit=   27.250704 text='\'
+  [ 3] id= 1039 logit=   26.363010 text=' र'
+  [ 4] id=15247 logit=   26.355165 text='RC'
+  [ 5] id=17106 logit=   26.173298 text='רו'
+  [ 6] id=58009 logit=   26.152025 text=' プ'
+  [ 7] id=71919 logit=   25.731098 text=' テ'
+  [ 8] id=24893 logit=   25.485104 text='ীক'
+  [ 9] id= 5703 logit=   24.584530 text=',\'
+[Deep2Engine] Sampler selected token: 188459
+[DBG] sampled token=188459 eosId=1
+[DBG] stateNorm=2.654041e+02 finite=1 pos=64
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=118235 logit=   28.842209 text=' क्यू'
+  [ 1] id=209825 logit=   27.255550 text=' originator'
+  [ 2] id=184676 logit=   26.346132 text=' reserving'
+  [ 3] id=36639 logit=   25.972317 text=' advisory'
+  [ 4] id=182475 logit=   25.657242 text=' エア'
+  [ 5] id=252858 logit=   25.526800 text='ᵚ'
+  [ 6] id=89429 logit=   25.491474 text='actually'
+  [ 7] id=21419 logit=   25.387825 text='स्य'
+  [ 8] id=207752 logit=   25.327684 text=' এডিনবার্গ'
+  [ 9] id=159183 logit=   25.262676 text=' ভয়ে'
+[Deep2Engine] Sampler selected token: 118235
+[DBG] sampled token=118235 eosId=1
+[KVCache] page grow 64 -> 72 hot (virtualMax=24802 pos=64)
+[DBG] stateNorm=2.699117e+02 finite=1 pos=65
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=218116 logit=   31.507372 text='道を'
+  [ 1] id= 1039 logit=   31.092566 text=' र'
+  [ 2] id=213802 logit=   27.164406 text='経路'
+  [ 3] id=18431 logit=   26.988337 text=' شد'
+  [ 4] id=173061 logit=   26.434246 text='Спасибо'
+  [ 5] id=244744 logit=   26.422316 text='釉'
+  [ 6] id=153635 logit=   26.368248 text='boxylate'
+  [ 7] id=59368 logit=   26.365646 text=' رنگ'
+  [ 8] id=22029 logit=   26.353123 text='ните'
+  [ 9] id=151628 logit=   26.193546 text='Мар'
+[Deep2Engine] Sampler selected token: 218116
+[DBG] sampled token=218116 eosId=1
+[DBG] stateNorm=2.700399e+02 finite=1 pos=66
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=237666 logit=   22.797029 text='כ'
+  [ 1] id= 1008 logit=   21.873886 text=' et'
+  [ 2] id=75755 logit=   21.296061 text='כן'
+  [ 3] id= 3352 logit=   20.696894 text='room'
+  [ 4] id= 3484 logit=   20.679939 text='Color'
+  [ 5] id= 8040 logit=   20.558661 text=' Color'
+  [ 6] id= 1039 logit=   20.453894 text=' र'
+  [ 7] id=123574 logit=   19.961971 text=' הו'
+  [ 8] id=18422 logit=   19.911821 text=' پیش'
+  [ 9] id=36786 logit=   19.626076 text='Renderer'
+[Deep2Engine] Sampler selected token: 75755
+[DBG] sampled token=75755 eosId=1
+[DBG] stateNorm=2.724764e+02 finite=1 pos=67
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 1039 logit=   26.420586 text=' र'
+  [ 1] id=  630 logit=   25.504698 text=' R'
+  [ 2] id=47544 logit=   25.407976 text=' מה'
+  [ 3] id=75755 logit=   24.148838 text='כן'
+  [ 4] id=123574 logit=   23.990536 text=' הו'
+  [ 5] id=84011 logit=   23.373171 text='leich'
+  [ 6] id=100386 logit=   22.256393 text='人員'
+  [ 7] id=47642 logit=   22.055925 text='โดย'
+  [ 8] id= 4039 logit=   21.852465 text=' ה'
+  [ 9] id=238505 logit=   21.815449 text='바'
+[Deep2Engine] Sampler selected token: 630
+[DBG] sampled token=630 eosId=1
+[DBG] stateNorm=2.657458e+02 finite=1 pos=68
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=249929 logit=   25.313757 text='牍'
+  [ 1] id= 1039 logit=   24.079943 text=' र'
+  [ 2] id=143318 logit=   23.491943 text='这条'
+  [ 3] id=238188 logit=   21.486818 text='该'
+  [ 4] id=229617 logit=   21.201458 text='これにより'
+  [ 5] id=84011 logit=   20.797029 text='leich'
+  [ 6] id=15247 logit=   20.589449 text='RC'
+  [ 7] id=111046 logit=   20.180336 text='即将'
+  [ 8] id=96432 logit=   19.810751 text=' précédent'
+  [ 9] id=61638 logit=   19.784374 text=' salle'
+[Deep2Engine] Sampler selected token: 249929
+[DBG] sampled token=249929 eosId=1
+[DBG] stateNorm=2.659254e+02 finite=1 pos=69
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 1039 logit=   28.920841 text=' र'
+  [ 1] id= 2787 logit=   27.251347 text=' above'
+  [ 2] id=20930 logit=   26.526325 text='нее'
+  [ 3] id=106576 logit=   25.177242 text='当年'
+  [ 4] id=92163 logit=   24.711849 text='้าว'
+  [ 5] id=159200 logit=   24.331123 text=' ABOVE'
+  [ 6] id= 5134 logit=   23.848499 text='वर'
+  [ 7] id= 5703 logit=   23.820885 text=',\'
+  [ 8] id= 1492 logit=   23.424156 text=' now'
+  [ 9] id=242166 logit=   23.309132 text='幣'
+[Deep2Engine] Sampler selected token: 20930
+[DBG] sampled token=20930 eosId=1
+[DBG] stateNorm=2.700857e+02 finite=1 pos=70
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=247952 logit=   28.665112 text='敕'
+  [ 1] id= 1711 logit=   28.130268 text='্ব'
+  [ 2] id=88026 logit=   27.223328 text=' روب'
+  [ 3] id=108968 logit=   27.063585 text=' Nasdaq'
+  [ 4] id=237201 logit=   26.013609 text='ラ'
+  [ 5] id=11861 logit=   25.240400 text='track'
+  [ 6] id=101685 logit=   25.130802 text=' Proceed'
+  [ 7] id=48267 logit=   25.117792 text=' middleware'
+  [ 8] id=37646 logit=   24.887337 text=' ラ'
+  [ 9] id=238119 logit=   24.682901 text='ē'
+[Deep2Engine] Sampler selected token: 1711
+[DBG] sampled token=1711 eosId=1
+[DBG] stateNorm=2.682625e+02 finite=1 pos=71
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 5134 logit=   33.503830 text='वर'
+  [ 1] id= 9211 logit=   29.049305 text='ей'
+  [ 2] id=82355 logit=   28.987610 text='ਹੀ'
+  [ 3] id=101675 logit=   28.951244 text=' راہ'
+  [ 4] id=238220 logit=   28.167238 text='미'
+  [ 5] id=  924 logit=   27.723999 text='но'
+  [ 6] id=241696 logit=   27.484093 text='袭'
+  [ 7] id=20930 logit=   26.960155 text='нее'
+  [ 8] id=74579 logit=   26.097900 text=' taxable'
+  [ 9] id=237006 logit=   25.765945 text='ण'
+[Deep2Engine] Sampler selected token: 5134
+[DBG] sampled token=5134 eosId=1
+[DBG] stateNorm=2.692447e+02 finite=1 pos=72
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 5134 logit=   32.003532 text='वर'
+  [ 1] id= 2125 logit=   30.266136 text='ру'
+  [ 2] id=29716 logit=   28.553648 text='ープ'
+  [ 3] id=108968 logit=   28.495216 text=' Nasdaq'
+  [ 4] id=  544 logit=   28.484055 text=' re'
+  [ 5] id= 7103 logit=   27.299900 text='ப்'
+  [ 6] id=19055 logit=   26.670126 text=' Holy'
+  [ 7] id= 4955 logit=   26.481857 text=' []:'
+  [ 8] id=84517 logit=   26.093309 text='Nord'
+  [ 9] id=237923 logit=   25.923836 text='ね'
+[Deep2Engine] Sampler selected token: 5134
+[DBG] sampled token=5134 eosId=1
+[KVCache] page grow 72 -> 80 hot (virtualMax=24802 pos=72)
+[DBG] stateNorm=2.723920e+02 finite=1 pos=73
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=108968 logit=   32.836567 text=' Nasdaq'
+  [ 1] id=58009 logit=   32.459267 text=' プ'
+  [ 2] id=35778 logit=   32.096458 text=' pursuing'
+  [ 3] id= 7103 logit=   31.816038 text='ப்'
+  [ 4] id=234760 logit=   31.305689 text=' bolstering'
+  [ 5] id=21100 logit=   30.772909 text=' dispatch'
+  [ 6] id=39818 logit=   30.759100 text=':");'
+  [ 7] id=148020 logit=   30.703781 text='naver'
+  [ 8] id=188196 logit=   30.606850 text=' NASDAQ'
+  [ 9] id=253629 logit=   30.312281 text='詿'
+[Deep2Engine] Sampler selected token: 188196
+[DBG] sampled token=188196 eosId=1
+[DBG] stateNorm=2.759404e+02 finite=1 pos=74
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=108968 logit=   40.079330 text=' Nasdaq'
+  [ 1] id=68992 logit=   35.372883 text=' والله'
+  [ 2] id=  481 logit=   34.715137 text='�'
+  [ 3] id=254231 logit=   34.612484 text='󠁣'
+  [ 4] id= 1039 logit=   33.129898 text=' र'
+  [ 5] id=188196 logit=   33.057999 text=' NASDAQ'
+  [ 6] id=213272 logit=   32.843681 text='特朗普'
+  [ 7] id=254064 logit=   32.653847 text='祅'
+  [ 8] id=72139 logit=   32.566132 text=' resembling'
+  [ 9] id=24295 logit=   32.498947 text=' encouraging'
+[Deep2Engine] Sampler selected token: 108968
+[DBG] sampled token=108968 eosId=1
+[DBG] stateNorm=2.751761e+02 finite=1 pos=75
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=13539 logit=   38.421780 text=' お'
+  [ 1] id=108968 logit=   36.627007 text=' Nasdaq'
+  [ 2] id=64762 logit=   36.499214 text=' infamous'
+  [ 3] id=254231 logit=   35.881214 text='󠁣'
+  [ 4] id=254064 logit=   34.725075 text='祅'
+  [ 5] id=37646 logit=   34.186245 text=' ラ'
+  [ 6] id=74579 logit=   34.055058 text=' taxable'
+  [ 7] id=  481 logit=   33.983734 text='�'
+  [ 8] id=133795 logit=   33.695930 text='互联网档案馆'
+  [ 9] id=246928 logit=   33.694508 text='滷'
+[Deep2Engine] Sampler selected token: 13539
+[DBG] sampled token=13539 eosId=1
+[DBG] stateNorm=2.689705e+02 finite=1 pos=76
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=13539 logit=   37.455116 text=' お'
+  [ 1] id=253593 logit=   37.268612 text='㕮'
+  [ 2] id=74579 logit=   35.736771 text=' taxable'
+  [ 3] id=21054 logit=   34.025883 text=' ト'
+  [ 4] id=58009 logit=   33.094818 text=' プ'
+  [ 5] id=16654 logit=   32.965218 text=' レ'
+  [ 6] id=108968 logit=   32.808342 text=' Nasdaq'
+  [ 7] id=37646 logit=   32.162529 text=' ラ'
+  [ 8] id=100821 logit=   32.117931 text=' ウォ'
+  [ 9] id=253746 logit=   31.958647 text=''
+[Deep2Engine] Sampler selected token: 13539
+[DBG] sampled token=13539 eosId=1
+[DBG] stateNorm=2.698412e+02 finite=1 pos=77
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=68992 logit=   37.846466 text=' والله'
+  [ 1] id=13539 logit=   37.318932 text=' お'
+  [ 2] id=74579 logit=   36.799007 text=' taxable'
+  [ 3] id=108968 logit=   36.523041 text=' Nasdaq'
+  [ 4] id=151988 logit=   34.348415 text='厚的'
+  [ 5] id=16654 logit=   33.746185 text=' レ'
+  [ 6] id=51517 logit=   33.359627 text='Об'
+  [ 7] id=235346 logit=   33.272972 text='ยายาม'
+  [ 8] id=69911 logit=   33.052448 text=' PERSON'
+  [ 9] id=100821 logit=   32.855705 text=' ウォ'
+[Deep2Engine] Sampler selected token: 74579
+[DBG] sampled token=74579 eosId=1
+[DBG] stateNorm=2.663526e+02 finite=1 pos=78
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=247991 logit=   36.151894 text='粿'
+  [ 1] id=87722 logit=   27.465769 text=' acima'
+  [ 2] id=88649 logit=   27.371372 text=' repeal'
+  [ 3] id= 4733 logit=   27.075718 text=' asked'
+  [ 4] id=47544 logit=   26.830139 text=' מה'
+  [ 5] id=31343 logit=   26.820244 text=' δια'
+  [ 6] id=83927 logit=   26.799404 text=' Lambda'
+  [ 7] id=251846 logit=   26.546528 text='‶'
+  [ 8] id=133795 logit=   26.288515 text='互联网档案馆'
+  [ 9] id= 4977 logit=   25.907379 text=' behind'
+[Deep2Engine] Sampler selected token: 247991
+[DBG] sampled token=247991 eosId=1
+[DBG] stateNorm=2.712720e+02 finite=1 pos=79
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=47544 logit=   39.281067 text=' מה'
+  [ 1] id=68992 logit=   37.645321 text=' والله'
+  [ 2] id=161398 logit=   32.135677 text=' üzeri'
+  [ 3] id=26813 logit=   30.439438 text=' attempting'
+  [ 4] id=237512 logit=   29.458115 text='や'
+  [ 5] id=244925 logit=   29.294306 text='綁'
+  [ 6] id=237988 logit=   29.012142 text='ば'
+  [ 7] id= 4039 logit=   28.789230 text=' ה'
+  [ 8] id=12814 logit=   28.601030 text=' ス'
+  [ 9] id=123574 logit=   28.347944 text=' הו'
+[Deep2Engine] Sampler selected token: 47544
+[DBG] sampled token=47544 eosId=1
+[DBG] stateNorm=2.683006e+02 finite=1 pos=80
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 5134 logit=   33.181305 text='वर'
+  [ 1] id=58009 logit=   32.739326 text=' プ'
+  [ 2] id=12708 logit=   30.933838 text=' vie'
+  [ 3] id=35778 logit=   30.043268 text=' pursuing'
+  [ 4] id=21054 logit=   29.401581 text=' ト'
+  [ 5] id=118439 logit=   28.455647 text='を目指'
+  [ 6] id= 5578 logit=   28.330767 text=' Ret'
+  [ 7] id=33188 logit=   28.252357 text=' Ras'
+  [ 8] id=29716 logit=   28.148880 text='ープ'
+  [ 9] id=247991 logit=   28.001131 text='粿'
+[Deep2Engine] Sampler selected token: 5134
+[DBG] sampled token=5134 eosId=1
+[KVCache] page grow 80 -> 88 hot (virtualMax=24802 pos=80)
+[DBG] stateNorm=2.667206e+02 finite=1 pos=81
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=96432 logit=   37.889252 text=' précédent'
+  [ 1] id= 1039 logit=   33.954010 text=' र'
+  [ 2] id=137471 logit=   32.418365 text=' fonbet'
+  [ 3] id=35778 logit=   31.466082 text=' pursuing'
+  [ 4] id=174004 logit=   31.030231 text='routeName'
+  [ 5] id=58009 logit=   30.977739 text=' プ'
+  [ 6] id=245583 logit=   30.426016 text='绊'
+  [ 7] id= 4039 logit=   30.093750 text=' ה'
+  [ 8] id=26813 logit=   29.958294 text=' attempting'
+  [ 9] id=218257 logit=   29.899651 text=' بعدی'
+[Deep2Engine] Sampler selected token: 96432
+[DBG] sampled token=96432 eosId=1
+[DBG] stateNorm=2.715118e+02 finite=1 pos=82
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=76443 logit=   32.096527 text='本体'
+  [ 1] id= 1039 logit=   31.965691 text=' र'
+  [ 2] id=19890 logit=   29.289017 text=' тем'
+  [ 3] id=41172 logit=   28.450493 text=' hướng'
+  [ 4] id=45796 logit=   28.118652 text=' MX'
+  [ 5] id=19689 logit=   27.657501 text=' RNA'
+  [ 6] id=135517 logit=   26.561808 text='ोत्तर'
+  [ 7] id=171755 logit=   26.450027 text='之内'
+  [ 8] id=37646 logit=   26.292431 text=' ラ'
+  [ 9] id=236773 logit=   25.274536 text='S'
+[Deep2Engine] Sampler selected token: 76443
+[DBG] sampled token=76443 eosId=1
+[DBG] stateNorm=2.627530e+02 finite=1 pos=83
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 5134 logit=   30.597458 text='वर'
+  [ 1] id=247952 logit=   28.668100 text='敕'
+  [ 2] id=219565 logit=   25.924055 text=' Progression'
+  [ 3] id= 2125 logit=   25.180452 text='ру'
+  [ 4] id= 9488 logit=   24.152046 text=' Person'
+  [ 5] id=32606 logit=   23.854410 text=' successive'
+  [ 6] id=41771 logit=   23.496210 text='hé'
+  [ 7] id=27187 logit=   23.473755 text=' progression'
+  [ 8] id= 5220 logit=   23.410725 text='রে'
+  [ 9] id=11460 logit=   23.207155 text='ré'
+[Deep2Engine] Sampler selected token: 5134
+[DBG] sampled token=5134 eosId=1
+[DBG] stateNorm=2.716671e+02 finite=1 pos=84
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=247952 logit=   29.719070 text='敕'
+  [ 1] id=141242 logit=   28.337578 text='Equity'
+  [ 2] id=144026 logit=   27.923260 text='动漫'
+  [ 3] id=48824 logit=   27.702709 text=' Equity'
+  [ 4] id=108968 logit=   27.422413 text=' Nasdaq'
+  [ 5] id= 1039 logit=   27.287281 text=' र'
+  [ 6] id= 3519 logit=   27.201326 text='сь'
+  [ 7] id=16960 logit=   27.141663 text=' equity'
+  [ 8] id=34649 logit=   26.962948 text='গু'
+  [ 9] id=23290 logit=   26.394733 text='ху'
+[Deep2Engine] Sampler selected token: 247952
+[DBG] sampled token=247952 eosId=1
+[DBG] stateNorm=2.732239e+02 finite=1 pos=85
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=15813 logit=   27.534023 text='ър'
+  [ 1] id=92003 logit=   27.085781 text='当初'
+  [ 2] id=237051 logit=   26.626022 text='を'
+  [ 3] id=238226 logit=   25.364475 text='条'
+  [ 4] id=237314 logit=   25.184847 text='レ'
+  [ 5] id=51934 logit=   24.972818 text='Rod'
+  [ 6] id=237079 logit=   23.700354 text='ו'
+  [ 7] id=183558 logit=   23.512991 text='进而'
+  [ 8] id=30088 logit=   23.244431 text='cancel'
+  [ 9] id= 9211 logit=   23.222309 text='ей'
+[Deep2Engine] Sampler selected token: 237051
+[DBG] sampled token=237051 eosId=1
+[DBG] stateNorm=2.604189e+02 finite=1 pos=86
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=51934 logit=   25.308409 text='Rod'
+  [ 1] id=13083 logit=   24.989464 text=' Rod'
+  [ 2] id= 1589 logit=   24.295452 text=' person'
+  [ 3] id=17106 logit=   21.793491 text='רו'
+  [ 4] id= 3805 logit=   21.447639 text='[]'
+  [ 5] id= 6367 logit=   20.942102 text='house'
+  [ 6] id=  789 logit=   20.795645 text='hen'
+  [ 7] id= 5407 logit=   20.714111 text=' House'
+  [ 8] id= 2787 logit=   20.637482 text=' above'
+  [ 9] id= 3155 logit=   20.215099 text=' house'
+[Deep2Engine] Sampler selected token: 51934
+[DBG] sampled token=51934 eosId=1
+[DBG] stateNorm=2.698669e+02 finite=1 pos=87
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=237053 logit=   25.592264 text='が'
+  [ 1] id=49916 logit=   25.219702 text='다고'
+  [ 2] id=237618 logit=   24.638147 text='み'
+  [ 3] id=237131 logit=   24.487680 text='다'
+  [ 4] id= 1311 logit=   24.441813 text=' по'
+  [ 5] id=143318 logit=   24.373280 text='这条'
+  [ 6] id=71919 logit=   23.854607 text=' テ'
+  [ 7] id=237193 logit=   23.771242 text='可'
+  [ 8] id=47544 logit=   22.779018 text=' מה'
+  [ 9] id=236785 logit=   22.732990 text='\'
+[Deep2Engine] Sampler selected token: 237131
+[DBG] sampled token=237131 eosId=1
+[DBG] stateNorm=2.581129e+02 finite=1 pos=88
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=160987 logit=   26.683590 text='区间'
+  [ 1] id=54993 logit=   26.121151 text=' ঘুম'
+  [ 2] id= 4039 logit=   25.138849 text=' ה'
+  [ 3] id= 5134 logit=   25.078716 text='वर'
+  [ 4] id=68992 logit=   24.830259 text=' والله'
+  [ 5] id= 6258 logit=   24.564642 text=' کا'
+  [ 6] id=140384 logit=   24.257923 text='Roh'
+  [ 7] id=20666 logit=   24.102488 text='取り'
+  [ 8] id= 1039 logit=   23.245115 text=' र'
+  [ 9] id=40699 logit=   22.477949 text='ът'
+[Deep2Engine] Sampler selected token: 54993
+[DBG] sampled token=54993 eosId=1
+[KVCache] page grow 88 -> 96 hot (virtualMax=24802 pos=88)
+[DBG] stateNorm=2.707212e+02 finite=1 pos=89
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=  481 logit=   30.692501 text='�'
+  [ 1] id=21601 logit=   30.590178 text=' कभी'
+  [ 2] id= 2787 logit=   30.566126 text=' above'
+  [ 3] id= 5703 logit=   28.828938 text=',\'
+  [ 4] id=143356 logit=   28.116566 text='nath'
+  [ 5] id=105297 logit=   28.022026 text=' mildly'
+  [ 6] id=105125 logit=   27.896111 text=' repose'
+  [ 7] id=102832 logit=   27.875603 text=' $>$'
+  [ 8] id=49378 logit=   27.430725 text=' confirming'
+  [ 9] id=109767 logit=   27.171335 text=' invoking'
+[Deep2Engine] Sampler selected token: 21601
+[DBG] sampled token=21601 eosId=1
+[DBG] stateNorm=2.856429e+02 finite=1 pos=90
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=65843 logit=   33.172497 text=' Agora'
+  [ 1] id=46275 logit=   32.459694 text=' বিজ্ঞ'
+  [ 2] id=254826 logit=   32.401386 text='秅'
+  [ 3] id=55620 logit=   31.978584 text=' Vie'
+  [ 4] id=73641 logit=   30.830833 text='בות'
+  [ 5] id=71823 logit=   30.692917 text=' quod'
+  [ 6] id=208065 logit=   30.648705 text='데이'
+  [ 7] id=193286 logit=   30.419493 text=' उन्नति'
+  [ 8] id=13539 logit=   30.416012 text=' お'
+  [ 9] id=249166 logit=   30.378311 text='鴟'
+[Deep2Engine] Sampler selected token: 55620
+[DBG] sampled token=55620 eosId=1
+[DBG] stateNorm=2.807003e+02 finite=1 pos=91
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 9210 logit=   31.720558 text='ใน'
+  [ 1] id= 4238 logit=   28.248978 text=' auf'
+  [ 2] id=175825 logit=   27.518957 text=' zaś'
+  [ 3] id= 1008 logit=   26.996649 text=' et'
+  [ 4] id=40751 logit=   26.250538 text=' וה'
+  [ 5] id=54098 logit=   24.918142 text=' זה'
+  [ 6] id= 1333 logit=   24.875626 text=' на'
+  [ 7] id= 9659 logit=   24.873796 text='ীয়'
+  [ 8] id=161398 logit=   24.809288 text=' üzeri'
+  [ 9] id=157713 logit=   24.635216 text=' וכ'
+[Deep2Engine] Sampler selected token: 9210
+[DBG] sampled token=9210 eosId=1
+[DBG] stateNorm=2.721944e+02 finite=1 pos=92
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=117047 logit=   32.749249 text=' către'
+  [ 1] id=230758 logit=   30.687923 text='本身的'
+  [ 2] id= 2421 logit=   29.944031 text='по'
+  [ 3] id=47544 logit=   29.634399 text=' מה'
+  [ 4] id=118507 logit=   29.483730 text=' voies'
+  [ 5] id=76390 logit=   29.026117 text='を取り'
+  [ 6] id=33321 logit=   28.669758 text=' いう'
+  [ 7] id=237243 logit=   28.528940 text='‍'
+  [ 8] id= 4039 logit=   28.418324 text=' ה'
+  [ 9] id=27716 logit=   28.265085 text=' Electron'
+[Deep2Engine] Sampler selected token: 117047
+[DBG] sampled token=117047 eosId=1
+[DBG] stateNorm=2.703348e+02 finite=1 pos=93
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 5134 logit=   32.534813 text='वर'
+  [ 1] id=20666 logit=   31.760149 text='取り'
+  [ 2] id=237207 logit=   31.676725 text='リ'
+  [ 3] id=71919 logit=   30.831102 text=' テ'
+  [ 4] id=12708 logit=   30.226368 text=' vie'
+  [ 5] id=237131 logit=   29.835083 text='다'
+  [ 6] id=58009 logit=   29.430107 text=' プ'
+  [ 7] id=238873 logit=   28.756075 text='ざ'
+  [ 8] id=40829 logit=   28.590498 text='効果'
+  [ 9] id=13539 logit=   28.345612 text=' お'
+[Deep2Engine] Sampler selected token: 12708
+[DBG] sampled token=12708 eosId=1
+[DBG] stateNorm=2.746119e+02 finite=1 pos=94
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=237002 logit=   32.131649 text='ю'
+  [ 1] id=47544 logit=   29.064943 text=' מה'
+  [ 2] id= 4039 logit=   27.178764 text=' ה'
+  [ 3] id= 1150 logit=   25.320606 text='ре'
+  [ 4] id=28622 logit=   24.170795 text=' coup'
+  [ 5] id= 1822 logit=   23.806215 text=' great'
+  [ 6] id= 8098 logit=   23.632713 text=' Great'
+  [ 7] id= 2990 logit=   23.464767 text=' от'
+  [ 8] id= 3277 logit=   23.391665 text=' то'
+  [ 9] id=115319 logit=   23.332405 text=' nhờ'
+[Deep2Engine] Sampler selected token: 237002
+[DBG] sampled token=237002 eosId=1
+[DBG] stateNorm=2.824642e+02 finite=1 pos=95
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=  544 logit=   28.715540 text=' re'
+  [ 1] id=47544 logit=   28.536697 text=' מה'
+  [ 2] id=113601 logit=   28.495626 text=' finalement'
+  [ 3] id=40699 logit=   28.374823 text='ът'
+  [ 4] id=12708 logit=   28.150551 text=' vie'
+  [ 5] id=  481 logit=   27.887749 text='�'
+  [ 6] id=237053 logit=   27.610928 text='が'
+  [ 7] id=  432 logit=   27.201796 text='�'
+  [ 8] id=153305 logit=   27.195351 text=' entgegen'
+  [ 9] id=120022 logit=   26.898603 text=' aligning'
+[Deep2Engine] Sampler selected token: 40699
+[DBG] sampled token=40699 eosId=1
+[DBG] stateNorm=2.731144e+02 finite=1 pos=96
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=47544 logit=   28.373888 text=' מה'
+  [ 1] id= 4323 logit=   28.253105 text=' via'
+  [ 2] id=236951 logit=   28.152027 text='、'
+  [ 3] id=13083 logit=   25.907450 text=' Rod'
+  [ 4] id=237853 logit=   25.271870 text='并'
+  [ 5] id=236764 logit=   25.017235 text=','
+  [ 6] id=51934 logit=   24.691074 text='Rod'
+  [ 7] id=227486 logit=   24.275833 text='Weiter'
+  [ 8] id=239612 logit=   23.999022 text='君'
+  [ 9] id=117868 logit=   23.544168 text='へと'
+[Deep2Engine] Sampler selected token: 47544
+[DBG] sampled token=47544 eosId=1
+[KVCache] page grow 96 -> 104 hot (virtualMax=24802 pos=96)
+[DBG] stateNorm=2.744407e+02 finite=1 pos=97
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=71406 logit=   27.575567 text='শেষে'
+  [ 1] id=178476 logit=   27.147367 text='为人'
+  [ 2] id= 5703 logit=   26.892548 text=',\'
+  [ 3] id=140384 logit=   26.805517 text='Roh'
+  [ 4] id=51934 logit=   26.001106 text='Rod'
+  [ 5] id=87755 logit=   25.748604 text='漫画'
+  [ 6] id=110925 logit=   25.312813 text='纷纷'
+  [ 7] id=237079 logit=   25.290020 text='ו'
+  [ 8] id=49378 logit=   25.284880 text=' confirming'
+  [ 9] id=227486 logit=   25.150209 text='Weiter'
+[Deep2Engine] Sampler selected token: 5703
+[DBG] sampled token=5703 eosId=1
+[DBG] stateNorm=2.678394e+02 finite=1 pos=98
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=237193 logit=   28.684893 text='可'
+  [ 1] id=238873 logit=   28.210785 text='ざ'
+  [ 2] id=41172 logit=   28.004585 text=' hướng'
+  [ 3] id=118507 logit=   27.901810 text=' voies'
+  [ 4] id=237735 logit=   27.802364 text='થ'
+  [ 5] id=237853 logit=   26.883457 text='并'
+  [ 6] id=75345 logit=   26.104839 text='currently'
+  [ 7] id=29175 logit=   25.995085 text='人员'
+  [ 8] id=47544 logit=   25.994257 text=' מה'
+  [ 9] id= 2433 logit=   25.790741 text=' area'
+[Deep2Engine] Sampler selected token: 238873
+[DBG] sampled token=238873 eosId=1
+[DBG] stateNorm=2.610503e+02 finite=1 pos=99
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=  709 logit=   25.615171 text='ub'
+  [ 1] id=87755 logit=   25.067493 text='漫画'
+  [ 2] id=16624 logit=   24.017971 text='רי'
+  [ 3] id=237046 logit=   23.709236 text='อ'
+  [ 4] id= 5134 logit=   23.644987 text='वर'
+  [ 5] id=65265 logit=   23.562923 text='Cum'
+  [ 6] id=237218 logit=   22.658762 text='‌'
+  [ 7] id=239484 logit=   22.615894 text='복'
+  [ 8] id=237272 logit=   22.183306 text='가'
+  [ 9] id=  756 logit=   22.078997 text=' ''
+[Deep2Engine] Sampler selected token: 87755
+[DBG] sampled token=87755 eosId=1
+[DBG] stateNorm=2.626458e+02 finite=1 pos=100
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=139500 logit=   26.246584 text='最強'
+  [ 1] id=  623 logit=   25.701538 text=' "'
+  [ 2] id=210984 logit=   25.556950 text='新たに'
+  [ 3] id=12515 logit=   25.469906 text='що'
+  [ 4] id=75484 logit=   25.026779 text=' область'
+  [ 5] id=  861 logit=   24.786304 text=' new'
+  [ 6] id=118507 logit=   24.779686 text=' voies'
+  [ 7] id=239524 logit=   24.650528 text='該'
+  [ 8] id=143318 logit=   24.398815 text='这条'
+  [ 9] id=34608 logit=   24.231886 text=' নামে'
+[Deep2Engine] Sampler selected token: 29175
+[DBG] sampled token=29175 eosId=1
+[DBG] stateNorm=2.701328e+02 finite=1 pos=101
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=238400 logit=   30.786377 text='ザ'
+  [ 1] id=220892 logit=   27.129814 text=' роботу'
+  [ 2] id=71919 logit=   26.882164 text=' テ'
+  [ 3] id= 4323 logit=   26.219822 text=' via'
+  [ 4] id=145756 logit=   26.005222 text='HCR'
+  [ 5] id=86465 logit=   25.870667 text='स्पर'
+  [ 6] id=24138 logit=   25.804447 text='క్క'
+  [ 7] id=117868 logit=   25.564342 text='へと'
+  [ 8] id=41416 logit=   25.378574 text=' като'
+  [ 9] id=12708 logit=   25.121342 text=' vie'
+[Deep2Engine] Sampler selected token: 238400
+[DBG] sampled token=238400 eosId=1
+[DBG] stateNorm=2.775628e+02 finite=1 pos=102
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=71919 logit=   30.473780 text=' テ'
+  [ 1] id=51934 logit=   29.370785 text='Rod'
+  [ 2] id=88764 logit=   29.308661 text='随后'
+  [ 3] id=233043 logit=   29.140427 text='电视台'
+  [ 4] id= 9211 logit=   28.554815 text='ей'
+  [ 5] id=247952 logit=   28.503965 text='敕'
+  [ 6] id=15247 logit=   28.266537 text='RC'
+  [ 7] id=74223 logit=   27.917831 text='GUILayout'
+  [ 8] id=183558 logit=   27.795700 text='进而'
+  [ 9] id=143648 logit=   27.449886 text='"<'
+[Deep2Engine] Sampler selected token: 233043
+[DBG] sampled token=233043 eosId=1
+[DBG] stateNorm=2.624706e+02 finite=1 pos=103
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=238445 logit=   29.313681 text='식'
+  [ 1] id=58009 logit=   27.879972 text=' プ'
+  [ 2] id=51934 logit=   27.829224 text='Rod'
+  [ 3] id=181992 logit=   27.683077 text=' Stain'
+  [ 4] id=18282 logit=   26.857664 text=' 스'
+  [ 5] id=  703 logit=   26.580488 text='ie'
+  [ 6] id=154147 logit=   26.564747 text='Durch'
+  [ 7] id= 1039 logit=   26.484535 text=' र'
+  [ 8] id=238604 logit=   26.396982 text='儿'
+  [ 9] id=245583 logit=   26.371620 text='绊'
+[Deep2Engine] Sampler selected token: 154147
+[DBG] sampled token=154147 eosId=1
+[DBG] stateNorm=2.755754e+02 finite=1 pos=104
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 9211 logit=   27.435585 text='ей'
+  [ 1] id=249929 logit=   27.360611 text='牍'
+  [ 2] id=237314 logit=   26.823479 text='レ'
+  [ 3] id=71919 logit=   26.759230 text=' テ'
+  [ 4] id=58009 logit=   26.674297 text=' プ'
+  [ 5] id=33321 logit=   26.322460 text=' いう'
+  [ 6] id=24138 logit=   26.302753 text='క్క'
+  [ 7] id=165841 logit=   26.012680 text='TryParse'
+  [ 8] id=88026 logit=   25.976620 text=' روب'
+  [ 9] id=34608 logit=   25.468042 text=' নামে'
+[Deep2Engine] Sampler selected token: 24138
+[DBG] sampled token=24138 eosId=1
+[KVCache] page grow 104 -> 112 hot (virtualMax=24802 pos=104)
+[DBG] stateNorm=2.692454e+02 finite=1 pos=105
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=236785 logit=   25.497063 text='\'
+  [ 1] id=108968 logit=   24.525757 text=' Nasdaq'
+  [ 2] id= 5134 logit=   24.482279 text='वर'
+  [ 3] id= 9211 logit=   23.103924 text='ей'
+  [ 4] id= 2073 logit=   23.087467 text='RO'
+  [ 5] id= 3400 logit=   22.129295 text='ين'
+  [ 6] id= 5228 logit=   21.952776 text='OP'
+  [ 7] id= 1039 logit=   21.650137 text=' र'
+  [ 8] id= 5703 logit=   21.604599 text=',\'
+  [ 9] id=70960 logit=   21.568020 text='有所'
+[Deep2Engine] Sampler selected token: 236785
+[DBG] sampled token=236785 eosId=1
+[DBG] stateNorm=2.630243e+02 finite=1 pos=106
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=71406 logit=   26.454639 text='শেষে'
+  [ 1] id=242822 logit=   26.288147 text='젤'
+  [ 2] id=236968 logit=   25.817028 text='ী'
+  [ 3] id=65843 logit=   25.219994 text=' Agora'
+  [ 4] id=40099 logit=   25.030907 text=' prox'
+  [ 5] id=76236 logit=   24.719084 text=' darüber'
+  [ 6] id=219463 logit=   23.827328 text='제로'
+  [ 7] id=113448 logit=   23.789967 text=' 올라'
+  [ 8] id=137701 logit=   23.670658 text=' menjawab'
+  [ 9] id=130381 logit=   23.374641 text='Agora'
+[Deep2Engine] Sampler selected token: 71406
+[DBG] sampled token=71406 eosId=1
+[DBG] stateNorm=2.702391e+02 finite=1 pos=107
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=71406 logit=   25.487562 text='শেষে'
+  [ 1] id=57700 logit=   25.330294 text='stä'
+  [ 2] id= 4466 logit=   24.525677 text=' alt'
+  [ 3] id=82413 logit=   23.211399 text=' zon'
+  [ 4] id=  545 logit=   22.995794 text=' e'
+  [ 5] id=58009 logit=   22.652216 text=' プ'
+  [ 6] id= 1589 logit=   22.519241 text=' person'
+  [ 7] id=65843 logit=   22.380981 text=' Agora'
+  [ 8] id=237218 logit=   22.067820 text='‌'
+  [ 9] id=130381 logit=   22.044102 text='Agora'
+[Deep2Engine] Sampler selected token: 4466
+[DBG] sampled token=4466 eosId=1
+[DBG] stateNorm=2.848236e+02 finite=1 pos=108
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=160987 logit=   28.767208 text='区间'
+  [ 1] id=85126 logit=   27.961763 text='プライ'
+  [ 2] id=143318 logit=   26.212559 text='这条'
+  [ 3] id=237396 logit=   25.550610 text='ঁ'
+  [ 4] id=30925 logit=   25.453585 text=' Race'
+  [ 5] id=113972 logit=   25.076036 text=' ходе'
+  [ 6] id=20666 logit=   25.045660 text='取り'
+  [ 7] id=15247 logit=   24.902205 text='RC'
+  [ 8] id=123574 logit=   24.875896 text=' הו'
+  [ 9] id=60131 logit=   24.697319 text='สี'
+[Deep2Engine] Sampler selected token: 160987
+[DBG] sampled token=160987 eosId=1
+[DBG] stateNorm=2.793353e+02 finite=1 pos=109
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=238505 logit=   27.697044 text='바'
+  [ 1] id=10393 logit=   25.853443 text='Dep'
+  [ 2] id=104849 logit=   25.450172 text='shade'
+  [ 3] id=90489 logit=   24.671127 text='adden'
+  [ 4] id=68992 logit=   24.075542 text=' والله'
+  [ 5] id=58009 logit=   23.996296 text=' プ'
+  [ 6] id=  614 logit=   23.898874 text=' an'
+  [ 7] id=19770 logit=   23.837505 text='Leg'
+  [ 8] id=57700 logit=   23.825085 text='stä'
+  [ 9] id=237923 logit=   23.781193 text='ね'
+[Deep2Engine] Sampler selected token: 238505
+[DBG] sampled token=238505 eosId=1
+[DBG] stateNorm=2.676834e+02 finite=1 pos=110
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=238321 logit=   31.631384 text='风'
+  [ 1] id= 5703 logit=   30.649736 text=',\'
+  [ 2] id=241212 logit=   29.087143 text='辣'
+  [ 3] id=237201 logit=   28.836294 text='ラ'
+  [ 4] id=29111 logit=   27.933628 text='\/'
+  [ 5] id=31198 logit=   26.613651 text='ंगी'
+  [ 6] id=11460 logit=   26.349968 text='ré'
+  [ 7] id=12708 logit=   26.032984 text=' vie'
+  [ 8] id=37646 logit=   25.767794 text=' ラ'
+  [ 9] id=188660 logit=   25.518299 text=' HttpServer'
+[Deep2Engine] Sampler selected token: 238321
+[DBG] sampled token=238321 eosId=1
+[DBG] stateNorm=2.696748e+02 finite=1 pos=111
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=238321 logit=   27.526096 text='风'
+  [ 1] id=188660 logit=   25.815144 text=' HttpServer'
+  [ 2] id=68100 logit=   24.635624 text='ungk'
+  [ 3] id= 4323 logit=   24.100616 text=' via'
+  [ 4] id=124483 logit=   23.743896 text='='\'
+  [ 5] id=165841 logit=   23.715885 text='TryParse'
+  [ 6] id=12708 logit=   23.370077 text=' vie'
+  [ 7] id=237053 logit=   23.087975 text='が'
+  [ 8] id=26710 logit=   23.083805 text='preventDefault'
+  [ 9] id= 5703 logit=   22.975519 text=',\'
+[Deep2Engine] Sampler selected token: 238321
+[DBG] sampled token=238321 eosId=1
+[DBG] stateNorm=2.598803e+02 finite=1 pos=112
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=238321 logit=   26.910883 text='风'
+  [ 1] id=11460 logit=   24.517075 text='ré'
+  [ 2] id=56544 logit=   23.917408 text='ritos'
+  [ 3] id=16540 logit=   23.886093 text='Temp'
+  [ 4] id= 4323 logit=   23.791481 text=' via'
+  [ 5] id= 5134 logit=   23.654408 text='वर'
+  [ 6] id=239172 logit=   23.318939 text='龙'
+  [ 7] id=57260 logit=   23.264202 text='haven'
+  [ 8] id=238267 logit=   23.132980 text='话'
+  [ 9] id=24138 logit=   23.116673 text='క్క'
+[Deep2Engine] Sampler selected token: 238321
+[DBG] sampled token=238321 eosId=1
+[KVCache] page grow 112 -> 120 hot (virtualMax=24802 pos=112)
+[DBG] stateNorm=2.635522e+02 finite=1 pos=113
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=24138 logit=   30.861134 text='క్క'
+  [ 1] id=237201 logit=   29.203072 text='ラ'
+  [ 2] id=135517 logit=   27.846607 text='ोत्तर'
+  [ 3] id= 2421 logit=   27.142990 text='по'
+  [ 4] id=11950 logit=   25.716087 text=' مس'
+  [ 5] id=203305 logit=   25.237022 text=' मिरची'
+  [ 6] id=237099 logit=   25.212696 text='ト'
+  [ 7] id= 1039 logit=   24.779335 text=' र'
+  [ 8] id=237471 logit=   24.537979 text='天'
+  [ 9] id= 4898 logit=   24.445141 text=' ط'
+[Deep2Engine] Sampler selected token: 237201
+[DBG] sampled token=237201 eosId=1
+[DBG] stateNorm=2.663207e+02 finite=1 pos=114
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=237201 logit=   31.845528 text='ラ'
+  [ 1] id= 3234 logit=   28.519855 text=' го'
+  [ 2] id=237597 logit=   27.970327 text='라'
+  [ 3] id=37646 logit=   27.159254 text=' ラ'
+  [ 4] id= 1039 logit=   26.800098 text=' र'
+  [ 5] id=236775 logit=   26.675117 text='"'
+  [ 6] id= 2421 logit=   25.712957 text='по'
+  [ 7] id=123094 logit=   25.397655 text='plaintext'
+  [ 8] id=45060 logit=   24.832348 text='Rain'
+  [ 9] id=70542 logit=   24.814400 text='ப்பெ'
+[Deep2Engine] Sampler selected token: 237201
+[DBG] sampled token=237201 eosId=1
+[DBG] stateNorm=2.707242e+02 finite=1 pos=115
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=237201 logit=   33.068233 text='ラ'
+  [ 1] id=212540 logit=   26.815788 text='불어'
+  [ 2] id=37646 logit=   26.534887 text=' ラ'
+  [ 3] id=247043 logit=   26.107834 text='咻'
+  [ 4] id=87755 logit=   25.006739 text='漫画'
+  [ 5] id=237178 logit=   24.596008 text='บ'
+  [ 6] id=167623 logit=   24.478130 text='propane'
+  [ 7] id=56727 logit=   24.252041 text='上一'
+  [ 8] id=226767 logit=   24.019894 text='नमस्ते'
+  [ 9] id= 3234 logit=   23.974283 text=' го'
+[Deep2Engine] Sampler selected token: 237201
+[DBG] sampled token=237201 eosId=1
+[DBG] stateNorm=2.761509e+02 finite=1 pos=116
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=237201 logit=   31.635473 text='ラ'
+  [ 1] id= 2421 logit=   25.924700 text='по'
+  [ 2] id=37646 logit=   25.692436 text=' ラ'
+  [ 3] id=237178 logit=   25.527981 text='บ'
+  [ 4] id=87755 logit=   24.828196 text='漫画'
+  [ 5] id= 3234 logit=   24.623978 text=' го'
+  [ 6] id=24138 logit=   24.617641 text='క్క'
+  [ 7] id=27114 logit=   24.539312 text='EEE'
+  [ 8] id=247043 logit=   24.442680 text='咻'
+  [ 9] id=249929 logit=   24.432896 text='牍'
+[Deep2Engine] Sampler selected token: 237201
+[DBG] sampled token=237201 eosId=1
+[DBG] stateNorm=2.699977e+02 finite=1 pos=117
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=237201 logit=   31.503029 text='ラ'
+  [ 1] id=87755 logit=   29.297340 text='漫画'
+  [ 2] id=236785 logit=   28.276169 text='\'
+  [ 3] id= 2787 logit=   26.533594 text=' above'
+  [ 4] id=37646 logit=   25.608028 text=' ラ'
+  [ 5] id=56727 logit=   25.148012 text='上一'
+  [ 6] id= 2421 logit=   24.891300 text='по'
+  [ 7] id=38066 logit=   24.774553 text='పై'
+  [ 8] id= 3234 logit=   24.615995 text=' го'
+  [ 9] id=127390 logit=   24.429516 text=' bł'
+[Deep2Engine] Sampler selected token: 237201
+[DBG] sampled token=237201 eosId=1
+[DBG] stateNorm=2.710569e+02 finite=1 pos=118
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 1039 logit=   36.940159 text=' र'
+  [ 1] id=  630 logit=   34.190346 text=' R'
+  [ 2] id=15247 logit=   33.828999 text='RC'
+  [ 3] id=239448 logit=   33.698029 text='厚'
+  [ 4] id= 7497 logit=   31.765633 text=' thick'
+  [ 5] id=59422 logit=   31.422791 text='thick'
+  [ 6] id=20666 logit=   30.992535 text='取り'
+  [ 7] id= 5703 logit=   30.478756 text=',\'
+  [ 8] id=108200 logit=   29.687286 text=' Thick'
+  [ 9] id=59678 logit=   29.480595 text='ayah'
+[Deep2Engine] Sampler selected token: 1039
+[DBG] sampled token=1039 eosId=1
+[DBG] stateNorm=2.666020e+02 finite=1 pos=119
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=12708 logit=   29.725933 text=' vie'
+  [ 1] id=15247 logit=   29.052578 text='RC'
+  [ 2] id= 1711 logit=   28.173203 text='্ব'
+  [ 3] id=65265 logit=   28.023849 text='Cum'
+  [ 4] id=212540 logit=   27.637751 text='불어'
+  [ 5] id=238505 logit=   25.652067 text='바'
+  [ 6] id=154147 logit=   25.099922 text='Durch'
+  [ 7] id=17106 logit=   25.012451 text='רו'
+  [ 8] id=51934 logit=   24.744362 text='Rod'
+  [ 9] id= 5134 logit=   24.366096 text='वर'
+[Deep2Engine] Sampler selected token: 12708
+[DBG] sampled token=12708 eosId=1
+[DBG] stateNorm=2.654501e+02 finite=1 pos=120
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=56727 logit=   24.535357 text='上一'
+  [ 1] id=17106 logit=   24.208675 text='רו'
+  [ 2] id= 5076 logit=   24.148743 text=' proced'
+  [ 3] id=70094 logit=   22.421871 text=' एके'
+  [ 4] id=178773 logit=   21.999683 text=' পাগ'
+  [ 5] id=237988 logit=   21.906502 text='ば'
+  [ 6] id=16331 logit=   21.615253 text='сті'
+  [ 7] id=237806 logit=   21.438538 text='−'
+  [ 8] id=40251 logit=   21.378405 text='ші'
+  [ 9] id=237002 logit=   21.313431 text='ю'
+[Deep2Engine] Sampler selected token: 5076
+[DBG] sampled token=5076 eosId=1
+[KVCache] page grow 120 -> 128 hot (virtualMax=24802 pos=120)
+[DBG] stateNorm=2.756342e+02 finite=1 pos=121
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=  481 logit=   33.538834 text='�'
+  [ 1] id=148020 logit=   28.665083 text='naver'
+  [ 2] id= 1311 logit=   27.786552 text=' по'
+  [ 3] id=15992 logit=   27.750666 text='making'
+  [ 4] id=65839 logit=   27.233187 text=' לע'
+  [ 5] id=64522 logit=   27.207991 text='без'
+  [ 6] id=11861 logit=   27.206495 text='track'
+  [ 7] id=237079 logit=   26.331686 text='ו'
+  [ 8] id=19890 logit=   26.153278 text=' тем'
+  [ 9] id= 1257 logit=   26.144487 text='line'
+[Deep2Engine] Sampler selected token: 481
+[DBG] sampled token=481 eosId=1
+[DBG] stateNorm=2.790009e+02 finite=1 pos=122
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=  481 logit=   35.213326 text='�'
+  [ 1] id=148020 logit=   34.492252 text='naver'
+  [ 2] id=11861 logit=   30.704472 text='track'
+  [ 3] id=13473 logit=   30.378393 text='gage'
+  [ 4] id= 1311 logit=   29.627682 text=' по'
+  [ 5] id=205220 logit=   29.289173 text=' carol'
+  [ 6] id=64522 logit=   28.503696 text='без'
+  [ 7] id=65839 logit=   28.246740 text=' לע'
+  [ 8] id= 8269 logit=   28.132692 text='person'
+  [ 9] id=19890 logit=   27.764238 text=' тем'
+[Deep2Engine] Sampler selected token: 481
+[DBG] sampled token=481 eosId=1
+[DBG] stateNorm=2.778622e+02 finite=1 pos=123
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=  481 logit=   36.583546 text='�'
+  [ 1] id=148020 logit=   31.755308 text='naver'
+  [ 2] id=11861 logit=   31.445818 text='track'
+  [ 3] id=236841 logit=   29.696312 text='্'
+  [ 4] id= 1257 logit=   29.371973 text='line'
+  [ 5] id=26050 logit=   28.308449 text='нет'
+  [ 6] id=64522 logit=   27.800362 text='без'
+  [ 7] id= 1311 logit=   27.643785 text=' по'
+  [ 8] id=27928 logit=   27.624832 text=' propagation'
+  [ 9] id=237079 logit=   27.533375 text='ו'
+[Deep2Engine] Sampler selected token: 481
+[DBG] sampled token=481 eosId=1
+[DBG] stateNorm=2.686135e+02 finite=1 pos=124
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=12708 logit=   28.407055 text=' vie'
+  [ 1] id=72897 logit=   28.099335 text='kafka'
+  [ 2] id= 3253 logit=   26.727507 text='OD'
+  [ 3] id=182207 logit=   26.667313 text='RequestId'
+  [ 4] id= 2787 logit=   26.319405 text=' above'
+  [ 5] id=11861 logit=   26.312607 text='track'
+  [ 6] id=37646 logit=   25.976147 text=' ラ'
+  [ 7] id=83230 logit=   25.512123 text=' advocating'
+  [ 8] id=52557 logit=   25.241259 text=' ascending'
+  [ 9] id=92003 logit=   25.183853 text='当初'
+[Deep2Engine] Sampler selected token: 72897
+[DBG] sampled token=72897 eosId=1
+[DBG] stateNorm=2.690915e+02 finite=1 pos=125
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 2787 logit=   28.877777 text=' above'
+  [ 1] id=17779 logit=   27.099768 text=' GR'
+  [ 2] id=32606 logit=   26.010593 text=' successive'
+  [ 3] id=52557 logit=   25.599926 text=' ascending'
+  [ 4] id=37646 logit=   25.475332 text=' ラ'
+  [ 5] id=178199 logit=   24.665197 text='−−'
+  [ 6] id=131065 logit=   24.615404 text=' NIGHT'
+  [ 7] id=12708 logit=   24.599854 text=' vie'
+  [ 8] id= 3253 logit=   24.517963 text='OD'
+  [ 9] id=39335 logit=   24.333704 text='Nullable'
+[Deep2Engine] Sampler selected token: 2787
+[DBG] sampled token=2787 eosId=1
+[DBG] stateNorm=2.757372e+02 finite=1 pos=126
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=54178 logit=   26.436981 text='通り'
+  [ 1] id=  789 logit=   24.854921 text='hen'
+  [ 2] id= 5703 logit=   24.548103 text=',\'
+  [ 3] id=  544 logit=   24.342669 text=' re'
+  [ 4] id=237988 logit=   24.157696 text='ば'
+  [ 5] id= 1589 logit=   23.943310 text=' person'
+  [ 6] id= 1022 logit=   23.733576 text=' pe'
+  [ 7] id= 1039 logit=   23.442287 text=' र'
+  [ 8] id= 4955 logit=   23.312172 text=' []:'
+  [ 9] id=49688 logit=   23.289536 text=' hé'
+[Deep2Engine] Sampler selected token: 54178
+[DBG] sampled token=54178 eosId=1
+[DBG] stateNorm=2.721645e+02 finite=1 pos=127
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=20666 logit=   35.774055 text='取り'
+  [ 1] id=15747 logit=   34.045826 text=' increasingly'
+  [ 2] id=65049 logit=   32.641991 text='加强'
+  [ 3] id=91269 logit=   31.718706 text='接下来'
+  [ 4] id=240214 logit=   31.437275 text='｜'
+  [ 5] id=139500 logit=   31.386040 text='最強'
+  [ 6] id=144106 logit=   30.565971 text='实行'
+  [ 7] id=80752 logit=   30.208714 text='矩阵'
+  [ 8] id=117132 logit=   30.175257 text='实现了'
+  [ 9] id=161336 logit=   30.075050 text=' 効果'
+[Deep2Engine] Sampler selected token: 20666
+[DBG] sampled token=20666 eosId=1
+[DBG] stateNorm=2.593566e+02 finite=1 pos=128
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=20666 logit=   31.352655 text='取り'
+  [ 1] id=11861 logit=   30.851070 text='track'
+  [ 2] id=237207 logit=   30.733221 text='リ'
+  [ 3] id=15247 logit=   30.483437 text='RC'
+  [ 4] id=237373 logit=   30.244415 text='理'
+  [ 5] id=74223 logit=   29.606190 text='GUILayout'
+  [ 6] id= 5703 logit=   29.324730 text=',\'
+  [ 7] id= 5134 logit=   28.747093 text='वर'
+  [ 8] id=11620 logit=   28.722740 text='Track'
+  [ 9] id=186913 logit=   28.462898 text='比特币'
+[Deep2Engine] Sampler selected token: 15247
+[DBG] sampled token=15247 eosId=1
+[KVCache] page grow 128 -> 136 hot (virtualMax=24802 pos=128)
+[DBG] stateNorm=2.736870e+02 finite=1 pos=129
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=67551 logit=   28.257946 text='bereich'
+  [ 1] id=204572 logit=   28.058224 text='භාව'
+  [ 2] id=237079 logit=   27.594362 text='ו'
+  [ 3] id=237243 logit=   25.685333 text='‍'
+  [ 4] id= 1589 logit=   25.664028 text=' person'
+  [ 5] id=178476 logit=   25.625988 text='为人'
+  [ 6] id=236841 logit=   25.359367 text='্'
+  [ 7] id=18422 logit=   25.222530 text=' پیش'
+  [ 8] id=20930 logit=   25.193155 text='нее'
+  [ 9] id=238559 logit=   25.141569 text='层'
+[Deep2Engine] Sampler selected token: 237079
+[DBG] sampled token=237079 eosId=1
+[DBG] stateNorm=2.804834e+02 finite=1 pos=130
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=65839 logit=   32.081650 text=' לע'
+  [ 1] id=214013 logit=   30.581942 text='Roe'
+  [ 2] id= 2585 logit=   29.922939 text=']['
+  [ 3] id=237101 logit=   28.807737 text='উ'
+  [ 4] id=227486 logit=   27.503288 text='Weiter'
+  [ 5] id=28250 logit=   26.901335 text=' verification'
+  [ 6] id= 8810 logit=   26.707664 text='ρο'
+  [ 7] id=91269 logit=   26.524031 text='接下来'
+  [ 8] id= 3017 logit=   26.372082 text='word'
+  [ 9] id=96207 logit=   26.091478 text=' Roe'
+[Deep2Engine] Sampler selected token: 65839
+[DBG] sampled token=65839 eosId=1
+[DBG] stateNorm=2.706532e+02 finite=1 pos=131
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 2787 logit=   27.034119 text=' above'
+  [ 1] id=20666 logit=   25.187622 text='取り'
+  [ 2] id=37646 logit=   25.156326 text=' ラ'
+  [ 3] id=71919 logit=   25.137894 text=' テ'
+  [ 4] id=76390 logit=   25.123024 text='を取り'
+  [ 5] id= 4039 logit=   24.885246 text=' ה'
+  [ 6] id=237178 logit=   24.793270 text='บ'
+  [ 7] id=24138 logit=   24.552923 text='క్క'
+  [ 8] id=236785 logit=   24.394901 text='\'
+  [ 9] id=237099 logit=   24.273823 text='ト'
+[Deep2Engine] Sampler selected token: 2787
+[DBG] sampled token=2787 eosId=1
+[DBG] stateNorm=2.694807e+02 finite=1 pos=132
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 2787 logit=   32.762978 text=' above'
+  [ 1] id=20666 logit=   30.201338 text='取り'
+  [ 2] id=137348 logit=   26.907684 text=' Heav'
+  [ 3] id=237131 logit=   26.152149 text='다'
+  [ 4] id=159200 logit=   26.058868 text=' ABOVE'
+  [ 5] id=46099 logit=   26.041311 text=' Above'
+  [ 6] id=143318 logit=   25.995598 text='这条'
+  [ 7] id=47102 logit=   25.771711 text=' aforementioned'
+  [ 8] id=47492 logit=   25.651726 text=' Украи'
+  [ 9] id=92003 logit=   25.557545 text='当初'
+[Deep2Engine] Sampler selected token: 2787
+[DBG] sampled token=2787 eosId=1
+[DBG] stateNorm=2.708478e+02 finite=1 pos=133
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=12814 logit=   33.730583 text=' ス'
+  [ 1] id=201001 logit=   33.316341 text=' Éireann'
+  [ 2] id=37646 logit=   31.503668 text=' ラ'
+  [ 3] id=247952 logit=   31.250975 text='敕'
+  [ 4] id=137348 logit=   30.931999 text=' Heav'
+  [ 5] id=71919 logit=   30.653973 text=' テ'
+  [ 6] id=225283 logit=   30.575846 text='特斯拉'
+  [ 7] id=173424 logit=   30.163254 text=' тә'
+  [ 8] id=33526 logit=   30.058998 text=' Hell'
+  [ 9] id=74316 logit=   29.791796 text='ওয়ার্ড'
+[Deep2Engine] Sampler selected token: 12814
+[DBG] sampled token=12814 eosId=1
+[DBG] stateNorm=2.654723e+02 finite=1 pos=134
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 6193 logit=   30.301109 text='ша'
+  [ 1] id=64303 logit=   29.356287 text=' 법'
+  [ 2] id=169069 logit=   28.467901 text=' 등에'
+  [ 3] id=237099 logit=   28.344952 text='ト'
+  [ 4] id=37646 logit=   28.027531 text=' ラ'
+  [ 5] id=238188 logit=   27.677572 text='该'
+  [ 6] id= 1039 logit=   27.580366 text=' र'
+  [ 7] id=18282 logit=   27.566235 text=' 스'
+  [ 8] id=88691 logit=   27.327702 text=' Nights'
+  [ 9] id=32398 logit=   27.078079 text=' रू'
+[Deep2Engine] Sampler selected token: 6193
+[DBG] sampled token=6193 eosId=1
+[DBG] stateNorm=2.712942e+02 finite=1 pos=135
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 2787 logit=   30.386059 text=' above'
+  [ 1] id=35356 logit=   28.786600 text='యా'
+  [ 2] id= 5281 logit=   27.890629 text=' direction'
+  [ 3] id=103548 logit=   27.190136 text='LW'
+  [ 4] id=72996 logit=   26.474463 text='richtung'
+  [ 5] id=161079 logit=   26.208363 text=' 위에'
+  [ 6] id=68337 logit=   25.357775 text='πη'
+  [ 7] id=72107 logit=   25.279593 text=' बैल'
+  [ 8] id=30355 logit=   24.745056 text='状态'
+  [ 9] id=47102 logit=   24.712839 text=' aforementioned'
+[Deep2Engine] Sampler selected token: 5281
+[DBG] sampled token=5281 eosId=1
+[DBG] stateNorm=2.711669e+02 finite=1 pos=136
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=17779 logit=   30.462492 text=' GR'
+  [ 1] id=58719 logit=   30.215431 text=' ہوتی'
+  [ 2] id= 3780 logit=   29.824043 text='্প'
+  [ 3] id=146920 logit=   29.310818 text='新能源'
+  [ 4] id=87651 logit=   28.559155 text='加密'
+  [ 5] id=109754 logit=   28.174109 text=' naik'
+  [ 6] id=32139 logit=   28.007500 text=' PCR'
+  [ 7] id=218367 logit=   27.372185 text=' ηλεκ'
+  [ 8] id=125957 logit=   27.210100 text=' চাম'
+  [ 9] id=195828 logit=   27.168499 text='エコ'
+[Deep2Engine] Sampler selected token: 32139
+[DBG] sampled token=32139 eosId=1
+[KVCache] page grow 136 -> 144 hot (virtualMax=24802 pos=136)
+[DBG] stateNorm=2.772106e+02 finite=1 pos=137
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id= 1039 logit=   37.239693 text=' र'
+  [ 1] id=239172 logit=   35.154366 text='龙'
+  [ 2] id=91167 logit=   32.430244 text=' ジ'
+  [ 3] id=240250 logit=   29.963047 text='龍'
+  [ 4] id=71919 logit=   29.940441 text=' テ'
+  [ 5] id= 5703 logit=   29.373486 text=',\'
+  [ 6] id=140659 logit=   29.259956 text=' biotech'
+  [ 7] id=241696 logit=   29.011045 text='袭'
+  [ 8] id=17367 logit=   28.300257 text='企业'
+  [ 9] id= 4039 logit=   27.999729 text=' ה'
+[Deep2Engine] Sampler selected token: 1039
+[DBG] sampled token=1039 eosId=1
+[DBG] stateNorm=2.874546e+02 finite=1 pos=138
+[DBG] nonFiniteLogits=0 vocabSize=262144 native=0
+[Deep2Engine] Top-10 logits:
+  [ 0] id=25439 logit=   42.143925 text=' 성'
+  [ 1] id=36639 logit=   37.763500 text=' advisory'
+  [ 2] id=149590 logit=   37.506832 text=' genealogy'
+  [ 3] id=93626 logit=   36.999115 text='传输'
+  [ 4] id=162673 logit=   36.377361 text=' genealogical'
+  [ 5] id=105001 logit=   36.327511 text='corpus'
+  [ 6] id=249929 logit=   36.317661 text='牍'
+  [ 7] id=248702 logit=   35.894291 text='𝓷'
+  [ 8] id=199959 logit=   35.797871 text=' briefings'
+  [ 9] id=28100 logit=   35.123611 text=' validity'
+[Deep2Engine] Sampler selected token: 25439
+[DBG] sampled token=25439 eosId=1
+[Deep2Engine] Generation complete: 129 tokens in 12585.74 ms (E2E 10.25 TPS)
+[Deep2Engine] PREFILL: 10 tok in 835.82 ms (11.96 tok/s) | DECODE: 129 tok in 11749.91 ms (10.98 tok/s)
+DEEP2_GPU_RMSNORM_OPS=3588
+DEEP2_GPU_QKV_OPS=10764
+DEEP2_GPU_ROPE_OPS=3588
+DEEP2_GPU_ATTN_SCORE_OPS=3588
+DEEP2_GPU_SOFTMAX_OPS=3588
+DEEP2_GPU_ATTN_VALUE_OPS=3588
+DEEP2_GPU_O_PROJ_OPS=3588
+DEEP2_GPU_RESIDUAL_OPS=3588
+DEEP2_GPU_FFN_NORM_OPS=3588
+DEEP2_GPU_FFN_ACT_OPS=3588
+DEEP2_GPU_FFN_RESIDUAL_OPS=3588
+DEEP2_GPU_FORWARD_LAYERS=3588
+DEEP2_GPU_FORWARD_SLOT_0=3588
+DEEP2_GPU_FORWARD_SLOT_1=0
+DEEP2_GPU_FORWARD_HOST_SYNC_BOUNDARIES=276
+DEEP2_GPU_FORWARD_HOST_MATERIALIZATIONS=0
+DEEP2_GPU_OWNERSHIP_TRANSFERS=0
+DEEP2_INTRA_SLOT_HOST_TRANSFERS=0
+LIVE_DECODE_RESIDENT_FORWARD=1
+TOKENS_DECODED=138
+GPU_FORWARD_LAYERS_PER_TOKEN=26
+DEEP2_GPU_FORWARD_FALLBACKS=0
+HOST_FORWARD_LAYER_CALLS=0
+PLANNED_CPU_LAYER_CALLS=0
+DEEP2_GPU_RESIDENT_FORWARD=1
+DEEP2_GPU_LAYER_SUBMITS=0
+DEEP2_GPU_OP_SUBMITS=25245
+DEEP2_GPU_HOST_SYNC=276
+DEEP2_REAL_GPU_FORWARD=1
+DEEP2_GPU_Q4K_PACKED_OPS=0
+DEEP2_GPU_Q6K_PACKED_OPS=0
+DEEP2_GPU_Q2K_PACKED_OPS=0
+DEEP2_GPU_CPU_F32_EXPANDS=0
+
+============================================================
+RESIDENCY COUNTERS
+============================================================
+forwardCount       = 138
+layerCount         = 0
+remapCount         = 0
+remapBytes         = 0
+unmappedBytes      = 0
+evictedBytes       = 0
+weightLookupCount  = 0
+matMulCount        = 0
+batchedMatMulCount = 0
+totalForwardMs     = 8547.347
+totalLayerMs       = 0.000
+totalEmbedMs       = 150.725
+totalLogitsMs      = 1089.770
+totalAttnMs        = 0.000
+totalFfnMs         = 0.000
+acquiredBytes      = 0
+mappedBytesTotal   = 0
+releasedBytes      = 0
+acquireCount       = 0
+mapCount           = 0
+releaseCount       = 0
+releaseErrorCount  = 0
+tensorAcquireFail  = 0
+mappingErrorCount  = 0
+residencyErrorCount= 0
+staleLeaseCount    = 0
+avgForwardMs       = 61.937
+============================================================
+
+=== ElasticResidencyManager Telemetry ===
+NVMe read time:        0 us
+RAM stage time:        0 us
+RAM?VRAM upload time:  0 us
+GPU wait time:         150470 us
+GPU compute time:      0 us
+Prefetch hits:         0
+Prefetch misses:       0
+Prefetch hit rate:     0.00%  (B011 ref ~79.96%)
+VRAM eviction time:    0 us
+CPU fallback time:     0 us
+State race blocks:     0
+Compute efficiency:    0.0000
+G04 lease pins issued:  138
+G04 stale leases rej:   0
+G04 evict lease skips:  0
+G04 evictions deferred: 0
+RAWRXD_TICKLATCH_001 warmup_accepted=1 prefetch_requests=0 prefetch_deferred_before_warmup=0
+B011_FETCH_COST_FRAME  hit=0.00%  io_ref~77.6%  map_ref~99.7%  metric=fetch_not_fit
+FREETOKEN_WITNESS_LIVE=1
+FREETOKEN_WITNESS_ACTIVE_ZONES=8
+FREETOKEN_WITNESS_READY_ZONES=0
+FREETOKEN_WITNESS_OVERWRITES=0
+FREETOKEN_WITNESS_HITS=0
+FREETOKEN_WITNESS_MISSES=0
+FREETOKEN_WITNESS_STICK_RPM_0=0
+FREETOKEN_WITNESS_STICK_RPM_1=0
+Memory: warmCompressed=306/2304 MB, warmStaged=0/288 MB, hot=0/4608 MB
+==========================================
+
+[Deep2Engine] Telemetry health: VRAM_BW_SATURATED
+{"tool":"deep2_benchmark","model":".\\gemma3-1b-Q2_K.gguf","gpu_requested":"R9700","gpu_device_count":2,"gpu_initialized":true,"gpu_needle":"R9700","ctx":4096,"gen":128,"threads":0,"reps":1,"ok_reps":1,"prefill_tps":11.964,"decode_tps":10.979,"total_tps":10.250,"gemv_ok":129,"gemv_fallback":0,"unplanned_fallback":0,"planned_cpu_ops":0,"planned_gpu_ops":129,"moe_router_ms":0.000,"moe_router_calls":0,"moe_expert_ms":0.000,"moe_expert_calls":0,"cancel_after":0,"cancelled":false,"stop_reason":"COMPLETED","result":"PASS"}
+[Deep2Engine] Unloading model...
+[Deep2Engine] Model unloaded.
+[MARS] Shutdown complete. Total allocated: 0.00 MB, Total freed: 0.00 MB
+[Deep2Engine] MARS shutdown complete
+[ElasticResidencyManager] Scheduler thread exiting
+[ElasticResidencyManager] Shutdown complete
+[ResidencyManager] Shutdown complete

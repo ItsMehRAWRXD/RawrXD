@@ -696,6 +696,24 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/3rdparty/ggml/CMakeLists.txt")
     endfunction()
     rawrxd_configure_ggml()
 
+    if(RAWRXD_GGML_VARIANT_CERT AND MSVC AND TARGET ggml-cpu-x64)
+        # Keep the x64 fallback below YMM/AVX instructions even when MSVC
+        # auto-vectorization is enabled for the surrounding project.
+        target_compile_options(ggml-cpu-x64 PRIVATE /arch:SSE2 /GL- /Od)
+        # The fallback must not be re-vectorized or cross-unit optimized at
+        # link time.  /GL- is insufficient when the parent GGML target has
+        # inherited whole-program optimization and emits /LTCG.
+        set_property(TARGET ggml-cpu-x64 PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF)
+        target_link_options(ggml-cpu-x64 PRIVATE $<$<CONFIG:Release>:/LTCG:OFF>)
+        if(TARGET ggml-cpu-x64-feats)
+            # CPU scoring/feature probing is part of the fallback DLL's
+            # startup path and must obey the same baseline ISA fence.
+            target_compile_options(ggml-cpu-x64-feats PRIVATE /arch:SSE2 /GL- /Od)
+            set_property(TARGET ggml-cpu-x64-feats PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF)
+            target_link_options(ggml-cpu-x64-feats PRIVATE $<$<CONFIG:Release>:/LTCG:OFF>)
+        endif()
+    endif()
+
 if(RAWRXD_GGML_VARIANT_CERT)
     add_executable(ggml_variant_cert tools/ggml_variant_cert.cpp)
     target_include_directories(ggml_variant_cert PRIVATE

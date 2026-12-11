@@ -1,0 +1,893 @@
+MSBuild version 17.14.51+25f168cee for .NET Framework
+Build started 12/10/2026 8:41:35 PM.
+
+     1>Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" on node 1 (Rebuild target(s)).
+     1>_PrepareForClean:
+         Deleting file "ggml-cpu-x64.dir\Release\ggml-cpu-x64.tlog\ggml-cpu-x64.lastbuildstate".
+     1>Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (1) is building "F:\rawrxd\_simd_variants_msvc2\ZERO_CHECK.vcxproj" (2) on node 1 (Clean target(s)).
+     2>_PrepareForClean:
+         Deleting file "x64\Release\ZERO_CHECK\ZERO_CHECK.tlog\ZERO_CHECK.lastbuildstate".
+     2>Done Building Project "F:\rawrxd\_simd_variants_msvc2\ZERO_CHECK.vcxproj" (Clean target(s)).
+     1>Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (1) is building "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj" (3) on node 3 (Clean target(s)).
+     3>_PrepareForClean:
+         Deleting file "ggml-base.dir\Release\ggml-base.tlog\ggml-base.lastbuildstate".
+     1>Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (1) is building "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj" (4) on node 2 (Clean target(s)).
+     4>_PrepareForClean:
+         Deleting file "ggml-cpu-x64-feats.dir\Release\ggml-cpu.E37E3E3B.tlog\ggml-cpu-x64-feats.lastbuildstate".
+       CoreClean:
+         Deleting file "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.dir\Release\ggml-cpu-x64-feats.lib".
+     3>Done Building Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj" (Clean target(s)).
+     4>Done Building Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj" (Clean target(s)).
+     1>Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (1) is building "F:\rawrxd\_simd_variants_msvc2\ZERO_CHECK.vcxproj" (2:4) on node 1 (default targets).
+     2>PrepareForBuild:
+         Structured output is enabled. The formatting of compiler diagnostics will reflect the error hierarchy. See https://aka.ms/cpp/structured-output for more details.
+       InitializeBuildStatus:
+         Creating "x64\Release\ZERO_CHECK\ZERO_CHECK.tlog\unsuccessfulbuild" because "AlwaysCreate" was specified.
+         Touching "x64\Release\ZERO_CHECK\ZERO_CHECK.tlog\unsuccessfulbuild".
+       PreBuildEvent:
+         Checking File Globs
+         setlocal
+         "C:\Program Files\CMake\bin\cmake.exe" -P F:/rawrxd/_simd_variants_msvc2/CMakeFiles/VerifyGlobs.cmake
+         if %errorlevel% neq 0 goto :cmEnd
+         :cmEnd
+         endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+         :cmErrorLevel
+         exit /b %1
+         :cmDone
+         if %errorlevel% neq 0 goto :VCEnd
+         :VCEnd
+       CustomBuild:
+         1>Checking Build System
+       FinalizeBuildStatus:
+         Deleting file "x64\Release\ZERO_CHECK\ZERO_CHECK.tlog\unsuccessfulbuild".
+         Touching "x64\Release\ZERO_CHECK\ZERO_CHECK.tlog\ZERO_CHECK.lastbuildstate".
+     2>Done Building Project "F:\rawrxd\_simd_variants_msvc2\ZERO_CHECK.vcxproj" (default targets).
+     1>Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (1) is building "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj" (4:2) on node 2 (default targets).
+     4>PrepareForBuild:
+         Structured output is enabled. The formatting of compiler diagnostics will reflect the error hierarchy. See https://aka.ms/cpp/structured-output for more details.
+       InitializeBuildStatus:
+         Creating "ggml-cpu-x64-feats.dir\Release\ggml-cpu.E37E3E3B.tlog\unsuccessfulbuild" because "AlwaysCreate" was specified.
+         Touching "ggml-cpu-x64-feats.dir\Release\ggml-cpu.E37E3E3B.tlog\unsuccessfulbuild".
+       CustomBuild:
+         Building Custom Rule F:/rawrxd/3rdparty/ggml/src/CMakeLists.txt
+       ClCompile:
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\CL.exe /c /IF:\rawrxd\3rdparty\ggml\src\. /IF:\rawrxd\3rdparty\ggml\src\..\include /nologo /W4 /WX- /diagnostics:column /Od /Ob2 /Ot /GL /D _MBCS /D WIN32 /D _WINDOWS /D NDEBUG /D GGML_BACKEND_DL /D GGML_BACKEND_BUILD /D GGML_BACKEND_SHARED /D NOMINMAX /D _WIN32_WINNT=0x0A00 /D RAWRXD_HARDENING=1 /D _FORTIFY_SOURCE=2 /D FORTIFY_SOURCE=2 /D GGML_SCHED_MAX_COPIES=4 /D _XOPEN_SOURCE=600 /D _CRT_SECURE_NO_WARNINGS /D "CMAKE_INTDIR=\"Release\"" /GF /EHa /MD /GS /guard:cf /Gy /arch:SSE2 /guard:ehcont /std:c++17 /permissive- /Fo"ggml-cpu-x64-feats.dir\Release\\" /Fd"ggml-cpu-x64-feats.dir\Release\ggml-cpu-x64-feats.pdb" /external:W0 /TP /errorReport:queue  /external:I "F:/rawrxd/include" /VOLATILE:ISO /Zc:strictStrings /Zc:throwingNew /GL- "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\cpu-feats.cpp"
+     4>cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj]
+         cpu-feats.cpp
+     4>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\cpu-feats.cpp(131,14): warning C4458: declaration of 'vendor' hides class member [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj]
+             F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\cpu-feats.cpp(187,10):
+             see declaration of 'cpuid_x86::vendor'
+         
+     4>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\cpu-feats.cpp(176,14): warning C4458: declaration of 'brand' hides class member [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj]
+             F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\cpu-feats.cpp(188,10):
+             see declaration of 'cpuid_x86::brand'
+         
+       Lib:
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\Lib.exe /OUT:"ggml-cpu-x64-feats.dir\Release\ggml-cpu-x64-feats.lib" /NOLOGO /MACHINE:X64  /machine:x64 "ggml-cpu-x64-feats.dir\Release\cpu-feats.obj"
+         ggml-cpu-x64-feats.vcxproj -> F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.dir\Release\ggml-cpu-x64-feats.lib
+       FinalizeBuildStatus:
+         Deleting file "ggml-cpu-x64-feats.dir\Release\ggml-cpu.E37E3E3B.tlog\unsuccessfulbuild".
+         Touching "ggml-cpu-x64-feats.dir\Release\ggml-cpu.E37E3E3B.tlog\ggml-cpu-x64-feats.lastbuildstate".
+     4>Done Building Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj" (default targets).
+     1>Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (1) is building "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj" (3:2) on node 3 (default targets).
+     3>PrepareForBuild:
+         Structured output is enabled. The formatting of compiler diagnostics will reflect the error hierarchy. See https://aka.ms/cpp/structured-output for more details.
+       InitializeBuildStatus:
+         Creating "ggml-base.dir\Release\ggml-base.tlog\unsuccessfulbuild" because "AlwaysCreate" was specified.
+         Touching "ggml-base.dir\Release\ggml-base.tlog\unsuccessfulbuild".
+       CustomBuild:
+         Building Custom Rule F:/rawrxd/3rdparty/ggml/src/CMakeLists.txt
+       ClCompile:
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\CL.exe /c /IF:\rawrxd\3rdparty\ggml\src\. /IF:\rawrxd\3rdparty\ggml\src\..\include /nologo /W4 /WX- /diagnostics:column /O2 /Ob2 /Ot /GL /D _WINDLL /D _MBCS /D WIN32 /D _WINDOWS /D NDEBUG /D GGML_BACKEND_DL /D GGML_BUILD /D GGML_SHARED /D "GGML_VERSION=\"0.9.4\"" /D "GGML_COMMIT=\"db224983a8-dirty\"" /D NOMINMAX /D _WIN32_WINNT=0x0A00 /D RAWRXD_HARDENING=1 /D _FORTIFY_SOURCE=2 /D FORTIFY_SOURCE=2 /D GGML_SCHED_MAX_COPIES=4 /D _XOPEN_SOURCE=600 /D _CRT_SECURE_NO_WARNINGS /D "CMAKE_INTDIR=\"Release\"" /D ggml_base_EXPORTS /GF /EHa /MD /GS /guard:cf /Gy /guard:ehcont /std:c11 /permissive- /Fo"ggml-base.dir\Release\ggml.c.obj" /Fd"ggml-base.dir\Release\vc143.pdb" /external:W0 /TC /wd4005 /wd4244 /wd4267 /wd4305 /wd4566 /wd4996 /wd4702 /errorReport:queue  /external:I "F:/rawrxd/include" /VOLATILE:ISO /Zc:strictStrings /Zc:throwingNew F:\rawrxd\3rdparty\ggml\src\ggml.c
+         ggml.c
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\CL.exe /c /IF:\rawrxd\3rdparty\ggml\src\. /IF:\rawrxd\3rdparty\ggml\src\..\include /nologo /W4 /WX- /diagnostics:column /O2 /Ob2 /Ot /GL /D _WINDLL /D _MBCS /D WIN32 /D _WINDOWS /D NDEBUG /D GGML_BACKEND_DL /D GGML_BUILD /D GGML_SHARED /D "GGML_VERSION=\"0.9.4\"" /D "GGML_COMMIT=\"db224983a8-dirty\"" /D NOMINMAX /D _WIN32_WINNT=0x0A00 /D RAWRXD_HARDENING=1 /D _FORTIFY_SOURCE=2 /D FORTIFY_SOURCE=2 /D GGML_SCHED_MAX_COPIES=4 /D _XOPEN_SOURCE=600 /D _CRT_SECURE_NO_WARNINGS /D "CMAKE_INTDIR=\"Release\"" /D ggml_base_EXPORTS /GF /EHa /MD /GS /guard:cf /Gy /guard:ehcont /std:c++17 /permissive- /Fo"ggml-base.dir\Release\ggml.cpp.obj" /Fd"ggml-base.dir\Release\vc143.pdb" /external:W0 /TP /wd4005 /wd4244 /wd4267 /wd4305 /wd4566 /wd4996 /wd4702 /errorReport:queue  /external:I "F:/rawrxd/include" /VOLATILE:ISO /Zc:strictStrings /Zc:throwingNew F:\rawrxd\3rdparty\ggml\src\ggml.cpp
+         ggml.cpp
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml.cpp')
+         
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\CL.exe /c /IF:\rawrxd\3rdparty\ggml\src\. /IF:\rawrxd\3rdparty\ggml\src\..\include /nologo /W4 /WX- /diagnostics:column /O2 /Ob2 /Ot /GL /D _WINDLL /D _MBCS /D WIN32 /D _WINDOWS /D NDEBUG /D GGML_BACKEND_DL /D GGML_BUILD /D GGML_SHARED /D "GGML_VERSION=\"0.9.4\"" /D "GGML_COMMIT=\"db224983a8-dirty\"" /D NOMINMAX /D _WIN32_WINNT=0x0A00 /D RAWRXD_HARDENING=1 /D _FORTIFY_SOURCE=2 /D FORTIFY_SOURCE=2 /D GGML_SCHED_MAX_COPIES=4 /D _XOPEN_SOURCE=600 /D _CRT_SECURE_NO_WARNINGS /D "CMAKE_INTDIR=\"Release\"" /D ggml_base_EXPORTS /GF /EHa /MD /GS /guard:cf /Gy /guard:ehcont /std:c11 /permissive- /Fo"ggml-base.dir\Release\\" /Fd"ggml-base.dir\Release\vc143.pdb" /external:W0 /TC /wd4005 /wd4244 /wd4267 /wd4305 /wd4566 /wd4996 /wd4702 /errorReport:queue  /external:I "F:/rawrxd/include" /VOLATILE:ISO /Zc:strictStrings /Zc:throwingNew "F:\rawrxd\3rdparty\ggml\src\ggml-alloc.c" "F:\rawrxd\3rdparty\ggml\src\ggml-quants.c"
+         ggml-alloc.c
+         ggml-quants.c
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\CL.exe /c /IF:\rawrxd\3rdparty\ggml\src\. /IF:\rawrxd\3rdparty\ggml\src\..\include /nologo /W4 /WX- /diagnostics:column /O2 /Ob2 /Ot /GL /D _WINDLL /D _MBCS /D WIN32 /D _WINDOWS /D NDEBUG /D GGML_BACKEND_DL /D GGML_BUILD /D GGML_SHARED /D "GGML_VERSION=\"0.9.4\"" /D "GGML_COMMIT=\"db224983a8-dirty\"" /D NOMINMAX /D _WIN32_WINNT=0x0A00 /D RAWRXD_HARDENING=1 /D _FORTIFY_SOURCE=2 /D FORTIFY_SOURCE=2 /D GGML_SCHED_MAX_COPIES=4 /D _XOPEN_SOURCE=600 /D _CRT_SECURE_NO_WARNINGS /D "CMAKE_INTDIR=\"Release\"" /D ggml_base_EXPORTS /GF /EHa /MD /GS /guard:cf /Gy /guard:ehcont /std:c++17 /permissive- /Fo"ggml-base.dir\Release\\" /Fd"ggml-base.dir\Release\vc143.pdb" /external:W0 /TP /wd4005 /wd4244 /wd4267 /wd4305 /wd4566 /wd4996 /wd4702 /errorReport:queue  /external:I "F:/rawrxd/include" /VOLATILE:ISO /Zc:strictStrings /Zc:throwingNew "F:\rawrxd\3rdparty\ggml\src\ggml-backend.cpp" "F:\rawrxd\3rdparty\ggml\src\ggml-opt.cpp" "F:\rawrxd\3rdparty\ggml\src\ggml-threading.cpp" F:\rawrxd\3rdparty\ggml\src\gguf.cpp
+         ggml-backend.cpp
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-backend.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-backend.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-backend.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-backend.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-backend.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-backend.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-backend.cpp')
+         
+         ggml-opt.cpp
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-opt.cpp(24,27): warning C4245: 'initializing': conversion from 'int' to 'size_t', signed/unsigned mismatch [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-opt.cpp(25,27): warning C4245: 'initializing': conversion from 'int' to 'size_t', signed/unsigned mismatch [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-opt.cpp(669,24): warning C4457: declaration of 'loss' hides function parameter [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+             F:\rawrxd\3rdparty\ggml\src\ggml-opt.cpp(657,62):
+             see declaration of 'loss'
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-opt.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-opt.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-opt.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-opt.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-opt.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-opt.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-opt.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-opt.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-opt.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-opt.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-opt.cpp')
+         
+         ggml-threading.cpp
+         gguf.cpp
+     3>F:\rawrxd\3rdparty\ggml\src\gguf.cpp(276,23): warning C4245: 'initializing': conversion from 'int' to 'uint64_t', signed/unsigned mismatch [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+     3>F:\rawrxd\3rdparty\ggml\src\gguf.cpp(526,29): warning C4245: 'initializing': conversion from 'int' to 'uint32_t', signed/unsigned mismatch [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/gguf.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/gguf.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/gguf.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/gguf.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/gguf.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/gguf.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/gguf.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/gguf.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/gguf.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/gguf.cpp')
+         
+     3>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/gguf.cpp')
+         
+       Link:
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\link.exe /OUT:"F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-base.dll" /VERSION:"0.9" /INCREMENTAL:NO /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib shell32.lib ole32.lib oleaut32.lib uuid.lib comdlg32.lib advapi32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /PDB:"F:/rawrxd/_simd_variants_msvc2/bin/Release/ggml-base.pdb" /SUBSYSTEM:CONSOLE /OPT:REF /OPT:ICF /LTCG /LTCGOUT:"ggml-base.dir\Release\ggml-base.iobj" /TLBID:1 /DYNAMICBASE /NXCOMPAT /IMPLIB:"F:/rawrxd/_simd_variants_msvc2/3rdparty/ggml/src/Release/ggml-base.lib" /MACHINE:X64 /guard:cf /guard:ehcont  /machine:x64 /HIGHENTROPYVA /guard:cf /DLL "ggml-base.dir\Release\ggml-alloc.obj"
+         "ggml-base.dir\Release\ggml-backend.obj"
+         "ggml-base.dir\Release\ggml-opt.obj"
+         "ggml-base.dir\Release\ggml-threading.obj"
+         "ggml-base.dir\Release\ggml-quants.obj"
+         "ggml-base.dir\Release\gguf.obj"
+         "ggml-base.dir\Release\ggml.c.obj"
+         "ggml-base.dir\Release\ggml.cpp.obj"
+            Creating library F:/rawrxd/_simd_variants_msvc2/3rdparty/ggml/src/Release/ggml-base.lib and object F:/rawrxd/_simd_variants_msvc2/3rdparty/ggml/src/Release/ggml-base.exp
+         Generating code
+         Finished generating code
+         ggml-base.vcxproj -> F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-base.dll
+       FinalizeBuildStatus:
+         Deleting file "ggml-base.dir\Release\ggml-base.tlog\unsuccessfulbuild".
+         Touching "ggml-base.dir\Release\ggml-base.tlog\ggml-base.lastbuildstate".
+     3>Done Building Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj" (default targets).
+     1>PrepareForBuild:
+         Structured output is enabled. The formatting of compiler diagnostics will reflect the error hierarchy. See https://aka.ms/cpp/structured-output for more details.
+       InitializeBuildStatus:
+         Creating "ggml-cpu-x64.dir\Release\ggml-cpu-x64.tlog\unsuccessfulbuild" because "AlwaysCreate" was specified.
+         Touching "ggml-cpu-x64.dir\Release\ggml-cpu-x64.tlog\unsuccessfulbuild".
+       CustomBuild:
+         Building Custom Rule F:/rawrxd/3rdparty/ggml/src/CMakeLists.txt
+       ClCompile:
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\CL.exe /c /IF:\rawrxd\3rdparty\ggml\src\.. /IF:\rawrxd\3rdparty\ggml\src\. /I"F:\rawrxd\3rdparty\ggml\src\ggml-cpu" /IF:\rawrxd\3rdparty\ggml\src\..\include /nologo /W4 /WX- /diagnostics:column /Od /Ob2 /Ot /GL /D _WINDLL /D _MBCS /D WIN32 /D _WINDOWS /D NDEBUG /D GGML_BACKEND_DL /D GGML_BACKEND_BUILD /D GGML_BACKEND_SHARED /D GGML_USE_OPENMP /D GGML_USE_CPU_REPACK /D NOMINMAX /D _WIN32_WINNT=0x0A00 /D RAWRXD_HARDENING=1 /D _FORTIFY_SOURCE=2 /D FORTIFY_SOURCE=2 /D GGML_SCHED_MAX_COPIES=4 /D _XOPEN_SOURCE=600 /D _CRT_SECURE_NO_WARNINGS /D GGML_SHARED /D "CMAKE_INTDIR=\"Release\"" /D ggml_cpu_x64_EXPORTS /GF /EHa /MD /GS /guard:cf /Gy /arch:SSE2 /guard:ehcont /openmp /std:c11 /permissive- /Fo"ggml-cpu-x64.dir\Release\ggml-cpu/ggml-cpu.c.obj" /Fd"ggml-cpu-x64.dir\Release\vc143.pdb" /external:W0 /TC /wd4005 /wd4244 /wd4267 /wd4305 /wd4566 /wd4996 /wd4702 /errorReport:queue  /external:I "F:/rawrxd/include" /VOLATILE:ISO /Zc:strictStrings /Zc:throwingNew /GL- "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c"
+     1>cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         ggml-cpu.c
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(114,76): warning C4100: 'mo': unreferenced parameter [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(121,65): warning C4100: 'mo': unreferenced parameter [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(128,80): warning C4100: 'mo': unreferenced parameter [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(138,46): warning C4100: 'mo': unreferenced parameter [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(453,42): warning C4324: 'ggml_threadpool': structure was padded due to alignment specifier [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(454,49): warning C4324: 'ggml_threadpool': structure was padded due to alignment specifier [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(455,46): warning C4324: 'ggml_threadpool': structure was padded due to alignment specifier [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(2447,44): warning C4245: '=': conversion from 'int' to 'DWORD', signed/unsigned mismatch [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\CL.exe /c /IF:\rawrxd\3rdparty\ggml\src\.. /IF:\rawrxd\3rdparty\ggml\src\. /I"F:\rawrxd\3rdparty\ggml\src\ggml-cpu" /IF:\rawrxd\3rdparty\ggml\src\..\include /nologo /W4 /WX- /diagnostics:column /Od /Ob2 /Ot /GL /D _WINDLL /D _MBCS /D WIN32 /D _WINDOWS /D NDEBUG /D GGML_BACKEND_DL /D GGML_BACKEND_BUILD /D GGML_BACKEND_SHARED /D GGML_USE_OPENMP /D GGML_USE_CPU_REPACK /D NOMINMAX /D _WIN32_WINNT=0x0A00 /D RAWRXD_HARDENING=1 /D _FORTIFY_SOURCE=2 /D FORTIFY_SOURCE=2 /D GGML_SCHED_MAX_COPIES=4 /D _XOPEN_SOURCE=600 /D _CRT_SECURE_NO_WARNINGS /D GGML_SHARED /D "CMAKE_INTDIR=\"Release\"" /D ggml_cpu_x64_EXPORTS /GF /EHa /MD /GS /guard:cf /Gy /arch:SSE2 /guard:ehcont /openmp /std:c++17 /permissive- /Fo"ggml-cpu-x64.dir\Release\ggml-cpu/ggml-cpu.cpp.obj" /Fd"ggml-cpu-x64.dir\Release\vc143.pdb" /external:W0 /TP /wd4005 /wd4244 /wd4267 /wd4305 /wd4566 /wd4996 /wd4702 /errorReport:queue  /external:I "F:/rawrxd/include" /VOLATILE:ISO /Zc:strictStrings /Zc:throwingNew /GL- "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.cpp"
+     1>cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         ggml-cpu.cpp
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.cpp(44,49): warning C4456: declaration of 'bufts' hides previous local declaration [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+             F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.cpp(43,52):
+             see declaration of 'bufts'
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.cpp(521,43): warning C4456: declaration of 'features' hides previous local declaration [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+             F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.cpp(518,46):
+             see declaration of 'features'
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ggml-cpu.cpp')
+         
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\CL.exe /c /IF:\rawrxd\3rdparty\ggml\src\.. /IF:\rawrxd\3rdparty\ggml\src\. /I"F:\rawrxd\3rdparty\ggml\src\ggml-cpu" /IF:\rawrxd\3rdparty\ggml\src\..\include /nologo /W4 /WX- /diagnostics:column /Od /Ob2 /Ot /GL /D _WINDLL /D _MBCS /D WIN32 /D _WINDOWS /D NDEBUG /D GGML_BACKEND_DL /D GGML_BACKEND_BUILD /D GGML_BACKEND_SHARED /D GGML_USE_OPENMP /D GGML_USE_CPU_REPACK /D NOMINMAX /D _WIN32_WINNT=0x0A00 /D RAWRXD_HARDENING=1 /D _FORTIFY_SOURCE=2 /D FORTIFY_SOURCE=2 /D GGML_SCHED_MAX_COPIES=4 /D _XOPEN_SOURCE=600 /D _CRT_SECURE_NO_WARNINGS /D GGML_SHARED /D "CMAKE_INTDIR=\"Release\"" /D ggml_cpu_x64_EXPORTS /GF /EHa /MD /GS /guard:cf /Gy /arch:SSE2 /guard:ehcont /openmp /std:c++17 /permissive- /Fo"ggml-cpu-x64.dir\Release\ggml-cpu/repack.cpp.obj" /Fd"ggml-cpu-x64.dir\Release\vc143.pdb" /external:W0 /TP /wd4005 /wd4244 /wd4267 /wd4305 /wd4566 /wd4996 /wd4702 /errorReport:queue  /external:I "F:/rawrxd/include" /VOLATILE:ISO /Zc:strictStrings /Zc:throwingNew /GL- "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\repack.cpp"
+     1>cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         repack.cpp
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/repack.cpp')
+         
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\CL.exe /c /IF:\rawrxd\3rdparty\ggml\src\.. /IF:\rawrxd\3rdparty\ggml\src\. /I"F:\rawrxd\3rdparty\ggml\src\ggml-cpu" /IF:\rawrxd\3rdparty\ggml\src\..\include /nologo /W4 /WX- /diagnostics:column /Od /Ob2 /Ot /GL /D _WINDLL /D _MBCS /D WIN32 /D _WINDOWS /D NDEBUG /D GGML_BACKEND_DL /D GGML_BACKEND_BUILD /D GGML_BACKEND_SHARED /D GGML_USE_OPENMP /D GGML_USE_CPU_REPACK /D NOMINMAX /D _WIN32_WINNT=0x0A00 /D RAWRXD_HARDENING=1 /D _FORTIFY_SOURCE=2 /D FORTIFY_SOURCE=2 /D GGML_SCHED_MAX_COPIES=4 /D _XOPEN_SOURCE=600 /D _CRT_SECURE_NO_WARNINGS /D GGML_SHARED /D "CMAKE_INTDIR=\"Release\"" /D ggml_cpu_x64_EXPORTS /GF /EHa /MD /GS /guard:cf /Gy /arch:SSE2 /guard:ehcont /openmp /std:c++17 /permissive- /Fo"ggml-cpu-x64.dir\Release\\" /Fd"ggml-cpu-x64.dir\Release\vc143.pdb" /external:W0 /TP /wd4005 /wd4244 /wd4267 /wd4305 /wd4566 /wd4996 /wd4702 /errorReport:queue  /external:I "F:/rawrxd/include" /VOLATILE:ISO /Zc:strictStrings /Zc:throwingNew /GL- "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\hbm.cpp" "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\traits.cpp" "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\amx\amx.cpp" "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\amx\mmq.cpp" "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\binary-ops.cpp" "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\unary-ops.cpp" "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\vec.cpp" "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp"
+     1>cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         hbm.cpp
+         traits.cpp
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/traits.cpp')
+         
+         amx.cpp
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/amx.cpp')
+         
+         mmq.cpp
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-common.h(180,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-common.h(208,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-common.h(229,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-common.h(270,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-common.h(297,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-common.h(314,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/amx/mmq.cpp')
+         
+         binary-ops.cpp
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/binary-ops.cpp')
+         
+         unary-ops.cpp
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/unary-ops.cpp')
+         
+         vec.cpp
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/vec.cpp')
+         
+         ops.cpp
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(6618,28): warning C4456: declaration of 'batch_n' hides previous local declaration [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+             F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(6599,19):
+             see declaration of 'batch_n'
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(6671,27): warning C4456: declaration of 'batch_n' hides previous local declaration [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+             F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(6599,19):
+             see declaration of 'batch_n'
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(5786,41): warning C4456: declaration of 'src' hides previous local declaration [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+             F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(5764,21):
+             see declaration of 'src'
+             F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(5786,41):
+             the template instantiation context (the oldest one first) is
+                 F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(5807,17):
+                 see reference to function template instantiation 'void ggml_compute_forward_rope_flt<ggml_fp16_t>(const ggml_compute_params *,ggml_tensor *,const bool)' being compiled
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(5787,29): warning C4456: declaration of 'dst_data' hides previous local declaration [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+             F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(5765,21):
+             see declaration of 'dst_data'
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/ops.cpp')
+         
+         Generating Code...
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\CL.exe /c /IF:\rawrxd\3rdparty\ggml\src\.. /IF:\rawrxd\3rdparty\ggml\src\. /I"F:\rawrxd\3rdparty\ggml\src\ggml-cpu" /IF:\rawrxd\3rdparty\ggml\src\..\include /nologo /W4 /WX- /diagnostics:column /Od /Ob2 /Ot /GL /D _WINDLL /D _MBCS /D WIN32 /D _WINDOWS /D NDEBUG /D GGML_BACKEND_DL /D GGML_BACKEND_BUILD /D GGML_BACKEND_SHARED /D GGML_USE_OPENMP /D GGML_USE_CPU_REPACK /D NOMINMAX /D _WIN32_WINNT=0x0A00 /D RAWRXD_HARDENING=1 /D _FORTIFY_SOURCE=2 /D FORTIFY_SOURCE=2 /D GGML_SCHED_MAX_COPIES=4 /D _XOPEN_SOURCE=600 /D _CRT_SECURE_NO_WARNINGS /D GGML_SHARED /D "CMAKE_INTDIR=\"Release\"" /D ggml_cpu_x64_EXPORTS /GF /EHa /MD /GS /guard:cf /Gy /arch:SSE2 /guard:ehcont /openmp /std:c11 /permissive- /Fo"ggml-cpu-x64.dir\Release\ggml-cpu/quants.c.obj" /Fd"ggml-cpu-x64.dir\Release\vc143.pdb" /external:W0 /TC /wd4005 /wd4244 /wd4267 /wd4305 /wd4566 /wd4996 /wd4702 /errorReport:queue  /external:I "F:/rawrxd/include" /VOLATILE:ISO /Zc:strictStrings /Zc:throwingNew /GL- "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\quants.c"
+     1>cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         quants.c
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\CL.exe /c /IF:\rawrxd\3rdparty\ggml\src\.. /IF:\rawrxd\3rdparty\ggml\src\. /I"F:\rawrxd\3rdparty\ggml\src\ggml-cpu" /IF:\rawrxd\3rdparty\ggml\src\..\include /nologo /W4 /WX- /diagnostics:column /Od /Ob2 /Ot /GL /D _WINDLL /D _MBCS /D WIN32 /D _WINDOWS /D NDEBUG /D GGML_BACKEND_DL /D GGML_BACKEND_BUILD /D GGML_BACKEND_SHARED /D GGML_USE_OPENMP /D GGML_USE_CPU_REPACK /D NOMINMAX /D _WIN32_WINNT=0x0A00 /D RAWRXD_HARDENING=1 /D _FORTIFY_SOURCE=2 /D FORTIFY_SOURCE=2 /D GGML_SCHED_MAX_COPIES=4 /D _XOPEN_SOURCE=600 /D _CRT_SECURE_NO_WARNINGS /D GGML_SHARED /D "CMAKE_INTDIR=\"Release\"" /D ggml_cpu_x64_EXPORTS /GF /EHa /MD /GS /guard:cf /Gy /arch:SSE2 /guard:ehcont /openmp /std:c11 /permissive- /Fo"ggml-cpu-x64.dir\Release\ggml-cpu/arch/x86/quants.c.obj" /Fd"ggml-cpu-x64.dir\Release\vc143.pdb" /external:W0 /TC /wd4005 /wd4244 /wd4267 /wd4305 /wd4566 /wd4996 /wd4702 /errorReport:queue  /external:I "F:/rawrxd/include" /VOLATILE:ISO /Zc:strictStrings /Zc:throwingNew /GL- "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\quants.c"
+     1>cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         quants.c
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\CL.exe /c /IF:\rawrxd\3rdparty\ggml\src\.. /IF:\rawrxd\3rdparty\ggml\src\. /I"F:\rawrxd\3rdparty\ggml\src\ggml-cpu" /IF:\rawrxd\3rdparty\ggml\src\..\include /nologo /W4 /WX- /diagnostics:column /Od /Ob2 /Ot /GL /D _WINDLL /D _MBCS /D WIN32 /D _WINDOWS /D NDEBUG /D GGML_BACKEND_DL /D GGML_BACKEND_BUILD /D GGML_BACKEND_SHARED /D GGML_USE_OPENMP /D GGML_USE_CPU_REPACK /D NOMINMAX /D _WIN32_WINNT=0x0A00 /D RAWRXD_HARDENING=1 /D _FORTIFY_SOURCE=2 /D FORTIFY_SOURCE=2 /D GGML_SCHED_MAX_COPIES=4 /D _XOPEN_SOURCE=600 /D _CRT_SECURE_NO_WARNINGS /D GGML_SHARED /D "CMAKE_INTDIR=\"Release\"" /D ggml_cpu_x64_EXPORTS /GF /EHa /MD /GS /guard:cf /Gy /arch:SSE2 /guard:ehcont /openmp /std:c++17 /permissive- /Fo"ggml-cpu-x64.dir\Release\ggml-cpu/arch/x86/repack.cpp.obj" /Fd"ggml-cpu-x64.dir\Release\vc143.pdb" /external:W0 /TP /wd4005 /wd4244 /wd4267 /wd4305 /wd4566 /wd4996 /wd4702 /errorReport:queue  /external:I "F:/rawrxd/include" /VOLATILE:ISO /Zc:strictStrings /Zc:throwingNew /GL- "F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\repack.cpp"
+     1>cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         repack.cpp
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+         
+     1>F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         (compiling source file '../../../../3rdparty/ggml/src/ggml-cpu/arch/x86/repack.cpp')
+         
+       Link:
+         C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX64\x64\link.exe /OUT:"F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-x64.dll" /VERSION:"0.9" /INCREMENTAL:NO /NOLOGO "Release\ggml-base.lib" kernel32.lib user32.lib gdi32.lib winspool.lib shell32.lib ole32.lib oleaut32.lib uuid.lib comdlg32.lib advapi32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /PDB:"F:/rawrxd/_simd_variants_msvc2/bin/Release/ggml-cpu-x64.pdb" /SUBSYSTEM:CONSOLE /OPT:REF /OPT:ICF /LTCG /LTCGOUT:"ggml-cpu-x64.dir\Release\ggml-cpu-x64.iobj" /TLBID:1 /DYNAMICBASE /NXCOMPAT /IMPLIB:"F:/rawrxd/_simd_variants_msvc2/3rdparty/ggml/src/Release/ggml-cpu-x64.lib" /MACHINE:X64 /guard:cf /guard:ehcont  /machine:x64 /HIGHENTROPYVA /guard:cf /LTCG:OFF /DLL "ggml-cpu-x64.dir\Release\hbm.obj"
+         "ggml-cpu-x64.dir\Release\traits.obj"
+         "ggml-cpu-x64.dir\Release\amx.obj"
+         "ggml-cpu-x64.dir\Release\mmq.obj"
+         "ggml-cpu-x64.dir\Release\binary-ops.obj"
+         "ggml-cpu-x64.dir\Release\unary-ops.obj"
+         "ggml-cpu-x64.dir\Release\vec.obj"
+         "ggml-cpu-x64.dir\Release\ops.obj"
+         "ggml-cpu-x64.dir\Release\ggml-cpu/ggml-cpu.c.obj"
+         "ggml-cpu-x64.dir\Release\ggml-cpu/ggml-cpu.cpp.obj"
+         "ggml-cpu-x64.dir\Release\ggml-cpu/repack.cpp.obj"
+         "ggml-cpu-x64.dir\Release\ggml-cpu/quants.c.obj"
+         "ggml-cpu-x64.dir\Release\ggml-cpu/arch/x86/quants.c.obj"
+         "ggml-cpu-x64.dir\Release\ggml-cpu/arch/x86/repack.cpp.obj"
+         "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.dir\Release\cpu-feats.obj"
+            Creating library F:/rawrxd/_simd_variants_msvc2/3rdparty/ggml/src/Release/ggml-cpu-x64.lib and object F:/rawrxd/_simd_variants_msvc2/3rdparty/ggml/src/Release/ggml-cpu-x64.exp
+         ggml-cpu-x64.vcxproj -> F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-x64.dll
+       FinalizeBuildStatus:
+         Deleting file "ggml-cpu-x64.dir\Release\ggml-cpu-x64.tlog\unsuccessfulbuild".
+         Touching "ggml-cpu-x64.dir\Release\ggml-cpu-x64.tlog\ggml-cpu-x64.lastbuildstate".
+     1>Done Building Project "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (Rebuild target(s)).
+
+Build succeeded.
+
+       "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (Rebuild target) (1) ->
+       "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj" (default target) (4:2) ->
+       (ClCompile target) -> 
+         cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\cpu-feats.cpp(131,14): warning C4458: declaration of 'vendor' hides class member [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\arch\x86\cpu-feats.cpp(176,14): warning C4458: declaration of 'brand' hides class member [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.vcxproj]
+
+
+       "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (Rebuild target) (1) ->
+       "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj" (default target) (3:2) ->
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+
+
+       "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (Rebuild target) (1) ->
+       "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj" (default target) (3:2) ->
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-opt.cpp(24,27): warning C4245: 'initializing': conversion from 'int' to 'size_t', signed/unsigned mismatch [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-opt.cpp(25,27): warning C4245: 'initializing': conversion from 'int' to 'size_t', signed/unsigned mismatch [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-opt.cpp(669,24): warning C4457: declaration of 'loss' hides function parameter [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\gguf.cpp(276,23): warning C4245: 'initializing': conversion from 'int' to 'uint64_t', signed/unsigned mismatch [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\gguf.cpp(526,29): warning C4245: 'initializing': conversion from 'int' to 'uint32_t', signed/unsigned mismatch [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-base.vcxproj]
+
+
+       "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (Rebuild target) (1) ->
+         cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(114,76): warning C4100: 'mo': unreferenced parameter [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(121,65): warning C4100: 'mo': unreferenced parameter [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(128,80): warning C4100: 'mo': unreferenced parameter [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(138,46): warning C4100: 'mo': unreferenced parameter [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(453,42): warning C4324: 'ggml_threadpool': structure was padded due to alignment specifier [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(454,49): warning C4324: 'ggml_threadpool': structure was padded due to alignment specifier [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(455,46): warning C4324: 'ggml_threadpool': structure was padded due to alignment specifier [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.c(2447,44): warning C4245: '=': conversion from 'int' to 'DWORD', signed/unsigned mismatch [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+
+
+       "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (Rebuild target) (1) ->
+         cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.cpp(44,49): warning C4456: declaration of 'bufts' hides previous local declaration [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ggml-cpu.cpp(521,43): warning C4456: declaration of 'features' hides previous local declaration [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+
+
+       "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (Rebuild target) (1) ->
+         cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+
+
+       "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (Rebuild target) (1) ->
+         cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-common.h(180,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-common.h(208,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-common.h(229,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-common.h(270,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-common.h(297,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-common.h(314,16): warning C4201: nonstandard extension used: nameless struct/union [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(6618,28): warning C4456: declaration of 'batch_n' hides previous local declaration [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(6671,27): warning C4456: declaration of 'batch_n' hides previous local declaration [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(5786,41): warning C4456: declaration of 'src' hides previous local declaration [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-cpu\ops.cpp(5787,29): warning C4456: declaration of 'dst_data' hides previous local declaration [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+
+
+       "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (Rebuild target) (1) ->
+         cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+
+
+       "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (Rebuild target) (1) ->
+         cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+
+
+       "F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj" (Rebuild target) (1) ->
+         cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(77,13): warning C4505: 'ggml_are_same_layout': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(92,13): warning C4505: 'ggml_op_is_empty': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(145,13): warning C4505: 'ggml_set_op_params': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(151,16): warning C4505: 'ggml_get_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(156,14): warning C4505: 'ggml_get_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(161,13): warning C4505: 'ggml_set_op_params_i32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(166,13): warning C4505: 'ggml_set_op_params_f32': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(203,15): warning C4505: 'ggml_bitset_size': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(272,13): warning C4505: 'ggml_hash_contains': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(277,15): warning C4505: 'ggml_hash_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+         F:\rawrxd\3rdparty\ggml\src\ggml-impl.h(298,15): warning C4505: 'ggml_hash_find_or_insert': unreferenced function with internal linkage has been removed [F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64.vcxproj]
+
+    182 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:08.24

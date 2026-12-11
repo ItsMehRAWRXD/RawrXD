@@ -291,7 +291,9 @@ struct ggml_backend_registry {
             return nullptr;
         }
 
-        GGML_LOG_INFO("%s: loaded %s backend from %s\n", __func__, ggml_backend_reg_name(reg), path_str(path).c_str());
+        GGML_LOG_INFO("%s: loaded %s backend from %s score=%d registration=accepted\n",
+            __func__, ggml_backend_reg_name(reg), path_str(path).c_str(),
+            score_fn ? score_fn() : -1);
 
         register_backend(reg, std::move(handle));
 
@@ -552,9 +554,8 @@ static ggml_backend_reg_t ggml_backend_load_best(const char * name, bool silent,
                         auto score_fn = (ggml_backend_score_t) dl_get_sym(handle.get(), "ggml_backend_score");
                         if (score_fn) {
                             int s = score_fn();
-#ifndef NDEBUG
-                            GGML_LOG_DEBUG("%s: %s score: %d\n", __func__, path_str(entry.path()).c_str(), s);
-#endif
+                            GGML_LOG_INFO("%s: backend_candidate_path=%s backend_candidate_score=%d\n",
+                                __func__, path_str(entry.path()).c_str(), s);
                             if (s > best_score) {
                                 best_score = s;
                                 best_path = entry.path();
@@ -582,6 +583,8 @@ static ggml_backend_reg_t ggml_backend_load_best(const char * name, bool silent,
         return nullptr;
     }
 
+    GGML_LOG_INFO("%s: backend_selected_path=%s backend_selected_score=%d\n",
+        __func__, path_str(best_path).c_str(), best_score);
     return get_reg().load_backend(best_path, silent);
 }
 

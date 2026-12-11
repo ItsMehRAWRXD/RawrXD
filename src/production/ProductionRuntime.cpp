@@ -277,6 +277,10 @@ void ReadinessRunner::install_default_gates() {
 // ProductionRuntime
 // ---------------------------------------------------------------------------
 
+bool ProductionRuntime::init() {
+    return init(Options{});
+}
+
 bool ProductionRuntime::init(const Options& options) {
     std::call_once(init_once_, [&options]() {
         const bool ok = do_init(options);
@@ -284,6 +288,10 @@ bool ProductionRuntime::init(const Options& options) {
         healthy_ = ok;
     });
     return healthy_;
+}
+
+void ProductionRuntime::init_or_throw() {
+    init_or_throw(Options{});
 }
 
 void ProductionRuntime::init_or_throw(const Options& options) {

@@ -1,0 +1,9 @@
+GENESIS_ENTRY
+Genesis B19 Native Engine (x64 MASM64 Zero-CRT)
+ARGV_ALLOCATED
+ARGV_PARSED
+[FAIL] Invalid or missing CLI arguments.
+Usage: genesis.exe [--learn <txt>] [--learn-source <path>] [--save <ramf>] [--load <ramf>] [--ask <q>] [--verify] [--inspect] [--certify]
+ARGV_RELEASED
+PROCESS_EXIT
+EXIT_CODE=1 

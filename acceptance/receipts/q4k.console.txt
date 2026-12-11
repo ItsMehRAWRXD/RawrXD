@@ -11,7 +11,7 @@ test_two_blocks_one_row (test_k2_q4k_scalar_oracle.Q4KScalarTests.test_two_block
 test_two_rows (test_k2_q4k_scalar_oracle.Q4KScalarTests.test_two_rows) ... ok
 
 ----------------------------------------------------------------------
-Ran 10 tests in 0.063s
+Ran 10 tests in 0.091s
 
 OK
 
@@ -172,18 +172,18 @@ MULTISHARD_DUPLICATES=0
 PREFILL_BATCH_FALLBACK at=0 tokens=10 reason=prefill-batch: BeginBatch failed
 [SHADER_PATH] ops=F:\rawrxd\src\deep2\shaders\deep2_ops.spv q=F:\rawrxd\src\deep2\shaders\deep2_qgemv.spv qb=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch.spv q4r=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch4row.spv qt4=F:\rawrxd\src\deep2\shaders\deep2_qgemv_tiled4x.spv q8r=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch8row.spv qn=F:\rawrxd\src\deep2\shaders\deep2_qgemv_nvfp4.spv am=F:\rawrxd\src\deep2\shaders\deep2_argmax.spv so=F:\rawrxd\src\deep2\shaders\deep2_spec_ops.spv sa=F:\rawrxd\src\deep2\shaders\deep2_spec_attn.spv ac=F:\rawrxd\src\deep2\shaders\deep2_spec_accept.spv gd=F:\rawrxd\src\deep2\shaders\deep2_qwen4exp_gdn.spv
 [SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_ops.spv bytes=11124
-[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv.spv bytes=33412
-[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch.spv bytes=8164
-[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch4row.spv bytes=9464
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv.spv bytes=30948
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch.spv bytes=8124
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch4row.spv bytes=9284
 [SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv_tiled4x.spv bytes=7980
-[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\gemv_q4k.spv bytes=10520
-[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch8row.spv bytes=18204
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\gemv_q4k.spv bytes=30948
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv_batch8row.spv bytes=18024
 [SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qgemv_nvfp4.spv bytes=5268
-[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_argmax.spv bytes=3084
+[SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_argmax.spv bytes=4608
 [SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_spec_ops.spv bytes=4708
 [SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_spec_attn.spv bytes=4220
 [SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_qwen4exp_gdn.spv bytes=13472
-[GDN] createPipeline ok=1 setLayout=00000221C9297770 pipelineLayout=00000221C89CEEC0 pipeline=00000221C928ACC0
+[GDN] createPipeline ok=1 setLayout=0000022A4586DBA0 pipelineLayout=0000026AD41C5DD0 pipeline=0000026AD422F7D0
 [SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_b33_splitkv_partial.spv bytes=11180
 [SHADER_ID] path=F:\rawrxd\src\deep2\shaders\deep2_b34_splitkv_reduce.spv bytes=4704
 [PIPELINE_CREATE] ops=1 q=1 qb=1 q4r=1 q8r=1 qn=1 gdn=1 pp=1 rr=1

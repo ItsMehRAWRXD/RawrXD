@@ -1,0 +1,37 @@
+[
+    {
+        "Case":  "no_args",
+        "Status":  "EXITED",
+        "ExitCode":  null,
+        "StdoutBytes":  122,
+        "StderrBytes":  181
+    },
+    {
+        "Case":  "help",
+        "Status":  "EXITED",
+        "ExitCode":  null,
+        "StdoutBytes":  122,
+        "StderrBytes":  181
+    },
+    {
+        "Case":  "verify",
+        "Status":  "EXITED",
+        "ExitCode":  null,
+        "StdoutBytes":  115,
+        "StderrBytes":  0
+    },
+    {
+        "Case":  "inspect",
+        "Status":  "EXITED",
+        "ExitCode":  null,
+        "StdoutBytes":  115,
+        "StderrBytes":  0
+    },
+    {
+        "Case":  "certify",
+        "Status":  "EXITED",
+        "ExitCode":  null,
+        "StdoutBytes":  115,
+        "StderrBytes":  0
+    }
+]

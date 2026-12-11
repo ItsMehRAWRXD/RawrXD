@@ -6,15 +6,74 @@
 // closed (no fabricated swarm output).
 // =============================================================================
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <string>
 
 #include "agentic/HexMagSwarmOrchestrator.hpp"
+#include "Deep2Engine.h"
 
 int main() {
     setvbuf(stdout, nullptr, _IONBF, 0);
     std::printf("hexmag acceptance start\n");
     int failures = 0;
     try {
+        const char* modelEnv = std::getenv("HEXMAG_MODEL");
+        const bool certify = std::getenv("HEXMAG_CERTIFY") != nullptr;
+        if (certify && (!modelEnv || !*modelEnv)) {
+            std::printf("[FAIL] HEXMAG_CERTIFY requires HEXMAG_MODEL\n");
+            return 2;
+        }
+
+        if (modelEnv && *modelEnv) {
+            const std::filesystem::path modelPath(modelEnv);
+            if (!std::filesystem::is_regular_file(modelPath)) {
+                std::printf("[FAIL] model does not exist: %s\n", modelEnv);
+                return 2;
+            }
+
+            Deep2::Deep2Engine engine;
+            Deep2::EngineConfig config{};
+            const bool initialized = engine.initialize(config);
+            std::printf("[%s] deep2.initialize=%d\n",
+                        initialized ? "PASS" : "FAIL", (int)initialized);
+            if (!initialized || !engine.loadModel(modelPath.string())) {
+                std::printf("[FAIL] real model loading failed\n");
+                return 3;
+            }
+
+            RawrXD::HexMag::HexMagSwarmOrchestrator runtime;
+            runtime.setMaxParallelAgents(6);
+            runtime.setEnableAutoBuild(false);
+            runtime.setEnableAutoTest(false);
+            runtime.setDeep2Engine(&engine);
+            if (!runtime.initialize(".")) {
+                std::printf("[FAIL] model-backed swarm initialization\n");
+                engine.unloadModel();
+                return 4;
+            }
+
+            const auto result = runtime.executeSwarmTask(
+                "Produce six independent short responses identifying the runtime backend and token budget.");
+            std::printf("[INFO] agents_spawned=%d completed=%d failed=%d tokens_path=%d\n",
+                        result.agentsSpawned, result.agentsCompleted,
+                        result.agentsFailed, result.success ? 1 : 0);
+            if (!result.success || result.agentsSpawned < 1 ||
+                result.agentsCompleted != result.agentsSpawned ||
+                result.agentsFailed != 0 || result.mergedOutput.empty()) {
+                std::printf("[FAIL] model-backed swarm execution\n");
+                ++failures;
+            }
+            runtime.shutdown();
+            engine.unloadModel();
+            if (failures == 0) {
+                std::printf("HEXMAG_MODEL_CERTIFICATION PASS\n");
+                return 0;
+            }
+            std::printf("HEXMAG_MODEL_CERTIFICATION FAIL\n");
+            return 5;
+        }
+
         RawrXD::HexMag::HexMagSwarmOrchestrator orch;
         const bool started = orch.initialize(".");
         std::printf("[%s] hexmag.initialize=%d\n", started ? "PASS" : "INFO",

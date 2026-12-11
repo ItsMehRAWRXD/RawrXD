@@ -1,0 +1,1 @@
+F:\rawrxd\_simd_variants_msvc\3rdparty\ggml\src\ggml-cpu-sandybridge-feats.dir\Release\ggml-cpu-sandybridge-feats.lib

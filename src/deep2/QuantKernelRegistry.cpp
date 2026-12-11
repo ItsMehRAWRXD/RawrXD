@@ -32,6 +32,17 @@ static const int8_t kvalues_mxfp4[16] = {
 
 namespace Deep2 {
 
+// Keep this translation unit baseline-safe.  The compiler must not assume an
+// advanced ISA for ProbeCPU(), registration, or scalar kernels.  Only the
+// explicitly marked functions below may contain ISA-specific instructions.
+#if defined(__GNUC__) || defined(__clang__)
+#define DEEP2_TARGET_AVX2 __attribute__((target("avx2,fma,f16c")))
+#define DEEP2_TARGET_AVX512 __attribute__((target("avx512f,avx512bw,avx512dq,avx512vl,fma")))
+#else
+#define DEEP2_TARGET_AVX2
+#define DEEP2_TARGET_AVX512
+#endif
+
 // Forward declaration from IQQuantKernels.cpp
 void RegisterIQKernels();
 
@@ -1062,7 +1073,7 @@ static void gemv_q8_k_scalar(
 #endif
 
 // --- F32 GEMV (AVX-512) ---
-static void gemv_f32_avx512(
+DEEP2_TARGET_AVX512 static void gemv_f32_avx512(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1090,7 +1101,7 @@ static void gemv_f32_avx512(
 }
 
 // --- F16 GEMV (AVX-512 with F16C) ---
-static void gemv_f16_avx512(
+DEEP2_TARGET_AVX512 static void gemv_f16_avx512(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1118,7 +1129,7 @@ static void gemv_f16_avx512(
 
 // --- Q4_K GEMV (AVX-512) ---
 // Delegate to scalar until a ggml-layout SIMD kernel is re-validated.
-static void gemv_q4_k_avx512(
+DEEP2_TARGET_AVX512 static void gemv_q4_k_avx512(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1128,7 +1139,7 @@ static void gemv_q4_k_avx512(
 }
 
 // --- Q8_0 GEMV (AVX-512) ---
-static void gemv_q8_0_avx512(
+DEEP2_TARGET_AVX512 static void gemv_q8_0_avx512(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1139,7 +1150,7 @@ static void gemv_q8_0_avx512(
 }
 
 // --- Q8_K GEMV (AVX-512) ---
-static void gemv_q8_k_avx512(
+DEEP2_TARGET_AVX512 static void gemv_q8_k_avx512(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1183,7 +1194,7 @@ static void gemv_q8_k_avx512(
 // AVX2 FALLBACK KERNELS
 // ===========================================================================
 
-static void gemv_f32_avx2(
+DEEP2_TARGET_AVX2 static void gemv_f32_avx2(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1211,7 +1222,7 @@ static void gemv_f32_avx2(
 }
 
 // --- F16 GEMV (AVX2 with F16C) ---
-static void gemv_f16_avx2(
+DEEP2_TARGET_AVX2 static void gemv_f16_avx2(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1245,7 +1256,7 @@ static void gemv_f16_avx2(
 // --- Q8_0 GEMV (AVX2) ---
 // block_q8_0: 32 int8 weights + 1 float scale (34 bytes total)
 // Layout: float d; int8_t qs[32];
-static void gemv_q8_0_avx2(
+DEEP2_TARGET_AVX2 static void gemv_q8_0_avx2(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1289,7 +1300,7 @@ static void gemv_q8_0_avx2(
 // --- Q4_K GEMV (AVX2) ---
 // Delegate to scalar reference (ggml-compatible nibble layout). SIMD path
 // previously used the wrong 16-byte/same-scale packing and is not trusted.
-static void gemv_q4_k_avx2(
+DEEP2_TARGET_AVX2 static void gemv_q4_k_avx2(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,
@@ -1962,7 +1973,7 @@ static void gemv_q5_k_scalar(
 }
 
 // Q5_K AVX2 implementation - 5-bit weights with 1-bit high from qh
-static void gemv_q5_k_avx2(
+DEEP2_TARGET_AVX2 static void gemv_q5_k_avx2(
     const uint8_t* RESTRICT w,
     const float*  RESTRICT x,
     float*        RESTRICT y,

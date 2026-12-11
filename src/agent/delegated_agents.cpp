@@ -91,6 +91,8 @@ std::string DelegatedResult::toJSON() const {
 // DelegationManager
 // ============================================================================
 
+DelegationManager::DelegationManager() : DelegationManager(Config{}) {}
+
 DelegationManager::DelegationManager(const Config& config)
     : m_config(config) {
     if (!m_config.defaultLimits.isValid()) {

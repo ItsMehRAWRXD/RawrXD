@@ -1,0 +1,7 @@
+=== CT01: Genesis End-to-End Certification on knowledge_base.json ===
+[STEP 1] Parsing knowledge_base.json ... OK (13232 records: functions + classes)
+[STEP 2] Building sparse index file ... OK (400 records written)
+[STEP 3] Opening memory-mapped sparse index ... OK (capacity=32768, cbFile=15943)
+[STEP 4] Building sparse index ... OK (400 concepts indexed)
+[STEP 5] Allocating Genesis state arena ... OK (arena=49216 bytes)
+[STEP 6] Materializing records into Genesis core ... 

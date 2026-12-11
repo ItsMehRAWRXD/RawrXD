@@ -321,7 +321,8 @@ public:
         std::string logPath;            // JSONL delegation audit log
     };
 
-    explicit DelegationManager(const Config& config = Config{});
+    DelegationManager();
+    explicit DelegationManager(const Config& config);
     ~DelegationManager();
 
     // ---- Configuration ----

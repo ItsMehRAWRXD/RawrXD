@@ -133,5 +133,5 @@ PROMOTE=0
 [TOOL_ACCEPTANCE] accepted=0 firstFailure=missing_stderr_marker=BRIDGE_GEN_MARKER
 [TOOL_ACCEPTANCE] accepted=0 firstFailure=exit=1 expected=0
 [TOOL_ACCEPTANCE] accepted=1 firstFailure=
-[TOOL_ACCEPTANCE] accepted=0 firstFailure=missing_stderr_marker=BRIDGE_GEN_MARKER
 [TOOL_ACCEPTANCE] accepted=1 firstFailure=
+[TOOL_ACCEPTANCE] accepted=0 firstFailure=missing_stderr_marker=BRIDGE_GEN_MARKER

@@ -1,0 +1,2 @@
+[CT01-DBG] genesis_state=00000287F2280000 arena=49216 first_name=CompareToolOutput
+[CT01-DBG] direct_edge=0 direct_neighbors=1 dst=1 weight=65536

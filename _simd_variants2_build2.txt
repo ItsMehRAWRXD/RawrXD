@@ -1,0 +1,32 @@
+MSBuild version 17.14.51+25f168cee for .NET Framework
+
+  Checking File Globs
+  1>Checking Build System
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  ggml-base.vcxproj -> F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-base.dll
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+  ggml-cpu-alderlake-feats.vcxproj -> F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-alderlake-feats.dir\Release\ggml-cpu-alderlake-feats.lib
+  ggml-cpu-haswell-feats.vcxproj -> F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-haswell-feats.dir\Release\ggml-cpu-haswell-feats.lib
+  ggml-cpu-icelake-feats.vcxproj -> F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-icelake-feats.dir\Release\ggml-cpu-icelake-feats.lib
+  ggml-cpu-sandybridge-feats.vcxproj -> F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-sandybridge-feats.dir\Release\ggml-cpu-sandybridge-feats.lib
+  ggml-cpu-skylakex-feats.vcxproj -> F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-skylakex-feats.dir\Release\ggml-cpu-skylakex-feats.lib
+  ggml-cpu-sse42-feats.vcxproj -> F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-sse42-feats.dir\Release\ggml-cpu-sse42-feats.lib
+  ggml-cpu-x64-feats.vcxproj -> F:\rawrxd\_simd_variants_msvc2\3rdparty\ggml\src\ggml-cpu-x64-feats.dir\Release\ggml-cpu-x64-feats.lib
+  rawrxd_compression_core.vcxproj -> F:\rawrxd\_simd_variants_msvc2\Release\rawrxd_compression_core.lib
+  ggml-cpu-sse42.vcxproj -> F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-sse42.dll
+  ggml-cpu-x64.vcxproj -> F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-x64.dll
+  ggml-cpu-haswell.vcxproj -> F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-haswell.dll
+  ggml-cpu-skylakex.vcxproj -> F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-skylakex.dll
+  ggml-cpu-sandybridge.vcxproj -> F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-sandybridge.dll
+  ggml-cpu-icelake.vcxproj -> F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-icelake.dll
+  ggml-cpu-alderlake.vcxproj -> F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml-cpu-alderlake.dll
+  ggml.vcxproj -> F:\rawrxd\_simd_variants_msvc2\bin\Release\ggml.dll
+  Building Custom Rule F:/rawrxd/CMakeLists.txt
+cl : command line  warning D9025: overriding '/GL' with '/GL-' [F:\rawrxd\_simd_variants_msvc2\deep2_parity_trace.vcxproj]
+  generic_vulkan_matmul_unavailable.cpp
+  deep2_parity_trace.vcxproj -> F:\rawrxd\_simd_variants_msvc2\bin\Release\deep2_parity_trace.exe

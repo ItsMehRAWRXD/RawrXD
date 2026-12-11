@@ -325,9 +325,12 @@ struct ggml_backend_cpu_device_context {
                                     NULL,
                                     (LPBYTE)&description[0], // NOLINT
                                     &cpu_brand_size) == ERROR_SUCCESS) {
-                    if (description.find('\0') != std::string::npos) {
-                        description.resize(description.find('\0'));
-                    }
+                    // RegQueryValueExA may return a buffer larger than the
+                    // terminating NUL.  Use the baseline C string primitive
+                    // here rather than std::string::find, whose MSVC STL
+                    // implementation can pull an AVX-vectorized helper into
+                    // the scalar certification DLL.
+                    description.resize(std::strlen(description.c_str()));
                 }
             }
             RegCloseKey(hKey);

@@ -1,0 +1,2 @@
+[CT01-DBG] genesis_state=0000027725080000 arena=49216 first_name=CompareToolOutput
+[CT01-FAULT] code=0xC0000005 address=00007FF70EC34214 rip=7FF70EC34214 rsp=E0836FA518 rcx=0 rdx=11 r8=100000001B3 r9=11

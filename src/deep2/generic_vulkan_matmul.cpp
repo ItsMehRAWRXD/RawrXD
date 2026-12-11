@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "ggml-backend.h"
-#include "ggml-vulkan.h"
 
 namespace RawrXD::Deep2::GenericVulkan {
 namespace {
@@ -66,12 +65,31 @@ std::unordered_map<int32_t, BackendSlot> g_backends;
 std::unordered_map<std::string, std::shared_ptr<MatVecWorkspace>> g_workspaces;
 std::unordered_map<std::string, std::shared_ptr<BatchWorkspace>> g_batch_workspaces;
 
+ggml_backend_reg_t VulkanRegistry() {
+    static std::once_flag load_once;
+    static ggml_backend_reg_t registry = nullptr;
+    std::call_once(load_once, [] {
+        // In static production this is a no-op for already registered
+        // backends; in shared certification it discovers the packaged
+        // Vulkan module before device enumeration.
+        ggml_backend_load_all();
+        registry = ggml_backend_reg_by_name("Vulkan");
+    });
+    return registry;
+}
+
 ggml_backend_t BackendFor(int32_t device) {
     if (device < 0) device = 0;
     auto it = g_backends.find(device);
     if (it != g_backends.end()) return it->second.backend;
-    if (device >= ggml_backend_vk_get_device_count()) return nullptr;
-    ggml_backend_t backend = ggml_backend_vk_init(static_cast<size_t>(device));
+    ggml_backend_reg_t registry = VulkanRegistry();
+    if (!registry || static_cast<size_t>(device) >= ggml_backend_reg_dev_count(registry)) {
+        return nullptr;
+    }
+    ggml_backend_dev_t backend_device = ggml_backend_reg_dev_get(
+        registry, static_cast<size_t>(device));
+    if (!backend_device) return nullptr;
+    ggml_backend_t backend = ggml_backend_dev_init(backend_device, nullptr);
     if (!backend) return nullptr;
     g_backends.emplace(device, BackendSlot{backend});
     return backend;

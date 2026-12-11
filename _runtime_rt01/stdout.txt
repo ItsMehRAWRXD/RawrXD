@@ -1,0 +1,90 @@
+MOTD_WORKSPACE F:\rawrxd
+MOTD_STATUS TURN_START session=deep2-agent-34180-61893230477800 turn=1
+MOTD_SHA256 93a23e9aaa5cb75a88ac0e025995028f5a3c65376aeb25264ad045df34070ed7
+[stage] loading model .\gemma3-1b-Q2_K.gguf
+[stage] ingest done in 2467.3 ms: arch=gemma3 blocks=26 vocab=262144 bos=2 eos=1
+[stage] model ships a chat template (1375 bytes):
+{{ bos_token }}
+{%- if messages[0]['role'] == 'system' -%}
+    {%- set first_user_prefix = messages[0]['content'][0]['text'] + '
+
+' -%}
+    {%- set loop_messages = messages[1:] -%}
+{%- else -%}
+    {%- set first_user_prefix = "" -%}
+    {%- set loop_messages = messages -%}
+{%- endif -%}
+{%- for message in loop_messages -%}
+    {%- if (message['role'] == 'user') != (loop.index0 % 2 == 0) -%}
+        {{ raise_exception("Conversation roles must alternate user/assistant/user/assistant/...") }}
+    {%- endif -%}
+    {%- if (message['role'] == 'assistant') -%}
+        {%- set role = "model" -%}
+    {%- else -%}
+        {%- set role = message['role'] -%}
+    {%- endif -%}
+    {{ '<start_of_turn>' + role + '
+' + (first_user_prefix if loop.first else "") }}
+    {%- if message['content'] is string -%}
+        {{ message['content'] | trim }}
+    {%- elif message['content'] is iterable -%}
+        {%- for item in message['content'] -%}
+            {%- if item['type'] == 'image' -%}
+                {{ '<start_of_image>' }}
+            {%- elif item['type'] == 'text' -%}
+                {{ item['text'] | trim }}
+            {%- endif -%}
+        {%- endfor -%}
+    {%- else -%}
+        {{ raise_exception("Invalid content type") }}
+    {%- endif -%}
+    {{ '<end_of_turn>
+' }}
+{%- endfor -%}
+{%- if add_generation_prompt -%}
+    {{'<start_of_turn>model
+'}}
+{%- endif -%}
+
+[stage] tokenizer round-trip: PASS (31 ids -> 73 chars)
+[stage] executor bound: ops=367 path=cpu
+[snap] Job Object created and self-assigned; children will inherit
+[snap] Preflight clean: no contention detected
+[flight] Executor flight recorder active: agentic_ws
+[stage] chat markers: template user='<start_of_turn>' asst='<start_of_turn>' gen='<start_of_turn>model
+' bos_in_template=1
+[env] compiler: MSVC environment initialized via vcvars64.bat (cl=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe)
+[recovery] RESTORED target=calc.cpp transaction=agentic_ws\.rawrxd\agent_transactions\txn_61776986947300
+[step 1] PREFILL_BATCH_BEGIN pos=0 count=128/303
+[step 1] PREFILL_BATCH_END pos=0 count=128 ok=false ms=0
+[step 1] PrefillBatch refused (prefill-batch: force_cpu pinned; use ExecuteToken); falling back to serial
+Found device 0: AMD Radeon AI PRO R9700 (Vendor: 0x1002, Score: 100)
+Found device 1: Microsoft Direct3D12 (AMD Radeon AI PRO R9700) (Vendor: 0x1002, Score: 100)
+Found device 2: AMD Radeon(TM) Graphics (Vendor: 0x1002, Score: 100)
+Found device 3: Microsoft Direct3D12 (AMD Radeon(TM) Graphics) (Vendor: 0x1002, Score: 100)
+Found device 4: AMD Radeon RX 7800 XT (Vendor: 0x1002, Score: 100)
+Found device 5: Microsoft Direct3D12 (AMD Radeon RX 7800 XT) (Vendor: 0x1002, Score: 100)
+Found device 6: Microsoft Direct3D12 (Microsoft Basic Render Driver) (Vendor: 0x1414, Score: 0)
+Selected device: AMD Radeon AI PRO R9700
+Initialized command buffer pool with 4 buffers
+Vulkan initialized successfully on device: AMD Radeon AI PRO R9700
+AMD Device: Yes
+Compute Queue Family: 0
+
+[step 1] WALL_TIMEOUT during prefill at 209/303
+[step 1] prefill +209/303 tokens (ctx=209 tokens) in 60201 ms (batched-partial)
+[kv] committed KV stream IS A VALID PREFIX OF the current render (209 of 303 ids common; incremental=209 fresh=303)
+[verification] running build command: cl /nologo /EHsc /std:c++20 /Fe:"agentic_ws/calc.exe" "agentic_ws/calc.cpp"
+[verification] build failed (exit 2): calc.cpp
+c1xx: fatal error C1083: Cannot open source file: 'agentic_ws/calc.cpp': No such file or directory
+
+
+=== verification (harness-run, independent of the model) ===
+MODEL_SAID_FINISH      no
+SOURCE_PATCHED         FAIL (content changed from the recorded pre-image)
+BUILD_ARTIFACT         not observed (MSVC environment initialized via vcvars64.bat (cl=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe))
+TEST_EXECUTION         FAIL (calc.cpp exit=-999 out=)
+TOOL_RESULT_FEEDBACK   12 steps completed
+KV_PREFIX_CONSISTENT   PASS
+MODEL_REQUESTED_TOOL   NO (tool_calls=0)
+FINAL_VERDICT          FAIL
