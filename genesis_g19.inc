@@ -318,6 +318,26 @@ GENESIS_EVIDENCE_REC ENDS
 .ERRNZ (SIZEOF GENESIS_CHECK_REC) - 64
 .ERRNZ (SIZEOF GENESIS_EVIDENCE_REC) - 64
 
+GENESIS_CHECK_DESC STRUCT 8
+    check_id            DD ?
+    cost                DD ?
+    flags               DD ?
+    reserved            DD ?
+    handler             DQ ?
+GENESIS_CHECK_DESC ENDS
+
+GENESIS_CHECK_INPUT STRUCT 8
+    expected_value      DQ ?
+    observed_value      DQ ?
+    aux_a               DQ ?
+    aux_b               DQ ?
+    data_ptr            DQ ?
+    source_revision_id  DQ ?
+GENESIS_CHECK_INPUT ENDS
+
+.ERRNZ (SIZEOF GENESIS_CHECK_DESC) - 24
+.ERRNZ (SIZEOF GENESIS_CHECK_INPUT) - 48
+
 ; ------------------------------------------------------------------------------
 ; 6. Runtime Context & Mutable Indexing Structures
 ; ------------------------------------------------------------------------------
