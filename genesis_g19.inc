@@ -409,6 +409,7 @@ GENESIS_REASONING_STORE ENDS
 STORE_OK                    EQU 0
 STORE_ERR_ARGS              EQU 1
 STORE_ERR_FULL              EQU 2
+STORE_ERR_RANGE             EQU 3
 
 ; ------------------------------------------------------------------------------
 ; 6. Runtime Context & Mutable Indexing Structures

@@ -3,6 +3,7 @@ INCLUDE genesis_g19.inc
 EXTERN ExitProcess:PROC
 EXTERN GenesisReasoningStoreInit:PROC
 EXTERN GenesisReasoningStoreAppend:PROC
+EXTERN GenesisReasoningStoreGet:PROC
 
 .DATA
 ALIGN 8
@@ -72,6 +73,22 @@ reasoningStoreHarnessCRTStartup PROC FRAME
     cmp DWORD PTR [g_store].GENESIS_REASONING_STORE.count_evidence,1
     jne fail
     cmp DWORD PTR [g_store].GENESIS_REASONING_STORE.count_strategies,1
+    jne fail
+    lea rcx,g_store
+    lea rdx,g_hyp
+    mov r8d,0
+    xor r9d,r9d
+    call GenesisReasoningStoreGet
+    test eax,eax
+    jnz fail
+    cmp DWORD PTR [g_hyp].GENESIS_HYPOTHESIS.hypothesis_id,0
+    jne fail
+    lea rcx,g_store
+    lea rdx,g_check
+    mov r8d,1
+    mov r9d,1
+    call GenesisReasoningStoreGet
+    cmp eax,STORE_ERR_RANGE
     jne fail
     xor ecx,ecx
     call ExitProcess

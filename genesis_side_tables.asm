@@ -162,4 +162,72 @@ append2_done:
     pop rbx
     ret
 GenesisReasoningStoreAppend ENDP
+
+; RCX=store, RDX=destination record, R8D=kind, R9D=index.
+; Copies one complete 64-byte record without exposing internal table pointers.
+PUBLIC GenesisReasoningStoreGet
+GenesisReasoningStoreGet PROC FRAME
+    push rbx
+    .PUSHREG rbx
+    push rsi
+    .PUSHREG rsi
+    push rdi
+    .PUSHREG rdi
+    .ENDPROLOG
+    test rcx,rcx
+    jz get_bad
+    test rdx,rdx
+    jz get_bad
+    mov rbx,rcx
+    mov rdi,rdx
+    cmp r8d,0
+    je get_hyp
+    cmp r8d,1
+    je get_check
+    cmp r8d,2
+    je get_evidence
+    cmp r8d,3
+    je get_strategy
+    jmp get_bad
+get_hyp:
+    cmp r9d,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_hypotheses
+    jae get_range
+    mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pHypotheses
+    imul rax,r9,SIZEOF GENESIS_HYPOTHESIS
+    add rsi,rax
+    jmp get_copy
+get_check:
+    cmp r9d,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_checks
+    jae get_range
+    mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pChecks
+    imul rax,r9,SIZEOF GENESIS_CHECK_REC
+    add rsi,rax
+    jmp get_copy
+get_evidence:
+    cmp r9d,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_evidence
+    jae get_range
+    mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pEvidence
+    imul rax,r9,SIZEOF GENESIS_EVIDENCE_REC
+    add rsi,rax
+    jmp get_copy
+get_strategy:
+    cmp r9d,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_strategies
+    jae get_range
+    mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pStrategies
+    imul rax,r9,SIZEOF GENESIS_STRATEGY_REC
+    add rsi,rax
+get_copy:
+    mov ecx,8
+    rep movsq
+    xor eax,eax
+    jmp get_done
+get_bad: mov eax,STORE_ERR_ARGS
+    jmp get_done
+get_range: mov eax,STORE_ERR_RANGE
+get_done:
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+GenesisReasoningStoreGet ENDP
 END
