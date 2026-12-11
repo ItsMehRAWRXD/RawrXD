@@ -30,6 +30,12 @@ using namespace Deep2;
 
 static int g_failures = 0;
 
+static void trace(const char *stage)
+{
+    std::fprintf(stderr, "S03_TRACE stage=%s\n", stage);
+    std::fflush(stderr);
+}
+
 static void check(bool condition, const char *message)
 {
     if (!condition)
@@ -63,6 +69,7 @@ static int argmaxTop2(const std::vector<float> &logits, float &top1, float &top2
 
 int main(int argc, char **argv)
 {
+    trace("entry");
     const char *modelPath = argc > 1
                                 ? argv[1]
                                 : "F:/rawrxd/models/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf";
@@ -105,6 +112,7 @@ int main(int argc, char **argv)
 #endif
 
     Deep2Engine engine;
+    trace("engine_constructed");
     EngineConfig cfg;
     cfg.useKVCache = true;
     cfg.useRoPE = true;
@@ -117,11 +125,13 @@ int main(int argc, char **argv)
         std::printf("FAIL: engine initialize\n");
         return 20;
     }
+    trace("engine_initialized");
     if (!engine.loadModel(modelPath))
     {
         std::printf("FAIL: engine loadModel %s\n", modelPath);
         return 21;
     }
+    trace("model_loaded");
 
     // Use the authoritative FP32 KV for both prefill legs.
     engine.enableCompressedKV(false);
@@ -146,6 +156,7 @@ int main(int argc, char **argv)
     std::vector<float> batchedLogits(vocab, 0.0f);
 
     engine.resetInferenceState();
+    trace("serial_prefill_begin");
     const size_t serialDone = engine.prefillSerial(
         prompt.data(), prompt.size(), serialHidden.data());
     check(serialDone == prompt.size(), "prefillSerial did not process full prompt");
@@ -161,6 +172,7 @@ int main(int argc, char **argv)
                          serialLogits.data());
 
     engine.resetInferenceState();
+    trace("batched_prefill_begin");
     const size_t batchedDone = engine.prefillBatched(
         prompt.data(), prompt.size(), batchedHidden.data());
     check(batchedDone == prompt.size(), "prefillBatched did not process full prompt");
@@ -245,6 +257,8 @@ int main(int argc, char **argv)
 
     for (size_t step = 0; step < steps; ++step)
     {
+        std::fprintf(stderr, "S03_TRACE reference_step=%zu\n", step);
+        std::fflush(stderr);
         engine.resetInferenceState();
         std::vector<float> hidden(referencePrefix.size() * hiddenDim, 0.0f);
         std::vector<float> logits(vocab, 0.0f);
@@ -272,6 +286,7 @@ int main(int argc, char **argv)
     }
 
     // ---- Actual: incremental decode through generate() ----
+    trace("incremental_generate_begin");
     GenerationOptions opts;
     opts.maxTokens = steps;
     opts.temperature = 0.0f;
@@ -299,6 +314,7 @@ int main(int argc, char **argv)
     check(mismatches == 0, "incremental decode diverged from full-context reference");
 
     // ---- Logit-level decode parity ----
+    trace("decode_logit_parity_begin");
     // After generate(k) tokens, the last hidden state predicts token k.
     // Compare its logits to the full-context reference at the same prefix.
     double maxDecodeAbs = 0.0;
@@ -366,5 +382,6 @@ int main(int argc, char **argv)
                 (maxDecodeAbs <= 1e-3 && decodeNonFinite == 0) ? "PASS" : "FAIL",
                 g_failures);
 
+    trace("teardown");
     return g_failures == 0 ? 0 : 1;
 }
