@@ -22,8 +22,8 @@ GenesisFlashRespond PROC FRAME
     .PUSHREG r12
     push r13
     .PUSHREG r13
-    sub rsp,520h
-    .ALLOCSTACK 520h
+    sub rsp,10A0h
+    .ALLOCSTACK 10A0h
     .ENDPROLOG
     test rcx,rcx
     jz flash_args
@@ -35,6 +35,16 @@ GenesisFlashRespond PROC FRAME
     mov rsi,rdx
     mov rdi,r8
     mov r12d,r9d
+    lea r10,[rsp+1040h]
+    mov r11,rsi
+    mov ecx,8
+flash_copy_hyp:
+    mov rax,QWORD PTR [r11]
+    mov QWORD PTR [r10],rax
+    add r11,8
+    add r10,8
+    dec ecx
+    jnz flash_copy_hyp
     lea r8,[rsp+40h]
     mov r9d,1000h
     mov rcx,rbx
@@ -42,24 +52,22 @@ GenesisFlashRespond PROC FRAME
     call GenesisMaterializeHypothesis
     test eax,eax
     jnz flash_materialize
-    ; Materializer currently returns status; derive bounded source length
-    ; from the NUL-terminated local proposition buffer.
+    ; Materializer returns the exact proposition length in EDX.
+    ; Reject an empty or out-of-range result before synthesis.
+    test edx,edx
+    jz flash_materialize
+    cmp edx,0FFFh
+    ja flash_materialize
+    mov r13d,edx
     lea r10,[rsp+40h]
-    xor r13d,r13d
-flash_scan:
-    cmp r13d,1000h
-    jae flash_materialize
     cmp BYTE PTR [r10+r13],0
-    je flash_scan_done
-    inc r13d
-    jmp flash_scan
-flash_scan_done:
-    mov rcx,rsi
+    jne flash_materialize
+    lea rcx,[rsp+1040h]
     mov rdx,r10
     mov r8d,r13d
     mov r9,rdi
     mov DWORD PTR [rsp+20h],r12d
-    lea rax,[rsp+1010h]
+    lea rax,[rsp+1088h]
     mov QWORD PTR [rsp+28h],rax
     call GenesisSynthesize
     test eax,eax
@@ -72,7 +80,7 @@ flash_materialize: mov eax,FLASH_ERR_MATERIALIZE
     jmp flash_done
 flash_synthesis: mov eax,FLASH_ERR_SYNTHESIS
 flash_done:
-    add rsp,520h
+    add rsp,10A0h
     pop r13
     pop r12
     pop rdi

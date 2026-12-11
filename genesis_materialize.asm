@@ -35,6 +35,8 @@ GenesisMaterializeHypothesis PROC FRAME
     .PUSHREG r13
     push r14
     .PUSHREG r14
+    push r15
+    .PUSHREG r15
     .ENDPROLOG
     test rcx,rcx
     jz mat_args
@@ -44,6 +46,7 @@ GenesisMaterializeHypothesis PROC FRAME
     jz mat_args
     mov rbx,rcx
     mov rdi,r8
+    mov r15,r8
     mov r12d,r9d
     mov eax,DWORD PTR [rdx].GENESIS_HYPOTHESIS.subject_id
     mov r13d,DWORD PTR [rdx].GENESIS_HYPOTHESIS.object_id
@@ -53,52 +56,60 @@ GenesisMaterializeHypothesis PROC FRAME
     jae mat_id
     mov rsi,[rbx].GENESIS_CTX.pConcepts
     imul rax,SIZEOF CONCEPT_REC
-    mov r14d,DWORD PTR [rsi+rax+0Ch]
+    movzx r11d,WORD PTR [rsi+rax+0Ch]
     mov eax,DWORD PTR [rsi+rax+8]
     mov r13d,DWORD PTR [rdx].GENESIS_HYPOTHESIS.object_id
     imul r13,SIZEOF CONCEPT_REC
-    mov r10d,DWORD PTR [rsi+r13+0Ch]
-    add r14d,r10d
-    add r14d,12
-    cmp r14d,r12d
+    movzx r10d,WORD PTR [rsi+r13+0Ch]
+    add r11d,r10d
+    add r11d,8
+    cmp r11d,r12d
     ja mat_capacity
     mov r13d,DWORD PTR [rdx].GENESIS_HYPOTHESIS.subject_id
     imul r13,SIZEOF CONCEPT_REC
     mov rsi,[rbx].GENESIS_CTX.pLexicon
-    mov rax,[rbx].GENESIS_CTX.pConcepts
+    mov r14,[rbx].GENESIS_CTX.pConcepts
     ; subject text
-    mov r10d,DWORD PTR [rax+r13+8]
+    mov r10d,DWORD PTR [r14+r13+8]
     add r10,rsi
-    mov ecx,DWORD PTR [rax+r13+0Ch]
+    movzx ecx,WORD PTR [r14+r13+0Ch]
     mov rsi,r10
     rep movsb
     mov eax,DWORD PTR [rdx].GENESIS_HYPOTHESIS.predicate_id
     cmp eax,REL_CONTRADICTS
     ja mat_id
     lea r11,rel_none
+    mov ecx,11
     cmp eax,REL_CAUSES
     jne @F
     lea r11,rel_causes
+    mov ecx,8
 @@: mov r10,r11
-    mov ecx,12
+    mov rsi,r10
     rep movsb
     mov r13d,DWORD PTR [rdx].GENESIS_HYPOTHESIS.object_id
     imul r13,SIZEOF CONCEPT_REC
     mov rsi,[rbx].GENESIS_CTX.pLexicon
-    mov r10d,DWORD PTR [rax+r13+8]
+    mov r10d,DWORD PTR [r14+r13+8]
     add r10,rsi
-    mov ecx,DWORD PTR [rax+r13+0Ch]
+    movzx ecx,WORD PTR [r14+r13+0Ch]
     mov rsi,r10
     rep movsb
     mov BYTE PTR [rdi],0
-    mov eax,MAT_OK
+    mov rdx,rdi
+    sub rdx,r15
+    xor eax,eax
     jmp mat_done
-mat_args: mov eax,MAT_ERR_ARGS
+mat_args: xor edx,edx
+    mov eax,MAT_ERR_ARGS
     jmp mat_done
-mat_capacity: mov eax,MAT_ERR_CAPACITY
+mat_capacity: xor edx,edx
+    mov eax,MAT_ERR_CAPACITY
     jmp mat_done
-mat_id: mov eax,MAT_ERR_ID
+mat_id: xor edx,edx
+    mov eax,MAT_ERR_ID
 mat_done:
+    pop r15
     pop r14
     pop r13
     pop r12
