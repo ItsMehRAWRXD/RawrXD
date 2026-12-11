@@ -12767,20 +12767,18 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
         return -1;
     }
     if (wait != VK_SUCCESS) {
-        // Timeout or other unrecoverable wait failure: release the context
-        // resources and return it to the reusable pool. Leaving an in-flight
-        // context stranded would exhaust all contexts on repeated timeouts,
-        // cascading failures across all subsequent submissions.
+        // Timeout or other unrecoverable wait failure: do NOT destroy GPU
+        // resources. VK_TIMEOUT means GPU execution may still be in-flight;
+        // destroying fences, command buffers or descriptor pools while GPU
+        // work is pending causes use-after-free and device loss.
+        //
+        // Instead, mark the context cancelled so AcquireEntropyContext can
+        // reclaim it once the fence signals. The context stays in-flight
+        // (busy=true, inFlight=true, fence intact) until fence completion is
+        // confirmed, at which point AcquireEntropyContext destroys the fence,
+        // frees command buffers and resets the descriptor pool.
         std::lock_guard<std::mutex> lk(entropyCtxMu_);
         ctx.cancelled = true; // failed completion abandons the result
-        vkDestroyFence(device_, ctx.fence, nullptr);
-        if (ctx.cmd) { vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &ctx.cmd); ctx.cmd = VK_NULL_HANDLE; }
-        vkResetDescriptorPool(device_, ctx.descPool, 0);
-        ctx.fence = VK_NULL_HANDLE;
-        ctx.inFlight = false;
-        ctx.busy = false;
-        ctx.encBytes = 0; ctx.decBytes = 0;
-        ReleaseEntropyContext(idx);
         if (wait == VK_TIMEOUT) {
             gpuEntropyTimedOut_.fetch_add(1, std::memory_order_relaxed);
         } else {
