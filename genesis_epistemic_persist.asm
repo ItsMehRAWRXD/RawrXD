@@ -5,6 +5,8 @@ EXTERN WriteFile:PROC
 EXTERN FlushFileBuffers:PROC
 EXTERN CloseHandle:PROC
 EXTERN GetLastError:PROC
+EXTERN ReadFile:PROC
+EXTERN GetFileSizeEx:PROC
 EPI_OK EQU 0
 EPI_ERR_ARGS EQU 1
 EPI_ERR_CAPACITY EQU 2
@@ -234,4 +236,84 @@ save_done:
     pop rbx
     ret
 GenesisEpistemicSaveFile ENDP
+
+; RCX=pathW, RDX=scratch, R8D=scratch capacity.
+; Reopens and validates one complete GEPI image without mutating a store.
+PUBLIC GenesisEpistemicReopenValidate
+GenesisEpistemicReopenValidate PROC FRAME
+    push rbx
+    .PUSHREG rbx
+    push rsi
+    .PUSHREG rsi
+    push rdi
+    .PUSHREG rdi
+    push r12
+    .PUSHREG r12
+    sub rsp,58h
+    .ALLOCSTACK 58h
+    .ENDPROLOG
+    test rcx,rcx
+    jz reopen_bad
+    test rdx,rdx
+    jz reopen_bad
+    mov r12,rcx
+    mov rdi,rdx
+    mov r11d,r8d
+    mov rcx,r12
+    mov edx,80000000h
+    mov r8d,1
+    xor r9d,r9d
+    mov QWORD PTR [rsp+20h],3
+    mov QWORD PTR [rsp+28h],80h
+    mov QWORD PTR [rsp+30h],0
+    call CreateFileW
+    cmp rax,-1
+    je reopen_bad
+    mov rbx,rax
+    mov rcx,rbx
+    lea rdx,[rsp+40h]
+    call GetFileSizeEx
+    test eax,eax
+    jz reopen_close_bad
+    cmp QWORD PTR [rsp+40h],0
+    jle reopen_close_bad
+    cmp QWORD PTR [rsp+40h],0FFFFFFFFh
+    ja reopen_close_bad
+    mov eax,DWORD PTR [rsp+40h]
+    cmp eax,r11d
+    ja reopen_close_bad
+    mov rcx,rbx
+    mov rdx,rdi
+    mov r8d,eax
+    lea r9,[rsp+48h]
+    mov DWORD PTR [rsp+48h],0
+    mov QWORD PTR [rsp+20h],0
+    call ReadFile
+    test eax,eax
+    jz reopen_close_bad
+    mov eax,DWORD PTR [rsp+48h]
+    cmp eax,DWORD PTR [rsp+40h]
+    jne reopen_close_bad
+    mov rcx,rdi
+    mov edx,eax
+    call GenesisEpistemicValidate
+    test eax,eax
+    jnz reopen_close_bad
+    mov rcx,rbx
+    call CloseHandle
+    xor eax,eax
+    jmp reopen_done
+reopen_close_bad:
+    mov rcx,rbx
+    call CloseHandle
+reopen_bad:
+    mov eax,EPI_ERR_FORMAT
+reopen_done:
+    add rsp,58h
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+GenesisEpistemicReopenValidate ENDP
 END

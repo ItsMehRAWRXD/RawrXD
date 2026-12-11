@@ -6,6 +6,7 @@ EXTERN GenesisReasoningStoreAppend:PROC
 EXTERN GenesisEpistemicBuild:PROC
 EXTERN GenesisEpistemicValidate:PROC
 EXTERN GenesisEpistemicSaveFile:PROC
+EXTERN GenesisEpistemicReopenValidate:PROC
 EXTERN CreateFileW:PROC
 EXTERN CloseHandle:PROC
 .DATA
@@ -108,6 +109,12 @@ epistemicPersistHarnessCRTStartup PROC FRAME
     mov ecx,eax
     call ExitProcess
 save_ok:
+    lea rcx,pathW
+    lea rdx,blob
+    mov r8d,512
+    call GenesisEpistemicReopenValidate
+    test eax,eax
+    jnz fail
     xor ecx,ecx
     call ExitProcess
 fail:
