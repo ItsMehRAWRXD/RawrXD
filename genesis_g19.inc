@@ -179,6 +179,7 @@ CONF_MEDIUM                     EQU 00008000h
 CONF_HIGH                       EQU 0000C000h
 CONF_FULL                       EQU 00010000h
 INVALID_ID                     EQU 0FFFFFFFFh
+PROPOSER_NATIVE                EQU 1
 CHK_CSR_TERMINAL                EQU 4
 CHK_CSR_MONOTONIC               EQU 5
 CHK_QUEUE_BOUNDS                EQU 17
