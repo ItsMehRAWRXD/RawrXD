@@ -143,6 +143,48 @@ REL_CALLS                       EQU 7
 REL_REFERENCES                  EQU 8
 REL_CONTRADICTS                 EQU 9
 
+; ------------------------------------------------------------------------------
+; 4A. B20 Epistemic and verification ABI (side tables; RAMF v2 unchanged)
+; ------------------------------------------------------------------------------
+EPI_UNKNOWN                     EQU 0
+EPI_HYPOTHESIS                  EQU 1
+EPI_SUPPORTED                   EQU 2
+EPI_VERIFIED                    EQU 3
+EPI_REFUTED                     EQU 4
+EPI_CONFLICTED                  EQU 5
+EPI_STALE                       EQU 6
+EVID_NONE                       EQU 0000h
+EVID_OBSERVED                   EQU 0001h
+EVID_INFERRED                   EQU 0002h
+EVID_SOURCE                     EQU 0004h
+EVID_ARTIFACT                   EQU 0008h
+EVID_RUNTIME                    EQU 0010h
+EVID_ARITHMETIC                 EQU 0020h
+EVID_USER_ASSERTED              EQU 0040h
+EVID_EXTERNAL                   EQU 0080h
+REASON_READ_ONLY                EQU 0001h
+REASON_REPRODUCIBLE             EQU 0002h
+REASON_CONFLICT                 EQU 0004h
+REASON_REVISION                 EQU 0008h
+REASON_STALE                    EQU 0010h
+CHECK_NOT_RUN                   EQU 0
+CHECK_PASS                      EQU 1
+CHECK_FAIL                      EQU 2
+CHECK_INCONCLUSIVE              EQU 3
+CHECK_ERROR                     EQU 4
+CHECK_UNAVAILABLE               EQU 5
+CONF_ZERO                       EQU 00000000h
+CONF_LOW                        EQU 00004000h
+CONF_MEDIUM                     EQU 00008000h
+CONF_HIGH                       EQU 0000C000h
+CONF_FULL                       EQU 00010000h
+INVALID_ID                     EQU 0FFFFFFFFh
+CHK_CSR_TERMINAL                EQU 4
+CHK_CSR_MONOTONIC               EQU 5
+CHK_QUEUE_BOUNDS                EQU 17
+CHK_VISITED_PARITY              EQU 18
+CHK_MAX                         EQU 24
+
 SRC_KIND_TEXT                   EQU 1
 SRC_KIND_MASM                   EQU 2
 SRC_KIND_CPP                    EQU 3
@@ -227,6 +269,54 @@ TRIPLE_REC STRUCT 8
     obj_id              DD ?        ; 08h
     prov_id             DD ?        ; 0Ch
 TRIPLE_REC ENDS
+
+; B20 side-table records. These do not alter CSR_EDGE or PROVENANCE_REC.
+GENESIS_HYPOTHESIS STRUCT 8
+    hypothesis_id       DD ?
+    subject_id          DD ?
+    predicate_id        DD ?
+    object_id           DD ?
+    epistemic_state     DD ?
+    evidence_flags      DD ?
+    confidence_q16      DD ?
+    proposer_type       DD ?
+    proposer_id         DD ?
+    check_id            DD ?
+    provenance_id       DD ?
+    contradiction_id    DD ?
+    generation          DQ ?
+    estimated_cost      DD ?
+    reasoning_flags     DD ?
+GENESIS_HYPOTHESIS ENDS
+
+GENESIS_CHECK_REC STRUCT 8
+    check_id            DD ?
+    hypothesis_id       DD ?
+    check_type          DD ?
+    result              DD ?
+    expected_value      DQ ?
+    observed_value      DQ ?
+    provenance_id       DD ?
+    error_code          DD ?
+    source_revision_id  DQ ?
+    elapsed_ticks       DQ ?
+    evidence_flags      DD ?
+    reserved            DD ?
+GENESIS_CHECK_REC ENDS
+
+GENESIS_EVIDENCE_REC STRUCT 8
+    artifact_sha256     BYTE 32 DUP(?)
+    provenance_id       DD ?
+    source_id            DD ?
+    source_offset       DQ ?
+    source_length       DQ ?
+    evidence_type       DD ?
+    evidence_flags      DD ?
+GENESIS_EVIDENCE_REC ENDS
+
+.ERRNZ (SIZEOF GENESIS_HYPOTHESIS) - 64
+.ERRNZ (SIZEOF GENESIS_CHECK_REC) - 64
+.ERRNZ (SIZEOF GENESIS_EVIDENCE_REC) - 64
 
 ; ------------------------------------------------------------------------------
 ; 6. Runtime Context & Mutable Indexing Structures
