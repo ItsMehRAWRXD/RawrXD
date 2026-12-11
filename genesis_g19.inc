@@ -389,6 +389,27 @@ GENESIS_STRATEGY_REC ENDS
 
 .ERRNZ (SIZEOF GENESIS_STRATEGY_REC) - 64
 
+; B30 caller-owned bounded reasoning side-table store.
+GENESIS_REASONING_STORE STRUCT 8
+    pHypotheses        DQ ?
+    pChecks            DQ ?
+    pEvidence          DQ ?
+    pStrategies        DQ ?
+    cap_hypotheses     DD ?
+    cap_checks         DD ?
+    cap_evidence       DD ?
+    cap_strategies     DD ?
+    count_hypotheses   DD ?
+    count_checks       DD ?
+    count_evidence     DD ?
+    count_strategies   DD ?
+    reserved           DQ 8 DUP(?)
+GENESIS_REASONING_STORE ENDS
+.ERRNZ (SIZEOF GENESIS_REASONING_STORE) - 128
+STORE_OK                    EQU 0
+STORE_ERR_ARGS              EQU 1
+STORE_ERR_FULL              EQU 2
+
 ; ------------------------------------------------------------------------------
 ; 6. Runtime Context & Mutable Indexing Structures
 ; ------------------------------------------------------------------------------
