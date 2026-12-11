@@ -36,7 +36,7 @@ GenesisSynthesize PROC FRAME
     push r13
     .PUSHREG r13
     .ENDPROLOG
-    mov r12,QWORD PTR [rsp+68h]
+    mov r12,QWORD PTR [rsp+58h]
     test r12,r12
     jz synth_args
     mov DWORD PTR [r12],0
@@ -70,7 +70,7 @@ select_state:
     add eax,r13d
     jc synth_capacity
     inc eax
-    cmp eax,DWORD PTR [rsp+60h]
+    cmp eax,DWORD PTR [rsp+50h]
     ja synth_capacity
     mov r11,rdx
     mov rdi,r9
