@@ -18,6 +18,7 @@ GenesisHypothesisSeed PROC FRAME
     mov DWORD PTR [rcx].GENESIS_HYPOTHESIS.evidence_flags,EVID_NONE
     mov DWORD PTR [rcx].GENESIS_HYPOTHESIS.confidence_q16,CONF_ZERO
     mov DWORD PTR [rcx].GENESIS_HYPOTHESIS.proposer_type,PROPOSER_NATIVE
+    mov DWORD PTR [rcx].GENESIS_HYPOTHESIS.proposer_id,INVALID_ID
     mov eax,DWORD PTR [rsp+28h]
     mov DWORD PTR [rcx].GENESIS_HYPOTHESIS.check_id,eax
     mov eax,DWORD PTR [rsp+30h]

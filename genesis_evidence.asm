@@ -12,6 +12,11 @@ GenesisReconcileCheck PROC FRAME
     jz reconcile_error
     test rdx,rdx
     jz reconcile_error
+    cmp DWORD PTR [rcx].GENESIS_HYPOTHESIS.epistemic_state,EPI_CONFLICTED
+    je reconcile_hold
+    mov eax,DWORD PTR [rdx].GENESIS_CHECK_REC.hypothesis_id
+    cmp eax,DWORD PTR [rcx].GENESIS_HYPOTHESIS.hypothesis_id
+    jne reconcile_error
     mov eax,DWORD PTR [rdx].GENESIS_CHECK_REC.result
     cmp eax,CHECK_PASS
     je reconcile_pass
@@ -35,6 +40,9 @@ reconcile_conflict:
     or DWORD PTR [rcx].GENESIS_HYPOTHESIS.reasoning_flags,REASON_CONFLICT
     mov eax,CHECK_INCONCLUSIVE
     ret
+reconcile_hold:
+    mov eax,CHECK_INCONCLUSIVE
+    ret
 reconcile_error:
     mov eax,CHECK_ERROR
     ret
@@ -51,8 +59,8 @@ GenesisEvidenceLink PROC FRAME
     .PUSHREG rsi
     push r12
     .PUSHREG r12
-    sub rsp,28h
-    .ALLOCSTACK 28h
+    sub rsp,30h
+    .ALLOCSTACK 30h
     .ENDPROLOG
     test rcx,rcx
     jz evidence_error
@@ -61,7 +69,7 @@ GenesisEvidenceLink PROC FRAME
     mov r12,rcx
     mov rbx,rcx
     mov rsi,rdx
-    mov ecx,8
+    mov ecx,4
 copy_hash:
     mov rax,QWORD PTR [rsi]
     mov QWORD PTR [rbx],rax
@@ -71,20 +79,20 @@ copy_hash:
     jnz copy_hash
     mov DWORD PTR [r12].GENESIS_EVIDENCE_REC.provenance_id,r8d
     mov DWORD PTR [r12].GENESIS_EVIDENCE_REC.source_id,r9d
-    mov rax,QWORD PTR [rsp+68h]
-    mov QWORD PTR [r12].GENESIS_EVIDENCE_REC.source_offset,rax
     mov rax,QWORD PTR [rsp+70h]
+    mov QWORD PTR [r12].GENESIS_EVIDENCE_REC.source_offset,rax
+    mov rax,QWORD PTR [rsp+78h]
     mov QWORD PTR [r12].GENESIS_EVIDENCE_REC.source_length,rax
-    mov eax,DWORD PTR [rsp+78h]
-    mov DWORD PTR [r12].GENESIS_EVIDENCE_REC.evidence_type,eax
     mov eax,DWORD PTR [rsp+80h]
+    mov DWORD PTR [r12].GENESIS_EVIDENCE_REC.evidence_type,eax
+    mov eax,DWORD PTR [rsp+88h]
     mov DWORD PTR [r12].GENESIS_EVIDENCE_REC.evidence_flags,eax
     xor eax,eax
     jmp evidence_done
 evidence_error:
     mov eax,GEN_ERR_ARGS
 evidence_done:
-    add rsp,28h
+    add rsp,30h
     pop r12
     pop rsi
     pop rbx
