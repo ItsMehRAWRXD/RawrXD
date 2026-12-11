@@ -410,6 +410,19 @@ STORE_OK                    EQU 0
 STORE_ERR_ARGS              EQU 1
 STORE_ERR_FULL              EQU 2
 STORE_ERR_RANGE             EQU 3
+STORE_ERR_FORMAT            EQU 4
+
+GENESIS_REASONING_SNAPSHOT STRUCT 8
+    magic              DD ?
+    version            DD ?
+    header_bytes       DD ?
+    reserved           DD ?
+    count_hypotheses   DD ?
+    count_checks       DD ?
+    count_evidence     DD ?
+    count_strategies   DD ?
+GENESIS_REASONING_SNAPSHOT ENDS
+.ERRNZ (SIZEOF GENESIS_REASONING_SNAPSHOT) - 32
 
 ; ------------------------------------------------------------------------------
 ; 6. Runtime Context & Mutable Indexing Structures

@@ -4,6 +4,8 @@ INCLUDE genesis_g19.inc
 STORE_OK EQU 0
 STORE_ERR_ARGS EQU 1
 STORE_ERR_FULL EQU 2
+STORE_MAGIC EQU 31525347h ; 'GSR1'
+STORE_VERSION EQU 1
 
 .CODE
 
@@ -249,4 +251,170 @@ reset_bad:
     mov eax,STORE_ERR_ARGS
     ret
 GenesisReasoningStoreReset ENDP
+
+; RCX=store, RDX=destination, R8D=capacity, R9=bytes-written pointer.
+PUBLIC GenesisReasoningStoreSerialize
+GenesisReasoningStoreSerialize PROC FRAME
+    push rbx
+    .PUSHREG rbx
+    push rsi
+    .PUSHREG rsi
+    push rdi
+    .PUSHREG rdi
+    push r12
+    .PUSHREG r12
+    .ENDPROLOG
+    test rcx,rcx
+    jz ser_bad
+    test rdx,rdx
+    jz ser_bad
+    test r9,r9
+    jz ser_bad
+    mov DWORD PTR [r9],0
+    mov rbx,rcx
+    mov rdi,rdx
+    xor r12d,r12d
+    mov eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_hypotheses
+    add r12d,eax
+    jc ser_capacity
+    mov eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_checks
+    add r12d,eax
+    jc ser_capacity
+    mov eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_evidence
+    add r12d,eax
+    jc ser_capacity
+    mov eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_strategies
+    add r12d,eax
+    jc ser_capacity
+    imul r12,64
+    add r12,32
+    cmp r12d,r8d
+    ja ser_capacity
+    mov DWORD PTR [rdi].GENESIS_REASONING_SNAPSHOT.magic,STORE_MAGIC
+    mov DWORD PTR [rdi].GENESIS_REASONING_SNAPSHOT.version,STORE_VERSION
+    mov DWORD PTR [rdi].GENESIS_REASONING_SNAPSHOT.header_bytes,32
+    mov DWORD PTR [rdi].GENESIS_REASONING_SNAPSHOT.reserved,0
+    mov eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_hypotheses
+    mov DWORD PTR [rdi].GENESIS_REASONING_SNAPSHOT.count_hypotheses,eax
+    mov eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_checks
+    mov DWORD PTR [rdi].GENESIS_REASONING_SNAPSHOT.count_checks,eax
+    mov eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_evidence
+    mov DWORD PTR [rdi].GENESIS_REASONING_SNAPSHOT.count_evidence,eax
+    mov eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_strategies
+    mov DWORD PTR [rdi].GENESIS_REASONING_SNAPSHOT.count_strategies,eax
+    lea rdi,[rdi+32]
+    mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pHypotheses
+    mov ecx,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_hypotheses
+    imul ecx,16
+    rep movsq
+    mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pChecks
+    mov ecx,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_checks
+    imul ecx,16
+    rep movsq
+    mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pEvidence
+    mov ecx,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_evidence
+    imul ecx,16
+    rep movsq
+    mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pStrategies
+    mov ecx,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_strategies
+    imul ecx,16
+    rep movsq
+    mov DWORD PTR [r9],r12d
+    xor eax,eax
+    jmp ser_done
+ser_bad: mov eax,STORE_ERR_ARGS
+    jmp ser_done
+ser_capacity: mov eax,STORE_ERR_FULL
+ser_done:
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+GenesisReasoningStoreSerialize ENDP
+
+; RCX=store, RDX=snapshot, R8D=available bytes. Counts publish last.
+PUBLIC GenesisReasoningStoreDeserialize
+GenesisReasoningStoreDeserialize PROC FRAME
+    push rbx
+    .PUSHREG rbx
+    push rsi
+    .PUSHREG rsi
+    push rdi
+    .PUSHREG rdi
+    push r12
+    .PUSHREG r12
+    .ENDPROLOG
+    test rcx,rcx
+    jz deser_bad
+    test rdx,rdx
+    jz deser_bad
+    cmp r8d,32
+    jb deser_format
+    cmp DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.magic,STORE_MAGIC
+    jne deser_format
+    cmp DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.version,STORE_VERSION
+    jne deser_format
+    cmp DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.header_bytes,32
+    jne deser_format
+    mov rbx,rcx
+    mov eax,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_hypotheses
+    cmp eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.cap_hypotheses
+    ja deser_full
+    mov r12d,eax
+    mov eax,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_checks
+    cmp eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.cap_checks
+    ja deser_full
+    add r12d,eax
+    mov eax,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_evidence
+    cmp eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.cap_evidence
+    ja deser_full
+    add r12d,eax
+    mov eax,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_strategies
+    cmp eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.cap_strategies
+    ja deser_full
+    add r12d,eax
+    imul r12,64
+    add r12,32
+    cmp r12d,r8d
+    ja deser_format
+    lea rsi,[rdx+32]
+    mov rdi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pHypotheses
+    mov ecx,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_hypotheses
+    imul ecx,16
+    rep movsq
+    mov rdi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pChecks
+    mov ecx,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_checks
+    imul ecx,16
+    rep movsq
+    mov rdi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pEvidence
+    mov ecx,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_evidence
+    imul ecx,16
+    rep movsq
+    mov rdi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pStrategies
+    mov ecx,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_strategies
+    imul ecx,16
+    rep movsq
+    mov eax,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_hypotheses
+    mov DWORD PTR [rbx].GENESIS_REASONING_STORE.count_hypotheses,eax
+    mov eax,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_checks
+    mov DWORD PTR [rbx].GENESIS_REASONING_STORE.count_checks,eax
+    mov eax,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_evidence
+    mov DWORD PTR [rbx].GENESIS_REASONING_STORE.count_evidence,eax
+    mov eax,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_strategies
+    mov DWORD PTR [rbx].GENESIS_REASONING_STORE.count_strategies,eax
+    xor eax,eax
+    jmp deser_done
+deser_bad: mov eax,STORE_ERR_ARGS
+    jmp deser_done
+deser_format: mov eax,STORE_ERR_FORMAT
+    jmp deser_done
+deser_full: mov eax,STORE_ERR_FULL
+deser_done:
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+GenesisReasoningStoreDeserialize ENDP
 END
