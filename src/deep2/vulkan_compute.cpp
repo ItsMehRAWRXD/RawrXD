@@ -12731,9 +12731,20 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
         reinterpret_cast<rawrxd::gpu::PfnVkWaitForFences>(vkWaitForFences),
         reinterpret_cast<rawrxd::gpu::PfnVkGetFenceStatus>(vkGetFenceStatus));
     VkResult wait = static_cast<VkResult>(wait_diag.vk_result);
+    const auto waitMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - waitStart).count();
+
+    // EP16 instrumentation: log every ticket fence wait result
+    std::fprintf(stderr,
+        "[EP16_INSTR] ticket=%d wait_rc=%d (%s) wait_ms=%lld\n",
+        ticket, static_cast<int>(wait),
+        (wait == VK_SUCCESS) ? "VK_SUCCESS" :
+        (wait == VK_TIMEOUT) ? "VK_TIMEOUT" :
+        (wait == VK_ERROR_DEVICE_LOST) ? "VK_ERROR_DEVICE_LOST" : "VK_ERROR_OTHER",
+        static_cast<long long>(waitMs));
+    std::fflush(stderr);
+
     if (trace) {
-        const auto waitMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now() - waitStart).count();
         std::fprintf(stderr,
             "[PKG_ENTROPY] ticket=%d lease_fence_end rc=%d wait_ms=%lld\n",
             ticket, static_cast<int>(wait), static_cast<long long>(waitMs));
@@ -12756,16 +12767,20 @@ int VulkanCompute::CompleteEntropyTicketToLease(int ticket, uint64_t timeoutNs) 
         return -1;
     }
     if (wait != VK_SUCCESS) {
-        // Timeout or other unrecoverable wait failure: do NOT release the
-        // context. A fence timeout means GPU execution is still in-flight;
-        // returning the context to the reusable pool would allow another
-        // submission to reuse command buffers, fences, device buffers and
-        // descriptor sets still owned by the in-flight GPU work.
-        // Retain ownership: ctx.inFlight stays true, ctx.busy stays true.
-        // The caller must retry CompleteEntropyTicketToLease with a longer
-        // timeout, or call CancelEntropyTicket to abandon the submission.
+        // Timeout or other unrecoverable wait failure: release the context
+        // resources and return it to the reusable pool. Leaving an in-flight
+        // context stranded would exhaust all contexts on repeated timeouts,
+        // cascading failures across all subsequent submissions.
         std::lock_guard<std::mutex> lk(entropyCtxMu_);
         ctx.cancelled = true; // failed completion abandons the result
+        vkDestroyFence(device_, ctx.fence, nullptr);
+        if (ctx.cmd) { vkFreeCommandBuffers(device_, ctx.cmdPool, 1, &ctx.cmd); ctx.cmd = VK_NULL_HANDLE; }
+        vkResetDescriptorPool(device_, ctx.descPool, 0);
+        ctx.fence = VK_NULL_HANDLE;
+        ctx.inFlight = false;
+        ctx.busy = false;
+        ctx.encBytes = 0; ctx.decBytes = 0;
+        ReleaseEntropyContext(idx);
         if (wait == VK_TIMEOUT) {
             gpuEntropyTimedOut_.fetch_add(1, std::memory_order_relaxed);
         } else {
@@ -13020,6 +13035,20 @@ std::vector<VulkanCompute::BatchOut> VulkanCompute::SubmitBlockBatch(
         vkUnmapMemory(device_, statusBuf.memory);
     }
 
+    // EP16 instrumentation: log per-block status for regression analysis
+    for (uint32_t i = 0; i < numBlocks; ++i) {
+        if (blockStatuses[i] != 1u) {
+            std::fprintf(stderr,
+                "[EP16_INSTR] block=%u status=%u (expected 1) -- block %u will be skipped\n",
+                i, blockStatuses[i], i);
+            std::fflush(stderr);
+        }
+    }
+    std::fprintf(stderr,
+        "[EP16_INSTR] SubmitBlockBatch numBlocks=%u status1=%u\n",
+        numBlocks, static_cast<unsigned int>(std::count(blockStatuses.begin(), blockStatuses.end(), 1u)));
+    std::fflush(stderr);
+
     // 7. Allocate isolated per-block output buffers & record ALL copies in ONE command buffer
     std::vector<DeviceBuf> blockOutBufs(numBlocks);
     std::vector<bool> blockAllocated(numBlocks, false);
@@ -13057,6 +13086,10 @@ std::vector<VulkanCompute::BatchOut> VulkanCompute::SubmitBlockBatch(
     if (anyCopyRecorded) {
         if (!endSubmitWait(copyCmd, copyQuery, GpuWorkKind::ModelTransfer,
                            totalCopyBytes, workEpoch_, nullptr, 30000000000ULL)) {
+            std::fprintf(stderr,
+                "[EP16_INSTR] SubmitBlockBatch endSubmitWait FAILED totalCopyBytes=%llu\n",
+                static_cast<unsigned long long>(totalCopyBytes));
+            std::fflush(stderr);
             for (uint32_t i = 0; i < numBlocks; ++i) {
                 if (blockAllocated[i]) {
                     destroyBuffer(blockOutBufs[i]);
@@ -13067,6 +13100,11 @@ std::vector<VulkanCompute::BatchOut> VulkanCompute::SubmitBlockBatch(
             cleanupShared();
             return results;
         }
+
+        std::fprintf(stderr,
+            "[EP16_INSTR] SubmitBlockBatch endSubmitWait OK totalCopyBytes=%llu\n",
+            static_cast<unsigned long long>(totalCopyBytes));
+        std::fflush(stderr);
 
         std::fprintf(stderr, "[ESW_INSTR] after_endSubmitWait_in_SubmitBlockBatch\n"); std::fflush(stderr);
 
