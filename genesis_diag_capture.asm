@@ -64,6 +64,17 @@ GenesisDiagHandler PROC FRAME
     lea r9,[rsp+28h]
     mov QWORD PTR [rsp+20h],0
     call WriteFile
+    ; Diagnostic-only stack snapshot: eight QWORDs from ContextRecord.Rsp.
+    ; This is appended after the fixed 1456-byte record and is not part of
+    ; the canonical recorder ABI.
+    mov rdx,[rdi+098h]
+    test rdx,rdx
+    jz diag_handler_epilogue
+    mov rcx,rbx
+    mov r8d,40h
+    lea r9,[rsp+28h]
+    mov QWORD PTR [rsp+20h],0
+    call WriteFile
 diag_handler_epilogue:
     add rsp,30h
     pop rdi

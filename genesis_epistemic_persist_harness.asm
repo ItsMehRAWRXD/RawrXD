@@ -3,10 +3,12 @@ INCLUDE genesis_epistemic_format.inc
 EXTERN ExitProcess:PROC
 EXTERN GenesisReasoningStoreInit:PROC
 EXTERN GenesisReasoningStoreAppend:PROC
+EXTERN GenesisReasoningStoreReset:PROC
 EXTERN GenesisEpistemicBuild:PROC
 EXTERN GenesisEpistemicValidate:PROC
 EXTERN GenesisEpistemicSaveFile:PROC
 EXTERN GenesisEpistemicReopenValidate:PROC
+EXTERN GenesisEpistemicRestore:PROC
 EXTERN CreateFileW:PROC
 EXTERN CloseHandle:PROC
 .DATA
@@ -26,8 +28,8 @@ pathW WORD 0046h,003Ah,005Ch,0072h,0061h,0077h,0072h,0078h,0064h,005Ch,0067h,006
 .CODE
 PUBLIC epistemicPersistHarnessCRTStartup
 epistemicPersistHarnessCRTStartup PROC FRAME
-    sub rsp,38h
-    .ALLOCSTACK 38h
+    sub rsp,58h
+    .ALLOCSTACK 58h
     .ENDPROLOG
     ; Control call before any Genesis routine.
     lea rcx,pathW
@@ -115,6 +117,20 @@ save_ok:
     call GenesisEpistemicReopenValidate
     test eax,eax
     jnz fail
+    lea rcx,s
+    call GenesisReasoningStoreReset
+    test eax,eax
+    jnz fail
+    lea rcx,s
+    lea rdx,blob
+    mov r8d,448
+    call GenesisEpistemicRestore
+    test eax,eax
+    jnz fail
+    cmp DWORD PTR [s].GENESIS_REASONING_STORE.count_hypotheses,1
+    jne fail
+    cmp DWORD PTR [s].GENESIS_REASONING_STORE.count_checks,1
+    jne fail
     xor ecx,ecx
     call ExitProcess
 fail:

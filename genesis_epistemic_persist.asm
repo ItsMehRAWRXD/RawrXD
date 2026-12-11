@@ -258,7 +258,7 @@ GenesisEpistemicReopenValidate PROC FRAME
     jz reopen_bad
     mov r12,rcx
     mov rdi,rdx
-    mov r11d,r8d
+    mov esi,r8d
     mov rcx,r12
     mov edx,80000000h
     mov r8d,1
@@ -280,7 +280,7 @@ GenesisEpistemicReopenValidate PROC FRAME
     cmp QWORD PTR [rsp+40h],0FFFFFFFFh
     ja reopen_close_bad
     mov eax,DWORD PTR [rsp+40h]
-    cmp eax,r11d
+    cmp eax,esi
     ja reopen_close_bad
     mov rcx,rbx
     mov rdx,rdi
@@ -316,4 +316,105 @@ reopen_done:
     pop rbx
     ret
 GenesisEpistemicReopenValidate ENDP
+
+; RCX=store, RDX=validated GEPI image, R8D=image bytes.
+; Validation completes before any live-store counts are published.
+PUBLIC GenesisEpistemicRestore
+GenesisEpistemicRestore PROC FRAME
+    push rbx
+    .PUSHREG rbx
+    push rsi
+    .PUSHREG rsi
+    push rdi
+    .PUSHREG rdi
+    push r12
+    .PUSHREG r12
+    push r13
+    .PUSHREG r13
+    sub rsp,20h
+    .ALLOCSTACK 20h
+    .ENDPROLOG
+    test rcx,rcx
+    jz restore_bad
+    test rdx,rdx
+    jz restore_bad
+    mov rbx,rcx
+    mov rsi,rdx
+    mov r12,rdx
+    mov r13d,r8d
+    mov rcx,rsi
+    mov rcx,r12
+    mov edx,r13d
+    call GenesisEpistemicValidate
+    test eax,eax
+    jnz restore_bad
+    mov eax,DWORD PTR [rsi].GEPI_HDR.total_file_size
+    cmp eax,r13d
+    ja restore_bad
+    mov eax,DWORD PTR [rsi+80h].GEPI_SEC_DESC.record_count
+    cmp eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.cap_hypotheses
+    ja restore_full
+    mov eax,DWORD PTR [rsi+0B0h].GEPI_SEC_DESC.record_count
+    cmp eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.cap_checks
+    ja restore_full
+    mov eax,DWORD PTR [rsi+0E0h].GEPI_SEC_DESC.record_count
+    cmp eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.cap_evidence
+    ja restore_full
+    mov eax,DWORD PTR [rsi+110h].GEPI_SEC_DESC.record_count
+    cmp eax,DWORD PTR [rbx].GENESIS_REASONING_STORE.cap_strategies
+    ja restore_full
+    mov rdi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pHypotheses
+    mov rax,QWORD PTR [r12+80h].GEPI_SEC_DESC.file_offset
+    add rax,r12
+    mov rsi,rax
+    mov ecx,DWORD PTR [r12+80h].GEPI_SEC_DESC.record_count
+    imul ecx,8
+    rep movsq
+    mov rsi,r12
+    mov rdi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pChecks
+    mov rax,QWORD PTR [r12+0B0h].GEPI_SEC_DESC.file_offset
+    add rax,r12
+    mov rsi,rax
+    mov ecx,DWORD PTR [r12+0B0h].GEPI_SEC_DESC.record_count
+    imul ecx,8
+    rep movsq
+    mov rsi,r12
+    mov rdi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pEvidence
+    mov rax,QWORD PTR [r12+0E0h].GEPI_SEC_DESC.file_offset
+    add rax,r12
+    mov rsi,rax
+    mov ecx,DWORD PTR [r12+0E0h].GEPI_SEC_DESC.record_count
+    imul ecx,8
+    rep movsq
+    mov rsi,r12
+    mov rdi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pStrategies
+    mov rax,QWORD PTR [r12+110h].GEPI_SEC_DESC.file_offset
+    add rax,r12
+    mov rsi,rax
+    mov ecx,DWORD PTR [r12+110h].GEPI_SEC_DESC.record_count
+    imul ecx,8
+    rep movsq
+    mov rsi,r12
+    mov eax,DWORD PTR [rsi+80h].GEPI_SEC_DESC.record_count
+    mov DWORD PTR [rbx].GENESIS_REASONING_STORE.count_hypotheses,eax
+    mov eax,DWORD PTR [rsi+0B0h].GEPI_SEC_DESC.record_count
+    mov DWORD PTR [rbx].GENESIS_REASONING_STORE.count_checks,eax
+    mov eax,DWORD PTR [rsi+0E0h].GEPI_SEC_DESC.record_count
+    mov DWORD PTR [rbx].GENESIS_REASONING_STORE.count_evidence,eax
+    mov eax,DWORD PTR [rsi+110h].GEPI_SEC_DESC.record_count
+    mov DWORD PTR [rbx].GENESIS_REASONING_STORE.count_strategies,eax
+    xor eax,eax
+    jmp restore_done
+restore_bad: mov eax,EPI_ERR_FORMAT
+    jmp restore_done
+restore_full: mov eax,EPI_ERR_CAPACITY
+restore_done:
+    add rsp,20h
+    pop r13
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+GenesisEpistemicRestore ENDP
 END
