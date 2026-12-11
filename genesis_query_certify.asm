@@ -19,6 +19,20 @@ INCLUDE genesis_g19.inc
 szMkQueryToken DB "QUERY_TOKEN",13,10,0
 szMkQueryDone DB "QUERY_TOKEN_DONE",13,10,0
 szDbgQueryId DB "QUERY_ID=",0
+szDbgBfsMask DB "BFS_MASK=",0
+szDbgBfsHead DB "BFS_HEAD=",0
+szDbgBfsTail DB "BFS_TAIL=",0
+szDbgBfsStart DB "BFS_START=",0
+szDbgBfsEnd DB "BFS_END=",0
+szDbgBfsRow DB "BFS_ROW=",0
+szDbgBfsDots DB "..",0
+szDbgBfsCc DB " CC=",0
+szDbgBfsEc DB " EC=",0
+szDbgBfsDst DB " DST0=",0
+szDbgBfsSkip DB "SKIP",0
+
+ALIGN 16
+g_bfs_cap DD 8 DUP(0FFFFFFFFh)
 .CODE
 
 EXTERNDEF Fnv1a64Hash:PROC
@@ -46,6 +60,8 @@ GenesisConceptLookup PROC FRAME
     ;   [rsp+20h..27h] saved query token pointer
     ;   [rsp+28h..2Fh] saved hash64
     ;   [rsp+30h..33h] saved tokLen (DWORD)
+    ;   [rsp+34h..37h] saved hash mask (DWORD)
+    ;   [rsp+38h..3Bh] saved concept_id (DWORD)
 
     mov     rbx, rcx                ; rbx = pCtx (nonvolatile)
     mov     rsi, rdx                ; rsi = pTok (nonvolatile)
@@ -63,6 +79,7 @@ GenesisConceptLookup PROC FRAME
     mov     rdi, [rbx].GENESIS_CTX.pConceptHashTab
     mov     ecx, [rbx].GENESIS_CTX.hash_cap
     dec     ecx                     ; mask = cap - 1
+    mov     DWORD PTR [rsp + 34h], ecx
     mov     eax, DWORD PTR [rsp + 28h]   ; hash64 low bits
     and     eax, ecx                ; initial bucket index
 
@@ -70,6 +87,7 @@ lc_probe:
     mov     edx, DWORD PTR [rdi + rax*4]   ; concept_id at bucket
     cmp     edx, 0FFFFFFFFh
     je      lc_not_found            ; empty bucket -> not present
+    mov     DWORD PTR [rsp + 38h], edx
 
     ; Get concept record (r10 volatile, set after hash call)
     imul    r9, rdx, SIZEOF CONCEPT_REC
@@ -102,12 +120,12 @@ lc_cmp_bytes:
     jmp     lc_cmp_bytes
 
 lc_matched:
-    mov     eax, edx                  ; concept_id
+    mov     eax, DWORD PTR [rsp + 38h] ; concept_id
     jmp     lc_done
 
 lc_next_bucket:
     inc   eax
-    and   eax, ecx                    ; mask
+    and   eax, DWORD PTR [rsp + 34h] ; mask
     jmp   lc_probe
 
 lc_not_found:
@@ -133,8 +151,14 @@ Genesis_Query PROC FRAME
     .PUSHREG rbx
     push    rsi
     .PUSHREG rsi
-    sub     rsp, 01A8h
-    .ALLOCSTACK 01A8h
+    push    r12
+    .PUSHREG r12
+    push    r13
+    .PUSHREG r13
+    push    r14
+    .PUSHREG r14
+    sub     rsp, 01B0h
+    .ALLOCSTACK 01B0h
     .ENDPROLOG
 
     ; Stack layout (rsp-relative):
@@ -145,6 +169,7 @@ Genesis_Query PROC FRAME
     ;   [rsp+140h..17Fh] BFS queue (16 DWORDs = 64 bytes)
     ;   [rsp+180h..1AFh] spare (48 bytes)
     ;   [rsp+190h..1A7h] output scratch (24 bytes)
+    ;   [rsp+180h] queue base, [rsp+188h] queue head, [rsp+18Ch] queue tail
 
     mov     rbx, rcx                ; rbx = pCtx (nonvolatile)
     mov     rsi, rdx                ; rsi = pQueryW (nonvolatile)
@@ -153,6 +178,12 @@ Genesis_Query PROC FRAME
     jz      q_err_args
     test    rsi, rsi
     jz      q_err_args
+
+    ; Sentinel-initialize the static BFS capture once per query.
+    lea     rdi, g_bfs_cap
+    mov     ecx, 8
+    mov     eax, 0FFFFFFFFh
+    rep     stosd
 
     ; ----------------------------------------------------------
     ; Phase 1: Zero visited bitmap
@@ -192,6 +223,7 @@ q_ws_advance:
     jmp     q_skip_ws
 
 q_tok_start:
+    lea     rdi, [rsp + 20h]        ; each token is resolved from token_buf base
     xor     rcx, rcx                ; rcx = token length
 
 q_tok_scan:
@@ -276,31 +308,39 @@ q_tok_done:
     jae     q_bfs_done
     mov     ecx, eax
     shr     ecx, 3
+    mov     DWORD PTR [rsp + 188h], ecx ; preserve visited-byte index
     mov     edx, eax
     and     edx, 7
     mov     r12b, 1                 ; r12b = mask value (1)
     mov     cl, dl                  ; cl = bit position
     shl     r12b, cl                ; r12b = 1 << bit_position
     lea     r11, [rsp + 130h]
+    mov     ecx, DWORD PTR [rsp + 188h]
     lea     r13, [r11 + rcx]
     or      BYTE PTR [r13], r12b
 
     ; Enqueue start concept at BFS queue [rsp+140h]
     lea     r11, [rsp + 140h]
     mov     DWORD PTR [r11], eax
-    mov     r10d, 1                 ; queue head (next to dequeue)
-    mov     r13d, 1                 ; queue tail
+    mov     QWORD PTR [rsp + 180h], r11 ; queue base
+    mov     DWORD PTR [rsp + 188h], 0   ; queue head (next to dequeue)
+    mov     DWORD PTR [rsp + 18Ch], 1   ; queue tail
     xor     r14d, r14d              ; hops_done = 0
 
 q_bfs_loop:
     cmp     r14d, 2                 ; max 2 hops
     jae     q_bfs_done
+    mov     r10d, DWORD PTR [rsp + 188h]
+    mov     r13d, DWORD PTR [rsp + 18Ch]
     cmp     r10d, r13d              ; queue empty?
     je      q_bfs_done
 
-    ; Dequeue concept_id: queue[head-1]
-    mov     eax, DWORD PTR [r11 + r10*4 - 4]
+    ; Dequeue concept_id: queue[head]
+    mov     r11, QWORD PTR [rsp + 180h]
+    mov     eax, DWORD PTR [r11 + r10*4]
     inc     r10d
+    mov     DWORD PTR [rsp + 188h], r10d
+    mov     DWORD PTR [rsp + 17Ch], eax
 
     ; Compute CSR range for this concept
     mov     rsi, [rbx].GENESIS_CTX.pRowPtr
@@ -309,14 +349,39 @@ q_bfs_loop:
     mov     ecx, DWORD PTR [rsi + rdx*4]         ; start = rowPtr[concept_id]
     mov     r8d, DWORD PTR [rsi + rdx*4 + 4]     ; end = rowPtr[concept_id+1]
 
+    ; No-call, one-shot capture of alpha's first CSR range and neighbor.
+    cmp     eax, 0
+    jne     q_bfs_cap_skip
+    cmp     DWORD PTR [g_bfs_cap + 1Ch], 0FFFFFFFFh
+    jne     q_bfs_cap_skip
+    mov     DWORD PTR [g_bfs_cap + 00h], ecx
+    mov     DWORD PTR [g_bfs_cap + 04h], r8d
+    mov     r10d, [rbx].GENESIS_CTX.concept_count
+    mov     DWORD PTR [g_bfs_cap + 08h], r10d
+    mov     DWORD PTR [g_bfs_cap + 0Ch], 0FFFFFFFFh
+    cmp     ecx, r8d
+    jae     q_bfs_cap_latch
+    mov     r10, [rbx].GENESIS_CTX.pEdges
+    test    r10, r10
+    jz      q_bfs_cap_latch
+    mov     eax, ecx
+    imul    rax, 24
+    add     r10, rax
+    mov     r10d, DWORD PTR [r10].CSR_EDGE.dst_concept_id
+    mov     DWORD PTR [g_bfs_cap + 0Ch], r10d
+q_bfs_cap_latch:
+    mov     DWORD PTR [g_bfs_cap + 1Ch], 1
+q_bfs_cap_skip:
+
 q_edge_loop:
     cmp     ecx, r8d
-    jae     q_bfs_loop              ; no more edges
+    jae     q_bfs_after_edges       ; no more edges
 
     ; dst_concept_id = pEdges[ecx].dst_concept_id (24-byte stride via imul)
     imul    r9, rcx, 24
     lea     r11, [rdi + r9]
     mov     r9d, DWORD PTR [r11 + 0]        ; dst_concept_id
+    mov     DWORD PTR [rsp + 1A8h], ecx     ; preserve edge index outside queue pointer
     cmp     r9d, [rbx].GENESIS_CTX.cap_concepts  ; bounds check vs capacity
     jae     q_edge_next             ; outside valid range
 
@@ -337,20 +402,64 @@ q_edge_loop:
     or      BYTE PTR [r13], r12b
 
     ; Enqueue
-    cmp     r13d, 16                ; queue full?
+    mov     r10d, DWORD PTR [rsp + 18Ch]
+    cmp     r10d, 16                ; queue full?
     jae     q_edge_next
-    lea     r11, [rsp + 140h]
-    mov     DWORD PTR [r11 + r13*4], r9d
-    inc     r13d
+    mov     r11, QWORD PTR [rsp + 180h]
+    mov     DWORD PTR [r11 + r10*4], r9d
+    inc     r10d
+    mov     DWORD PTR [rsp + 18Ch], r10d
 
 q_edge_next:
+    mov     ecx, DWORD PTR [rsp + 1A8h]
     inc     ecx
     jmp     q_edge_loop
+
+q_bfs_after_edges:
+    cmp     DWORD PTR [rsp + 17Ch], 0
+    jne     q_bfs_loop
+    cmp     DWORD PTR [g_bfs_cap + 1Ch], 1
+    jne     q_bfs_loop
+    movzx   eax, BYTE PTR [rsp + 130h]
+    mov     DWORD PTR [g_bfs_cap + 10h], eax
+    mov     eax, DWORD PTR [rsp + 188h]
+    mov     DWORD PTR [g_bfs_cap + 14h], eax
+    mov     eax, DWORD PTR [rsp + 18Ch]
+    mov     DWORD PTR [g_bfs_cap + 18h], eax
+    jmp     q_bfs_loop
 
 q_bfs_done:
     ; ----------------------------------------------------------
     ; Phase 4: Output reached concept names to stdout
     ; ----------------------------------------------------------
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szDbgBfsMask
+    call    PrintA
+    movzx   ecx, BYTE PTR [rsp + 130h]
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, qsz_newline
+    call    PrintA
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szDbgBfsHead
+    call    PrintA
+    mov     ecx, DWORD PTR [rsp + 188h]
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, qsz_newline
+    call    PrintA
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szDbgBfsTail
+    call    PrintA
+    mov     ecx, DWORD PTR [rsp + 18Ch]
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, qsz_newline
+    call    PrintA
+    ; The token buffer occupied [rsp+20h] during lookup.  It is no
+    ; longer needed here; repurpose the Win64 WriteFile 5th argument
+    ; slot as NULL lpOverlapped for all response writes.
+    mov     QWORD PTR [rsp + 20h], 0
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, [qsz_query_header]
     mov     r8d, qsz_query_header_len
@@ -362,18 +471,21 @@ q_bfs_done:
     mov     r10d, 0                 ; concept_id = 0
 
 q_visit_loop:
+    mov     DWORD PTR [rsp + 1A8h], r10d ; preserve concept index outside queue pointer
     cmp     r10d, 128
     jae     q_output_done
 
     ; Check if visited
     mov     ecx, r10d
     shr     ecx, 3
+    mov     DWORD PTR [rsp + 188h], ecx ; preserve visited-byte index
     mov     edx, r10d
     and     edx, 7
     mov     r12b, 1                 ; mask value
     mov     cl, dl                  ; cl = bit position
     shl     r12b, cl                ; r12b = 1 << bit_position
     lea     r11, [rsp + 130h]
+    mov     ecx, DWORD PTR [rsp + 188h]
     lea     r13, [r11 + rcx]
     test    BYTE PTR [r13], r12b
     jz      q_visit_next
@@ -406,6 +518,7 @@ q_visit_loop:
     call    WriteFile
 
 q_visit_next:
+    mov     r10d, DWORD PTR [rsp + 1A8h]
     inc     r10d
     jmp     q_visit_loop
 
@@ -425,18 +538,21 @@ q_err_args:
     mov     eax, GEN_ERR_ARGS
 
 q_done:
-    add     rsp, 01A8h
+    add     rsp, 01B0h
+    pop     r14
+    pop     r13
+    pop     r12
     pop     rsi
     pop     rbx
     ret
 Genesis_Query ENDP
 
 qsz_query_header       DB "Query reached: ", 0
-qsz_query_header_len   EQU $ - qsz_query_header
+qsz_query_header_len   EQU $ - qsz_query_header - 1
 qsz_space              DB " ", 0
-qsz_space_len          EQU $ - qsz_space
+qsz_space_len          EQU $ - qsz_space - 1
 qsz_newline            DB 13, 10, 0
-qsz_newline_len        EQU $ - qsz_newline
+qsz_newline_len        EQU $ - qsz_newline - 1
 
 ; ------------------------------------------------------------------------------
 ; Genesis_Certify: RCX = pCtx -> EAX = GEN_OK / err

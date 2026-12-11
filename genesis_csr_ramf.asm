@@ -121,16 +121,16 @@ Genesis_CompactCsr PROC FRAME
     jmp     @@count_loop
 
 @@prefix_sum:
-    ; Convert histogram to exclusive prefix sum row pointers
+    ; Histogram is already shifted into rowPtr[subj_id + 1].
+    ; Accumulate it inclusively so each entry becomes the end cursor.
     xor     eax, eax                              ; running prefix total
     xor     ecx, ecx
 @@sum_loop:
     cmp     ecx, r12d
-    jae     @@scatter
+    ja      @@scatter       ; include terminal histogram slot [concept_count]
     movsxd  r8, ecx
-    mov     r13d, DWORD PTR [rdi + r8*4]
+    add     eax, DWORD PTR [rdi + r8*4]
     mov     DWORD PTR [rdi + r8*4], eax
-    add     eax, r13d
     inc     ecx
     jmp     @@sum_loop
 
@@ -194,6 +194,12 @@ Genesis_CompactCsr PROC FRAME
 @@set_zero:
     mov     DWORD PTR [rdi], 0
 
+    ; Fail closed if the terminal row pointer does not equal edge_count.
+    mov     ecx, r12d
+    mov     eax, DWORD PTR [rdi + rcx*4]
+    cmp     eax, [rbx].GENESIS_CTX.edge_count
+    jne     @@compact_fail
+
 @@done:
     xor     eax, eax
     add     rsp, 30h
@@ -203,6 +209,10 @@ Genesis_CompactCsr PROC FRAME
     pop     rsi
     pop     rbx
     ret
+
+@@compact_fail:
+    mov     eax, GEN_ERR_CORRUPT
+    jmp     @@done
 Genesis_CompactCsr ENDP
 
 END

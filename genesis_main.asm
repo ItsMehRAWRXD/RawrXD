@@ -34,6 +34,11 @@ szOkDoneL           EQU $ - szOkDone
 szMkEntry           DB "GENESIS_ENTRY", 13, 10, 0
 szMkNumericCanary   DB "PRINTU32_V2=", 0
 szMkLoadSuccess     DB "LOAD_SUCCESS", 13, 10, 0
+szDbgPostConcepts   DB "POST_LOAD_CONCEPTS=",0
+szDbgPostEdges      DB "POST_LOAD_EDGES=",0
+szDbgPostProv       DB "POST_LOAD_PROVENANCE=",0
+szDbgPostTriples    DB "POST_LOAD_TRIPLES=",0
+szDbgPostLexicon    DB "POST_LOAD_LEXICON_BYTES=",0
 szMkArgvAlloc       DB "ARGV_ALLOCATED", 13, 10, 0
 szMkArgvParsed      DB "ARGV_PARSED", 13, 10, 0
 szMkCtxCreateB      DB "CONTEXT_CREATE_BEGIN", 13, 10, 0
@@ -517,16 +522,51 @@ mainCRTStartup PROC FRAME
     mov     rcx, r13
     lea     rdx, szDbgLoadStatus
     call    PrintA
-    mov     ecx, r12d
-    call    PrintU32
-    mov     rcx, r13
-    lea     rdx, szDbgNewline
-    call    PrintA
     mov     eax, r12d
     test    eax, eax
     jnz     @@fail_step
     mov     rcx, r13
     lea     rdx, szMkLoadSuccess
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPostConcepts
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.concept_count
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPostEdges
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.edge_count
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPostProv
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.prov_count
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPostTriples
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.triple_count
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPostLexicon
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.lexicon_used
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
     call    PrintA
 
 @@step_learn:

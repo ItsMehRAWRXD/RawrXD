@@ -224,12 +224,13 @@ InternLexiconStr PROC FRAME
     cmp     r10d, [rcx].GENESIS_CTX.cap_lexicon
     jae   @@full
     mov     r11, [rcx].GENESIS_CTX.pLexicon
+    mov     rsi, rdx                ; preserve source pointer across byte copies
     add     r11, r9
     xor     eax, eax
 @@copy:
     cmp     eax, r8d
     jae   @@nul
-    mov     dl, BYTE PTR [rdx + rax]
+    mov     dl, BYTE PTR [rsi + rax]
     mov     BYTE PTR [r11 + rax], dl
     inc     eax
     jmp     @@copy

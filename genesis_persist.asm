@@ -21,6 +21,20 @@ szDbgNewline      DB 13,10,0
 szMkLoadCommit    DB "LOAD_COMMIT",13,10,0
 szMkLoadSizeOk    DB "LOAD_SIZE_OK",13,10,0
 szMkLoadOpenOk    DB "LOAD_OPEN_OK",13,10,0
+szMkLoadOpenCall  DB "LOAD_OPEN_CALL",13,10,0
+szMkHdrReadOk     DB "HDR_READ_OK",13,10,0
+szMkHdrMagicOk    DB "HDR_MAGIC_OK",13,10,0
+szMkHdrVersionOk  DB "HDR_VERSION_OK",13,10,0
+szMkHdrSectionsOk DB "HDR_SECTION_COUNT_OK",13,10,0
+szMkHdrCountsOk   DB "HDR_COUNTS_OK",13,10,0
+szMkHdrBoundsOk   DB "HDR_BOUNDS_OK",13,10,0
+szMkHdrValidOk    DB "HDR_VALIDATION_OK",13,10,0
+szMkDirReadBegin  DB "DIR_READ_BEGIN",13,10,0
+szMkDirReadOk     DB "DIR_READ_OK",13,10,0
+szMkDirValidOk    DB "DIR_VALIDATION_OK",13,10,0
+szMkReconBegin    DB "RECONSTRUCTION_BEGIN",13,10,0
+szMkSecCopyBegin  DB "SEC_COPY_BEGIN",13,10,0
+szMkSecCrcOk      DB "SEC_CRC_OK",13,10,0
 
 .CODE
 
@@ -576,8 +590,8 @@ Genesis_Load PROC FRAME
     .PUSHREG r14
     push    r15
     .PUSHREG r15
-    sub     rsp, 0608h
-    .ALLOCSTACK 0608h
+    sub     rsp, 0600h
+    .ALLOCSTACK 0600h
     .ENDPROLOG
 
     ; Stack layout:
@@ -595,6 +609,9 @@ Genesis_Load PROC FRAME
 
     mov     rbx, rcx                ; rbx = pCtx
     mov     [rsp + 0158h], rdx      ; save pPathW
+    mov     QWORD PTR [rsp + 0140h], 0 ; hFile = NULL
+    mov     QWORD PTR [rsp + 0148h], 0 ; pFileImage = NULL
+    mov     QWORD PTR [rsp + 0150h], 0 ; file_size = 0
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szMkLoadArgsOk
     call    PrintA
@@ -602,7 +619,10 @@ Genesis_Load PROC FRAME
     ; ------------------------------------------------------------------
     ; Step 1: Open file for reading
     ; ------------------------------------------------------------------
-    mov     rcx, rdx                ; lpFileName
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkLoadOpenCall
+    call    PrintA
+    mov     rcx, [rsp + 0158h]      ; lpFileName (preserved across diagnostics)
     mov     edx, GENERIC_READ
     mov     r8d, FILE_SHARE_READ
     xor     r9d, r9d
@@ -674,18 +694,30 @@ load_get_size:
     ; Check magic
     cmp     DWORD PTR [rdi + 00h], RAMF_MAGIC_V2
     jne     load_magic
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkHdrMagicOk
+    call    PrintA
 
     ; Check version
     cmp     WORD PTR [rdi + 04h], RAMF_VERSION_V2
     jne     load_version
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkHdrVersionOk
+    call    PrintA
 
     ; Check section count
     cmp     WORD PTR [rdi + 06h], RAMF_SECTION_COUNT
     jne     load_corrupt
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkHdrSectionsOk
+    call    PrintA
 
     ; Check first payload offset
     cmp     DWORD PTR [rdi + 30h], RAMF_FIRST_PAYLOAD_OFFSET
     jne     load_corrupt
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkHdrReadOk
+    call    PrintA
 
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szDbgHdrConcepts
@@ -700,6 +732,9 @@ load_get_size:
     mov     rax, QWORD PTR [rdi + 20h]
     cmp     rax, r12
     jne     load_corrupt
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkHdrBoundsOk
+    call    PrintA
 
     ; Validate counts against context capacities
     mov     eax, DWORD PTR [rdi + 0Ch]      ; concept_count
@@ -714,14 +749,23 @@ load_get_size:
     mov     eax, DWORD PTR [rdi + 18h]      ; triple_count
     cmp     eax, [rbx].GENESIS_CTX.cap_triples
     ja      load_corrupt
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkHdrCountsOk
+    call    PrintA
 
     ; ------------------------------------------------------------------
     ; Step 5: Copy directory from file image to stack buffer
     ; ------------------------------------------------------------------
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkDirReadBegin
+    call    PrintA
     mov     rcx, (RAMF_SECTION_COUNT * RAMF_SECTION_DESC_SIZE) / 8   ; 36 qwords
     lea     rsi, [rdi + 40h]       ; source: directory in file image
     lea     rdi, [rsp + 0020h]     ; dest: directory buffer on stack
     rep     movsq
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkDirReadOk
+    call    PrintA
 
     ; ------------------------------------------------------------------
     ; Step 6: Validate section directory
@@ -774,7 +818,7 @@ dir_dup_checked:
     ja      load_corrupt
 
     ; Check reserved fields are zero
-    cmp     QWORD PTR [rdi + 38h], 0     ; reserved at +38h
+    cmp     QWORD PTR [rdi + 28h], 0     ; reserved at +28h
     jne     load_corrupt
 
     add     rdi, RAMF_SECTION_DESC_SIZE
@@ -793,8 +837,9 @@ dir_overlap_outer:
     jae     dir_overlap_done
 
     lea     rdi, [rsp + 0020h]
-    add     rdi, r12
-    imul    rdi, RAMF_SECTION_DESC_SIZE
+    mov     rax, r12
+    imul    rax, RAMF_SECTION_DESC_SIZE
+    add     rdi, rax
     mov     rax, QWORD PTR [rdi + 08h]      ; offset_a
     mov     rdx, QWORD PTR [rdi + 10h]      ; length_a
     add     rax, rdx                        ; end_a
@@ -810,8 +855,9 @@ dir_overlap_inner:
     je      dir_overlap_inner_next  ; skip self
 
     lea     rsi, [rsp + 0020h]
-    add     rsi, r13
-    imul    rsi, RAMF_SECTION_DESC_SIZE
+    mov     rax, r13
+    imul    rax, RAMF_SECTION_DESC_SIZE
+    add     rsi, rax
     mov     rcx, QWORD PTR [rsi + 08h]      ; offset_b
     mov     rdx, QWORD PTR [rsi + 10h]      ; length_b
     add     rcx, rdx                        ; end_b
@@ -835,11 +881,21 @@ dir_overlap_next_outer:
 
 dir_overlap_done:
 
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkDirValidOk
+    call    PrintA
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkReconBegin
+    call    PrintA
+
     ; ------------------------------------------------------------------
     ; Step 8: For each section, copy payload into arena, verify CRC64
     ; ------------------------------------------------------------------
     xor     r12, r12                ; section index
     lea     rdi, [rsp + 0020h]      ; directory buffer
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkSecCopyBegin
+    call    PrintA
 
 load_section_loop:
     cmp     r12d, RAMF_SECTION_COUNT
@@ -882,6 +938,9 @@ load_sec_verify_crc:
     call    GenesisCrc64_Compute            ; RAX = computed CRC64
     cmp     rax, QWORD PTR [rdi + 20h]      ; compare with stored sec_crc64
     jne     load_checksum
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkSecCrcOk
+    call    PrintA
 
 load_sec_next:
     add     rdi, RAMF_SECTION_DESC_SIZE
@@ -893,11 +952,17 @@ load_section_done:
     ; ------------------------------------------------------------------
     ; Step 9: Verify file CRC64 over entire image
     ; ------------------------------------------------------------------
+    ; The persisted file_crc64 field is excluded from its own checksum.
+    ; Normalize it to zero while computing, then restore the stored value.
+    mov     rdi, [rsp + 0148h]
+    mov     r14, QWORD PTR [rdi + 28h]
+    mov     QWORD PTR [rdi + 28h], 0
     mov     rcx, [rsp + 0148h]              ; pFileImage
     mov     rdx, QWORD PTR [rsp + 0150h]    ; file_size
     call    GenesisCrc64_Compute            ; RAX = computed file CRC64
     mov     rdi, [rsp + 0148h]              ; pFileImage
-    cmp     rax, QWORD PTR [rdi + 28h]      ; compare with stored file_crc64
+    mov     QWORD PTR [rdi + 28h], r14      ; restore stored file_crc64
+    cmp     rax, r14                        ; compare with stored file_crc64
     jne     load_checksum
 
     ; ------------------------------------------------------------------
@@ -1011,6 +1076,8 @@ load_close_cleanup:
     call    CloseHandle
 
 load_done:
+    ; Preserve the loader result across cleanup Win32 calls.
+    mov     DWORD PTR [rsp + 0160h], eax
     ; Free file image if allocated
     cmp     QWORD PTR [rsp + 0148h], 0
     jz      load_cleanup_done
@@ -1019,7 +1086,8 @@ load_done:
     mov     r8d, MEM_RELEASE
     call    VirtualFree
 load_cleanup_done:
-    add     rsp, 0608h
+    mov     eax, DWORD PTR [rsp + 0160h]
+    add     rsp, 0600h
     pop     r15
     pop     r14
     pop     r13
