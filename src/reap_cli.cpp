@@ -44,6 +44,7 @@ static void usage() {
                  "rawr-reap verify-rom <manifest.reap.json> [--fast|--cached|--full]\n"
                  "rawr-reap rom-resolve <manifest.reap.json> [--tensor <name>] [--buffer <MiB>]\n"
                  "rawr-reap selfcontained <manifest.reap.json> --output <pkg.reapsc> [--block <MiB>]\n"
+                 "rawr-reap reconstruct <pkg.reapsc> --output <restored.gguf> [--chunk <MiB>]\n"
                  "rawr-reap selfcontained-read-range <pkg.reapsc> <logical-offset> <bytes>\n"
                  "rawr-reap reapself <pkg.reapsc>\n"
                  "rawr-reap reapself forward <pkg.reapsc> --tokens N [--prompt <text>] [--greedy]\n"
@@ -2506,6 +2507,29 @@ static int selfContained(int argc, char** argv) {
     if (manifest.value("format", std::string{}) != "REAP-ROM" || !manifest["tensors"].is_array()) {
         std::cerr << "REAP_ROM_MANIFEST_INVALID\n"; return 4;
     }
+    // Lossless-layout extension: the manifest's tensor offsets are absolute
+    // coordinates in the source GGUF.  Preserve the exact non-tensor prefix
+    // as a synthetic range so a new package can reconstruct the original file
+    // without retaining the source as runtime backing.  Legacy packages are
+    // unchanged because this only affects newly generated packages.
+    uint64_t prefixBytes = UINT64_MAX;
+    for (const auto& t : manifest["tensors"])
+        prefixBytes = (std::min)(prefixBytes, t.value("offset", uint64_t{0}));
+    if (prefixBytes == UINT64_MAX) prefixBytes = 0;
+    if (prefixBytes) {
+        json p = json::object();
+        p["name"] = "__reap_layout_prefix__";
+        p["offset"] = uint64_t{0};
+        p["bytes"] = prefixBytes;
+        p["dimensions"] = json::array({prefixBytes});
+        p["type"] = 0;
+        p["shard"] = 0;
+        p["tensor_offset"] = uint64_t{0};
+        manifest["tensors"].insert(manifest["tensors"].begin(), std::move(p));
+        manifest["tensor_count"] = manifest["tensors"].size();
+        manifest["reap_layout"] = { {"version", 1}, {"original_bytes", uint64_t{0}},
+                                      {"prefix_bytes", prefixBytes}, {"prefix_offset", uint64_t{0}} };
+    }
     const fs::path base = fs::absolute(fs::path(manifestPath)).parent_path();
     const auto resolve = [&](const std::string& value) {
         const fs::path p(value);
@@ -2514,6 +2538,14 @@ static int selfContained(int argc, char** argv) {
     const std::string source = resolve(manifest["source"].get<std::string>());
     std::ifstream src(source, std::ios::binary);
     if (!src) { std::cerr << "REAP_ROM_SOURCE_OPEN_FAILED\n"; return 4; }
+    std::array<uint8_t,32> sourceDigest{}; uint64_t sourceBytes=0;
+    if (!deep2::sha256_file(source, sourceDigest, &sourceBytes)) {
+        std::cerr << "REAP_ROM_SOURCE_HASH_FAILED\n"; return 4;
+    }
+    if (manifest.contains("reap_layout")) {
+        manifest["reap_layout"]["original_bytes"] = sourceBytes;
+        manifest["reap_layout"]["sha256"] = deep2::hex32(sourceDigest);
+    }
     std::ofstream out(output, std::ios::binary | std::ios::trunc);
     if (!out) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_OPEN_FAILED\n"; return 5; }
 
@@ -2709,6 +2741,75 @@ static int selfContainedReadRange(int argc, char** argv) {
               << reader.recordCount() << ",\"metadata_bytes\":"
               << reader.metadataJson().size() << ",\"hash\":"
               << Deep2::ReapSelf::BlockHash(data.data(), data.size()) << "}\n";
+    return 0;
+}
+
+// Package-only lossless reconstruction.  This deliberately requires the
+// layout extension; legacy v2 packages fail closed instead of consulting a
+// source GGUF or synthesizing missing serialization bytes.
+static int reconstructPackage(int argc, char** argv) {
+    if (argc < 5) { usage(); return 2; }
+    const std::string package = argv[2];
+    std::string output; uint64_t chunkBytes = 16ull << 20;
+    for (int i=3;i<argc;++i) {
+        const std::string a=argv[i];
+        if (a=="--output" && i+1<argc) output=argv[++i];
+        else if (a=="--chunk" && i+1<argc) chunkBytes=std::stoull(argv[++i])<<20;
+        else { std::cerr << "REAP_RECONSTRUCT_UNKNOWN_OPTION: " << a << "\n"; return 2; }
+    }
+    if (output.empty() || chunkBytes==0 || chunkBytes>(1ull<<30)) {
+        std::cerr << "REAP_RECONSTRUCT_INVALID_OUTPUT_OR_CHUNK\n"; return 2;
+    }
+    Deep2::ReapSelf::PackageReader reader; std::string error;
+    if (!reader.open(package,error)) { std::cerr << "REAP_RECONSTRUCT_OPEN_FAILED: " << error << "\n"; return 4; }
+    json meta;
+    try { meta=json::parse(reader.metadataJson()); }
+    catch (...) { std::cerr << "REAP_RECONSTRUCT_METADATA_INVALID\n"; return 4; }
+    if (!meta.contains("reap_layout") || !meta["reap_layout"].is_object()) {
+        std::cerr << "REAP_RECONSTRUCT_LAYOUT_EXTENSION_REQUIRED\n"; return 4;
+    }
+    const auto& layout=meta["reap_layout"];
+    const uint64_t total=layout.value("original_bytes",uint64_t{0});
+    const std::string want=layout.value("sha256",std::string{});
+    if (!total || want.size()!=64 || layout.value("prefix_bytes",uint64_t{0})==0) {
+        std::cerr << "REAP_RECONSTRUCT_LAYOUT_INVALID\n"; return 4;
+    }
+    const fs::path dst=fs::absolute(fs::path(output));
+    const fs::path tmp=dst.string()+".part";
+    std::ofstream out(tmp,std::ios::binary|std::ios::trunc);
+    if(!out){std::cerr<<"REAP_RECONSTRUCT_TEMP_OPEN_FAILED\n";return 5;}
+    if(!meta.contains("tensors") || !meta["tensors"].is_array()) {
+        out.close(); std::error_code ec; fs::remove(tmp,ec); std::cerr<<"REAP_RECONSTRUCT_TENSOR_LAYOUT_MISSING\n"; return 4;
+    }
+    std::vector<json> layoutTensors;
+    for(const auto& t:meta["tensors"]) layoutTensors.push_back(t);
+    std::sort(layoutTensors.begin(),layoutTensors.end(),[](const json& a,const json& b){
+        return a.value("offset",UINT64_MAX)<b.value("offset",UINT64_MAX);
+    });
+    deep2::Sha256 sha; std::vector<uint8_t> buf(static_cast<size_t>((std::min)(chunkBytes,total)));
+    uint64_t pos=0;
+    for(const auto& t:layoutTensors){
+        const uint64_t off=t.value("offset",UINT64_MAX), bytes=t.value("bytes",uint64_t{0});
+        if(off!=pos || bytes>total-pos){out.close();std::error_code ec;fs::remove(tmp,ec);std::cerr<<"REAP_RECONSTRUCT_LAYOUT_GAP\n";return 4;}
+        uint64_t local=0;
+        while(local<bytes){
+            const uint64_t n=(std::min)(chunkBytes,bytes-local);
+            if(!reader.readLogicalRange(off+local,n,buf.data(),error)){out.close();std::error_code ec;fs::remove(tmp,ec);std::cerr<<"REAP_RECONSTRUCT_RANGE_FAILED tensor="<<t.value("name",std::string{})<<": "<<error<<"\n";return 4;}
+            out.write(reinterpret_cast<const char*>(buf.data()),static_cast<std::streamsize>(n));
+            if(!out){out.close();std::error_code ec;fs::remove(tmp,ec);std::cerr<<"REAP_RECONSTRUCT_WRITE_FAILED\n";return 5;}
+            sha.update(buf.data(),static_cast<size_t>(n)); local+=n; pos+=n;
+        }
+    }
+    if(pos!=total){out.close();std::error_code ec;fs::remove(tmp,ec);std::cerr<<"REAP_RECONSTRUCT_INCOMPLETE_LAYOUT\n";return 4;}
+    out.flush(); out.close();
+    const std::string got=deep2::hex32(sha.finish());
+    if(got!=want){std::error_code ec;fs::remove(tmp,ec);std::cerr<<"REAP_RECONSTRUCT_HASH_MISMATCH expected="<<want<<" actual="<<got<<"\n";return 4;}
+    std::error_code ec; fs::remove(dst,ec); ec.clear(); fs::rename(tmp,dst,ec);
+    if(ec){fs::remove(tmp,ec);std::cerr<<"REAP_RECONSTRUCT_COMMIT_FAILED\n";return 5;}
+    std::cout<<"{\"status\":\"REAP_RECONSTRUCT_EXACT\",\"package\":"<<json_quote(package)
+             <<",\"output\":"<<json_quote(dst.string())<<",\"bytes\":"<<total
+             <<",\"sha256\":"<<json_quote(got)<<",\"external_backing_used\":false"
+             <<",\"full_model_materialized\":false}\n";
     return 0;
 }
 
@@ -3215,6 +3316,7 @@ int main(int argc, char** argv) {
     }
     if (argc >= 2 && std::string(argv[1]) == "rom-resolve") return romResolve(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "selfcontained") return selfContained(argc, argv);
+    if (argc >= 2 && std::string(argv[1]) == "reconstruct") return reconstructPackage(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "selfcontained-read-range") return selfContainedReadRange(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "budget") {
         uint64_t target=0;
