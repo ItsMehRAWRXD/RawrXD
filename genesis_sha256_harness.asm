@@ -2,6 +2,7 @@ EXTERN ComputeSha256:PROC
 EXTERN GenesisVeh_Install:PROC
 EXTERN GenesisVeh_SetBoundary:PROC
 EXTERN ExitProcess:PROC
+EXTERN sha_round_trace:BYTE
 EXTERN GetStdHandle:PROC
 EXTERN WriteFile:PROC
 EXTERN CreateFileW:PROC
@@ -85,6 +86,33 @@ dump_done:
     add rsp,48h
     ret
 DumpDigest ENDP
+
+DumpTrace PROC
+    sub rsp,48h
+    lea rcx,trace_path
+    mov edx,40000000h
+    xor r8d,r8d
+    xor r9d,r9d
+    mov QWORD PTR [rsp+20h],2
+    mov QWORD PTR [rsp+28h],80h
+    mov QWORD PTR [rsp+30h],0
+    call CreateFileW
+    cmp rax,-1
+    je trace_done
+    mov QWORD PTR [rsp+30h],rax
+    mov rcx,rax
+    lea rdx,sha_round_trace
+    mov r8d,3328
+    lea r9,[rsp+20h]
+    mov QWORD PTR [rsp+20h],0
+    mov QWORD PTR [rsp+28h],0
+    call WriteFile
+    mov rcx,QWORD PTR [rsp+30h]
+    call CloseHandle
+trace_done:
+    add rsp,48h
+    ret
+DumpTrace ENDP
 
 RunVector PROC
     sub rsp,48h
@@ -378,6 +406,7 @@ sha256HarnessCRTStartup PROC FRAME
     call ComputeSha256
     test eax,eax
     jnz fail_empty_api
+    call DumpTrace
     lea rsi,digest_buf
     lea rdi,want_empty
     mov rax,QWORD PTR [digest_buf+00h]
