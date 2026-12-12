@@ -142,6 +142,23 @@ int main() {
         failures++;
     }
 
+    // ML08: duplicate symbol definitions must be rejected.
+    const char* dup_a = "SameName:\nmov rax, 1\nret\n";
+    const char* dup_b = "SameName:\nmov rax, 2\nret\n";
+    const char* dup_sources[] = { dup_a, dup_b };
+    const size_t dup_lens[] = { strlen(dup_a), strlen(dup_b) };
+    int64_t dup_bytes = RawrNativeLinkMultiObjectToPe64(
+        dup_sources, dup_lens, 2, peBuf.data(), peBuf.size());
+    printf("HL13 duplicate definitions returned: %lld error=%d\n", (long long)dup_bytes, g_LinkErrorCode);
+    if (dup_bytes != 0 || g_LinkErrorCode != 3) failures++;
+
+    // ML09: output capacity must be enforced before PE publication.
+    std::vector<uint8_t> smallPe(512, 0xCC);
+    int64_t small_bytes = RawrNativeLinkMultiObjectToPe64(
+        sources1, lens1, 1, smallPe.data(), smallPe.size());
+    printf("HL14 insufficient capacity returned: %lld error=%d\n", (long long)small_bytes, g_LinkErrorCode);
+    if (small_bytes != 0 || g_LinkErrorCode != 5) failures++;
+
     printf("\n========================================\n");
     printf("HL01-HL15 Summary\n");
     printf("========================================\n");
