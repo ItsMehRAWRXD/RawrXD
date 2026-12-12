@@ -1130,6 +1130,8 @@ public:
     uint64_t activeDecodedBlockBytes() const noexcept {return liveBlockBytes_->load();}
     uint64_t activeTransientBytes() const noexcept {return totalTransientBytes_->load();}
     uint64_t scratchRejections() const noexcept {return scratchRejected_.load();}
+    uint64_t lastScratchRejectUsedBytes() const noexcept {return scratchRejectUsed_.load();}
+    uint64_t lastScratchRejectRequestBytes() const noexcept {return scratchRejectRequest_.load();}
     uint64_t scratchBudgetBytes() const noexcept {return scratchBudget_;}
     uint64_t peakHostReservationBytes() const noexcept {return hostPeak_.load();}
     // Admission limits apply to explicit directory storage and individual blocks.
@@ -1142,6 +1144,7 @@ public:
     bool open(const std::string& path, std::string& error) {
         close();
         scratchPeak_.store(0);scratchRejected_.store(0);
+        scratchRejectUsed_.store(0);scratchRejectRequest_.store(0);
         hostPeak_.store(0);
         file_ = std::fopen(path.c_str(), "rb");
         if (!file_) { error = "REAPSELF package open failed"; return false; }
@@ -2781,7 +2784,15 @@ public:
             auto used=p_.totalTransientBytes_->load();
             for(;;){
                 if(used>p_.scratchBudget_||n>p_.scratchBudget_-used){
-                    p_.scratchRejected_.fetch_add(1);return;
+                    p_.scratchRejected_.fetch_add(1);
+                    p_.scratchRejectUsed_.store(used);
+                    p_.scratchRejectRequest_.store(n);
+                    if (std::getenv("RAWRXD_REAP_RESIDENCY_TRACE"))
+                        std::fprintf(stderr,
+                            "[REAP_SCRATCH_REJECT] used=%llu request=%llu budget=%llu\n",
+                            (unsigned long long)used, (unsigned long long)n,
+                            (unsigned long long)p_.scratchBudget_);
+                    return;
                 }
                 if(p_.totalTransientBytes_->compare_exchange_weak(used,used+n))break;
             }
@@ -2992,6 +3003,7 @@ public:
     std::shared_ptr<std::atomic<uint64_t>> totalTransientBytes_ =
         std::make_shared<std::atomic<uint64_t>>(0);
     std::atomic<uint64_t> scratchUsed_{0},scratchPeak_{0},scratchRejected_{0},hostPeak_{0};
+    std::atomic<uint64_t> scratchRejectUsed_{0},scratchRejectRequest_{0};
     uint64_t directoryBudget_=256ull*1024*1024;
     uint64_t blockBudget_=64ull*1024*1024;
     FILE* file_ = nullptr; std::string path_, metadata_;
