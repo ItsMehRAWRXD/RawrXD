@@ -98,6 +98,14 @@ PUBLIC g_LinkErrorCode
 ; Linker PE output buffer capacity (saved from 5th stack arg at entry)
 g_LinkPeCapacity                    dq 0
 PUBLIC g_LinkPeCapacity
+g_LinkRelocTarget                   dd 0
+g_LinkRelocNext                     dd 0
+g_LinkRelocPatch                    dd 0
+g_LinkRelocDisplacement              dd 0
+PUBLIC g_LinkRelocTarget
+PUBLIC g_LinkRelocNext
+PUBLIC g_LinkRelocPatch
+PUBLIC g_LinkRelocDisplacement
 align 16
 g_AsmDiag                           ASM_DIAG <>
 PUBLIC g_AsmDiag
@@ -914,6 +922,8 @@ RawrNativeLinkMultiObjectToPe64 proc frame
     mov     r13, rdx                    ; r13 = source text length array
     mov     r14d, r8d                   ; r14d = object count
     mov     r15, r9                     ; r15 = dst PE buffer
+    mov     dword ptr [g_GlobalSymbolCount], 0
+    mov     dword ptr [g_RelocCount], 0
     mov     rax, qword ptr [rsp + 4256] ; rax = dst Pe capacity (5th stack arg)
     mov     qword ptr [g_LinkPeCapacity], rax
     mov     dword ptr [g_LinkErrorCode], 0     ; reset error code
@@ -959,7 +969,7 @@ RawrNativeLinkMultiObjectToPe64 proc frame
     call    RawrNativeAssembleSourceBuffer
     test    rax, rax
     jle     @@asm_fail
-    mov     dword ptr [g_LinkErrorCode], 6   ; assembly succeeded
+    ; assembly succeeded; keep invocation error state clear
 
     lea     r11, g_ObjCodeSize
     mov     qword ptr [r11 + rbx*8], rax    ; save code size
@@ -1033,7 +1043,7 @@ RawrNativeLinkMultiObjectToPe64 proc frame
     mov     rax, rdi
     imul    rax, 16
     add     rax, r12                    ; rax = &this symbol entry
-    cmp     dword ptr [rax + 8], 1      ; SYM_ENTRY.Defined (offset 8)
+    cmp     dword ptr [rax + 12], 1     ; SYM_ENTRY.Defined (offset 12)
     jne     @@global_sym_skip
 
     ; Get symbol hash into rcx
@@ -1137,7 +1147,7 @@ RawrNativeLinkMultiObjectToPe64 proc frame
     mov     rax, rdi
     imul    rax, 16
     add     rax, r12                    ; rax = &this relocation entry again
-    mov     r9d, dword ptr [rax + 8]    ; r9d = NextInstrOffset (offset 8)
+    mov     r9d, dword ptr [rax + 12]   ; r9d = NextInstrOffset (offset 12)
     lea     r11, g_ObjBaseOffset
     mov     rax, qword ptr [r11 + rbx*8]
     add     r9d, eax                    ; r9d = next instruction address in merged buffer
@@ -1145,15 +1155,19 @@ RawrNativeLinkMultiObjectToPe64 proc frame
     ; Compute rel32 = target - nextInstr
     mov     eax, r8d
     sub     eax, r9d                    ; eax = rel32 displacement
+    mov     r10d, eax                   ; preserve displacement across entry lookup
+    mov     dword ptr [g_LinkRelocTarget], r8d
+    mov     dword ptr [g_LinkRelocNext], r9d
+    mov     dword ptr [g_LinkRelocDisplacement], eax
 
     ; Get patch offset from relocation entry (offset 4)
     mov     rax, rdi
     imul    rax, 16
     add     rax, r12
-    mov     r9d, dword ptr [rax + 4]    ; r9d = PatchOffset (offset 4)
+    mov     r9d, dword ptr [rax + 8]    ; r9d = PatchOffset (offset 8)
+    mov     dword ptr [g_LinkRelocPatch], r9d
 
     ; Write rel32 to this object's region in the merged code.
-    mov     r10d, eax
     lea     r11, g_ObjBaseOffset
     mov     rax, qword ptr [r11 + rbx*8]
     add     rax, r9
@@ -1164,6 +1178,7 @@ RawrNativeLinkMultiObjectToPe64 proc frame
     jmp     @@reloc_scan_rel
 
 @@reloc_lookup_fail:
+    mov     dword ptr [g_LinkErrorCode], 4
     jmp     @@link_fail                 ; unresolved symbol reference
 
 @@reloc_next_obj:

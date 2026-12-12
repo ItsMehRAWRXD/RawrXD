@@ -4,6 +4,26 @@
 #include <vector>
 #include <windows.h>
 
+static LONG CALLBACK LinkFaultHandler(PEXCEPTION_POINTERS p) {
+    auto * c = p->ContextRecord;
+    auto rip = reinterpret_cast<const unsigned char *>(c->Rip);
+    auto base = reinterpret_cast<unsigned long long>(GetModuleHandleA(nullptr));
+    printf("VEH code=%08lX rip=%llX addr=%p rax=%llX rbx=%llX rcx=%llX rdx=%llX r8=%llX r9=%llX r10=%llX r11=%llX r12=%llX r13=%llX r14=%llX r15=%llX rsp=%llX\n",
+        p->ExceptionRecord->ExceptionCode, (unsigned long long)c->Rip,
+        p->ExceptionRecord->ExceptionAddress,
+        (unsigned long long)c->Rax, (unsigned long long)c->Rbx,
+        (unsigned long long)c->Rcx, (unsigned long long)c->Rdx,
+        (unsigned long long)c->R8, (unsigned long long)c->R9,
+        (unsigned long long)c->R10, (unsigned long long)c->R11,
+        (unsigned long long)c->R12, (unsigned long long)c->R13,
+        (unsigned long long)c->R14, (unsigned long long)c->R15,
+        (unsigned long long)c->Rsp);
+    printf("VEH module_base=%llX function_offset=%llX bytes=%02X %02X %02X %02X %02X %02X %02X %02X\n",
+        base, (unsigned long long)c->Rip - base, rip[0], rip[1], rip[2], rip[3], rip[4], rip[5], rip[6], rip[7]);
+    fflush(stdout);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 extern "C" int64_t __fastcall RawrNativeLinkMultiObjectToPe64(
     const char* const* srcTexts,
     const size_t*      srcLens,
@@ -12,6 +32,7 @@ extern "C" int64_t __fastcall RawrNativeLinkMultiObjectToPe64(
     size_t             dstPeCapacity);
 
 extern "C" int g_LinkErrorCode;
+extern "C" int g_LinkRelocTarget, g_LinkRelocNext, g_LinkRelocPatch, g_LinkRelocDisplacement;
 
 static int run_link_test(const char** sources, const size_t* lens, int count, const char* testName, std::vector<uint8_t>& peBuf, DWORD expectedExitCode) {
     printf("\n=== %s ===\n", testName);
@@ -19,6 +40,7 @@ static int run_link_test(const char** sources, const size_t* lens, int count, co
 
     int64_t peBytes = RawrNativeLinkMultiObjectToPe64(
         sources, lens, count, peBuf.data(), peBuf.size());
+    printf("REL32 target=%d next=%d patch=%d displacement=%d\n", g_LinkRelocTarget, g_LinkRelocNext, g_LinkRelocPatch, g_LinkRelocDisplacement);
 
     printf("RawrNativeLinkMultiObjectToPe64 returned: %lld\n", (long long)peBytes);
     printf("g_LinkErrorCode: %d\n", g_LinkErrorCode);
@@ -57,6 +79,7 @@ static int run_link_test(const char** sources, const size_t* lens, int count, co
 }
 
 int main() {
+    AddVectoredExceptionHandler(1, LinkFaultHandler);
     int failures = 0;
     std::vector<uint8_t> peBuf(256 * 1024, 0);
 
@@ -118,8 +141,15 @@ int main() {
     printf("========================================\n");
     printf("Single object with call ComputeValue but no definition\n");
 
+    const char* unresolved_src =
+        "sub rsp, 28h\n"
+        "call MissingValue\n"
+        "add rsp, 28h\n"
+        "ret\n";
+    const char* unresolved_sources[] = { unresolved_src };
+    const size_t unresolved_lens[] = { strlen(unresolved_src) };
     int64_t peBytes_fail = RawrNativeLinkMultiObjectToPe64(
-        sources1, lens1, 1, peBuf.data(), peBuf.size());
+        unresolved_sources, unresolved_lens, 1, peBuf.data(), peBuf.size());
 
     printf("RawrNativeLinkMultiObjectToPe64 returned: %lld\n", (long long)peBytes_fail);
     printf("g_LinkErrorCode: %d\n", g_LinkErrorCode);
