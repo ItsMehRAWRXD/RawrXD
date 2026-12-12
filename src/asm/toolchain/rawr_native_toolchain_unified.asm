@@ -455,6 +455,21 @@ RawrNativeAssembleSourceBuffer proc frame
     jmp @@skip_to_eol
 
 @@check_mnemonic:
+    cmp     rcx, 3
+    jne     @@check_ret_mnemonic
+    mov     eax, dword ptr [rsi + rdi]
+    and     eax, 00FFFFFFh
+    or      eax, 00202020h
+    cmp     eax, 00706F6Eh
+    jne     @@check_ret_mnemonic
+    lea     rax, [r15 + 1]
+    cmp     rax, r14
+    ja      @@asm_fail
+    mov     byte ptr [r13 + r15], 90h
+    mov     r15, rax
+    jmp     @@skip_to_eol
+
+@@check_ret_mnemonic:
     cmp rcx, 3
     jne @@check_call
     mov eax, dword ptr [rsi + rdi]
