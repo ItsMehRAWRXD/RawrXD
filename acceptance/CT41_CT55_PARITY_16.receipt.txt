@@ -1,0 +1,23 @@
+CT41_CT55_PARITY_16_RECEIPT
+============================
+
+Purpose: independent 16-token parity evidence for CT44.
+Source revision: 24bdbf3975151a0ef9cc191164baa203df90b841
+Executable: F:\rawrxd\build-ctest-audit\tests\Release\deep2_multitoken_decode_parity.exe
+Model: F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+Console log: E:\reap_build\gate04\deep2-multitoken-parity-16.console.txt
+Execution mode: CPU-only; Vulkan disabled
+
+RESULT=PASS
+GENERATED_TOKENS=16
+TOKEN_MATCHES=16/16
+PREFILL_PARITY=PASS
+DECODE_PARITY=PASS
+DECODE_LOGIT_PARITY=PASS
+MAX_ABS_LOGIT_DELTA=0.000000000e+00
+MAX_REL_LOGIT_DELTA=0.000000000e+00
+NONFINITE_LOGITS=0
+FAILURES=0
+EXIT_CODE=0
+
+The 32-token campaign remained active during this receipt capture and was not interrupted or duplicated.
