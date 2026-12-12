@@ -2601,6 +2601,30 @@ bool VulkanCompute::DispatchGemvQuantLmHeadDevice(
         if (!createBuffer(need, u, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, lmHeadOut_))
             return false;
     }
+
+    // GGML_TYPE_F32 is a dense row-major matrix, not a quantized payload.
+    // Keep it on the existing native F32 Vulkan GEMV path; sending it through
+    // DispatchGemvQuant would reject type 0 before any GPU work is recorded.
+    if (type == 0) {
+        if (rows > std::numeric_limits<size_t>::max() / cols ||
+            static_cast<size_t>(rows) * static_cast<size_t>(cols) >
+                std::numeric_limits<size_t>::max() / sizeof(float))
+            return false;
+        const size_t expected = static_cast<size_t>(rows) *
+                                static_cast<size_t>(cols) * sizeof(float);
+        if (bytes < expected) return false;
+        const uint64_t key = quantWeightKey(
+            cacheKey ? reinterpret_cast<const void*>(static_cast<uintptr_t>(cacheKey))
+                     : packed,
+            expected, type);
+        DeviceBuf* resident = nullptr;
+        if (!ensureWeightF32(static_cast<const float*>(packed), key, expected,
+                             resident) || !resident)
+            return false;
+        return DispatchGemvF32Resident(*resident, input, lmHeadOut_, rows, cols)
+            ? (output = &lmHeadOut_, true)
+            : false;
+    }
     if (!DispatchGemvQuant(type, packed, bytes, input, lmHeadOut_, rows, cols, cacheKey))
         return false;
     output = &lmHeadOut_;
