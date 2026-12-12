@@ -43,12 +43,6 @@ SHA256_K    DD 428a2f98h, 71374491h, 0b5c0fbcfh, 0e9b5dba5h
             DD 391c0cb3h, 4ed8aa4ah, 5b9cca4fh, 682e6ff3h
             DD 748f82eeh, 78a5636fh, 84c87814h, 8cc70208h
             DD 90befffah, 0a4506cebh, 0bef9a3f7h, 0c67178f2h
-PUBLIC sha_round_trace
-ALIGN 16
-sha_round_trace DD 832 DUP(0)
-PUBLIC sha_block_diag
-ALIGN 16
-sha_block_diag DB 64 DUP(0)
 FILE_ATTRIBUTE_DIRECTORY  EQU 10h
 
 ; Keyword signatures for relation detection (lowercase ASCII)
@@ -900,10 +894,6 @@ ComputeSha256 PROC FRAME
     mov     QWORD PTR [rsp+190h], r13
     mov     QWORD PTR [rsp+198h], rsi
 
-    lea     rdi, sha_block_diag
-    lea     rsi, [rsp+20h]
-    mov     ecx, 8
-    rep     movsq
 
     ; Padded bytes were copied bytewise; normalize their 16 DWORDs to
     ; the same big-endian word representation used by full input blocks.
@@ -1029,17 +1019,6 @@ ComputeSha256 PROC FRAME
     add     r11d, DWORD PTR [rdi + r14*4]
     add     r11d, DWORD PTR [rsp + 60h + r14*4]  ; W[t]
 
-    ; Bounded diagnostic record: round, W[t], K[t], T1.
-    mov     eax, r14d
-    imul    eax, 34h
-    lea     r10, sha_round_trace
-    add     r10, rax
-    mov     DWORD PTR [r10+00h], r14d
-    mov     r12d, DWORD PTR [rsp + 60h + r14*4]
-    mov     DWORD PTR [r10+04h], r12d
-    mov     r12d, DWORD PTR [rdi + r14*4]
-    mov     DWORD PTR [r10+08h], r12d
-    mov     DWORD PTR [r10+0Ch], r11d
     mov     eax, DWORD PTR [rsp+160h]
     mov     r10d, DWORD PTR [rsp+178h]
 
@@ -1065,11 +1044,6 @@ ComputeSha256 PROC FRAME
 
     ; temp2 = S0 + maj
     add     r12d, r13d               ; r12d = temp2
-    mov     eax, r14d
-    imul    eax, 34h
-    lea     r13, sha_round_trace
-    add     r13, rax
-    mov     DWORD PTR [r13+10h], r12d
 
     ; Save old a for new b
     mov     r15d, DWORD PTR [rsp+160h] ; r15d = old a
@@ -1101,27 +1075,6 @@ ComputeSha256 PROC FRAME
     ; New h = old g
     mov     DWORD PTR [rsp+17Ch], r10d ; h
 
-    ; Post-round working state a-h.
-    mov     eax, r14d
-    imul    eax, 34h
-    lea     r13, sha_round_trace
-    add     r13, rax
-    mov     eax, DWORD PTR [rsp+160h]
-    mov     DWORD PTR [r13+14h], eax
-    mov     eax, DWORD PTR [rsp+164h]
-    mov     DWORD PTR [r13+18h], eax
-    mov     eax, DWORD PTR [rsp+168h]
-    mov     DWORD PTR [r13+1Ch], eax
-    mov     eax, DWORD PTR [rsp+16Ch]
-    mov     DWORD PTR [r13+20h], eax
-    mov     eax, DWORD PTR [rsp+170h]
-    mov     DWORD PTR [r13+24h], eax
-    mov     eax, DWORD PTR [rsp+174h]
-    mov     DWORD PTR [r13+28h], eax
-    mov     eax, DWORD PTR [rsp+178h]
-    mov     DWORD PTR [r13+2Ch], eax
-    mov     eax, DWORD PTR [rsp+17Ch]
-    mov     DWORD PTR [r13+30h], eax
 
     inc     r14d
     cmp     r14d, 64
