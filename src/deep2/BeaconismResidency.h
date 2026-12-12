@@ -57,6 +57,35 @@ struct ResidentEntry {
 
 class ResidencyScheduler {
 public:
+    struct Snapshot {
+        size_t hostBudget = 0;
+        size_t hostUsed = 0;
+        size_t residentCount = 0;
+        size_t hostResidentCount = 0;
+        size_t hostPinnedBytes = 0;
+        size_t hostReclaimableBytes = 0;
+        size_t hostPendingBytes = 0;
+        uint64_t generation = 0;
+    };
+
+    Snapshot snapshot() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        Snapshot s;
+        s.hostBudget = hostBudget_.ramBytes;
+        s.hostUsed = hostBudget_.ramUsed;
+        s.residentCount = resident_.size();
+        s.generation = generation_;
+        for (const auto& kv : resident_) {
+            const auto& e = kv.second;
+            if (e.device != -1) continue;
+            ++s.hostResidentCount;
+            if (e.pending) s.hostPendingBytes += e.bytes;
+            else if (e.refcount > 0) s.hostPinnedBytes += e.bytes;
+            else s.hostReclaimableBytes += e.bytes;
+        }
+        return s;
+    }
+
     // Budget reductions never invalidate pinned or in-flight reservations.
     bool configureHostBudget(size_t bytes) {
         std::lock_guard<std::mutex> lk(mu_);

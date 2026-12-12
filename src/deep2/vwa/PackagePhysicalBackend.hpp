@@ -78,7 +78,23 @@ public:
             }
         }
         std::string error;
-        return reader_.readLogicalRange(off, n, dst, error);
+        const bool ok = reader_.readLogicalRange(off, n, dst, error);
+        if (!ok && std::getenv("RAWRXD_PKG_TRACE")) {
+            std::fprintf(stderr,
+                         "[PKG_READ_REJECT] shard=%u off=%llu bytes=%llu error=%s "
+                         "active_scratch=%llu active_transient=%llu peak_scratch=%llu "
+                         "scratch_budget=%llu scratch_rejections=%llu cache_budget=%llu\n",
+                         shard, (unsigned long long)off, (unsigned long long)n,
+                         error.empty() ? "unspecified" : error.c_str(),
+                         (unsigned long long)reader_.activeScratchBytes(),
+                         (unsigned long long)reader_.activeTransientBytes(),
+                         (unsigned long long)reader_.peakScratchBytes(),
+                         (unsigned long long)reader_.scratchBudgetBytes(),
+                         (unsigned long long)reader_.scratchRejections(),
+                         (unsigned long long)reader_.cacheBudgetBytes());
+            std::fflush(stderr);
+        }
+        return ok;
     }
 
     // BC03: demand-driven prefetch. Decode the blocks covering [off, off+n)

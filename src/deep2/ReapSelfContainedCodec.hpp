@@ -1129,8 +1129,9 @@ public:
     uint64_t activeScratchBytes() const noexcept {return scratchUsed_.load();}
     uint64_t activeDecodedBlockBytes() const noexcept {return liveBlockBytes_->load();}
     uint64_t activeTransientBytes() const noexcept {return totalTransientBytes_->load();}
-    uint64_t peakHostReservationBytes() const noexcept {return hostPeak_.load();}
     uint64_t scratchRejections() const noexcept {return scratchRejected_.load();}
+    uint64_t scratchBudgetBytes() const noexcept {return scratchBudget_;}
+    uint64_t peakHostReservationBytes() const noexcept {return hostPeak_.load();}
     // Admission limits apply to explicit directory storage and individual blocks.
     // Configure before opening; these are not aggregate process-memory limits.
     bool setReconstructionLimits(uint64_t directoryBytes,uint64_t blockBytes) {
@@ -1539,12 +1540,11 @@ public:
             covered=end;
         }
         if(covered!=rangeEnd){error="REAPSELF incomplete logical coverage";return false;}
-        // D10-C: acquire shared immutable blocks (no per-item payload buffers).
-        std::vector<std::shared_ptr<const Block>> blocks(items.size());
-        std::vector<std::string> errs(items.size());
-        parallelFor(items.size(), [&](size_t k) {
-            blocks[k] = acquireBlock(items[k].idx, errs[k]);
-        });
+        // D10-C: acquire and consume one shared immutable block at a time.
+        // Retaining every block in this range until the parallel fan-in
+        // completes can exhaust the bounded transient budget even though the
+        // cache itself is within budget.  The caller only needs each block
+        // while copying its non-overlapping slice into `out`.
         // 085: bounded, env-gated fine-grained reconstruction profiling. Emits a
         // one-line counter snapshot every ~20 block requests so a bounded run
         // reveals unique vs repeated reconstruction, cache hits, decoded bytes,
@@ -1596,25 +1596,21 @@ public:
                 std::fflush(stderr);
             }
         }
-        // Validate all worker results before modifying the caller's range.
-        for(size_t k=0;k<items.size();++k) {
-            if(!blocks[k]||blocks[k]->size()!=items[k].r.decodedBytes) {
-                error=errs[k].empty()?"REAPSELF invalid decoded block":errs[k];return false;
-            }
-        }
         uint64_t copied = 0;
         for (size_t k = 0; k < items.size(); ++k) {
-            const Record& r = items[k].r;
-            if (!blocks[k] && r.decodedBytes > 0) {
-                error = errs[k].empty() ? "REAPSELF block decode failed" : errs[k];
+            std::string blockError;
+            const auto block = acquireBlock(items[k].idx, blockError);
+            if (!block || block->size() != items[k].r.decodedBytes) {
+                error = blockError.empty() ? "REAPSELF invalid decoded block" : blockError;
                 return false;
             }
+            const Record& r = items[k].r;
             const uint64_t begin = (std::max)(offset, r.logicalOffset);
             const uint64_t end = (std::min)(offset + bytes, r.logicalOffset + r.decodedBytes);
             const size_t srcOff = static_cast<size_t>(begin - r.logicalOffset);
             const size_t len = static_cast<size_t>(end - begin);
             // D10-D: direct nonoverlapping write from the shared block.
-            std::memcpy(out + (begin - offset), blocks[k]->data() + srcOff, len);
+            std::memcpy(out + (begin - offset), block->data() + srcOff, len);
             copied += len;
         }
         if (copied != bytes) { error = "REAPSELF logical range not fully mapped"; return false; }
@@ -2316,11 +2312,56 @@ public:
         // a configured memory budget is reduced or a package is closing.
         const Deep2::Beaconism::BlockId id{activePackageScope_,i};
         uint64_t reservation=0;
-        if (beaconism_.admit(id,outBytes,-1,&reservation,true)!=-1) return false;
+        const int admission = beaconism_.admit(id,outBytes,-1,&reservation,true);
+        if (admission != -1) {
+            const auto s = beaconism_.snapshot();
+            std::fprintf(stderr,
+                "[REAPSELF_ADMISSION_REJECT] record=%llu decoded_bytes=%llu "
+                "host_budget=%llu host_used=%llu resident=%llu host_resident=%llu "
+                "pinned_bytes=%llu reclaimable_bytes=%llu pending_bytes=%llu "
+                "reservation_generation=%llu current_generation=%llu reason=%s\n",
+                (unsigned long long)i, (unsigned long long)outBytes,
+                (unsigned long long)s.hostBudget, (unsigned long long)s.hostUsed,
+                (unsigned long long)s.residentCount,
+                (unsigned long long)s.hostResidentCount,
+                (unsigned long long)s.hostPinnedBytes,
+                (unsigned long long)s.hostReclaimableBytes,
+                (unsigned long long)s.hostPendingBytes,
+                (unsigned long long)reservation,
+                (unsigned long long)s.generation,
+                admission == -2 ? "backpressure_or_contract" : "unexpected_result");
+            return false;
+        }
         const uint64_t hostNow = static_cast<uint64_t>(beaconism_.hostResidentBytes());
         uint64_t hostPeak = hostPeak_.load(std::memory_order_relaxed);
-        while (hostPeak < hostNow && !hostPeak_.compare_exchange_weak(hostPeak, hostNow,
-                                                                        std::memory_order_relaxed)) {}
+        while (hostPeak < hostNow && !hostPeak_.compare_exchange_weak(
+                   hostPeak, hostNow, std::memory_order_relaxed)) {}
+        // The admission is a retained, generation-qualified ownership token.
+        // Keep it scoped to the decode so every exceptional/early-return path
+        // retires the exact generation that was acquired.  In particular, do
+        // not look up the current generation during cleanup: eviction or a
+        // re-admission may have advanced it by then.
+        struct TemporaryHostReservation {
+            Deep2::Beaconism::ResidencyScheduler* scheduler;
+            Deep2::Beaconism::BlockId id;
+            uint64_t generation;
+            bool active = true;
+            TemporaryHostReservation(Deep2::Beaconism::ResidencyScheduler* owner,
+                                     Deep2::Beaconism::BlockId block,
+                                     uint64_t acquiredGeneration)
+                : scheduler(owner), id(block), generation(acquiredGeneration) {}
+            TemporaryHostReservation(const TemporaryHostReservation&) = delete;
+            TemporaryHostReservation& operator=(const TemporaryHostReservation&) = delete;
+            ~TemporaryHostReservation() noexcept {
+                if (active) (void)scheduler->releaseTemporaryHost(id, generation);
+            }
+            bool release() noexcept {
+                if (!active) return true;
+                const bool retired = scheduler->releaseTemporaryHost(id, generation);
+                if (retired) active = false;
+                return retired;
+            }
+        } hostReservation{&beaconism_,id,reservation};
         if (!memoryless_) beaconism_.recordAccess(id);
         const bool allowCache = !strictHostEntropyGpu_ && !memoryless_;
         bool fromRam=false, fromDisk=false, ok=false;
@@ -2337,7 +2378,7 @@ public:
         }
         // Always retire the retained host reservation, including failed
         // reconstruction and optional cache-read failures.
-        if (!beaconism_.releaseTemporaryHost(id,reservation)) return false;
+        if (!hostReservation.release()) return false;
         if (ok && allowCache) {
             if (fromDisk || !fromRam) {
                 try { recordCachePut(i,out,outBytes); }
