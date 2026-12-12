@@ -2,7 +2,8 @@
 call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
 cd /d F:\rawrxd\dist\native-toolchain-test
 
-copy "F:\rawrxd\build\cmake-product-msvc-tests\isolated_masm\toolchain\rawr_native_toolchain_unified.obj" native_toolchain.obj
+if "%RAWRXD_CANONICAL_OBJ%"=="" exit /b 2
+if not exist "%RAWRXD_CANONICAL_OBJ%" exit /b 2
 
 echo "=== Compiling direct asm test ==="
 cl /nologo /EHsc /O2 /c /Fo native_direct_asm_test.obj "F:\rawrxd\tests\native_direct_asm_test.cpp"
@@ -13,7 +14,7 @@ if %ERRORLEVEL% neq 0 (
 echo "COMPILE SUCCESS"
 
 echo "=== Linking ==="
-link /nologo /out:native_direct_asm_test.exe native_direct_asm_test.obj native_toolchain.obj kernel32.lib
+link /nologo /out:native_direct_asm_test.exe native_direct_asm_test.obj "%RAWRXD_CANONICAL_OBJ%" kernel32.lib
 if %ERRORLEVEL% neq 0 (
     echo "LINK FAILED %ERRORLEVEL%"
     goto end
