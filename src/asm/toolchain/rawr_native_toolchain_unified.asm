@@ -98,14 +98,6 @@ PUBLIC g_LinkErrorCode
 ; Linker PE output buffer capacity (saved from 5th stack arg at entry)
 g_LinkPeCapacity                    dq 0
 PUBLIC g_LinkPeCapacity
-g_LinkRelocTarget                   dd 0
-g_LinkRelocNext                     dd 0
-g_LinkRelocPatch                    dd 0
-g_LinkRelocDisplacement              dd 0
-PUBLIC g_LinkRelocTarget
-PUBLIC g_LinkRelocNext
-PUBLIC g_LinkRelocPatch
-PUBLIC g_LinkRelocDisplacement
 align 16
 g_AsmDiag                           ASM_DIAG <>
 PUBLIC g_AsmDiag
@@ -1156,16 +1148,12 @@ RawrNativeLinkMultiObjectToPe64 proc frame
     mov     eax, r8d
     sub     eax, r9d                    ; eax = rel32 displacement
     mov     r10d, eax                   ; preserve displacement across entry lookup
-    mov     dword ptr [g_LinkRelocTarget], r8d
-    mov     dword ptr [g_LinkRelocNext], r9d
-    mov     dword ptr [g_LinkRelocDisplacement], eax
 
     ; Get patch offset from relocation entry (offset 4)
     mov     rax, rdi
     imul    rax, 16
     add     rax, r12
     mov     r9d, dword ptr [rax + 8]    ; r9d = PatchOffset (offset 8)
-    mov     dword ptr [g_LinkRelocPatch], r9d
 
     ; Write rel32 to this object's region in the merged code.
     lea     r11, g_ObjBaseOffset
