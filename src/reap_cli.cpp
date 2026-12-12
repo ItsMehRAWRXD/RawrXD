@@ -3033,7 +3033,16 @@ static int reapSelfForward(int argc, char** argv) {
     // Run generation.
     std::string generated = engine.generateText(prompt, maxTokens);
 
-    bool ok = !generated.empty();
+    // Do not treat partial text as successful inference.  The engine records
+    // the terminal reason even when a forward-layer failure leaves text from
+    // an earlier decode step; only normal completion, EOS, or an explicit
+    // token-budget stop are successful outcomes.
+    const auto stopReason = engine.generationStopReason();
+    const bool terminalSuccess =
+        stopReason == Deep2::Deep2Engine::GenerationStopReason::COMPLETED ||
+        stopReason == Deep2::Deep2Engine::GenerationStopReason::EOS ||
+        stopReason == Deep2::Deep2Engine::GenerationStopReason::BUDGET_EXHAUSTED;
+    bool ok = !generated.empty() && terminalSuccess;
 
     // RS04: derive backing/materialization facts from the actual engine state
     // rather than emitting hardcoded booleans. A tensor is "materialized" only
