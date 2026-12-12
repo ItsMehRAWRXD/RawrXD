@@ -46,6 +46,9 @@ SHA256_K    DD 428a2f98h, 71374491h, 0b5c0fbcfh, 0e9b5dba5h
 PUBLIC sha_round_trace
 ALIGN 16
 sha_round_trace DD 832 DUP(0)
+PUBLIC sha_block_diag
+ALIGN 16
+sha_block_diag DB 64 DUP(0)
 FILE_ATTRIBUTE_DIRECTORY  EQU 10h
 
 ; Keyword signatures for relation detection (lowercase ASCII)
@@ -897,6 +900,11 @@ ComputeSha256 PROC FRAME
     mov     QWORD PTR [rsp+190h], r13
     mov     QWORD PTR [rsp+198h], rsi
 
+    lea     rdi, sha_block_diag
+    lea     rsi, [rsp+20h]
+    mov     ecx, 8
+    rep     movsq
+
     ; Padded bytes were copied bytewise; normalize their 16 DWORDs to
     ; the same big-endian word representation used by full input blocks.
     cmp     r15d, 0
@@ -913,7 +921,7 @@ ComputeSha256 PROC FRAME
 @@words_ready:
     ; Prepare W[0..15] already in block buffer (big-endian converted)
     ; Extend W[16..63] at [rsp+60]
-    lea     rdi, [rsp + 60]         ; W array
+    lea     rdi, [rsp + 60h]        ; W array
     mov     rcx, rsp
     add     rcx, 20h                ; block buffer source
     xor     rax, rax
@@ -1019,7 +1027,7 @@ ComputeSha256 PROC FRAME
     add     r11d, esi
     add     r11d, r12d
     add     r11d, DWORD PTR [rdi + r14*4]
-    add     r11d, DWORD PTR [rsp + 60 + r14*4]   ; W[t]
+    add     r11d, DWORD PTR [rsp + 60h + r14*4]  ; W[t]
 
     ; Bounded diagnostic record: round, W[t], K[t], T1.
     mov     eax, r14d
@@ -1027,7 +1035,7 @@ ComputeSha256 PROC FRAME
     lea     r10, sha_round_trace
     add     r10, rax
     mov     DWORD PTR [r10+00h], r14d
-    mov     r12d, DWORD PTR [rsp + 60 + r14*4]
+    mov     r12d, DWORD PTR [rsp + 60h + r14*4]
     mov     DWORD PTR [r10+04h], r12d
     mov     r12d, DWORD PTR [rdi + r14*4]
     mov     DWORD PTR [r10+08h], r12d

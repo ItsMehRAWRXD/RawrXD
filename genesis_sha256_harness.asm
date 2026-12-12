@@ -3,6 +3,7 @@ EXTERN GenesisVeh_Install:PROC
 EXTERN GenesisVeh_SetBoundary:PROC
 EXTERN ExitProcess:PROC
 EXTERN sha_round_trace:BYTE
+EXTERN sha_block_diag:BYTE
 EXTERN GetStdHandle:PROC
 EXTERN WriteFile:PROC
 EXTERN CreateFileW:PROC
@@ -57,6 +58,7 @@ digest_buf DB 32 DUP(0)
 digest_path DW 's','h','a','_','d','i','g','e','s','t','.','b','i','n',0
 probe_path DW 's','h','a','_','p','r','o','b','e','.','b','i','n',0
 trace_path DW 's','h','a','_','r','o','u','n','d','_','t','r','a','c','e','.','b','i','n',0
+block_path DW 's','h','a','_','b','l','o','c','k','.','b','i','n',0
 
 .CODE
 DumpDigest PROC
@@ -113,6 +115,33 @@ trace_done:
     add rsp,48h
     ret
 DumpTrace ENDP
+
+DumpBlock PROC
+    sub rsp,48h
+    lea rcx,block_path
+    mov edx,40000000h
+    xor r8d,r8d
+    xor r9d,r9d
+    mov QWORD PTR [rsp+20h],2
+    mov QWORD PTR [rsp+28h],80h
+    mov QWORD PTR [rsp+30h],0
+    call CreateFileW
+    cmp rax,-1
+    je block_done
+    mov QWORD PTR [rsp+30h],rax
+    mov rcx,rax
+    lea rdx,sha_block_diag
+    mov r8d,64
+    lea r9,[rsp+20h]
+    mov QWORD PTR [rsp+20h],0
+    mov QWORD PTR [rsp+28h],0
+    call WriteFile
+    mov rcx,QWORD PTR [rsp+30h]
+    call CloseHandle
+block_done:
+    add rsp,48h
+    ret
+DumpBlock ENDP
 
 RunVector PROC
     sub rsp,48h
@@ -406,6 +435,7 @@ sha256HarnessCRTStartup PROC FRAME
     call ComputeSha256
     test eax,eax
     jnz fail_empty_api
+    call DumpBlock
     call DumpTrace
     lea rsi,digest_buf
     lea rdi,want_empty
@@ -668,9 +698,6 @@ sha256HarnessCRTStartup PROC FRAME
     mov r11,0AD1500F261FF10B4h
     cmp r10,r11
     jne fail_abc_cmp
-    call GenesisVeh_Install
-    test eax,eax
-    jnz fail_veh
     lea rcx,VerifySha256ABI
     call GenesisVeh_SetBoundary
     call RunIntegrity
