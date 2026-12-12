@@ -1,0 +1,73 @@
+{
+  "manifest": "EP18_FINAL_EVIDENCE_MANIFEST",
+  "manifest_date": "2026-12-12",
+  "source_revision": "f33c88ff5a48b56ce57106f193bbea8528cffb39",
+  "gpu_executable": {
+    "path": "F:/rawrxd/build/bin-msvc/Release/reap_vulkan_dual_gpu_entropy_parity.exe",
+    "sha256": "6CA49B059D9CBB18B3C1831FA508861F726FDB2537A7DAF52A68AE9757F33B31"
+  },
+  "package": {
+    "path": "E:/reap_build/cd01_gemma3/gemma3.reapsc",
+    "sha256": "E3F1E4B3C1DB2CF9E4DE5AD39F55E513A52B4E36D03E672999A924E8DED89760",
+    "entropy_records": 638
+  },
+  "shader_sha256": {
+    "status": "NOT_RECOVERED",
+    "reason": "The parity receipts do not identify a standalone shader artifact; no shader hash is claimed."
+  },
+  "gpu_receipts": [
+    { "receipt": "ep18_r9700_sequential_full.log", "sha256": "6CFB3501C6923BC7BB09BDF8CD9C20F8194B14ACFD326A1ABCDC67F422AC9FA9", "mode": "sequential", "devices": ["R9700"], "matched": 638, "mismatched": 0, "gpu_dispatches": 638, "cpu_fallbacks": 0, "status": "PASS" },
+    { "receipt": "ep18_rx7800xt_sequential_full.log", "sha256": "EF09CAA32CD740B13EE5DD6A0338D863A634CC870DFCE031BAA9433E73584632", "mode": "sequential", "devices": ["RX 7800 XT"], "matched": 638, "mismatched": 0, "gpu_dispatches": 638, "cpu_fallbacks": 0, "status": "PASS" },
+    { "receipt": "ep18_dual_concurrent_sequential.log", "sha256": "5878BBF97500FC199F651F02DAE2E221B94E2236398B4C326569FBC44D164F19", "mode": "concurrent", "devices": ["R9700", "RX 7800 XT"], "matched": 1276, "mismatched": 0, "gpu_dispatches": 1276, "cpu_fallbacks": 0, "status": "PASS" },
+    { "receipt": "ep18_r9700_batched.log", "sha256": "33A6C9F3549FCAD3C208459AF2063E9C683990E332DF69AECC39ED4DE1189CEA", "mode": "single+batched", "devices": ["R9700"], "matched": 638, "mismatched": 0, "gpu_dispatches": 1, "cpu_fallbacks": 0, "status": "PASS" },
+    { "receipt": "ep18_rx7800xt_batched.log", "sha256": "89C8C36E544E0C0A311DEF818BB49FE75E317E2448DCBE062C788C8832062B5C", "mode": "single+batched", "devices": ["RX 7800 XT"], "matched": 638, "mismatched": 0, "gpu_dispatches": 1, "cpu_fallbacks": 0, "status": "PASS" },
+    { "receipt": "ep18_dual_concurrent_batched.log", "sha256": "1C4F4ADA01D0990412D7AEA9878B68CA008CEAC723DC65CB0A21328C4B473F24", "mode": "concurrent+batched", "devices": ["R9700", "RX 7800 XT"], "matched": 1276, "mismatched": 0, "gpu_dispatches": 2, "cpu_fallbacks": 0, "status": "PASS" }
+  ],
+  "residency_tests": {
+    "deep2_residency_manager_regression": "PASS",
+    "G04_Concurrent_Residency_Test": "PASS",
+    "focused_ctest_subset": {
+      "count": 10,
+      "passed": 10,
+      "failed": 0,
+      "tests": [
+        "reap_budget_selection_regression",
+        "deep2_download_ownership_test",
+        "deep2_ring_ownership_test",
+        "deep2_oneshot_ownership_test",
+        "deep2_submission_lifecycle",
+        "rawr_tensor_residency_budget",
+        "reap_streaming_budget_regression",
+        "reap_writer_budget_regression"
+      ]
+    }
+  },
+  "ctest_inventory": {
+    "configured_build": "F:/rawrxd/build",
+    "registered_tests": 118,
+    "full_suite_executed": false,
+    "note": "Inventory reconciled; only the focused 10-test subset is claimed as executed in this manifest."
+  },
+  "cpu_campaign": {
+    "controller_pid": 20596,
+    "binary_provenance": "acceptance/cpu/BATCH_A_BINARY_PROVENANCE_20261212.json",
+    "completed_tokens": [64, 128, 256, 512],
+    "completed_exit_codes": { "64": 0, "128": 0, "256": 0, "512": 0 },
+    "next_token_tier": 1024,
+    "status": "ACTIVE"
+  },
+  "historical_record_236_failure": {
+    "receipt": "NOT_RECOVERED",
+    "permanent_root_cause": "UNPROVEN",
+    "limitation": "Current passes do not retroactively certify the missing failure."
+  },
+  "release_interlocks": {
+    "gpu_matrix": "PASS",
+    "cpu_512_1024": "PENDING",
+    "formal_ep18_seal": "HELD",
+    "commit": "HELD",
+    "push": "HELD",
+    "promote": 0,
+    "tip_climb": "HOLD"
+  }
+}
