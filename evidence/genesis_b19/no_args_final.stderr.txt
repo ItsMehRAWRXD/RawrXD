@@ -1,0 +1,2 @@
+[FAIL] Invalid or missing CLI arguments.
+Usage: genesis.exe [--learn <txt>] [--learn-source <path>] [--save <ramf>] [--load <ramf>] [--ask <q>] [--verify] [--inspect] [--certify]

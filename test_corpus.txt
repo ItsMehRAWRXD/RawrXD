@@ -1,10 +1,4 @@
-The sun is a star.
-Earth orbits the sun.
-Water is essential for life.
-Plants use sunlight for photosynthesis.
-Fire causes heat.
-Heat causes expansion.
-The cat sits on the mat.
-The dog barks at the mail carrier.
-A bird flies in the sky.
-Fish swim in the ocean.
+alpha beta gamma delta
+epsilon zeta eta theta
+iota kappa lambda mu
+nu xi omicron pi

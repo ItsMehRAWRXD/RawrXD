@@ -603,20 +603,21 @@ Genesis_Certify PROC FRAME
     ;   For each concept i: rowPtr[i] <= rowPtr[i+1] <= edge_count
     ; ----------------------------------------------------------
     mov     rsi, [rbx].GENESIS_CTX.pRowPtr
-    mov     ecx, [rbx].GENESIS_CTX.concept_count
-    xor     eax, eax                ; running previous rowPtr value
+    mov     ecx, [rbx].GENESIS_CTX.concept_count   ; ecx = loop bound
+    xor     eax, eax                               ; eax = running previous rowPtr value
+    xor     r8d, r8d                               ; r8d = loop index (0)
 
 c_row_loop:
-    cmp     eax, ecx
-    jae     c_edge_check            ; done with row pointers
+    cmp     r8d, ecx                               ; index vs bound
+    jae     c_edge_check                           ; done with row pointers
 
-    mov     edx, DWORD PTR [rsi + rcx*4]   ; rowPtr[i]
-    cmp     edx, eax                 ; rowPtr[i] >= prev (monotonic)
+    mov     edx, DWORD PTR [rsi + r8*4]            ; rowPtr[index]
+    cmp     edx, eax                               ; rowPtr[index] >= prev (monotonic)
     jb      c_err_csr
-    mov     eax, edx                 ; prev = rowPtr[i]
-    cmp     edx, [rbx].GENESIS_CTX.edge_count  ; rowPtr[i] <= edge_count
+    mov     eax, edx                               ; prev = rowPtr[index]
+    cmp     edx, [rbx].GENESIS_CTX.edge_count      ; rowPtr[index] <= edge_count
     ja      c_err_csr
-    inc     rcx
+    inc     r8d                                    ; increment index
     jmp     c_row_loop
 
 c_edge_check:

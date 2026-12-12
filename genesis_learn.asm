@@ -783,8 +783,8 @@ ComputeSha256 PROC FRAME
     .PUSHREG r14
     push    r15
     .PUSHREG r15
-    sub     rsp, 180h
-    .ALLOCSTACK 180h
+    sub     rsp, 1B0h
+    .ALLOCSTACK 1B0h
     .ENDPROLOG
 
     ; Stack layout:
@@ -795,6 +795,7 @@ ComputeSha256 PROC FRAME
     mov     rsi, rcx                ; pData
     mov     r12, rdx                ; totalLen
     mov     r13, r8                 ; pOut32
+    mov     QWORD PTR [rsp+180h], r12
 
     ; Initialize H[0..7] at [rsp+00]
     lea     rdi, [rsp]
@@ -833,7 +834,7 @@ ComputeSha256 PROC FRAME
 
 @@need_padding:
     cmp     r15d, 2
-    jmp     @@output_digest
+    je      @@output_digest
 
     ; Zero the 64-byte block buffer
     mov     rdi, rsp
@@ -879,7 +880,7 @@ ComputeSha256 PROC FRAME
 
 @@write_bitlen:
     ; Write 64-bit big-endian bit length at block offset 56
-    mov     rax, r12
+    mov     rax, QWORD PTR [rsp+180h]
     shl     rax, 3                  ; bit length
     bswap   rax
     mov     rdi, rsp
@@ -887,6 +888,26 @@ ComputeSha256 PROC FRAME
     mov     QWORD PTR [rdi + 56], rax
 
 @@compress_block:
+    ; Preserve live block state while R14D/R15D serve as round temporaries.
+    mov     QWORD PTR [rsp+1A0h], r14
+    mov     DWORD PTR [rsp+1A8h], r15d
+    mov     QWORD PTR [rsp+190h], r13
+    mov     QWORD PTR [rsp+198h], rsi
+
+    ; Padded bytes were copied bytewise; normalize their 16 DWORDs to
+    ; the same big-endian word representation used by full input blocks.
+    cmp     r15d, 0
+    je      @@words_ready
+    lea     rdi, [rsp + 20h]
+    xor     ecx, ecx
+@@swap_pad_words:
+    mov     eax, DWORD PTR [rdi + rcx*4]
+    bswap   eax
+    mov     DWORD PTR [rdi + rcx*4], eax
+    inc     ecx
+    cmp     ecx, 16
+    jl      @@swap_pad_words
+@@words_ready:
     ; Prepare W[0..15] already in block buffer (big-endian converted)
     ; Extend W[16..63] at [rsp+60]
     lea     rdi, [rsp + 60]         ; W array
@@ -894,8 +915,8 @@ ComputeSha256 PROC FRAME
     add     rcx, 20h                ; block buffer source
     xor     rax, rax
 @@copy_w0:
-    mov     eax, DWORD PTR [rcx + rax*4]
-    mov     DWORD PTR [rdi + rax*4], eax
+    mov     r8d, DWORD PTR [rcx + rax*4]
+    mov     DWORD PTR [rdi + rax*4], r8d
     inc     rax
     cmp     rax, 16
     jl      @@copy_w0
@@ -960,7 +981,7 @@ ComputeSha256 PROC FRAME
     mov     DWORD PTR [rsp+17Ch], eax
 
     ; 64 compression rounds
-    xor     rcx, rcx                   ; round counter = 0
+    xor     r14d, r14d                 ; dedicated round counter = 0
     lea     rdi, SHA256_K
 @@round_loop:
     ; Load all 8 working variables from stack
@@ -994,8 +1015,8 @@ ComputeSha256 PROC FRAME
     ; temp1 = h + S1 + ch + K[t] + W[t]
     add     r11d, esi
     add     r11d, r12d
-    add     r11d, DWORD PTR [rdi + rcx*4]
-    add     r11d, DWORD PTR [rsp + 60 + rcx*4]   ; W[t]
+    add     r11d, DWORD PTR [rdi + r14*4]
+    add     r11d, DWORD PTR [rsp + 60 + r14*4]   ; W[t]
 
     ; S0 = rotr(a,2) ^ rotr(a,13) ^ rotr(a,22)
     mov     r12d, eax
@@ -1010,18 +1031,18 @@ ComputeSha256 PROC FRAME
     ; maj = (a & b) ^ (a & c) ^ (b & c)
     mov     r13d, eax
     and     r13d, ebx
-    mov     r14d, eax
-    and     r14d, ecx
-    xor     r13d, r14d
-    mov     r14d, ebx
-    and     r14d, ecx
-    xor     r13d, r14d               ; r13d = maj
+    mov     r15d, eax
+    and     r15d, ecx
+    xor     r13d, r15d
+    mov     r15d, ebx
+    and     r15d, ecx
+    xor     r13d, r15d               ; r13d = maj
 
     ; temp2 = S0 + maj
     add     r12d, r13d               ; r12d = temp2
 
     ; Save old a for new b
-    mov     r14d, eax                ; r14d = old a
+    mov     r15d, eax                ; r15d = old a
 
     ; New e = old d + temp1
     mov     eax, edx
@@ -1033,7 +1054,7 @@ ComputeSha256 PROC FRAME
     mov     DWORD PTR [rsp+160h], r11d ; a
 
     ; New b = old a
-    mov     DWORD PTR [rsp+164h], r14d ; b
+    mov     DWORD PTR [rsp+164h], r15d ; b
 
     ; New c = old b
     mov     DWORD PTR [rsp+168h], ebx  ; c
@@ -1050,9 +1071,14 @@ ComputeSha256 PROC FRAME
     ; New h = old g
     mov     DWORD PTR [rsp+17Ch], r10d ; h
 
-    inc     rcx
-    cmp     rcx, 64
+    inc     r14d
+    cmp     r14d, 64
     jl      @@round_loop
+
+    mov     r14, QWORD PTR [rsp+1A0h]
+    mov     r15d, DWORD PTR [rsp+1A8h]
+    mov     r13, QWORD PTR [rsp+190h]
+    mov     rsi, QWORD PTR [rsp+198h]
 
     ; Add working variables back to H state
     mov     eax, DWORD PTR [rsp+160h]
@@ -1092,7 +1118,7 @@ ComputeSha256 PROC FRAME
     jmp   @@done_sha
 
 @@done_sha:
-    add     rsp, 180h
+    add     rsp, 1B0h
     pop     r15
     pop     r14
     pop     r13

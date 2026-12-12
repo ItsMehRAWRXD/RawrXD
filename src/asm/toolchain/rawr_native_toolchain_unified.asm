@@ -44,6 +44,24 @@ RELOC_ENTRY struct 8
     NextInstrOffset                 dd ?
 RELOC_ENTRY ends
 
+ASM_DIAG struct 8
+    StageId          dd 0
+    RejectId         dd 0
+    LineIndex        dd 0
+    LineLength       dd 0
+    SourceBase       dq 0
+    SourceCursor     dq 0
+    SourceEnd        dq 0
+    LineStart        dq 0
+    LineEnd          dq 0
+    OutputBase       dq 0
+    OutputOffset     dq 0
+    OutputCapacity   dq 0
+    ImmediateValue   dq 0
+    RegisterId       dd 0
+    EncoderReturn    dd 0
+ASM_DIAG ends
+
 .data
 align 16
 g_SymbolTable                       SYM_ENTRY MAX_SYMBOLS dup(<0, 0, 0>)
@@ -75,6 +93,14 @@ g_LinkMergedCode                    db 65536 dup(0)
 ; Linker error code (0 = success, 1 = input validation, 2 = assembly failed,
 ; 3 = duplicate symbol, 4 = unresolved relocation, 5 = PE generation failed)
 g_LinkErrorCode                     dd 0
+PUBLIC g_LinkErrorCode
+
+; Linker PE output buffer capacity (saved from 5th stack arg at entry)
+g_LinkPeCapacity                    dq 0
+PUBLIC g_LinkPeCapacity
+align 16
+g_AsmDiag                           ASM_DIAG <>
+PUBLIC g_AsmDiag
 
 .code
 
@@ -331,6 +357,13 @@ RawrNativeAssembleSourceBuffer proc frame
     mov r13, r8
     mov r14, r9
     xor r15, r15
+    mov dword ptr [g_AsmDiag.StageId], 1
+    mov dword ptr [g_AsmDiag.RejectId], 0
+    mov qword ptr [g_AsmDiag.SourceBase], rcx
+    mov qword ptr [g_AsmDiag.SourceEnd], rcx
+    add qword ptr [g_AsmDiag.SourceEnd], rdx
+    mov qword ptr [g_AsmDiag.OutputBase], r8
+    mov qword ptr [g_AsmDiag.OutputCapacity], r9
 
     mov dword ptr [g_SymbolCount], 0
     mov dword ptr [g_RelocCount], 0
@@ -388,7 +421,7 @@ RawrNativeAssembleSourceBuffer proc frame
     add rax, rdi
     add rax, rcx
     dec rax
-    mov al, byte ptr [rax - 1]
+    mov al, byte ptr [rax]
     cmp al, ' '
     je @@dec_tail
     cmp al, 9
@@ -488,7 +521,7 @@ RawrNativeAssembleSourceBuffer proc frame
 
 @@check_mov:
     cmp rcx, 9
-    jb @@check_sub_add_rsp
+    jb @@mov_len_fail
     mov eax, dword ptr [rsi + rdi]
     or eax, 20202020h
     cmp eax, 20766F6Dh
@@ -508,7 +541,7 @@ RawrNativeAssembleSourceBuffer proc frame
     je @@find_comma
     mov r8d, 3
     cmp eax, 00786272h
-    jne @@asm_fail
+    jne @@mov_reg_fail
 @@find_comma:
     mov qword ptr [rsp + 48], r8
     lea r8, [rdi + 7]
@@ -516,7 +549,7 @@ RawrNativeAssembleSourceBuffer proc frame
     add r9, rcx
 @@comma_scan:
     cmp r8, r9
-    jae @@asm_fail
+    jae @@mov_comma_fail
     cmp byte ptr [rsi + r8], ','
     je @@after_comma
     inc r8
@@ -525,7 +558,7 @@ RawrNativeAssembleSourceBuffer proc frame
     inc r8
 @@skip_imm_ws:
     cmp r8, r9
-    jae @@asm_fail
+    jae @@mov_imm_fail
     cmp byte ptr [rsi + r8], ' '
     jne @@parse_mov_imm
     inc r8
@@ -542,10 +575,27 @@ RawrNativeAssembleSourceBuffer proc frame
     mov rax, qword ptr [rsp + 48]
     mov dword ptr [rsp + 32], eax
     call RawrEnc_EmitMovRegImm64
+    mov dword ptr [g_AsmDiag.EncoderReturn], eax
     cmp rax, -1
-    je @@asm_fail
+    je @@mov_encode_fail
     mov r15, rax
     jmp @@skip_to_eol
+
+@@mov_len_fail:
+    mov dword ptr [g_AsmDiag.RejectId], 202
+    jmp @@asm_fail
+@@mov_reg_fail:
+    mov dword ptr [g_AsmDiag.RejectId], 302
+    jmp @@asm_fail
+@@mov_comma_fail:
+    mov dword ptr [g_AsmDiag.RejectId], 303
+    jmp @@asm_fail
+@@mov_imm_fail:
+    mov dword ptr [g_AsmDiag.RejectId], 304
+    jmp @@asm_fail
+@@mov_encode_fail:
+    mov dword ptr [g_AsmDiag.RejectId], 402
+    jmp @@asm_fail
 
 @@check_sub_add_rsp:
     cmp rcx, 9
@@ -560,7 +610,7 @@ RawrNativeAssembleSourceBuffer proc frame
     jne @@asm_fail
 @@rsp_imm8:
     mov byte ptr [rsp + 48], r8b
-    lea r8, [rdi + 8]
+    lea r8, [rdi + 7]
     mov r9, rdi
     add r9, rcx
 @@find_rsp_comma:
@@ -618,7 +668,7 @@ RawrNativeAssembleSourceBuffer proc frame
     mov r10d, dword ptr [g_SymbolCount]
 @@sym_find:
     cmp eax, r10d
-    jae @@asm_fail
+    jae @@sym_unresolved        ; symbol not in local table → unresolved external
     imul r11, rax, sizeof SYM_ENTRY
     cmp qword ptr [rdi + r11 + SYM_ENTRY.NameHash], r9
     je @@sym_matched
@@ -626,12 +676,18 @@ RawrNativeAssembleSourceBuffer proc frame
     jmp @@sym_find
 @@sym_matched:
     cmp dword ptr [rdi + r11 + SYM_ENTRY.Defined], 1
-    jne @@asm_fail
+    jne @@sym_unresolved        ; symbol exists but not defined → unresolved external
 
     mov eax, dword ptr [rdi + r11 + SYM_ENTRY.CodeOffset]
     sub eax, dword ptr [rsi + r8 + RELOC_ENTRY.NextInstrOffset]
     mov r10d, dword ptr [rsi + r8 + RELOC_ENTRY.PatchOffset]
     mov dword ptr [r13 + r10], eax
+    inc ecx
+    jmp @@reloc_loop
+
+@@sym_unresolved:
+    ; Unresolved external symbol → leave rel32 = 0 as linker placeholder.
+    ; The linker will resolve it during multi-object linking.
     inc ecx
     jmp @@reloc_loop
 
@@ -858,6 +914,10 @@ RawrNativeLinkMultiObjectToPe64 proc frame
     mov     r13, rdx                    ; r13 = source text length array
     mov     r14d, r8d                   ; r14d = object count
     mov     r15, r9                     ; r15 = dst PE buffer
+    mov     rax, qword ptr [rsp + 4256] ; rax = dst Pe capacity (5th stack arg)
+    mov     qword ptr [g_LinkPeCapacity], rax
+    mov     dword ptr [g_LinkErrorCode], 0     ; reset error code
+    mov     qword ptr [rsp], 0                 ; cumulative merged-code size
 
     jmp     @@proceed
 
@@ -889,6 +949,7 @@ RawrNativeLinkMultiObjectToPe64 proc frame
 @@assemble_loop:
     cmp     rbx, r14
     jae     @@build_global_table
+    mov     rsi, qword ptr [rsp]       ; restore cumulative offset after copies
 
     mov     rax, qword ptr [r12 + rbx*8]
     mov     rcx, rax                    ; RCX = source text
@@ -898,12 +959,16 @@ RawrNativeLinkMultiObjectToPe64 proc frame
     call    RawrNativeAssembleSourceBuffer
     test    rax, rax
     jle     @@asm_fail
+    mov     dword ptr [g_LinkErrorCode], 6   ; assembly succeeded
 
     lea     r11, g_ObjCodeSize
     mov     qword ptr [r11 + rbx*8], rax    ; save code size
     lea     r11, g_ObjBaseOffset
     mov     qword ptr [r11 + rbx*8], rsi    ; save base offset
     add     rsi, rax                              ; advance merged base offset
+    cmp     rsi, 65536
+    ja      @@asm_fail
+    mov     qword ptr [rsp], rsi
 
     ; Copy this object's assembled code to merged buffer at correct offset
     mov     rcx, rax                    ; rcx = byte count to copy
@@ -1007,6 +1072,7 @@ RawrNativeLinkMultiObjectToPe64 proc frame
     mov     dword ptr [rax + 8], ecx    ; CodeOffset
     mov     dword ptr [rax + 12], 1     ; Defined
     inc     rsi                         ; increment global symbol count
+    mov     dword ptr [g_GlobalSymbolCount], esi
 
 @@global_sym_skip:
     inc     rdi
@@ -1086,9 +1152,13 @@ RawrNativeLinkMultiObjectToPe64 proc frame
     add     rax, r12
     mov     r9d, dword ptr [rax + 4]    ; r9d = PatchOffset (offset 4)
 
-    ; Write rel32 to scratch code at patch offset
-    lea     r11, g_LinkScratchCode
-    mov     dword ptr [r11 + r9], eax
+    ; Write rel32 to this object's region in the merged code.
+    mov     r10d, eax
+    lea     r11, g_ObjBaseOffset
+    mov     rax, qword ptr [r11 + rbx*8]
+    add     rax, r9
+    lea     r11, g_LinkMergedCode
+    mov     dword ptr [r11 + rax], r10d
 
     inc     rdi
     jmp     @@reloc_scan_rel
@@ -1120,7 +1190,7 @@ RawrNativeLinkMultiObjectToPe64 proc frame
 @@call_pe:
     mov     rcx, r15                    ; RCX = dst PE buffer
     mov     r10, rdx                    ; R10 = total merged code size (saved from sum loop)
-    mov     rdx, qword ptr [rsp + 4216] ; RDX = dst PE capacity (5th arg on stack: after prologue)
+    mov     rdx, qword ptr [g_LinkPeCapacity] ; RDX = caller capacity
     lea     r8, g_LinkMergedCode        ; R8 = merged code buffer
     mov     r9, r10                     ; R9 = total merged code size
     call    RawrPe_BuildExe64

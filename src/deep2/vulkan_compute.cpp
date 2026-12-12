@@ -1863,8 +1863,10 @@ bool VulkanCompute::endSubmitWait(
     stage("api_lock_begin");
     std::lock_guard<std::recursive_mutex> lock(apiMu_);
     stage("api_lock_end");
-    std::fprintf(stderr, "[ESW_INSTR] stage=after_api_lock cmd=%p device=%p\n", (void*)cmd, (void*)device_);
-    std::fflush(stderr);
+    if (trace) {
+        std::fprintf(stderr, "[ESW_INSTR] stage=after_api_lock cmd=%p device=%p\n", (void*)cmd, (void*)device_);
+        std::fflush(stderr);
+    }
     if (!cmd || !device_) { stage("invalid_handles", -1); return false; }
     // D03-F: request-scoped submission/fence accounting. The guard bumps
     // MOE_GPU_SUBMISSIONS on entry and MOE_GPU_FENCE_WAITS on exit only when
@@ -1880,9 +1882,11 @@ bool VulkanCompute::endSubmitWait(
             std::fflush(stderr);
         }
     }
-    std::fprintf(stderr, "[ESW_INSTR] stage=after_enter_log oneShotBlocked=%d deviceLost=%d\n",
-        OneShotBlocked() ? 1 : 0, DeviceIsLost() ? 1 : 0);
-    std::fflush(stderr);
+    if (trace) {
+        std::fprintf(stderr, "[ESW_INSTR] stage=after_enter_log oneShotBlocked=%d deviceLost=%d\n",
+            OneShotBlocked() ? 1 : 0, DeviceIsLost() ? 1 : 0);
+        std::fflush(stderr);
+    }
     const auto discardUnsubmitted = [&]() noexcept {
         // Do NOT free cmd/query here — callers own those handles and free them
         // on both success and error returns from endSubmitWait().
@@ -1917,9 +1921,11 @@ bool VulkanCompute::endSubmitWait(
     stage("end_command_begin");
     const VkResult endResult = vkEndCommandBuffer(cmd);
     stage("end_command_end", static_cast<int>(endResult));
-    std::fprintf(stderr, "[ESW_INSTR] stage=after_end_command vk=%d cmd=%p\n",
-        static_cast<int>(endResult), (void*)cmd);
-    std::fflush(stderr);
+    if (trace) {
+        std::fprintf(stderr, "[ESW_INSTR] stage=after_end_command vk=%d cmd=%p\n",
+            static_cast<int>(endResult), (void*)cmd);
+        std::fflush(stderr);
+    }
     if (endResult != VK_SUCCESS) {
         std::fprintf(stderr, "[GPU] endSubmitWait stage=end_command vk=%d\n",
                      static_cast<int>(endResult));
@@ -1936,9 +1942,11 @@ bool VulkanCompute::endSubmitWait(
     stage("create_fence_begin");
     const VkResult fenceResult = vkCreateFence(device_, &fi, nullptr, &fence);
     stage("create_fence_end", static_cast<int>(fenceResult));
-    std::fprintf(stderr, "[ESW_INSTR] stage=after_create_fence vk=%d fence=%p\n",
-        static_cast<int>(fenceResult), (void*)fence);
-    std::fflush(stderr);
+    if (trace) {
+        std::fprintf(stderr, "[ESW_INSTR] stage=after_create_fence vk=%d fence=%p\n",
+            static_cast<int>(fenceResult), (void*)fence);
+        std::fflush(stderr);
+    }
     if (fenceResult != VK_SUCCESS) {
         std::fprintf(stderr, "[GPU] endSubmitWait stage=create_fence vk=%d\n",
                      static_cast<int>(fenceResult));
@@ -1961,7 +1969,7 @@ bool VulkanCompute::endSubmitWait(
     const uint64_t oneShotTicket =
         oneShot_.Acquire({cmd, query, fence}, deviceGeneration_);
     stage("ownership_end", oneShotTicket ? 0 : -1);
-    std::fprintf(stderr, "[ESW_INSTR] after_acquire ticket=%llu\n", (unsigned long long)oneShotTicket); std::fflush(stderr);
+    if (trace) { std::fprintf(stderr, "[ESW_INSTR] after_acquire ticket=%llu\n", (unsigned long long)oneShotTicket); std::fflush(stderr); }
     if (!oneShotTicket) {
         discardUnsubmitted();
         vkDestroyFence(device_, fence, nullptr);
@@ -1998,7 +2006,7 @@ bool VulkanCompute::endSubmitWait(
     VkResult submit = vkQueueSubmit(queue_, 1, &si, fence);
     const uint64_t submitReturnedNs = nowNs();
     stage("queue_submit_end", static_cast<int>(submit));
-    std::fprintf(stderr, "[ESW_INSTR] after_queue_submit submit=%d\n", (int)submit); std::fflush(stderr);
+    if (trace) { std::fprintf(stderr, "[ESW_INSTR] after_queue_submit submit=%d\n", (int)submit); std::fflush(stderr); }
     if (submit != VK_SUCCESS) {
         // Submission outcome is unresolved. Destroy the internally-created
         // fence since oneShot_.Complete() / releaseOneShot() will not be
@@ -2036,7 +2044,7 @@ bool VulkanCompute::endSubmitWait(
     VkResult wait = static_cast<VkResult>(wait_diag.vk_result);
     const uint64_t completeNs = nowNs();
     stage("fence_wait_end", static_cast<int>(wait));
-    std::fprintf(stderr, "[ESW_INSTR] after_fence_wait wait=%d\n", (int)wait); std::fflush(stderr);
+    if (trace) { std::fprintf(stderr, "[ESW_INSTR] after_fence_wait wait=%d\n", (int)wait); std::fflush(stderr); }
     if (wait == VK_TIMEOUT) stage("fence_timeout_pending", static_cast<int>(wait));
     else if (wait == VK_ERROR_DEVICE_LOST) stage("fence_device_lost", static_cast<int>(wait));
     else if (wait != VK_SUCCESS) stage("fence_wait_error", static_cast<int>(wait));
@@ -2112,7 +2120,7 @@ bool VulkanCompute::endSubmitWait(
     const bool reclaimed = oneShot_.Complete(static_cast<int>(wait), oneShotTicket,
         [this](const OneShotHandles& h) noexcept { releaseOneShot(h); });
     stage("retire_end", reclaimed ? 0 : -1);
-    std::fprintf(stderr, "[ESW_INSTR] after_complete reclaimed=%d\n", reclaimed ? 1 : 0); std::fflush(stderr);
+    if (trace) { std::fprintf(stderr, "[ESW_INSTR] after_complete reclaimed=%d\n", reclaimed ? 1 : 0); std::fflush(stderr); }
     if (!reclaimed) {
         std::fprintf(stderr, "[GPU] endSubmitWait owned quarantine vk=%d\n",
                      static_cast<int>(wait));
@@ -2138,7 +2146,7 @@ bool VulkanCompute::endSubmitWait(
         int result;
     } returnMarker{static_cast<int>(wait == VK_SUCCESS ? 0 : -1)};
     stage("return", wait == VK_SUCCESS ? 0 : -1);
-    std::fprintf(stderr, "[ESW_INSTR] before_return result=%d\n", wait == VK_SUCCESS ? 1 : 0); std::fflush(stderr);
+    if (trace) { std::fprintf(stderr, "[ESW_INSTR] before_return result=%d\n", wait == VK_SUCCESS ? 1 : 0); std::fflush(stderr); }
     return wait == VK_SUCCESS;
 }
 

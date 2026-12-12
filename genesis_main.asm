@@ -398,14 +398,6 @@ mainCRTStartup PROC FRAME
     mov     rcx, r13
     lea     rdx, szMkEntry
     call    PrintA
-    mov     rcx, r13
-    lea     rdx, szMkNumericCanary
-    call    PrintA
-    mov     ecx, 123456789
-    call    PrintU32
-    mov     rcx, r13
-    lea     rdx, szDbgNewline
-    call    PrintA
 
     ; Get stderr handle
     mov     ecx, STD_ERROR_HANDLE
@@ -434,16 +426,6 @@ mainCRTStartup PROC FRAME
     lea     rdx, szMkArgvAlloc
     call    PrintA
 
-    ; Diagnostic: print argc marker
-    mov     rcx, r13
-    lea     rdx, [szDbgArgc]
-    call    PrintA
-    mov     ecx, edi
-    call    PrintU32
-    mov     rcx, r13
-    lea     rdx, [szDbgNewline]
-    call    PrintA
-
     ; Parse CLI arguments (stores argv pointers into ctx; argvW still valid)
     mov     rcx, rbx                      ; pCtx
     mov     edx, edi                      ; argc
@@ -453,16 +435,6 @@ mainCRTStartup PROC FRAME
     ; Check parse status immediately (RAX is volatile across CALL)
     test    eax, eax
     jnz     @@fail_args
-
-    ; Diagnostic: print parse status marker
-    mov     rcx, r13
-    lea     rdx, [szDbgParseStatus]
-    call    PrintA
-    mov     ecx, eax
-    call    PrintU32
-    mov     rcx, r13
-    lea     rdx, [szDbgNewline]
-    call    PrintA
 
     ; ARGV_PARSED
     mov     rcx, r13

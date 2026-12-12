@@ -18,6 +18,7 @@ szMkCreateEdgeHead DB "CREATE_EDGEHEAD", 13, 10, 0
 szMkCreateEdgeNext DB "CREATE_EDGENEXT", 13, 10, 0
 szMkCreateDone    DB "CREATE_DONE", 13, 10, 0
 szMkAllocStart    DB "ALLOC_START", 13, 10, 0
+szMkAllocDone     DB "ALLOC_DONE", 13, 10, 0
 szMkCreateZero    DB "CREATE_ZEROED", 13, 10, 0
 szMkAllocConcepts DB "ALLOC_CONCEPTS", 13, 10, 0
 szMkAllocRowPtr   DB "ALLOC_ROWPTR", 13, 10, 0
@@ -42,6 +43,11 @@ AllocateArena PROC FRAME
     mov     r8d, MEM_RESERVE or MEM_COMMIT
     mov     r9d, PAGE_READWRITE
     call    VirtualAlloc
+
+    ; POST-VIRTUALALLOC marker (after API returns)
+    lea     rdx, [szMkAllocDone]
+    call    PrintA
+
     add     rsp, 28h
     ret
 AllocateArena ENDP
@@ -104,6 +110,7 @@ Genesis_Create PROC FRAME
     xor     eax, eax
     mov     ecx, SIZEOF GENESIS_CTX
     mov     rdi, rbx
+    cld
     rep stosb                               ; zero entire context (clears handles!)
 
     ; POST-ZERO marker (after rep stosb, before handle restore)

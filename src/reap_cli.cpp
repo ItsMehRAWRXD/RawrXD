@@ -488,6 +488,30 @@ static int capabilities(const std::string& input) {
     else if (!replayArchitecture) reason = "architecture_runtime_not_supported:" + architecture;
     else reason = "transform_writer_and_parity_gate_required";
     const auto compression = Deep2::inspectMoEGGUFCompatibility(candidate.string());
+    // Dense physical conversion is provided by the bounded general writer
+    // path, independently of MoE expert reduction.  Advertise it only when
+    // the actual source inventory contains at least one policy-supported
+    // conversion; never infer support from architecture name alone.
+    bool denseTransformable = false;
+    {
+        std::vector<Deep2::ReapTransform::SrcTensor> denseTensors;
+        uint64_t denseDataStart = 0, denseAlign = 0, densePrefix = 0;
+        std::string denseError;
+        if (Deep2::ReapTransform::parseSource(candidate.string(), denseTensors,
+                                              denseDataStart, denseAlign,
+                                              denseError, densePrefix)) {
+            for (const auto& t : denseTensors) {
+                const auto role = Deep2::ReapQuant::classifyTensorRole(t.name);
+                const auto want = Deep2::ReapQuant::selectTargetType(
+                    t.type, role, Deep2::ReapQuant::QuantProfile::MINIMUM);
+                if (want != t.type && Deep2::ReapQuant::canEncode(t.type, want)) {
+                    denseTransformable = true;
+                    break;
+                }
+            }
+        }
+    }
+    const bool physicallyTransformable = compression.supported || denseTransformable;
     const bool architectureRecognized = !architecture.empty() && architecture != "unknown";
     const bool tensorGeometryValid = l.tensorCount() != 0;
     std::cout << "{\"source\":" << json_quote(input) << ",\"format\":\"gguf\",\"inspectable\":true"
@@ -495,8 +519,8 @@ static int capabilities(const std::string& input) {
               << ",\"architecture_recognized\":" << (architectureRecognized ? "true" : "false")
               << ",\"tensor_geometry_valid\":" << (tensorGeometryValid ? "true" : "false")
               << ",\"calibratable\":" << (calibratable ? "true" : "false")
-              << ",\"transformable\":" << (compression.supported ? "true" : "false")
-              << ",\"physical_transformable\":" << (compression.supported ? "true" : "false")
+              << ",\"transformable\":" << (physicallyTransformable ? "true" : "false")
+              << ",\"physical_transformable\":" << (physicallyTransformable ? "true" : "false")
               << ",\"runtime_calibratable\":" << (calibratable ? "true" : "false")
               << ",\"virtual_transformable\":false"
               << ",\"streaming_supported\":false"
@@ -511,7 +535,8 @@ static int capabilities(const std::string& input) {
               << ",\"routed_layers\":" << compression.routedLayers
               << ",\"shards\":" << l.shardCount()
               << ",\"tensors\":" << l.tensorCount()
-              << ",\"reason\":" << json_quote(reason) << "}\n";
+              << ",\"reason\":" << json_quote(
+                    physicallyTransformable ? "dense_or_moe_transformer_available" : reason) << "}\n";
     return calibratable ? 0 : 4;
 }
 

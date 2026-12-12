@@ -1315,20 +1315,21 @@ Genesis_Verify PROC FRAME
     test    rsi, rsi
     jz      verify_bad              ; rowPtr must exist
 
-    mov     ecx, [rbx].GENESIS_CTX.concept_count
-    xor     eax, eax                ; prev value
+    mov     ecx, [rbx].GENESIS_CTX.concept_count   ; ecx = loop bound
+    xor     eax, eax                               ; eax = prev value
+    xor     r8d, r8d                               ; r8d = loop index (0)
 verify_row_loop:
-    cmp     eax, ecx
+    cmp     r8d, ecx                               ; index vs bound
     jae     verify_rows_done
-    mov     edx, DWORD PTR [rsi + rcx*4]
-    cmp     edx, eax
-    jb      verify_bad              ; not monotonic
-    mov     eax, edx                ; prev = current
-    inc     rcx
+    mov     edx, DWORD PTR [rsi + r8*4]            ; rowPtr[index]
+    cmp     edx, eax                               ; not monotonic
+    jb      verify_bad
+    mov     eax, edx                               ; prev = current
+    inc     r8d                                    ; increment index
     jmp     verify_row_loop
 verify_rows_done:
-    cmp     eax, [rbx].GENESIS_CTX.edge_count
-    jne     verify_bad              ; terminal rowPtr != edge_count
+    cmp     eax, [rbx].GENESIS_CTX.edge_count      ; terminal rowPtr != edge_count
+    jne     verify_bad
 
     ; Validate edge destinations < concept_count
     mov     rdi, [rbx].GENESIS_CTX.pEdges

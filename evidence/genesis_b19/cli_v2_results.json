@@ -1,0 +1,32 @@
+[
+    {
+        "Case":  "no_args",
+        "ExitCode":  null,
+        "StdoutBytes":  120,
+        "StderrBytes":  181
+    },
+    {
+        "Case":  "help",
+        "ExitCode":  null,
+        "StdoutBytes":  582,
+        "StderrBytes":  0
+    },
+    {
+        "Case":  "verify",
+        "ExitCode":  null,
+        "StdoutBytes":  469,
+        "StderrBytes":  0
+    },
+    {
+        "Case":  "inspect",
+        "ExitCode":  null,
+        "StdoutBytes":  501,
+        "StderrBytes":  0
+    },
+    {
+        "Case":  "certify",
+        "ExitCode":  null,
+        "StdoutBytes":  544,
+        "StderrBytes":  0
+    }
+]

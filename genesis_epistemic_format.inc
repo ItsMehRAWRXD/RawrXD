@@ -7,6 +7,10 @@ GEPI_SECTION_COUNT EQU 4
 GEPI_SECTION_SIZE EQU 30h
 GEPI_PAYLOAD_OFFSET EQU 140h
 GEPI_RECORD_SIZE EQU 40h
+; Checksum ABI (B31-J01):
+;   ramf_sha256      [30h,50h) = SHA-256(payload [first_payload_off,total_file_size))
+;   container_sha256 [50h,70h) = SHA-256(complete image with [50h,70h) zeroed)
+; Digests are raw 32-byte SHA-256 values; payload digest is generated first.
 GEPI_HDR STRUCT 8
     magic DD ?
     version DW ?

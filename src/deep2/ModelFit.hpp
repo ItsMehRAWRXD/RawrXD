@@ -734,23 +734,24 @@ inline ModelFitPlan ModelFitEstimator::Estimate(
         uint64_t kvTotalBudget = 0;
         for (const auto& d : p.devices) kvTotalBudget += d.kvBytes;
         if (kvTotalBudget == 0) kvTotalBudget = cfg.minKvBytes;
-        // KV arena is shared across devices in the layer-split plan: a slot's
-        // arena covers only its own layer range, so the whole-model context
-        // is bounded by the SMALLEST per-slot KV slice.
-        uint64_t smallestSlice = UINT64_MAX;
-        for (const auto& d : p.devices)
-            smallestSlice = std::min<uint64_t>(smallestSlice, d.kvBytes);
-        if (smallestSlice == UINT64_MAX || smallestSlice == 0)
-            smallestSlice = cfg.minKvBytes;
+        // Each placement slot reports its KV budget and scratch reservation
+        // separately.  Convert the reservation in the byte domain first;
+        // subtracting scratch-equivalent tokens from the architectural
+        // context limit can incorrectly reject otherwise valid models.
+        uint64_t smallestAvailableKv = UINT64_MAX;
+        for (const auto& d : p.devices) {
+            const uint64_t available = d.kvBytes > d.arenaBytes
+                ? d.kvBytes - d.arenaBytes
+                : 0;
+            smallestAvailableKv = std::min<uint64_t>(smallestAvailableKv, available);
+        }
+        if (smallestAvailableKv == UINT64_MAX)
+            smallestAvailableKv = cfg.minKvBytes;
         p.maxContextEstimated = static_cast<size_t>(
-            smallestSlice / std::max<uint64_t>(1, p.kvBytesPerToken));
+            smallestAvailableKv / std::max<uint64_t>(1, p.kvBytesPerToken));
         if (model.modelContextLength)
             p.maxContextEstimated = static_cast<size_t>(
                 std::min<uint64_t>(p.maxContextEstimated, model.modelContextLength));
-        const auto arenaTokens = p.arenaBytes /
-            std::max<uint64_t>(1, p.kvBytesPerToken);
-        p.maxContextEstimated = arenaTokens >= p.maxContextEstimated
-            ? 0 : p.maxContextEstimated - arenaTokens;
         if (!p.maxContextEstimated) {
             p.accepted = false;
             p.lane = FitExecutionLane::REJECTED;
