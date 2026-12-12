@@ -159,6 +159,19 @@ int main() {
     printf("HL14 insufficient capacity returned: %lld error=%d\n", (long long)small_bytes, g_LinkErrorCode);
     if (small_bytes != 0 || g_LinkErrorCode != 5) failures++;
 
+    // ML10: repeated successful links must not inherit prior error state.
+    int repeat_failures = 0;
+    for (int i = 0; i < 1000; ++i) {
+        int64_t repeated = RawrNativeLinkMultiObjectToPe64(
+            sources2, lens2, 2, peBuf.data(), peBuf.size());
+        if (repeated <= 0 || g_LinkErrorCode != 0) {
+            ++repeat_failures;
+            break;
+        }
+    }
+    printf("ML10 repeated cross-object links: %s\n", repeat_failures == 0 ? "PASS (1000/1000)" : "FAIL");
+    if (repeat_failures != 0) failures++;
+
     printf("\n========================================\n");
     printf("HL01-HL15 Summary\n");
     printf("========================================\n");
