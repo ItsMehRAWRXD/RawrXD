@@ -3179,6 +3179,8 @@ static int reapSelfForward(int argc, char** argv) {
     uint64_t pkgRepeatedRequests = 0, pkgPrefetched = 0;
     engine.getPackageTelemetry(pkgUniqueDecodes, pkgCacheHits, pkgBlockRequests,
                                pkgRepeatedRequests, pkgPrefetched);
+    uint64_t pkgPeakScratch = 0, pkgActiveTransient = 0, pkgPeakHost = 0;
+    engine.getPackageResidencyTelemetry(pkgPeakScratch, pkgActiveTransient, pkgPeakHost);
 
     // D01: GPU dispatch telemetry (zero when --gpu is not used).
     const auto &gpu = engine.gpuForwardCounters();
@@ -3217,6 +3219,9 @@ static int reapSelfForward(int argc, char** argv) {
               << ",\"pkg_block_requests\":" << pkgBlockRequests
               << ",\"pkg_repeated_requests\":" << pkgRepeatedRequests
               << ",\"pkg_prefetched\":" << pkgPrefetched
+              << ",\"pkg_peak_scratch_bytes\":" << pkgPeakScratch
+              << ",\"pkg_active_transient_bytes\":" << pkgActiveTransient
+              << ",\"pkg_peak_host_reservation_bytes\":" << pkgPeakHost
               << ",\"gpu_op_submits\":" << gpuSubmits
               << ",\"gpu_q4k_ops\":" << gpuQ4k
               << ",\"gpu_q6k_ops\":" << gpuQ6k

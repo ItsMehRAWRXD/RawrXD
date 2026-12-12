@@ -539,6 +539,9 @@ namespace Deep2
         // the model is not package-backed. Avoids the CRT/Win32 environment
         // split that makes SetEnvironmentVariableA invisible to std::getenv.
         void setPackageCacheBudgetBytes(uint64_t bytes);
+        void getPackageResidencyTelemetry(uint64_t &peakScratchBytes,
+                                          uint64_t &activeTransientBytes,
+                                          uint64_t &peakHostReservationBytes) const;
 
         // D10-G: GPU entropy reconstruction counters (all zero if not package-backed).
         void getEntropyTelemetry(uint64_t &attempts, uint64_t &completions,

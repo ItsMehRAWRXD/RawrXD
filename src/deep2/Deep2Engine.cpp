@@ -15109,6 +15109,24 @@ void Deep2Engine::setPackageCacheBudgetBytes(uint64_t bytes) {
     }
 }
 
+void Deep2Engine::getPackageResidencyTelemetry(uint64_t &peakScratchBytes,
+                                               uint64_t &activeTransientBytes,
+                                               uint64_t &peakHostReservationBytes) const {
+    peakScratchBytes = activeTransientBytes = peakHostReservationBytes = 0;
+    if (auto *pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend *>(physicalBackendOwner_.get())) {
+        const auto &rd = pkg->reader();
+        peakScratchBytes = rd.peakScratchBytes();
+        activeTransientBytes = rd.activeTransientBytes();
+        peakHostReservationBytes = rd.peakHostReservationBytes();
+    } else if (auto *rom = dynamic_cast<Deep2::vwa::RomPhysicalBackend *>(physicalBackendOwner_.get());
+               rom && rom->isSelfContained()) {
+        const auto &rd = rom->package();
+        peakScratchBytes = rd.peakScratchBytes();
+        activeTransientBytes = rd.activeTransientBytes();
+        peakHostReservationBytes = rd.peakHostReservationBytes();
+    }
+}
+
 void Deep2Engine::getEntropyTelemetry(uint64_t &attempts, uint64_t &completions,
                                       uint64_t &fallbacks, uint64_t &bytes) const {
     attempts = completions = fallbacks = bytes = 0;

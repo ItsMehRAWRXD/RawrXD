@@ -1129,6 +1129,7 @@ public:
     uint64_t activeScratchBytes() const noexcept {return scratchUsed_.load();}
     uint64_t activeDecodedBlockBytes() const noexcept {return liveBlockBytes_->load();}
     uint64_t activeTransientBytes() const noexcept {return totalTransientBytes_->load();}
+    uint64_t peakHostReservationBytes() const noexcept {return hostPeak_.load();}
     uint64_t scratchRejections() const noexcept {return scratchRejected_.load();}
     // Admission limits apply to explicit directory storage and individual blocks.
     // Configure before opening; these are not aggregate process-memory limits.
@@ -1140,6 +1141,7 @@ public:
     bool open(const std::string& path, std::string& error) {
         close();
         scratchPeak_.store(0);scratchRejected_.store(0);
+        hostPeak_.store(0);
         file_ = std::fopen(path.c_str(), "rb");
         if (!file_) { error = "REAPSELF package open failed"; return false; }
         char magic[6]{};
@@ -2315,6 +2317,10 @@ public:
         const Deep2::Beaconism::BlockId id{activePackageScope_,i};
         uint64_t reservation=0;
         if (beaconism_.admit(id,outBytes,-1,&reservation,true)!=-1) return false;
+        const uint64_t hostNow = static_cast<uint64_t>(beaconism_.hostResidentBytes());
+        uint64_t hostPeak = hostPeak_.load(std::memory_order_relaxed);
+        while (hostPeak < hostNow && !hostPeak_.compare_exchange_weak(hostPeak, hostNow,
+                                                                        std::memory_order_relaxed)) {}
         if (!memoryless_) beaconism_.recordAccess(id);
         const bool allowCache = !strictHostEntropyGpu_ && !memoryless_;
         bool fromRam=false, fromDisk=false, ok=false;
@@ -2944,7 +2950,7 @@ public:
     uint64_t scratchBudget_=256ull*1024*1024;
     std::shared_ptr<std::atomic<uint64_t>> totalTransientBytes_ =
         std::make_shared<std::atomic<uint64_t>>(0);
-    std::atomic<uint64_t> scratchUsed_{0},scratchPeak_{0},scratchRejected_{0};
+    std::atomic<uint64_t> scratchUsed_{0},scratchPeak_{0},scratchRejected_{0},hostPeak_{0};
     uint64_t directoryBudget_=256ull*1024*1024;
     uint64_t blockBudget_=64ull*1024*1024;
     FILE* file_ = nullptr; std::string path_, metadata_;
