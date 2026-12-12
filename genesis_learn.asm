@@ -15,6 +15,9 @@ szMkTokenDone DB "TOKEN_DONE",13,10,0
 szMkEmitBegin DB "EMIT_BEGIN",13,10,0
 szMkEmitDone DB "EMIT_DONE",13,10,0
 szMkIngestReturn DB "INGEST_RETURN",13,10,0
+szMkUtf8Ok DB "UTF8_CONV_OK",13,10,0
+szMkLexOk DB "LEX_INTERNED",13,10,0
+szMkDigestStart DB "DIGEST_START",13,10,0
 .CODE
 
 .DATA
@@ -40,7 +43,6 @@ SHA256_K    DD 428a2f98h, 71374491h, 0b5c0fbcfh, 0e9b5dba5h
             DD 391c0cb3h, 4ed8aa4ah, 5b9cca4fh, 682e6ff3h
             DD 748f82eeh, 78a5636fh, 84c87814h, 8cc70208h
             DD 90befffah, 0a4506cebh, 0bef9a3f7h, 0c67178f2h
-
 FILE_ATTRIBUTE_DIRECTORY  EQU 10h
 
 ; Keyword signatures for relation detection (lowercase ASCII)
@@ -50,6 +52,14 @@ kwCauses    DB "causes", 0
 kwNot       DB "not", 0
 kwCall      DB "call", 0
 kwInclude   DB "include", 0
+
+; Source file extensions for ClassifySourceFile (lowercase, NUL-terminated)
+extAsm      DB ".asm", 0
+extCpp      DB ".cpp", 0
+extC        DB ".c", 0
+extH        DB ".h", 0
+extTxt      DB ".txt", 0
+extInc      DB ".inc", 0
 
 .CODE
 
@@ -161,49 +171,66 @@ ClassifySourceFile PROC FRAME
     jmp     @@find_dot
 
 @@check_ext:
-    lea     rsi, [rsi + rbx]
+    lea     rsi, [rsi + rbx]              ; rsi now points at extension (incl. dot)
 
+    ; Compare extension against known source types
+    ; .asm -> SRC_KIND_MASM
     mov     rcx, rsi
-    lea     rdx, kwIs
+    lea     rdx, extAsm
     call    StrCompareIgnoreCase
     test    eax, eax
-    jz      @@is_src
+    jz      @@is_src_asm
 
+    ; .cpp / .cc / .cxx -> SRC_KIND_CPP
     mov     rcx, rsi
-    lea     rdx, kwHas
+    lea     rdx, extCpp
     call    StrCompareIgnoreCase
     test    eax, eax
-    jz      @@is_src
+    jz      @@is_src_cpp
 
+    ; .c -> SRC_KIND_CPP
     mov     rcx, rsi
-    lea     rdx, kwCauses
+    lea     rdx, extC
     call    StrCompareIgnoreCase
     test    eax, eax
-    jz      @@is_src
+    jz      @@is_src_cpp
 
+    ; .h / .hpp / .hxx -> SRC_KIND_HEADER
     mov     rcx, rsi
-    lea     rdx, kwNot
+    lea     rdx, extH
     call    StrCompareIgnoreCase
     test    eax, eax
-    jz      @@is_src
+    jz      @@is_src_header
 
+    ; .txt -> SRC_KIND_TEXT
     mov     rcx, rsi
-    lea     rdx, kwCall
+    lea     rdx, extTxt
     call    StrCompareIgnoreCase
     test    eax, eax
-    jz      @@is_src
+    jz      @@is_src_text
 
+    ; .inc -> SRC_KIND_HEADER
     mov     rcx, rsi
-    lea     rdx, kwInclude
+    lea     rdx, extInc
     call    StrCompareIgnoreCase
     test    eax, eax
-    jz      @@is_src
+    jz      @@is_src_header
 
 @@unknown:
     xor     eax, eax
     jmp     @@exit
-@@is_src:
+@@is_src_asm:
     mov     eax, SRC_KIND_MASM
+    jmp     @@exit
+@@is_src_cpp:
+    mov     eax, SRC_KIND_CPP
+    jmp     @@exit
+@@is_src_header:
+    mov     eax, SRC_KIND_HEADER
+    jmp     @@exit
+@@is_src_text:
+    mov     eax, SRC_KIND_TEXT
+    jmp     @@exit
 @@exit:
     add     rsp, 28h
     pop     rsi
@@ -1190,6 +1217,11 @@ IngestSingleFileW PROC FRAME
     test    eax, eax
     jle   @@free_buf_err
 
+    ; --- Diagnostic: UTF-8 conversion succeeded ---
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkUtf8Ok
+    call    PrintA
+
     dec     eax                          ; exclude NUL terminator
     mov     edx, eax                     ; byteLen
 
@@ -1200,6 +1232,12 @@ IngestSingleFileW PROC FRAME
     call    InternLexiconStr
     cmp     eax, -1
     je    @@free_buf_err
+
+    ; --- Diagnostic: lexicon interned ---
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkLexOk
+    call    PrintA
+
     mov     edi, eax                     ; path_lex_offset
 
     ; --- Compute SHA-256 of file content ---
@@ -1227,10 +1265,11 @@ IngestSingleFileW PROC FRAME
     mov     [rcx].PROVENANCE_REC.span_length, r12d
     mov     [rcx].PROVENANCE_REC.line_number, 1
     ; Copy SHA-256 from [rsp+38h] to prov.sha256
+    cld
     lea     rsi, [rsp + 38h]
     lea     rdi, [rcx].PROVENANCE_REC.sha256
-    mov     rcx, 8
-    rep     movsq
+    mov     rcx, 4
+    rep     movsd
     inc     [rbx].GENESIS_CTX.prov_count
 
     mov     r9d, [rbx].GENESIS_CTX.prov_count
@@ -1363,8 +1402,9 @@ Genesis_LearnSource PROC FRAME
     cmp     rcx, 250
     jl    @@copy_dir
 @@append_star:
-    mov     WORD PTR [rdi + rcx*2], '*'
-    mov     WORD PTR [rdi + rcx*2 + 2], 0
+    mov     WORD PTR [rdi + rcx*2], '\'
+    mov     WORD PTR [rdi + rcx*2 + 2], '*'
+    mov     WORD PTR [rdi + rcx*2 + 4], 0
 
     ; --- FindFirstFileW(searchPattern, &findData) ---
     mov     rcx, rdi                ; lpFileName
