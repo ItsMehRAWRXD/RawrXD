@@ -8389,6 +8389,11 @@ void Deep2Engine::unloadModel()
     // BP16 maps — never _aligned_free them. Release via FreeTensorData once.
     std::fprintf(stderr, "[LIFE] unloadModel BEGIN\n");
     std::fflush(stderr);
+    // Tear down package-backed residency before releasing model state.  The
+    // backend owns host reservations and decoder workers; leaving elastic
+    // residency alive after unload leaks those charges into the next request.
+    if (elasticResidency_ || physicalBackendOwner_)
+        enableElasticResidency(false);
     // Release the persistent admission reservation(s) held for loaded models so
     // the freed VRAM is available to subsequent admissions.
     for (auto& kv : modelReservationIds_)

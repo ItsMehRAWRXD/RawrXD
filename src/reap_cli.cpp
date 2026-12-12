@@ -3181,6 +3181,11 @@ static int reapSelfForward(int argc, char** argv) {
                                pkgRepeatedRequests, pkgPrefetched);
     uint64_t pkgPeakScratch = 0, pkgActiveTransient = 0, pkgPeakHost = 0;
     engine.getPackageResidencyTelemetry(pkgPeakScratch, pkgActiveTransient, pkgPeakHost);
+    // Capture lifecycle cleanup explicitly before the engine destructor. This
+    // makes orphaned package reservations observable in the native receipt.
+    engine.unloadModel();
+    uint64_t pkgPostScratch = 0, pkgPostTransient = 0, pkgPostHost = 0;
+    engine.getPackageResidencyTelemetry(pkgPostScratch, pkgPostTransient, pkgPostHost);
 
     // D01: GPU dispatch telemetry (zero when --gpu is not used).
     const auto &gpu = engine.gpuForwardCounters();
@@ -3222,6 +3227,11 @@ static int reapSelfForward(int argc, char** argv) {
               << ",\"pkg_peak_scratch_bytes\":" << pkgPeakScratch
               << ",\"pkg_active_transient_bytes\":" << pkgActiveTransient
               << ",\"pkg_peak_host_reservation_bytes\":" << pkgPeakHost
+              << ",\"pkg_post_unload_scratch_bytes\":" << pkgPostScratch
+              << ",\"pkg_post_unload_transient_bytes\":" << pkgPostTransient
+              << ",\"pkg_post_unload_host_reservation_bytes\":" << pkgPostHost
+              << ",\"pkg_post_unload_orphans\":"
+              << ((pkgPostTransient || pkgPostHost) ? "true" : "false")
               << ",\"gpu_op_submits\":" << gpuSubmits
               << ",\"gpu_q4k_ops\":" << gpuQ4k
               << ",\"gpu_q6k_ops\":" << gpuQ6k
