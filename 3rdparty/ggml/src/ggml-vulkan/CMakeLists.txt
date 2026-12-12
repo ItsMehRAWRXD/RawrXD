@@ -146,6 +146,23 @@ if (Vulkan_FOUND)
         message(STATUS "vulkan-shaders-gen toolchain file: ${HOST_CMAKE_TOOLCHAIN_FILE}")
     endif()
 
+    # ExternalProject configures a fresh CMake instance.  With the Visual
+    # Studio generator that nested instance does not reliably inherit the
+    # parent developer-environment compiler discovery, so propagate the
+    # resolved host tools when the parent has them.
+    if (CMAKE_C_COMPILER)
+        list(APPEND VULKAN_SHADER_GEN_CMAKE_ARGS
+             "-DCMAKE_C_COMPILER:FILEPATH=${CMAKE_C_COMPILER}")
+    endif()
+    if (CMAKE_CXX_COMPILER)
+        list(APPEND VULKAN_SHADER_GEN_CMAKE_ARGS
+             "-DCMAKE_CXX_COMPILER:FILEPATH=${CMAKE_CXX_COMPILER}")
+    endif()
+    if (CMAKE_MAKE_PROGRAM)
+        list(APPEND VULKAN_SHADER_GEN_CMAKE_ARGS
+             "-DCMAKE_MAKE_PROGRAM:FILEPATH=${CMAKE_MAKE_PROGRAM}")
+    endif()
+
     ExternalProject_Add(
         vulkan-shaders-gen
         SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/vulkan-shaders
