@@ -172,6 +172,18 @@ int main() {
     printf("ML10 repeated cross-object links: %s\n", repeat_failures == 0 ? "PASS (1000/1000)" : "FAIL");
     if (repeat_failures != 0) failures++;
 
+    // ML11: invalid arguments must fail closed with error code 1.
+    int64_t null_sources = RawrNativeLinkMultiObjectToPe64(
+        nullptr, lens1, 1, peBuf.data(), peBuf.size());
+    int64_t zero_objects = RawrNativeLinkMultiObjectToPe64(
+        sources1, lens1, 0, peBuf.data(), peBuf.size());
+    int64_t null_output = RawrNativeLinkMultiObjectToPe64(
+        sources1, lens1, 1, nullptr, peBuf.size());
+    printf("ML11 invalid arguments: null_sources=%lld zero_objects=%lld null_output=%lld error=%d\n",
+           (long long)null_sources, (long long)zero_objects,
+           (long long)null_output, g_LinkErrorCode);
+    if (null_sources != 0 || zero_objects != 0 || null_output != 0 || g_LinkErrorCode != 1) failures++;
+
     printf("\n========================================\n");
     printf("HL01-HL15 Summary\n");
     printf("========================================\n");
