@@ -46,7 +46,7 @@ static void usage() {
                  "rawr-reap selfcontained <manifest.reap.json> --output <pkg.reapsc> [--block <MiB>]\n"
                  "rawr-reap selfcontained-read-range <pkg.reapsc> <logical-offset> <bytes>\n"
                  "rawr-reap reapself <pkg.reapsc>\n"
-                 "rawr-reap reapself forward <pkg.reapsc> --tokens N [--prompt <text>]\n"
+                 "rawr-reap reapself forward <pkg.reapsc> --tokens N [--prompt <text>] [--greedy]\n"
                  "rawr-reap plan <first-shard.gguf> --size <B|MB|GB|TB>\n"
                  "rawr-reap budget <first-shard.gguf> --size <B|MB|GB|TB> [--q4k-to-q2k]\n"
                  "rawr-reap topology <first-shard.gguf> [--output <topology.json>]\n"
@@ -2966,6 +2966,7 @@ static int reapSelfForward(int argc, char** argv) {
     uint32_t maxTokens = 1;
     std::string prompt = "The meaning of life is";
     bool useGpu = false;
+    bool greedy = false;
     for (int i = 4; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--tokens" && i + 1 < argc) {
@@ -2979,6 +2980,8 @@ static int reapSelfForward(int argc, char** argv) {
             prompt = argv[++i];
         } else if (arg == "--gpu") {
             useGpu = true;
+        } else if (arg == "--greedy") {
+            greedy = true;
         } else {
             std::cerr << "REAPSELF_FORWARD_UNKNOWN_OPTION: " << arg << "\n"; return 2;
         }
@@ -3001,6 +3004,9 @@ static int reapSelfForward(int argc, char** argv) {
     if (!engine.loadModel(pkg)) {
         std::cerr << "REAPSELF_FORWARD_LOAD_FAILED\n"; return 4;
     }
+
+    if (greedy)
+        _putenv_s("RAWRXD_GREEDY", "1");
 
     // BC03: size the package block cache to the model's decoded working set so
     // sustained generation does not re-decode the whole model every token. Set
