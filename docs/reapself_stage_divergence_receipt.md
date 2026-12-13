@@ -1,0 +1,40 @@
+# REAPSELF first-token stage divergence receipt
+
+This receipt records the deterministic comparison performed against the exact
+Gemma fixture and the package-only runtime. It is intentionally fail-closed:
+the result identifies a correctness defect and does not certify parity.
+
+## Provenance
+
+- Reference GGUF: `F:\rawrxd\gemma3-1b-Q2_K.gguf`
+- Candidate package: `E:\reap_build\gate04\gemma3.lossless.reapsc`
+- Executable: `E:\rb\co4\bin-msvc\Release\rawr-reap.exe`
+- Prompt: `Hello`
+- Generation: one token, greedy, temperature 0, top-p 1, top-k 1
+- Comparator: `tools/compare_stage_dumps.ps1`
+- Tolerance: `1e-5`
+
+## Result
+
+| Stage | First divergent element | Max absolute delta | RMSE | Nonfinite pairs |
+| --- | ---: | ---: | ---: | ---: |
+| `PROMPT_EMBED` | none | 0 | 0 | 0 |
+| `ATTN_NORM_0` | none | 0 | 0 | 0 |
+| `Q_PRE_ROPE_0` | 0 | 105.49263763427734 | 18.71325251120055 | 0 |
+| `K_PRE_ROPE_0` | 0 | 95.21039104461670 | 30.12229826161884 | 0 |
+| `V_0` | none | 0.00000667572021484375 | 0.000001614313650751832 | 0 |
+| `Q_POST_ROPE_0` | 0 | 57.66631079372019 | 8.483416912403761 | 0 |
+| `K_POST_ROPE_0` | 0 | 41.14770664274693 | 10.41420336889103 | 0 |
+| `ATTN_PRE_O_0` | none | 0.00000667572021484375 | 0.000001614313650751832 | 0 |
+
+**First divergent stage:** `Q_PRE_ROPE_0`.
+
+The package trace additionally reports a large `ATTN_OUT` magnitude during the
+same first-token run. That is a downstream symptom and is not treated as the
+causal boundary by this receipt.
+
+## Disposition
+
+`DIVERGENCE_FOUND` — correctness remains open. No token-count milestone is
+promoted by this receipt. The next implementation must inspect the Q/K
+projection path and reproduce parity at `Q_PRE_ROPE_0` before claiming a fix.
