@@ -1090,8 +1090,10 @@ bool Deep2Engine::forwardLayerGpuResident(
                 // admit() returns a retained reservation (refcount>=1); the
                 // request drops it in CompleteBeaconismBids() after the fence.
                 Deep2::Beaconism::BlockId bid{0, wt.fileOffset};
+                uint64_t beaconismGeneration = 0;
                 const int adm = beaconism_
-                    ? beaconism_->admit(bid, wt.sizeBytes, static_cast<int>(slot))
+                    ? beaconism_->admit(bid, wt.sizeBytes, static_cast<int>(slot),
+                                        &beaconismGeneration)
                     : 0;
                 if (gpuForwardTraceEnabled()) {
                     char stage[96];
@@ -1125,7 +1127,8 @@ bool Deep2Engine::forwardLayerGpuResident(
                     auto markPending = [&]() {
                         if (beaconism_) {
                             beaconism_->setPending(bid, true);
-                            pendingBeaconismBids_.push_back(bid);
+                            pendingBeaconismBids_.push_back(
+                                PendingBeaconismBid{bid, beaconismGeneration});
                         }
                     };
                     // Universal tiled streaming (opt-in): reconstruct + dispatch
