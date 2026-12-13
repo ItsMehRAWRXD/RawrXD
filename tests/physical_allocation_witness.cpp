@@ -1,4 +1,5 @@
 #include "vulkan_compute.h"
+#include "reap/ReapMemoryBudget.hpp"
 
 #include <cstdint>
 #include <iostream>
@@ -11,6 +12,38 @@ constexpr size_t kProbeBytes = 1u << 20;
 }
 
 int main() {
+    RawrXD::Reap::ReapMemoryBudget ownership(4096);
+    RawrXD::Reap::ReapAllocationTicket ownershipTicket{};
+    if (!ownership.reserve(1024, RawrXD::Reap::ReapMemoryDomain::GPU,
+                           RawrXD::Reap::ReapAllocationClass::Shared,
+                           ownershipTicket) || !ownership.commit(ownershipTicket)) {
+        std::cerr << "OC07_LEDGER_SETUP_FAILED\n";
+        return 1;
+    }
+    if (ownership.retireAfterFence(ownershipTicket,
+            RawrXD::Reap::ReapFenceOutcome::Timeout, true) ||
+        ownership.retireAfterFence(ownershipTicket,
+            RawrXD::Reap::ReapFenceOutcome::DeviceLost, true)) {
+        std::cerr << "OC07_PREMATURE_RETIREMENT\n";
+        return 1;
+    }
+    auto held = ownership.snapshot();
+    if (held.gpu_resident_bytes != 1024) {
+        std::cerr << "OC09_CHARGE_NOT_HELD\n";
+        return 1;
+    }
+    if (!ownership.retireAfterFence(ownershipTicket,
+            RawrXD::Reap::ReapFenceOutcome::Complete, true) ||
+        ownership.retire(ownershipTicket) ||
+        ownership.snapshot().gpu_resident_bytes != 0) {
+        std::cerr << "OC11_RETIREMENT_CONTRACT_FAILED\n";
+        return 1;
+    }
+    std::cout << "OC07_TIMEOUT_HOLDS_CHARGE=1\n"
+              << "OC08_DEVICE_LOSS_HOLDS_CHARGE=1\n"
+              << "OC10_COMPLETION_RETIREMENT=1\n"
+              << "OC11_DUPLICATE_RETIREMENT_REJECTED=1\n";
+
     const auto devices = Deep2::VulkanCompute::EnumeratePhysicalDevices();
     std::cout << "PH07_DEVICE_COUNT=" << devices.size() << '\n';
     if (devices.size() < 2) {
