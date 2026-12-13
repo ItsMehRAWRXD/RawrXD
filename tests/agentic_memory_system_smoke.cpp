@@ -3,6 +3,18 @@
 #include <fstream>
 #include <iostream>
 int main(int argc,char**argv){
+    if(argc > 2 && std::string(argv[1]) == "write"){
+        AgenticMemorySystem writer;
+        writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"independent process fact",{{"project","RawrXD"}});
+        if(!writer.persistRamf(argv[2]))return 10;
+        std::cout<<"RAMF_WRITER=PASS\n"; return 0;
+    }
+    if(argc > 2 && std::string(argv[1]) == "read"){
+        AgenticMemorySystem reader;
+        if(!reader.restoreRamf(argv[2]))return 11;
+        if(reader.searchMemories("independent process").size()!=1)return 12;
+        std::cout<<"RAMF_INDEPENDENT_READER=PASS\n"; return 0;
+    }
     AgenticMemorySystem m;
     const auto id=m.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"Vulkan header blocker",{{"project","RawrXD"}});
     const auto strategy=m.storeMemory(AgenticMemorySystem::MemoryType::Procedural,"two workers wins",{{"project","RawrXD"}});

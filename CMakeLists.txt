@@ -6235,6 +6235,10 @@ if(BUILD_TESTING)
     target_sources(agentic_memory_system_smoke PRIVATE src/agentic_memory_system.cpp)
     target_compile_features(agentic_memory_system_smoke PRIVATE cxx_std_17)
     add_test(NAME agentic_memory_system_smoke COMMAND agentic_memory_system_smoke)
+    add_test(NAME agentic_memory_system_writer COMMAND agentic_memory_system_smoke write "${CMAKE_CURRENT_BINARY_DIR}/independent_process.ramf")
+    add_test(NAME agentic_memory_system_reader COMMAND agentic_memory_system_smoke read "${CMAKE_CURRENT_BINARY_DIR}/independent_process.ramf")
+    set_tests_properties(agentic_memory_system_writer PROPERTIES FIXTURES_SETUP agentic_memory_ramf)
+    set_tests_properties(agentic_memory_system_reader PROPERTIES FIXTURES_REQUIRED agentic_memory_ramf)
 endif()
 target_include_directories(rawrxd_agentic_backend PUBLIC
     ${CMAKE_SOURCE_DIR}/src
