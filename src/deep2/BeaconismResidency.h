@@ -57,11 +57,14 @@ struct ResidentEntry {
     std::list<BlockId>::iterator lru;
     uint64_t generation = 0;
     std::optional<RawrXD::Reap::ReapAllocationTicket> aggregateTicket;
+    bool physicalReleased = false;
 };
 
 class ResidencyScheduler {
 public:
     using AggregatePhysicalAdmission =
+        std::function<bool(const RawrXD::Reap::ReapAllocationTicket&)>;
+    using AggregatePhysicalRelease =
         std::function<bool(const RawrXD::Reap::ReapAllocationTicket&)>;
 
     // The callback is invoked after shared-budget reservation and before the
@@ -71,6 +74,25 @@ public:
     void bindAggregatePhysicalAdmission(AggregatePhysicalAdmission callback) {
         std::lock_guard<std::mutex> lk(mu_);
         aggregatePhysicalAdmission_ = std::move(callback);
+    }
+    void bindAggregatePhysicalRelease(AggregatePhysicalRelease callback) {
+        std::lock_guard<std::mutex> lk(mu_);
+        aggregatePhysicalRelease_ = std::move(callback);
+    }
+
+    // The physical owner must acknowledge release for the exact residency
+    // generation before any eviction path can retire its aggregate charge.
+    bool releasePhysical(const BlockId& id, uint64_t generation) {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = resident_.find(id);
+        if (it == resident_.end() || !generation || it->second.generation != generation ||
+            it->second.refcount || it->second.pending || it->second.physicalReleased)
+            return false;
+        if (aggregatePhysicalRelease_ &&
+            (!it->second.aggregateTicket || !aggregatePhysicalRelease_(*it->second.aggregateTicket)))
+            return false;
+        it->second.physicalReleased = true;
+        return true;
     }
 
     bool bindAggregateBudget(RawrXD::Reap::ReapMemoryBudget* budget) {
@@ -143,6 +165,7 @@ public:
         auto it = resident_.find(id);
         if (it == resident_.end()) { history_.erase(id); return true; }
         if (it->second.refcount || it->second.pending) return false;
+        if (aggregatePhysicalRelease_ && !it->second.physicalReleased) return false;
         if (it->second.device < -1 || (it->second.device >= 0 &&
             static_cast<size_t>(it->second.device) >= devices_.size())) return false;
         auto& slot = it->second.device == -1 ? hostBudget_ : devices_[it->second.device];
@@ -214,7 +237,7 @@ public:
         try {
             const auto added = resident_.emplace(id, ResidentEntry{id, bytes, 1, nextClock,
                                     1, false, dev, lru_.begin(), nextGeneration,
-                                    std::move(aggregateTicket)});
+                                    std::move(aggregateTicket), false});
             if (!added.second) {
                 if (aggregateBudget_ && aggregateTicket) {
                     (void)aggregateBudget_->retire(*aggregateTicket);
@@ -309,6 +332,7 @@ public:
            (!generation||generation!=it->second.generation)||it->second.pending)return false;
         auto& e=it->second;
         if(e.refcount==1){
+            if (aggregatePhysicalRelease_ && !e.physicalReleased) return false;
             if(e.bytes>hostBudget_.ramUsed)return false;
             hostBudget_.ramUsed-=e.bytes;lru_.erase(e.lru);history_.erase(id);
             retireAggregateLocked(e);
@@ -434,6 +458,7 @@ public:
         auto& e = it->second;
         if (e.generation != generation || e.refcount || e.pending ||
             elapsedEpochs < e.hits) return false;
+        if (aggregatePhysicalRelease_ && !e.physicalReleased) return false;
         if (e.device < -1 || (e.device >= 0 &&
             static_cast<size_t>(e.device) >= devices_.size())) return false;
         auto& slot = e.device == -1 ? hostBudget_ : devices_[e.device];
@@ -547,6 +572,7 @@ public:
             if (it == resident_.end() || !f.generation ||
                 it->second.generation != f.generation ||
                 it->second.refcount || it->second.pending) return false;
+            if (aggregatePhysicalRelease_ && !it->second.physicalReleased) return false;
             const auto& entry = it->second;
             if (entry.device < -1 ||
                 (entry.device >= 0 && static_cast<size_t>(entry.device) >= devices_.size()))
@@ -759,7 +785,8 @@ private:
     void evictLocked(size_t need, int device) {
         for (auto it = lru_.rbegin(); it != lru_.rend() && need > 0; ) {
             auto rit = resident_.find(*it);
-            if (rit != resident_.end() && rit->second.device == device && rit->second.refcount == 0 && !rit->second.pending) {
+                if (rit != resident_.end() && rit->second.device == device && rit->second.refcount == 0 && !rit->second.pending &&
+                    (!aggregatePhysicalRelease_ || rit->second.physicalReleased)) {
                 auto& slot = (rit->second.device == -1) ? hostBudget_ : devices_[rit->second.device];
                 // Corrupted accounting must never wrap to a huge resident
                 // allocation and falsely authorize the next GPU/host demand.
@@ -809,6 +836,7 @@ private:
     mutable std::mutex mu_;
     RawrXD::Reap::ReapMemoryBudget* aggregateBudget_ = nullptr;
     AggregatePhysicalAdmission aggregatePhysicalAdmission_;
+    AggregatePhysicalRelease aggregatePhysicalRelease_;
     std::vector<DeviceBudget> devices_;
     DeviceBudget hostBudget_{"host", 0, 0};
     std::unordered_map<BlockId, ResidentEntry, BlockIdHash> resident_;
