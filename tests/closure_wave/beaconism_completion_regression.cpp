@@ -63,13 +63,13 @@ int main() {
     uint64_t receipt=0;
     check(mixed.admit(a,4096,-1,&receipt,true)==-1&&receipt!=0,"host-only admission returns generation");
     check(receipt==mixed.locate(a).generation,"receipt matches retained generation");
-    uint64_t rejected=123;
-    check(mixed.admit(b,1,-1,&rejected,true)==-2&&rejected==0,"host exhaustion never spills to GPU");
+    uint64_t rejectedGenerationHost=123;
+    check(mixed.admit(b,1,-1,&rejectedGenerationHost,true)==-2&&rejectedGenerationHost==0,"host exhaustion never spills to GPU");
     size_t gpuBytes=99;
     check(mixed.deviceResidentBytes(0,gpuBytes)&&gpuBytes==0,"GPU remains uncharged");
     check(mixed.releaseTemporaryHost(a,receipt),"host-only retirement");
     check(mixed.admit(b,4096,0)==0,"normal GPU admission remains available");
-    check(mixed.admit(b,4096,-1,&rejected,true)==-2&&rejected==0,"host-only cannot retain GPU identity");
+    check(mixed.admit(b,4096,-1,&rejectedGenerationHost,true)==-2&&rejectedGenerationHost==0,"host-only cannot retain GPU identity");
     mixed.releaseGeneration(b,mixed.locate(b).generation);
     ResidencyScheduler concurrent;
     check(concurrent.configureHostBudget(256),"concurrent reservation budget");
@@ -236,10 +236,10 @@ int main() {
           "pressure reclaim reconciles exact host accounting");
     check(!pressure.locate(idleA).found&&!pressure.locate(idleB).found,
           "reclaimed idle generations not observable");
-    const BlockId rejected{66,4};
-    uint64_t rejectedGeneration=999;
-    check(pressure.admit(rejected,1,-1,&rejectedGeneration,true)==-2 &&
-          rejectedGeneration==0 && pressure.hostResidentBytes()==128,
+    const BlockId pressureRejected{66,4};
+    uint64_t pressureRejectedGeneration=999;
+    check(pressure.admit(pressureRejected,1,-1,&pressureRejectedGeneration,true)==-2 &&
+          pressureRejectedGeneration==0 && pressure.hostResidentBytes()==128,
           "pinned demand cannot overcommit host RAM");
     check(pressure.releaseTemporaryHost(mandatory,mg),
           "retire mandatory reservation after demand");
