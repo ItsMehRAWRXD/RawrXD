@@ -3,13 +3,18 @@ param(
     [string]$SourceRoot = 'F:\OllamaModels',
     [string]$DestinationRoot = 'D:\OllamaModels2\reap-artifacts',
     [string]$RawrReap = 'D:\OllamaModels2\certification-build-cpu2\bin-msvc\Release\rawr-reap.exe',
-    [UInt64]$TargetBytes = 17179869184,
+    # No implicit model-size budget: callers must select the artifact target.
+    # The former 16 GiB value remains supported when passed explicitly.
+    [UInt64]$TargetBytes = 0,
     [UInt32]$ActiveExperts = 4,
     [switch]$ExperimentalOffline,
     [switch]$InventoryOnly
 )
 
 $ErrorActionPreference = 'Stop'
+if ($TargetBytes -eq 0) {
+    throw 'TargetBytes is required; pass the intended artifact budget explicitly (for example 17179869184 for the legacy 16 GiB profile).'
+}
 New-Item -ItemType Directory -Force -Path $DestinationRoot | Out-Null
 $receiptDir = Join-Path $DestinationRoot 'receipts'
 New-Item -ItemType Directory -Force -Path $receiptDir | Out-Null
