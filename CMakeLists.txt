@@ -7358,6 +7358,21 @@ endif()
 add_test(NAME reap_memory_budget_regression COMMAND reap_memory_budget_regression)
 set_tests_properties(reap_memory_budget_regression PROPERTIES TIMEOUT 30)
 
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/gpu_fence_ownership_regression.cpp")
+    add_executable(gpu_fence_ownership_regression
+        tests/gpu_fence_ownership_regression.cpp
+        src/gpu/vulkan_fence_guard.cpp)
+    target_include_directories(gpu_fence_ownership_regression PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(gpu_fence_ownership_regression PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(gpu_fence_ownership_regression PRIVATE /EHsc)
+    endif()
+    add_test(NAME gpu_fence_ownership_regression
+             COMMAND gpu_fence_ownership_regression)
+    set_tests_properties(gpu_fence_ownership_regression PROPERTIES TIMEOUT 30)
+endif()
+
 # REAP inventory/planning and guarded candidate-rewrite surface.  The writer
 # remains fail-closed behind the independent evidence gates and explicit
 # authorization; source shards are never overwritten.
