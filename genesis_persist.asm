@@ -1072,8 +1072,12 @@ load_bad:
     mov     eax, GEN_ERR_ARGS
 
 load_close_cleanup:
+    ; Validation status is live in EAX.  CloseHandle is a Win32 call and may
+    ; overwrite it, so preserve the failure before releasing the handle.
+    mov     DWORD PTR [rsp + 0160h], eax
     mov     rcx, [rsp + 0140h]
     call    CloseHandle
+    mov     eax, DWORD PTR [rsp + 0160h]
 
 load_done:
     ; Preserve the loader result across cleanup Win32 calls.
