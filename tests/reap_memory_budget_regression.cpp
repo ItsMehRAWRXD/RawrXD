@@ -10,8 +10,14 @@ int main() {
     ReapAllocationTicket denied{};
     assert(!budget.reserve(1, ReapMemoryDomain::Host, ReapAllocationClass::KV, denied));
     assert(budget.commit(host));
+    assert(!budget.commit(host));
     assert(budget.cancel(gpu));
+    assert(!budget.cancel(gpu));
     assert(budget.retire(host));
+    assert(!budget.retire(host));
+    ReapAllocationTicket forged = host;
+    forged.charged_bytes = 1;
+    assert(!budget.retire(forged));
     assert(budget.validate());
     const auto s = budget.snapshot();
     assert(s.hard_limit_bytes == 1000 && s.peak_admitted_bytes == 1000);
