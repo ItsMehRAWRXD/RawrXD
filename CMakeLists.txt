@@ -6228,6 +6228,14 @@ add_library(rawrxd_agentic_backend STATIC
     src/agentic/RawrLiveTools.cpp
     src/backend/ollama_client.cpp
 )
+
+if(BUILD_TESTING)
+    add_executable(agentic_memory_system_smoke tests/agentic_memory_system_smoke.cpp)
+    target_include_directories(agentic_memory_system_smoke PRIVATE "${CMAKE_SOURCE_DIR}/include")
+    target_sources(agentic_memory_system_smoke PRIVATE src/agentic_memory_system.cpp)
+    target_compile_features(agentic_memory_system_smoke PRIVATE cxx_std_17)
+    add_test(NAME agentic_memory_system_smoke COMMAND agentic_memory_system_smoke)
+endif()
 target_include_directories(rawrxd_agentic_backend PUBLIC
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/include
