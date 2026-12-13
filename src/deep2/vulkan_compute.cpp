@@ -1624,6 +1624,7 @@ bool VulkanCompute::createBuffer(
     out.allocationSize = mr.size;
     out.memoryFlags = required;
     out.id = nextBufferId_++;
+    out.residencyGeneration = deviceGeneration_;
     if (budgetEnabled) {
         if (!physicalBudget.commit(physicalTicket)) {
             destroyBuffer(out);
@@ -1645,6 +1646,14 @@ bool VulkanCompute::createBuffer(
     }
 
 void VulkanCompute::destroyBuffer(DeviceBuf& b) {
+    // Timed-out or lost submissions retain physical ownership in the existing
+    // deferred reclaim queue until a safe completion/teardown proof exists.
+    if (b.memory && OneShotBlocked() && device_) {
+        std::lock_guard<std::mutex> lk(assemblyReclaimMu_);
+        pendingDeviceBufferFrees_.push_back(b);
+        b = {};
+        return;
+    }
     RawrXD::Reap::ReapAllocationTicket ticket = b.physicalBudgetTicket;
     const bool budgetCharged = b.physicalBudgetCharged;
     if (b.memory) {
