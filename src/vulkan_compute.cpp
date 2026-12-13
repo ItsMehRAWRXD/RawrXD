@@ -607,6 +607,15 @@ bool VulkanCompute::AllocateBuffer(size_t size, VkBuffer& buffer, VkDeviceMemory
     alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     alloc_info.allocationSize = mem_requirements.size;
     alloc_info.memoryTypeIndex = FindMemoryType(mem_requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    RawrXD::Reap::ReapAllocationTicket ticket{};
+    if (!ReservePhysicalAllocation(static_cast<uint64_t>(mem_requirements.size),
+                                   RawrXD::Reap::ReapAllocationClass::Shared, ticket)) {
+        vkDestroyBuffer(device_, buffer, nullptr);
+        buffer = nullptr;
+        std::cerr << "REAP budget rejected Vulkan allocation of "
+                  << mem_requirements.size << " bytes\n";
+        return false;
+    }
 
     if (std::getenv("RR_VULKAN_ALLOC_TRACE")) {
         std::fprintf(stderr,
@@ -619,13 +628,38 @@ bool VulkanCompute::AllocateBuffer(size_t size, VkBuffer& buffer, VkDeviceMemory
     }
 
     if (vkAllocateMemory(device_, &alloc_info, nullptr, &memory) != VK_SUCCESS) {
+        physical_budget_.cancel(ticket);
         std::cerr << "Failed to allocate memory" << std::endl;
         vkDestroyBuffer(device_, buffer, nullptr);
         return false;
     }
 
-    vkBindBufferMemory(device_, buffer, memory, 0);
+    if (vkBindBufferMemory(device_, buffer, memory, 0) != VK_SUCCESS) {
+        vkFreeMemory(device_, memory, nullptr);
+        physical_budget_.cancel(ticket);
+        vkDestroyBuffer(device_, buffer, nullptr);
+        buffer = nullptr;
+        memory = nullptr;
+        return false;
+    }
+    physical_budget_.commit(ticket);
+    physical_allocations_.emplace(memory, ticket);
     return true;
+}
+
+bool VulkanCompute::ReservePhysicalAllocation(
+    uint64_t bytes, RawrXD::Reap::ReapAllocationClass allocation_class,
+    RawrXD::Reap::ReapAllocationTicket& ticket) {
+    return physical_budget_.reserve(bytes, RawrXD::Reap::ReapMemoryDomain::GPU,
+                                    allocation_class, ticket);
+}
+
+void VulkanCompute::RetirePhysicalAllocation(VkDeviceMemory memory) noexcept {
+    if (!memory) return;
+    auto it = physical_allocations_.find(memory);
+    if (it == physical_allocations_.end()) return;
+    physical_budget_.retire(it->second);
+    physical_allocations_.erase(it);
 }
 
 // ==================== STAGING BUFFER HELPER ====================
@@ -650,13 +684,31 @@ bool VulkanCompute::CreateStagingBuffer(size_t size, VkBuffer& buffer, VkDeviceM
     alloc_info.memoryTypeIndex = FindMemoryType(mem_requirements.memoryTypeBits,
                                               VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
+    RawrXD::Reap::ReapAllocationTicket ticket{};
+    if (!ReservePhysicalAllocation(static_cast<uint64_t>(mem_requirements.size),
+                                   RawrXD::Reap::ReapAllocationClass::Staging, ticket)) {
+        vkDestroyBuffer(device_, buffer, nullptr);
+        buffer = nullptr;
+        return false;
+    }
+
     if (vkAllocateMemory(device_, &alloc_info, nullptr, &memory) != VK_SUCCESS) {
+        physical_budget_.cancel(ticket);
         std::cerr << "Failed to allocate staging memory" << std::endl;
         vkDestroyBuffer(device_, buffer, nullptr);
         return false;
     }
 
-    vkBindBufferMemory(device_, buffer, memory, 0);
+    if (vkBindBufferMemory(device_, buffer, memory, 0) != VK_SUCCESS) {
+        vkFreeMemory(device_, memory, nullptr);
+        physical_budget_.cancel(ticket);
+        vkDestroyBuffer(device_, buffer, nullptr);
+        buffer = nullptr;
+        memory = nullptr;
+        return false;
+    }
+    physical_budget_.commit(ticket);
+    physical_allocations_.emplace(memory, ticket);
     return true;
 }
 // ==================== END STAGING BUFFER HELPER ====================
@@ -4999,9 +5051,18 @@ void VulkanCompute::Cleanup() {
             }
             if (memory) {
                 vkFreeMemory(device_, memory, nullptr);
+                RetirePhysicalAllocation(memory);
             }
         }
         allocated_buffers_.clear();
+
+        // Any allocation not owned by the general buffer vector (staging,
+        // KV, or a fast-path pool) is retired only at this final physical
+        // teardown boundary.  This preserves charges through in-flight work
+        // and prevents stale reservations surviving device destruction.
+        for (const auto& entry : physical_allocations_)
+            physical_budget_.retire(entry.second);
+        physical_allocations_.clear();
         
         // Clean up uploaded tensors
         ReleaseTensors();

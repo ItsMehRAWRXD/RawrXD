@@ -9,6 +9,7 @@
 #include <mutex>
 #include <queue>
 #include <vulkan/vulkan.h>
+#include "reap/ReapMemoryBudget.hpp"
 
 // GPU compute optional - CPU inference always works
 // Vulkan is enabled if system supports it, otherwise CPU fallback
@@ -598,6 +599,10 @@ private:
     std::unordered_map<std::string, ComputeShader> shaders_;
     std::vector<VulkanTensor> uploaded_tensors_;
     std::vector<std::pair<VkBuffer, VkDeviceMemory>> allocated_buffers_;
+    RawrXD::Reap::ReapMemoryBudget physical_budget_{
+        RawrXD::Reap::kDefaultReapRuntimeBudgetBytes};
+    std::unordered_map<VkDeviceMemory, RawrXD::Reap::ReapAllocationTicket>
+        physical_allocations_;
     std::unordered_map<std::string, VkDescriptorSetLayout> descriptor_layouts_;
     
     // Helper methods for command buffer pool management
@@ -610,4 +615,8 @@ private:
     
     // Helper for creating staging buffers (reduces code duplication)
     bool CreateStagingBuffer(size_t size, VkBuffer& buffer, VkDeviceMemory& memory);
+    bool ReservePhysicalAllocation(uint64_t bytes,
+                                   RawrXD::Reap::ReapAllocationClass allocation_class,
+                                   RawrXD::Reap::ReapAllocationTicket& ticket);
+    void RetirePhysicalAllocation(VkDeviceMemory memory) noexcept;
 };
