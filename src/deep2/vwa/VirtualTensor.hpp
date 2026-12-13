@@ -107,7 +107,10 @@ struct VirtualTensor {
     }
 
     bool CanEvict() const noexcept {
-        return !pinned.load() && refCount.load() == 0 &&
+        // A transfer in flight owns the physical bytes even when no compute
+        // lease is currently held. Evicting that mapping would invalidate the
+        // backend submission before its completion fence retires ownership.
+        return !pinned.load() && !inFlight.load() && refCount.load() == 0 &&
                tier.load() != ResidencyTier::Cold;
     }
 };

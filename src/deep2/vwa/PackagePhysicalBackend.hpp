@@ -46,8 +46,9 @@ public:
     // Single logical package space: `shard` is ignored; `off` is the absolute
     // tensor-data offset.  Resolved via the bounded streaming reader.
     bool Read(uint32_t shard, uint64_t off, uint64_t n, void* dst) override {
-        (void)shard;
-        if (!open_) return false;
+        // A REAPSC package exposes one logical tensor-data address space.
+        // Reject foreign shards instead of silently reading unrelated bytes.
+        if (!open_ || shard != 0) return false;
         // BOT12-R R05/R06: one-shot runtime caller capture at the physical
         // acquisition boundary. The return address is symbolized offline
         // against the executable PDB (addr2line / llvm-symbolizer) to identify
@@ -155,12 +156,12 @@ public:
     bool HasNativeDeviceAcquisition() const override { return open_; }
     // BOT12 DL01: assemble [off,off+n) into one contiguous device lease.
     bool ReadDevice(uint32_t shard, uint64_t off, uint64_t n, int& leaseOut) override {
-        (void)shard;
+        if (shard != 0) return false;
         return ReadDevice(off, n, leaseOut);
     }
     bool ReadDeviceSpans(uint32_t shard, uint64_t off, uint64_t n,
                          std::vector<IPhysicalBackend::DeviceSpan>& spans) override {
-        (void)shard;
+        if (shard != 0) return false;
         // Preserve caller-owned leases.  The reader's range API is
         // intentionally fail-closed for a non-empty output vector; mirror
         // that contract here instead of clearing spans and silently

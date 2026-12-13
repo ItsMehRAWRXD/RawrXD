@@ -7358,6 +7358,15 @@ endif()
 add_test(NAME reap_memory_budget_regression COMMAND reap_memory_budget_regression)
 set_tests_properties(reap_memory_budget_regression PROPERTIES TIMEOUT 30)
 
+add_executable(backend_ownership_regression tests/backend_ownership_regression.cpp)
+target_include_directories(backend_ownership_regression PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_compile_features(backend_ownership_regression PRIVATE cxx_std_17)
+if(MSVC)
+    target_compile_options(backend_ownership_regression PRIVATE /EHsc)
+endif()
+add_test(NAME backend_ownership_regression COMMAND backend_ownership_regression)
+set_tests_properties(backend_ownership_regression PROPERTIES TIMEOUT 30)
+
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/gpu_fence_ownership_regression.cpp")
     add_executable(gpu_fence_ownership_regression
         tests/gpu_fence_ownership_regression.cpp
