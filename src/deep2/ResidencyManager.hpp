@@ -168,7 +168,8 @@ public:
     // Register a file-backed tensor. The open read-only stream is retained
     // until shutdown; the caller must not modify its backing file.
     bool RegisterFileTensor(const std::string& name, const std::string& path,
-                            size_t fileOffset, size_t tensorBytes, uint32_t shardId = 0);
+                            size_t fileOffset, size_t tensorBytes, uint32_t shardId = 0,
+                            uint64_t logicalExtent = 0);
 
     // Remove an unpinned descriptor and its resident allocation, if any.
     bool UnregisterTensor(const std::string& name);
