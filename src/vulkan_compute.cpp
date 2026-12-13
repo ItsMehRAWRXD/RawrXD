@@ -654,6 +654,28 @@ bool VulkanCompute::ReservePhysicalAllocation(
                                     allocation_class, ticket);
 }
 
+bool VulkanCompute::ReserveExternalVulkanAllocation(
+    uint64_t bytes, RawrXD::Reap::ReapAllocationClass allocation_class,
+    RawrXD::Reap::ReapAllocationTicket& ticket) {
+    return ReservePhysicalAllocation(bytes, allocation_class, ticket);
+}
+
+bool VulkanCompute::CommitExternalVulkanAllocation(
+    VkDeviceMemory memory, const RawrXD::Reap::ReapAllocationTicket& ticket) {
+    if (!physical_budget_.commit(ticket)) return false;
+    physical_allocations_[memory] = ticket;
+    return true;
+}
+
+void VulkanCompute::CancelExternalVulkanAllocation(
+    const RawrXD::Reap::ReapAllocationTicket& ticket) noexcept {
+    physical_budget_.cancel(ticket);
+}
+
+void VulkanCompute::RetireExternalVulkanAllocation(VkDeviceMemory memory) noexcept {
+    RetirePhysicalAllocation(memory);
+}
+
 void VulkanCompute::RetirePhysicalAllocation(VkDeviceMemory memory) noexcept {
     if (!memory) return;
     auto it = physical_allocations_.find(memory);

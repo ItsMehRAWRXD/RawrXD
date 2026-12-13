@@ -103,6 +103,14 @@ public:
     ~VulkanCompute();
 
     bool Initialize();
+    bool ReserveExternalVulkanAllocation(
+        uint64_t bytes, RawrXD::Reap::ReapAllocationClass allocation_class,
+        RawrXD::Reap::ReapAllocationTicket& ticket);
+    bool CommitExternalVulkanAllocation(VkDeviceMemory memory,
+                                         const RawrXD::Reap::ReapAllocationTicket& ticket);
+    void CancelExternalVulkanAllocation(
+        const RawrXD::Reap::ReapAllocationTicket& ticket) noexcept;
+    void RetireExternalVulkanAllocation(VkDeviceMemory memory) noexcept;
     bool LoadShader(const std::string& name, const std::string& spirv_path);
     bool CreateComputePipeline(const std::string& shader_name);
     VulkanTensor TransferGGUFTensor(const std::string& tensor_name,

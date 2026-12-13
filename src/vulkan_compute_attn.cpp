@@ -42,12 +42,13 @@ VkResult WaitAttnFence(VkDevice device, VkFence fence) {
     }
 }
 
-bool GrowDevBuf(VkDevice device, const VkPhysicalDeviceMemoryProperties& mem_props,
+bool GrowDevBuf(VulkanCompute* owner, VkDevice device, const VkPhysicalDeviceMemoryProperties& mem_props,
                 VkBuffer& buf, VkDeviceMemory& mem, size_t& cap, size_t need) {
     if (buf && cap >= need) return true;
     if (buf) {
         vkDestroyBuffer(device, buf, nullptr);
         vkFreeMemory(device, mem, nullptr);
+        owner->RetireExternalVulkanAllocation(mem);
         buf = nullptr; mem = nullptr; cap = 0;
     }
     VkBufferCreateInfo bi{};
@@ -72,8 +73,32 @@ bool GrowDevBuf(VkDevice device, const VkPhysicalDeviceMemoryProperties& mem_pro
         }
     }
     if (ai.memoryTypeIndex == UINT32_MAX) return false;
-    if (vkAllocateMemory(device, &ai, nullptr, &mem) != VK_SUCCESS) return false;
-    if (vkBindBufferMemory(device, buf, mem, 0) != VK_SUCCESS) return false;
+    RawrXD::Reap::ReapAllocationTicket ticket{};
+    if (!owner->ReserveExternalVulkanAllocation(
+            static_cast<uint64_t>(mr.size), RawrXD::Reap::ReapAllocationClass::Scratch, ticket)) {
+        vkDestroyBuffer(device, buf, nullptr);
+        buf = VK_NULL_HANDLE;
+        return false;
+    }
+    if (vkAllocateMemory(device, &ai, nullptr, &mem) != VK_SUCCESS) {
+        owner->CancelExternalVulkanAllocation(ticket);
+        vkDestroyBuffer(device, buf, nullptr);
+        buf = VK_NULL_HANDLE;
+        return false;
+    }
+    if (vkBindBufferMemory(device, buf, mem, 0) != VK_SUCCESS) {
+        vkFreeMemory(device, mem, nullptr);
+        owner->CancelExternalVulkanAllocation(ticket);
+        vkDestroyBuffer(device, buf, nullptr);
+        buf = VK_NULL_HANDLE; mem = VK_NULL_HANDLE;
+        return false;
+    }
+    if (!owner->CommitExternalVulkanAllocation(mem, ticket)) {
+        vkFreeMemory(device, mem, nullptr);
+        vkDestroyBuffer(device, buf, nullptr);
+        buf = VK_NULL_HANDLE; mem = VK_NULL_HANDLE;
+        return false;
+    }
     cap = need;
     return true;
 }
@@ -189,13 +214,13 @@ bool VulkanCompute::ExecuteAttnDecodeGqa(
     const size_t kv_bytes = need_kv * sizeof(float);
     const size_t o_bytes = need_q * sizeof(float);
 
-    if (!GrowDevBuf(device_, device_info_.memory_props, attn_q_dev_, attn_q_mem_,
+    if (!GrowDevBuf(this, device_, device_info_.memory_props, attn_q_dev_, attn_q_mem_,
                     attn_q_cap_, q_bytes)) return false;
-    if (!GrowDevBuf(device_, device_info_.memory_props, attn_k_dev_, attn_k_mem_,
+    if (!GrowDevBuf(this, device_, device_info_.memory_props, attn_k_dev_, attn_k_mem_,
                     attn_k_cap_, kv_bytes)) return false;
-    if (!GrowDevBuf(device_, device_info_.memory_props, attn_v_dev_, attn_v_mem_,
+    if (!GrowDevBuf(this, device_, device_info_.memory_props, attn_v_dev_, attn_v_mem_,
                     attn_v_cap_, kv_bytes)) return false;
-    if (!GrowDevBuf(device_, device_info_.memory_props, attn_o_dev_, attn_o_mem_,
+    if (!GrowDevBuf(this, device_, device_info_.memory_props, attn_o_dev_, attn_o_mem_,
                     attn_o_cap_, o_bytes)) return false;
 
     if (!EnsureHostVisible(q_bytes, attn_stage_q_, attn_stage_q_mem_,
