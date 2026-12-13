@@ -43,6 +43,17 @@ std::recursive_mutex g_gpuSubmitGate;
 std::atomic<uint64_t> g_gpuSubmitSequence{0};
 std::atomic<uint32_t> g_gpuInFlight{0};
 
+RawrXD::Reap::ReapMemoryBudget& PhysicalAllocationBudget() {
+    static RawrXD::Reap::ReapMemoryBudget budget([] {
+        const char* value = std::getenv("RAWRXD_PHYSICAL_BUDGET_BYTES");
+        if (!value || !*value) return uint64_t{0};
+        char* end = nullptr;
+        const unsigned long long parsed = std::strtoull(value, &end, 10);
+        return (end && *end == '\0') ? static_cast<uint64_t>(parsed) : uint64_t{0};
+    }());
+    return budget;
+}
+
 // P0-A: RAII allocation reservation. Reserves `n` bytes against the strict
 // physical budget on construction and releases them on scope exit (rollback on
 // failure, or after the bytes are committed to a committed category on success).
@@ -1570,11 +1581,22 @@ bool VulkanCompute::createBuffer(
 
     VkMemoryRequirements mr{};
     vkGetBufferMemoryRequirements(device_, out.buffer, &mr);
+    auto& physicalBudget = PhysicalAllocationBudget();
+    RawrXD::Reap::ReapAllocationTicket physicalTicket{};
+    const bool budgetEnabled = physicalBudget.snapshot().hard_limit_bytes != 0;
+    if (budgetEnabled && !physicalBudget.reserve(
+            static_cast<uint64_t>(mr.size), RawrXD::Reap::ReapMemoryDomain::GPU,
+            RawrXD::Reap::ReapAllocationClass::Shared, physicalTicket)) {
+        vkDestroyBuffer(device_, out.buffer, nullptr);
+        out = {};
+        return false;
+    }
     uint32_t mt = findMemoryType(mr.memoryTypeBits, required);
     if (mt == UINT32_MAX) {
         fprintf(stderr, "[CB_FAIL] findMemoryType failed bytes=%zu memTypeBits=0x%x required=0x%x\n",
                 (size_t)bytes, mr.memoryTypeBits, (unsigned)required);
         vkDestroyBuffer(device_, out.buffer, nullptr);
+        if (budgetEnabled) physicalBudget.cancel(physicalTicket);
         out = {};
         return false;
     }
@@ -1585,6 +1607,7 @@ bool VulkanCompute::createBuffer(
     ai.memoryTypeIndex = mt;
     VkResult ram = vkAllocateMemory(device_, &ai, nullptr, &out.memory);
     if (ram != VK_SUCCESS) {
+        if (budgetEnabled) physicalBudget.cancel(physicalTicket);
         fprintf(stderr, "[CB_FAIL] vkAllocateMemory failed bytes=%zu allocSize=%zu mt=%u rc=%d\n",
                 (size_t)bytes, (size_t)mr.size, mt, (int)ram);
         vkDestroyBuffer(device_, out.buffer, nullptr);
@@ -1592,6 +1615,7 @@ bool VulkanCompute::createBuffer(
         return false;
     }
     if (vkBindBufferMemory(device_, out.buffer, out.memory, 0) != VK_SUCCESS) {
+        if (budgetEnabled) physicalBudget.cancel(physicalTicket);
         fprintf(stderr, "[CB_FAIL] vkBindBufferMemory failed bytes=%zu\n", (size_t)bytes);
         destroyBuffer(out);
         return false;
@@ -1600,10 +1624,7 @@ bool VulkanCompute::createBuffer(
     out.allocationSize = mr.size;
     out.memoryFlags = required;
     out.id = nextBufferId_++;
-<<<<<<< HEAD
     out.deviceOrdinal = requestedOrdinal_;
-=======
->>>>>>> 18769646b3 (Converge physical buffer quarantine ownership)
     out.residencyGeneration = deviceGeneration_;
     if (budgetEnabled) {
         if (!physicalBudget.commit(physicalTicket)) {

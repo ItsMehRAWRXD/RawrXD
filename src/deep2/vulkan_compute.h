@@ -15,6 +15,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "reap/ReapMemoryBudget.hpp"
 #include "lavapath/GpuDeviceLostReset.hpp"
 #include "ReapOneShotOwnership.hpp"
 #include "ReapDownloadOwnership.hpp"
