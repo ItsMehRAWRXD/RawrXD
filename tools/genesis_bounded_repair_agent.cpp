@@ -117,8 +117,24 @@ int wmain(int argc, wchar_t** argv) {
         "    mov     rcx, [rsp + 0140h]\n"
         "    call    CloseHandle\n"
         "    mov     eax, DWORD PTR [rsp + 0160h]";
-    const auto pos = original.find(needle);
-    if (pos == std::string::npos || original.find(needle, pos + 1) != std::string::npos) {
+    const std::string needleCrlf =
+        "load_close_cleanup:\r\n"
+        "    mov     rcx, [rsp + 0140h]\r\n"
+        "    call    CloseHandle";
+    const std::string replacementCrlf =
+        "load_close_cleanup:\r\n"
+        "    ; Preserve validation status across Win32 cleanup.\r\n"
+        "    mov     DWORD PTR [rsp + 0160h], eax\r\n"
+        "    mov     rcx, [rsp + 0140h]\r\n"
+        "    call    CloseHandle\r\n"
+        "    mov     eax, DWORD PTR [rsp + 0160h]";
+    const bool hasLf = original.find(needle) != std::string::npos;
+    const bool hasCrlf = original.find(needleCrlf) != std::string::npos;
+    const auto& selectedNeedle = hasLf ? needle : needleCrlf;
+    const auto& selectedReplacement = hasLf ? replacement : replacementCrlf;
+    const auto pos = original.find(selectedNeedle);
+    if (pos == std::string::npos || original.find(selectedNeedle, pos + 1) != std::string::npos ||
+        (hasLf && hasCrlf)) {
         Emit(State::Failed, "supported_rule_not_unique");
         return 4;
     }
@@ -131,7 +147,7 @@ int wmain(int argc, wchar_t** argv) {
     Emit(State::Backup, "source_backup_created");
 
     std::string patched = original;
-    patched.replace(pos, needle.size(), replacement);
+    patched.replace(pos, selectedNeedle.size(), selectedReplacement);
     Emit(State::Apply, "authorized_masm_repair");
     if (!WriteFileBytes(c.source, patched)) return FailAndRollback(c, original, "apply_failed");
 
