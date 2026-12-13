@@ -1638,6 +1638,20 @@ bool VulkanCompute::createBuffer(
     }
 
 void VulkanCompute::destroyBuffer(DeviceBuf& b) {
+    // A failed bounded wait leaves the canonical one-shot owner active and
+    // quarantined.  Callers commonly clean up their local DeviceBuf on the
+    // error return, but the GPU may still reference its VkBuffer and
+    // VkDeviceMemory.  Keep the complete ownership record alive in the
+    // existing deferred-free queue until DrainPendingAssemblyReclaim() or
+    // cleanup() has established a safe teardown point.  In particular, do
+    // not retire the aggregate-budget ticket merely because the caller has
+    // dropped its local handle.
+    if (b.memory && OneShotBlocked() && device_) {
+        std::lock_guard<std::mutex> lk(assemblyReclaimMu_);
+        pendingDeviceBufferFrees_.push_back(b);
+        b = {};
+        return;
+    }
     if (b.memory) {
         const size_t allocationBytes = static_cast<size_t>(b.allocationSize);
         liveDeviceBytes_ = allocationBytes <= liveDeviceBytes_
