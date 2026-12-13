@@ -6213,6 +6213,7 @@ endif()
 # No Qt dependency. Uses WinHTTP on Windows for HTTP transport.
 #
 add_library(rawrxd_agentic_backend STATIC
+    src/agentic_memory_system.cpp
     src/agentic/BackendModifiers.cpp
     src/agentic/OllamaBackend.cpp
     src/agentic/Deep2Backend.cpp

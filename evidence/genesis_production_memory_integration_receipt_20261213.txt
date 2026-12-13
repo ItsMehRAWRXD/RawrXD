@@ -1,0 +1,20 @@
+GENESIS PRODUCTION MEMORY INTEGRATION RECEIPT
+DATE=2026-12-13
+CONFIGURE_EXIT=0
+CONFIGURATION=Clang/Ninja; Vulkan disabled; Deep2 disabled for CPU-safe integration
+TARGET=rawrxd_agentic_backend
+INITIAL_BUILD_EXIT=1
+INITIAL_FAILURE=src/agentic_memory_system.cpp UUID generator operator precedence
+CORRECTION=parenthesized dist(gen) & 0x0fff before stream insertion
+FINAL_BUILD_EXIT=0
+PRODUCTION_MEMORY_SOURCE=src/agentic_memory_system.cpp
+PRODUCTION_MEMORY_HEADER=include/agentic_memory_system.h
+BACKEND_TARGET_WIRING=rawrxd_agentic_backend
+NEW_MEMORY_SYSTEM=FALSE
+RAMF_ABI=NOT_YET_BOUND
+BEACONISM_ABI=NOT_YET_BOUND
+RAW_RUN_E2E=NOT_RUN
+TRANSFORMER_DEPENDENCIES=0
+STUBS=0
+RESULT=PRODUCTION_BACKEND_MEMORY_INTEGRATION_PASS
+LIMITATION=Static backend integration is certified; full Rawr executable and RAMF/Beaconism runtime lifecycle remain open.
