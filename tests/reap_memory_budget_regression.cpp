@@ -77,5 +77,34 @@ int main() {
         }
     }
     if (!check(saturated.snapshot().pending_reservation_bytes == 0 && saturated.validate(), "saturation teardown")) return 1;
+
+    // Mixed-domain contention must share one aggregate ceiling.  The domain
+    // label is retained for accounting, but host and GPU reservations cannot
+    // each consume the full limit independently.
+    ReapMemoryBudget mixed(4096);
+    std::atomic<uint64_t> mixed_admitted{0}, mixed_rejected{0};
+    std::vector<ReapAllocationTicket> mixed_tickets(8);
+    workers.clear();
+    for (size_t i = 0; i < mixed_tickets.size(); ++i) workers.emplace_back([&, i] {
+        const auto domain = (i & 1) ? ReapMemoryDomain::GPU : ReapMemoryDomain::Host;
+        if (mixed.reserve(1024, domain, ReapAllocationClass::Expert, mixed_tickets[i])) {
+            ++mixed_admitted;
+        } else {
+            ++mixed_rejected;
+        }
+    });
+    for (auto& worker : workers) worker.join();
+    if (!check(mixed_admitted == 4 && mixed_rejected == 4,
+               "mixed host GPU aggregate saturation")) return 1;
+    for (const auto& ticket : mixed_tickets) {
+        if (ticket.allocation_id != 0) {
+            if (!check(mixed.commit(ticket) && mixed.retire(ticket),
+                       "mixed-domain ticket lifecycle")) return 1;
+        }
+    }
+    const auto ms = mixed.snapshot();
+    if (!check(ms.host_resident_bytes == 0 && ms.gpu_resident_bytes == 0 &&
+                   ms.pending_reservation_bytes == 0 && mixed.validate(),
+               "mixed-domain teardown")) return 1;
     return 0;
 }
