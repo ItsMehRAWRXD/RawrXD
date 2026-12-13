@@ -568,6 +568,14 @@ PUBLIC Genesis_Certify
 Genesis_Certify PROC FRAME
     push    rbx
     .PUSHREG rbx
+    push    rsi
+    .PUSHREG rsi
+    push    rdi
+    .PUSHREG rdi
+    push    r12
+    .PUSHREG r12
+    push    r13
+    .PUSHREG r13
     sub     rsp, 30h
     .ALLOCSTACK 30h
     .ENDPROLOG
@@ -577,10 +585,8 @@ Genesis_Certify PROC FRAME
     mov     rbx, rcx                ; rbx = pCtx
 
     ; Snapshot counts for immutability check
-    mov     eax, [rbx].GENESIS_CTX.concept_count
-    mov     DWORD PTR [rsp + 20h], eax      ; saved concept_count
-    mov     eax, [rbx].GENESIS_CTX.edge_count
-    mov     DWORD PTR [rsp + 24h], eax      ; saved edge_count
+    mov     r12d, [rbx].GENESIS_CTX.concept_count ; saved concept_count
+    mov     r13d, [rbx].GENESIS_CTX.edge_count    ; saved edge_count
 
     ; ----------------------------------------------------------
     ; Gate 1: Genesis_Verify — structural integrity
@@ -642,15 +648,20 @@ c_edge_loop:
     jmp     c_edge_loop
 
 c_query_check:
+    ; Reload the certified context after diagnostic output.  The MASM ABI
+    ; requires nonvolatile preservation across the helper, and keeping the
+    ; saved frame value authoritative makes this gate robust to future output
+    ; instrumentation changes.
+    mov     rbx, [rsp + 50h]
     ; ----------------------------------------------------------
     ; Gate 5: Query immutability — counts unchanged after query
     ;   (Query is read-only; verify concept_count/edge_count unchanged)
     ; ----------------------------------------------------------
     mov     eax, [rbx].GENESIS_CTX.concept_count
-    cmp     eax, DWORD PTR [rsp + 20h]
+    cmp     eax, r12d
     jne     c_err_mutate
     mov     eax, [rbx].GENESIS_CTX.edge_count
-    cmp     eax, DWORD PTR [rsp + 24h]
+    cmp     eax, r13d
     jne     c_err_mutate
 
     ; ----------------------------------------------------------
@@ -722,6 +733,10 @@ c_err_args:
 
 c_done:
     add     rsp, 30h
+    pop     r13
+    pop     r12
+    pop     rdi
+    pop     rsi
     pop     rbx
     ret
 Genesis_Certify ENDP
