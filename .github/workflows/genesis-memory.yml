@@ -1,0 +1,34 @@
+name: Genesis native memory acceptance
+on:
+  push:
+    branches:
+      - codex/genesis-conversation-memory
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runner:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/rawrxd_parity_final/
+            /src/genesis/conversation_memory.hpp
+            /src/deep2/deep2_sha256.hpp
+            /src/deep2/BeaconismResidency.h
+            /src/reap/ReapMemoryBudget.hpp
+      - name: Configure standalone production runner
+        run: cmake -S tools/rawrxd_parity_final -B build/genesis-memory -DCMAKE_BUILD_TYPE=Release -DRAWRXD_BUILD_FUZZ=OFF
+      - name: Build
+        run: cmake --build build/genesis-memory --config Release --parallel 2
+      - name: Run actual runner acceptance
+        run: ctest --test-dir build/genesis-memory -C Release --output-on-failure --no-tests=error

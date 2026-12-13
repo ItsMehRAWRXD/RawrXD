@@ -2,8 +2,18 @@
 if(NOT DEFINED RAWR OR NOT DEFINED TEST_ROOT)
   message(FATAL_ERROR "RAWR and TEST_ROOT required")
 endif()
-file(REMOVE_RECURSE "${TEST_ROOT}")
+# Never recursively delete a caller-supplied root. Own a new child directory.
+string(RANDOM LENGTH 16 ALPHABET 0123456789abcdef nonce)
+set(TEST_ROOT "${TEST_ROOT}/run-${nonce}")
+if(EXISTS "${TEST_ROOT}")
+  message(FATAL_ERROR "Test directory collision")
+endif()
 file(MAKE_DIRECTORY "${TEST_ROOT}/a" "${TEST_ROOT}/b")
+execute_process(COMMAND "${RAWR}" --genesis-memory-self-test "${TEST_ROOT}/integrity"
+  RESULT_VARIABLE integrity_code OUTPUT_VARIABLE integrity_out ERROR_VARIABLE integrity_err)
+if(NOT integrity_code STREQUAL "0" OR NOT integrity_out MATCHES "PAYLOAD_CORRUPTION=REJECTED METADATA_CORRUPTION=REJECTED")
+  message(FATAL_ERROR "Real memory integrity self-test failed: ${integrity_code}\n${integrity_out}\n${integrity_err}")
+endif()
 set(store "${TEST_ROOT}/memory")
 function(run expected conv objective pattern)
   execute_process(COMMAND "${RAWR}" run genesis "${objective}"
@@ -41,6 +51,15 @@ execute_process(COMMAND "${RAWR}" run genesis "recall blocker"
 if(NOT code STREQUAL "4" OR NOT out MATCHES "matches=0")
   message(FATAL_ERROR "workspace scope leak")
 endif()
+run(0 alpha "show memory" "sample dependency restored")
+execute_process(COMMAND "${RAWR}" run genesis "forget ${id}"
+  --workspace "${TEST_ROOT}/a" --conversation beta --memory-dir "${store}"
+  RESULT_VARIABLE wrong_scope OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT wrong_scope STREQUAL "2" OR NOT err MATCHES "memory belongs to another conversation")
+  message(FATAL_ERROR "Cross-conversation forget was not rejected")
+endif()
+run(4 alpha "hey do something unrecorded" "No engineering action was executed")
+run(4 alpha "recall unrecorded" "matches=0")
 run(0 alpha "recall blocker" "final_resident_bytes=0")
 run(0 alpha "forget ${id}" "removed=1")
 run(4 alpha "recall blocker" "matches=0")
@@ -67,3 +86,5 @@ if(code STREQUAL "0" OR NOT err MATCHES "memory record length mismatch")
   message(FATAL_ERROR "corrupt record accepted: ${code}\n${out}\n${err}")
 endif()
 message(STATUS "Native Genesis runner memory lifecycle passed")
+# Remove only the unique directory created above, never the supplied parent.
+file(REMOVE_RECURSE "${TEST_ROOT}")
