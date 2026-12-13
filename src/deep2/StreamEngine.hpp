@@ -142,7 +142,10 @@ struct StreamTelemetry {
 // ============================================================================
 struct StreamConfig {
     // VRAM budget
-    size_t vramBudgetBytes = 16ULL * 1024 * 1024 * 1024;  // 16GB default
+    // Runtime residency default.  The legacy 16 GiB package budget remains
+    // available through an explicit policy value; it must not override the
+    // memoryless runtime ceiling implicitly.
+    size_t vramBudgetBytes = 2931315179ULL;
 
     // Compression
     uint32_t compressionRatio    = 8;   // 8:1

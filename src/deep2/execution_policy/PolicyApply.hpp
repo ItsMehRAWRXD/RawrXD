@@ -9,6 +9,7 @@
 #include "../ElasticDynamicBudget.hpp"
 #include "../StreamEngine.hpp"
 #include "../NVMeStream.h"
+#include "../../reap/ReapMemoryBudget.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -34,7 +35,7 @@ inline ElasticResidencyConfig ElasticFromPolicy(const ExecutionPolicy& p) {
 
     const uint64_t vram = p.memory.vramBudget.present ? p.memory.vramBudget.value.n
                                                       : (probe.vramTotal ? probe.vramTotal
-                                                                         : (16ULL << 30));
+                                                                         : RawrXD::Reap::kDefaultReapRuntimeBudgetBytes);
     const auto& vp = p.memory.vramParts;
     if (vp.weights.present) {
         c.maxHotBytes = vp.weights.value.n;

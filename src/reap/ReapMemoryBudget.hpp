@@ -7,6 +7,9 @@
 
 namespace RawrXD::Reap {
 
+inline constexpr uint64_t kLegacyReapBudgetBytes = 16ULL << 30;
+inline constexpr uint64_t kDefaultReapRuntimeBudgetBytes = 2931315179ULL;
+
 enum class ReapMemoryDomain : uint32_t { Host = 1, GPU = 2 };
 enum class ReapAllocationClass : uint32_t { Shared = 1, Expert = 2, KV = 3,
                                                Scratch = 4, Staging = 5 };
