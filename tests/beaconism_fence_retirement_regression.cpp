@@ -3,6 +3,11 @@
 
 int main() {
     using namespace Deep2::Beaconism;
+    assert(FenceStateFromVkResult(0) == FenceState::Signaled);
+    assert(FenceStateFromVkResult(1) == FenceState::Unsignaled);
+    assert(FenceStateFromVkResult(2) == FenceState::Timeout);
+    assert(FenceStateFromVkResult(-4) == FenceState::DeviceLost);
+    assert(FenceStateFromVkResult(-1) == FenceState::Unsignaled);
     const BlockId id{77, 9};
     FenceState state = FenceState::Unsignaled;
     int releases = 0;

@@ -11,6 +11,21 @@ namespace Deep2 { namespace Beaconism {
 // treats every state other than Signaled as ownership-preserving.
 enum class FenceState : uint8_t { Unsignaled, Signaled, Timeout, DeviceLost };
 
+// Vulkan core result values are kept numeric here so this ownership boundary
+// remains usable by builds that keep Vulkan headers behind the backend layer.
+// VK_NOT_READY means unsignaled; VK_TIMEOUT is preserved distinctly for
+// bounded-wait telemetry; VK_ERROR_DEVICE_LOST never authorizes retirement.
+inline FenceState FenceStateFromVkResult(int32_t result) {
+    constexpr int32_t kSuccess = 0;
+    constexpr int32_t kNotReady = 1;
+    constexpr int32_t kTimeout = 2;
+    constexpr int32_t kDeviceLost = -4;
+    if (result == kSuccess) return FenceState::Signaled;
+    if (result == kTimeout) return FenceState::Timeout;
+    if (result == kDeviceLost) return FenceState::DeviceLost;
+    return FenceState::Unsignaled; // VK_NOT_READY and all non-success states
+}
+
 struct FenceRetirementKey {
     BlockId block;
     uint64_t generation = 0;
