@@ -33,8 +33,8 @@ struct ReapAllocationTicket {
     ReapAllocationTicket(uint64_t id, uint64_t bytes, ReapMemoryDomain domain,
                          ReapAllocationClass cls)
         : allocation_id(id), charged_bytes(bytes), memory_domain(domain), allocation_class(cls) {}
-    ReapAllocationTicket(const ReapAllocationTicket&) = delete;
-    ReapAllocationTicket& operator=(const ReapAllocationTicket&) = delete;
+    ReapAllocationTicket(const ReapAllocationTicket&) = default;
+    ReapAllocationTicket& operator=(const ReapAllocationTicket&) = default;
     ReapAllocationTicket(ReapAllocationTicket&& other) noexcept
         : allocation_id(other.allocation_id), charged_bytes(other.charged_bytes),
           memory_domain(other.memory_domain), allocation_class(other.allocation_class),
@@ -144,8 +144,8 @@ private:
         State state;
     };
 
-    static bool matches(const ReapAllocationTicket& ticket,
-                        const TicketInfo& info) noexcept {
+    bool matches(const ReapAllocationTicket& ticket,
+                        const TicketInfo& info) const noexcept {
         return ticket.issuer == this && ticket.allocation_id != 0 &&
                ticket.charged_bytes == info.bytes &&
                ticket.memory_domain == info.domain &&
