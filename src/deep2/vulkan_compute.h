@@ -20,6 +20,7 @@
 #include "ReapDownloadOwnership.hpp"
 #include "MoEPlaceLiveCounters.hpp"
 #include "gpu/vulkan_fence_guard.hpp"
+#include "../reap/ReapMemoryBudget.hpp"
 
 namespace Deep2 {
 
@@ -104,6 +105,7 @@ public:
         VkDeviceSize offset = 0;          // byte offset within buffer for sub-buffer leases
         VkMemoryPropertyFlags memoryFlags = 0;
         uint64_t id = 0;
+        RawrXD::Reap::ReapAllocationTicket budgetTicket{};
         explicit operator bool() const noexcept {
             return buffer != VK_NULL_HANDLE && memory != VK_NULL_HANDLE && size != 0;
         }
@@ -2450,6 +2452,8 @@ public:
     // arenas and scratch buffers outside the quantized-weight cache.
     size_t liveDeviceBytes_ = 0;
     uint64_t liveDeviceAllocations_ = 0;
+    RawrXD::Reap::ReapMemoryBudget physicalBudget_{
+        RawrXD::Reap::kDefaultReapRuntimeBudgetBytes};
     size_t scratchReservedBytes_ = 0;
     bool memoryBudgetAvailable_ = false;
     size_t deviceLocalHeapHeadroom() const;

@@ -1583,8 +1583,17 @@ bool VulkanCompute::createBuffer(
     ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     ai.allocationSize = mr.size;
     ai.memoryTypeIndex = mt;
+    if (!physicalBudget_.reserve(static_cast<uint64_t>(mr.size),
+                                 RawrXD::Reap::ReapMemoryDomain::GPU,
+                                 RawrXD::Reap::ReapAllocationClass::Scratch,
+                                 out.budgetTicket)) {
+        vkDestroyBuffer(device_, out.buffer, nullptr);
+        out = {};
+        return false;
+    }
     VkResult ram = vkAllocateMemory(device_, &ai, nullptr, &out.memory);
     if (ram != VK_SUCCESS) {
+        physicalBudget_.cancel(out.budgetTicket);
         fprintf(stderr, "[CB_FAIL] vkAllocateMemory failed bytes=%zu allocSize=%zu mt=%u rc=%d\n",
                 (size_t)bytes, (size_t)mr.size, mt, (int)ram);
         vkDestroyBuffer(device_, out.buffer, nullptr);
@@ -1593,9 +1602,11 @@ bool VulkanCompute::createBuffer(
     }
     if (vkBindBufferMemory(device_, out.buffer, out.memory, 0) != VK_SUCCESS) {
         fprintf(stderr, "[CB_FAIL] vkBindBufferMemory failed bytes=%zu\n", (size_t)bytes);
+        physicalBudget_.cancel(out.budgetTicket);
         destroyBuffer(out);
         return false;
     }
+    physicalBudget_.commit(out.budgetTicket);
     out.size = bytes;
     out.allocationSize = mr.size;
     out.memoryFlags = required;
@@ -1622,6 +1633,7 @@ void VulkanCompute::destroyBuffer(DeviceBuf& b) {
     if (!device_) { b = {}; return; }
     if (b.buffer) vkDestroyBuffer(device_, b.buffer, nullptr);
     if (b.memory) vkFreeMemory(device_, b.memory, nullptr);
+    if (b.memory) physicalBudget_.retire(b.budgetTicket);
     b = {};
 }
 
