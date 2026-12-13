@@ -7630,6 +7630,20 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/entropy_gpu_parity_test.cpp" AND TARGET dee
         add_test(NAME G04_Concurrent_Residency_Test COMMAND G04_Concurrent_Residency_Test)
         set_tests_properties(G04_Concurrent_Residency_Test PROPERTIES TIMEOUT 600 LABELS "residency;g04")
     endif()
+    if(EXISTS "${CMAKE_SOURCE_DIR}/tests/physical_allocation_witness.cpp")
+        add_executable(physical_allocation_witness tests/physical_allocation_witness.cpp)
+        target_link_libraries(physical_allocation_witness PRIVATE deep2_engine_lib)
+        target_include_directories(physical_allocation_witness PRIVATE
+            ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/deep2 ${CMAKE_SOURCE_DIR}/include)
+        target_compile_features(physical_allocation_witness PRIVATE cxx_std_20)
+        if(MSVC)
+            target_compile_options(physical_allocation_witness PRIVATE /EHsc /std:c++20 /bigobj)
+        endif()
+        set_target_properties(physical_allocation_witness PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
+        add_test(NAME physical_allocation_witness COMMAND physical_allocation_witness)
+        set_tests_properties(physical_allocation_witness PROPERTIES TIMEOUT 600 LABELS "gpu;physical;allocation")
+    endif()
 endif()
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_writer_cli.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/ReapWriter.cpp")
