@@ -96,10 +96,25 @@ int main() {
     for (auto& worker : workers) worker.join();
     if (!check(mixed_admitted == 4 && mixed_rejected == 4,
                "mixed host GPU aggregate saturation")) return 1;
+    uint64_t mixed_host_committed = 0;
+    uint64_t mixed_gpu_committed = 0;
     for (const auto& ticket : mixed_tickets) {
         if (ticket.allocation_id != 0) {
-            if (!check(mixed.commit(ticket) && mixed.retire(ticket),
-                       "mixed-domain ticket lifecycle")) return 1;
+            if (!check(mixed.commit(ticket), "mixed-domain commit")) return 1;
+            if (ticket.memory_domain == ReapMemoryDomain::Host) mixed_host_committed += ticket.charged_bytes;
+            else mixed_gpu_committed += ticket.charged_bytes;
+        }
+    }
+    const auto committed = mixed.snapshot();
+    if (!check(mixed_host_committed != 0 && mixed_gpu_committed != 0 &&
+                   committed.host_resident_bytes == mixed_host_committed &&
+                   committed.gpu_resident_bytes == mixed_gpu_committed &&
+                   committed.host_resident_bytes + committed.gpu_resident_bytes == 4096,
+               "simultaneous mixed-domain committed residency")) return 1;
+    for (const auto& ticket : mixed_tickets) {
+        if (ticket.allocation_id != 0) {
+            if (!check(!mixed.commit(ticket), "duplicate physical commit rejected")) return 1;
+            if (!check(mixed.retire(ticket), "mixed-domain ticket lifecycle")) return 1;
         }
     }
     const auto ms = mixed.snapshot();
