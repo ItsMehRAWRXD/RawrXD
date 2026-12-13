@@ -66,6 +66,8 @@ public:
         std::function<bool(const RawrXD::Reap::ReapAllocationTicket&)>;
     using AggregatePhysicalRelease =
         std::function<bool(const RawrXD::Reap::ReapAllocationTicket&)>;
+    using AggregatePhysicalRollback =
+        std::function<bool(const RawrXD::Reap::ReapAllocationTicket&)>;
 
     // The callback is invoked after shared-budget reservation and before the
     // ticket is committed. It must perform only the physical admission step;
@@ -78,6 +80,10 @@ public:
     void bindAggregatePhysicalRelease(AggregatePhysicalRelease callback) {
         std::lock_guard<std::mutex> lk(mu_);
         aggregatePhysicalRelease_ = std::move(callback);
+    }
+    void bindAggregatePhysicalRollback(AggregatePhysicalRollback callback) {
+        std::lock_guard<std::mutex> lk(mu_);
+        aggregatePhysicalRollback_ = std::move(callback);
     }
 
     // The physical owner must acknowledge release for the exact residency
@@ -221,8 +227,8 @@ public:
                 return -2;
             }
             if (!aggregateBudget_->commit(ticket)) {
-                if (aggregatePhysicalAdmission_)
-                    (void)aggregatePhysicalAdmission_(ticket);
+                if (aggregatePhysicalRollback_)
+                    (void)aggregatePhysicalRollback_(ticket);
                 (void)aggregateBudget_->cancel(ticket);
                 return -2;
             }
@@ -837,6 +843,7 @@ private:
     RawrXD::Reap::ReapMemoryBudget* aggregateBudget_ = nullptr;
     AggregatePhysicalAdmission aggregatePhysicalAdmission_;
     AggregatePhysicalRelease aggregatePhysicalRelease_;
+    AggregatePhysicalRollback aggregatePhysicalRollback_;
     std::vector<DeviceBudget> devices_;
     DeviceBudget hostBudget_{"host", 0, 0};
     std::unordered_map<BlockId, ResidentEntry, BlockIdHash> resident_;

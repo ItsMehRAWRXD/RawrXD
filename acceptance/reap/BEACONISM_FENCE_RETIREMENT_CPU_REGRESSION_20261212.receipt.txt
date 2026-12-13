@@ -1,0 +1,30 @@
+BEACONISM_FENCE_RETIREMENT_CPU_REGRESSION
+DATE=2026-12-12
+SOURCE_WORKTREE=F:\rawrxd
+SCOPE=CPU-only ownership and fence lifecycle boundary
+
+IMPLEMENTED
+- Added generation-bound FenceRetirementQueue adapter.
+- Signaled state is the only state eligible for release.
+- Unsignaled, timeout and device-loss states preserve pending ownership.
+- Failed release preserves the pending record.
+- Duplicate fence submission is rejected.
+- Stale-generation release is rejected by the bound owner callback.
+- Corrected aggregate commit-failure path to invoke physical rollback, not admission twice.
+
+EXECUTION
+COMPILER=clang++
+TEST=tests/beaconism_fence_retirement_regression.cpp
+RESULT=PASS
+EXIT_CODE=0
+EXISTING_TEST=tests/beaconism_physical_admission_regression.cpp
+EXISTING_RESULT=PASS
+EXISTING_EXIT_CODE=0
+
+LIMITATIONS
+NATIVE_VULKAN_FENCE_STATUS=NOT_RUN
+R9700=NOT_RUN
+RX_7800_XT=NOT_RUN
+DUAL_GPU=NOT_RUN
+PID_19168=Preserved
+GPU_WORKLOAD_INTRODUCED=FALSE

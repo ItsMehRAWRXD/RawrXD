@@ -7398,6 +7398,15 @@ endif()
 add_test(NAME beaconism_physical_admission_regression COMMAND beaconism_physical_admission_regression)
 set_tests_properties(beaconism_physical_admission_regression PROPERTIES TIMEOUT 30)
 
+add_executable(beaconism_fence_retirement_regression tests/beaconism_fence_retirement_regression.cpp)
+target_include_directories(beaconism_fence_retirement_regression PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_compile_features(beaconism_fence_retirement_regression PRIVATE cxx_std_17)
+if(MSVC)
+    target_compile_options(beaconism_fence_retirement_regression PRIVATE /EHsc)
+endif()
+add_test(NAME beaconism_fence_retirement_regression COMMAND beaconism_fence_retirement_regression)
+set_tests_properties(beaconism_fence_retirement_regression PROPERTIES TIMEOUT 30)
+
 # REAP inventory/planning and guarded candidate-rewrite surface.  The writer
 # remains fail-closed behind the independent evidence gates and explicit
 # authorization; source shards are never overwritten.
