@@ -1359,6 +1359,27 @@ public:
         uint64_t recordIndex = 0, logicalOffset = 0, payloadOffset = 0;
         uint32_t decodedBytes = 0, encodedBytes = 0;
     };
+    struct RecordView {
+        uint64_t recordIndex = 0, logicalOffset = 0, payloadOffset = 0;
+        uint32_t decodedBytes = 0, encodedBytes = 0, ref = 0;
+        Enc encoding = Enc::Raw;
+    };
+    bool readRecordView(uint64_t recordIndex, RecordView& view,
+                        std::string& error) {
+        Record r;
+        if (!readRecord(recordIndex, r)) {
+            error = "record view: record table read failed";
+            return false;
+        }
+        view.recordIndex = recordIndex;
+        view.logicalOffset = r.logicalOffset;
+        view.payloadOffset = r.payloadOffset;
+        view.decodedBytes = r.decodedBytes;
+        view.encodedBytes = r.encodedBytes;
+        view.ref = r.ref;
+        view.encoding = r.enc;
+        return true;
+    }
     // Number of entropy records, or UINT64_MAX when the record table cannot be read.
     uint64_t entropyRecordCount() {
         uint64_t n = 0;
