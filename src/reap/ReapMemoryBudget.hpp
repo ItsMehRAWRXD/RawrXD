@@ -5,6 +5,7 @@
 #include <mutex>
 #include <unordered_map>
 #include <exception>
+#include <new>
 
 namespace RawrXD::Reap {
 
@@ -34,6 +35,11 @@ class ReapMemoryBudget final {
 public:
     explicit ReapMemoryBudget(uint64_t hard_limit_bytes) : hard_limit_(hard_limit_bytes) {}
 
+    void setAllocationFailureInjectionForTesting(uint64_t count) noexcept {
+        std::lock_guard<std::mutex> lock(mutex_);
+        injected_insert_failures_ = count;
+    }
+
     bool reserve(uint64_t bytes, ReapMemoryDomain domain,
                  ReapAllocationClass allocation_class,
                  ReapAllocationTicket& out) noexcept {
@@ -44,14 +50,18 @@ public:
             return false;
         }
         const uint64_t id = next_id_++;
-        pending_ += bytes;
-        peak_admitted_ = (std::max)(peak_admitted_, admitted_locked());
         try {
+            if (injected_insert_failures_ != 0) {
+                --injected_insert_failures_;
+                throw std::bad_alloc();
+            }
             pending_tickets_.emplace(id, TicketState{bytes, domain, allocation_class});
         } catch (...) {
             ++rejected_allocations_;
             return false;
         }
+        pending_ += bytes;
+        peak_admitted_ = (std::max)(peak_admitted_, admitted_locked());
         out = {id, bytes, domain, allocation_class, this};
         return true;
     }
@@ -60,20 +70,13 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         const auto it = pending_tickets_.find(ticket.allocation_id);
         if (it == pending_tickets_.end() || !matches(ticket, it->second)) return false;
-        if (ticket.memory_domain == ReapMemoryDomain::Host) {
-            if (ticket.charged_bytes > hard_limit_ - host_) return false;
-            host_ += ticket.charged_bytes;
-        } else {
-            if (ticket.charged_bytes > hard_limit_ - gpu_) return false;
-            gpu_ += ticket.charged_bytes;
-        }
         try {
             committed_tickets_.emplace(ticket.allocation_id, it->second);
         } catch (...) {
-            if (ticket.memory_domain == ReapMemoryDomain::Host) host_ -= ticket.charged_bytes;
-            else gpu_ -= ticket.charged_bytes;
             return false;
         }
+        if (ticket.memory_domain == ReapMemoryDomain::Host) host_ += ticket.charged_bytes;
+        else gpu_ += ticket.charged_bytes;
         pending_ -= ticket.charged_bytes;
         pending_tickets_.erase(it);
         peak_committed_ = (std::max)(peak_committed_, committed_locked());
@@ -129,6 +132,7 @@ private:
     uint64_t host_ = 0, gpu_ = 0, pending_ = 0;
     uint64_t peak_committed_ = 0, peak_admitted_ = 0, rejected_allocations_ = 0;
     uint64_t next_id_ = 1;
+    uint64_t injected_insert_failures_ = 0;
     std::unordered_map<uint64_t, TicketState> pending_tickets_;
     std::unordered_map<uint64_t, TicketState> committed_tickets_;
 };

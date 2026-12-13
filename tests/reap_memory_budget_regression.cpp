@@ -46,5 +46,36 @@ int main() {
     if (!check(failures.load() == 0 && concurrent.validate(), "concurrent admission")) return 1;
     const auto cs = concurrent.snapshot();
     if (!check(cs.host_resident_bytes == 0 && cs.pending_reservation_bytes == 0, "concurrent teardown")) return 1;
+
+    ReapMemoryBudget injected(1024);
+    injected.setAllocationFailureInjectionForTesting(1);
+    ReapAllocationTicket failed{};
+    if (!check(!injected.reserve(512, ReapMemoryDomain::Host, ReapAllocationClass::Shared, failed), "injected allocation failure")) return 1;
+    if (!check(injected.snapshot().pending_reservation_bytes == 0, "failed reserve rollback")) return 1;
+    if (!check(injected.reserve(512, ReapMemoryDomain::Host, ReapAllocationClass::Shared, failed), "post-failure reserve")) return 1;
+    if (!check(injected.commit(failed) && injected.retire(failed), "post-failure lifecycle")) return 1;
+
+    ReapMemoryBudget other(1024);
+    ReapAllocationTicket foreign{};
+    if (!check(other.reserve(512, ReapMemoryDomain::Host, ReapAllocationClass::Shared, foreign), "foreign reserve")) return 1;
+    if (!check(!injected.commit(foreign) && !injected.cancel(foreign), "cross-ledger rejection")) return 1;
+    if (!check(other.cancel(foreign), "foreign cleanup")) return 1;
+
+    ReapMemoryBudget saturated(4096);
+    std::atomic<uint64_t> admitted{0}, rejected{0};
+    std::vector<ReapAllocationTicket> held(8);
+    workers.clear();
+    for (size_t i = 0; i < held.size(); ++i) workers.emplace_back([&, i] {
+        if (saturated.reserve(1024, ReapMemoryDomain::Host, ReapAllocationClass::Expert, held[i])) ++admitted;
+        else ++rejected;
+    });
+    for (auto& worker : workers) worker.join();
+    if (!check(admitted == 4 && rejected == 4, "concurrent budget saturation")) return 1;
+    for (const auto& ticket : held) {
+        if (ticket.allocation_id != 0) {
+            if (!check(saturated.commit(ticket) && saturated.retire(ticket), "saturated ticket lifecycle")) return 1;
+        }
+    }
+    if (!check(saturated.snapshot().pending_reservation_bytes == 0 && saturated.validate(), "saturation teardown")) return 1;
     return 0;
 }
