@@ -2496,6 +2496,7 @@ bool VulkanCompute::EndQuantDotBatch() {
         if (buf) {
             vkDestroyBuffer(device_, buf, nullptr);
             vkFreeMemory(device_, mem, nullptr);
+            RetirePhysicalAllocation(mem);
             buf = nullptr; mem = nullptr; cap = 0;
         }
         VkBufferCreateInfo bi{};
@@ -2520,8 +2521,28 @@ bool VulkanCompute::EndQuantDotBatch() {
             }
         }
         if (ai.memoryTypeIndex == UINT32_MAX) return false;
-        if (vkAllocateMemory(device_, &ai, nullptr, &mem) != VK_SUCCESS) return false;
-        if (vkBindBufferMemory(device_, buf, mem, 0) != VK_SUCCESS) return false;
+        RawrXD::Reap::ReapAllocationTicket ticket{};
+        if (!ReservePhysicalAllocation(static_cast<uint64_t>(mr.size),
+                                       RawrXD::Reap::ReapAllocationClass::Scratch, ticket)) {
+            vkDestroyBuffer(device_, buf, nullptr);
+            buf = nullptr;
+            return false;
+        }
+        if (vkAllocateMemory(device_, &ai, nullptr, &mem) != VK_SUCCESS) {
+            physical_budget_.cancel(ticket);
+            vkDestroyBuffer(device_, buf, nullptr);
+            buf = nullptr;
+            return false;
+        }
+        if (vkBindBufferMemory(device_, buf, mem, 0) != VK_SUCCESS) {
+            vkFreeMemory(device_, mem, nullptr);
+            physical_budget_.cancel(ticket);
+            vkDestroyBuffer(device_, buf, nullptr);
+            buf = nullptr; mem = nullptr;
+            return false;
+        }
+        physical_budget_.commit(ticket);
+        physical_allocations_.emplace(mem, ticket);
         cap = need;
         ++gpu_counters_.buffer_allocations;
         if (gpu_counters_.device_bytes_live > gpu_counters_.device_bytes_peak)
@@ -3446,6 +3467,7 @@ bool VulkanCompute::EnsureHostVisible(size_t bytes, VkBuffer& buf,
         if (mapped) { vkUnmapMemory(device_, mem); mapped = nullptr; }
         vkDestroyBuffer(device_, buf, nullptr);
         vkFreeMemory(device_, mem, nullptr);
+        RetirePhysicalAllocation(mem);
         buf = nullptr; mem = nullptr; size = 0;
     }
     VkBufferCreateInfo bi{};
@@ -3463,7 +3485,15 @@ bool VulkanCompute::EnsureHostVisible(size_t bytes, VkBuffer& buf,
     ai.allocationSize = req.size;
     ai.memoryTypeIndex = FindMemoryType(req.memoryTypeBits,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    RawrXD::Reap::ReapAllocationTicket ticket{};
+    if (!ReservePhysicalAllocation(static_cast<uint64_t>(req.size),
+                                   RawrXD::Reap::ReapAllocationClass::Staging, ticket)) {
+        vkDestroyBuffer(device_, buf, nullptr);
+        buf = nullptr;
+        return false;
+    }
     if (vkAllocateMemory(device_, &ai, nullptr, &mem) != VK_SUCCESS) {
+        physical_budget_.cancel(ticket);
         vkDestroyBuffer(device_, buf, nullptr);
         buf = nullptr;
         return false;
@@ -3471,10 +3501,13 @@ bool VulkanCompute::EnsureHostVisible(size_t bytes, VkBuffer& buf,
     if (vkBindBufferMemory(device_, buf, mem, 0) != VK_SUCCESS ||
         vkMapMemory(device_, mem, 0, req.size, 0, &mapped) != VK_SUCCESS) {
         vkFreeMemory(device_, mem, nullptr);
+        physical_budget_.cancel(ticket);
         vkDestroyBuffer(device_, buf, nullptr);
         buf = nullptr; mem = nullptr;
         return false;
     }
+    physical_budget_.commit(ticket);
+    physical_allocations_.emplace(mem, ticket);
     size = bytes;
     return true;
 }
