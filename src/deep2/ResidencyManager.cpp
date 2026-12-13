@@ -52,7 +52,8 @@ public:
 // ============================================================================
 
 bool ResidencyManager::RegisterFileTensor(const std::string& name, const std::string& path,
-                                           size_t fileOffset, size_t tensorBytes, uint32_t shardId)
+                                           size_t fileOffset, size_t tensorBytes, uint32_t shardId,
+                                           uint64_t logicalExtent)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_ || shutdownAdmissionClosed_ || name.empty() || path.empty() || tensorBytes == 0 ||
@@ -80,9 +81,13 @@ bool ResidencyManager::RegisterFileTensor(const std::string& name, const std::st
     file->seekg(0, std::ios::end);
     if (!*file) return false;
     const auto length = file->tellg();
-    if (length < std::streampos(0) ||
-        static_cast<uintmax_t>(static_cast<std::streamoff>(length)) <
-            static_cast<uintmax_t>(fileOffset) + tensorBytes)
+    if (length < std::streampos(0)) return false;
+    const auto physicalSize = static_cast<uintmax_t>(static_cast<std::streamoff>(length));
+    // Validation extent: logical extent for REAPSELF package backing,
+    // physical file size for ordinary GGUF backing.
+    const uint64_t extent = logicalExtent != 0 ? logicalExtent : static_cast<uint64_t>(physicalSize);
+    // Overflow-safe range check: offset <= extent && length <= extent - offset
+    if (fileOffset > extent || tensorBytes > extent - fileOffset)
         return false;
     SourceTensor src;
     src.fileOffset = fileOffset;
@@ -97,6 +102,9 @@ bool ResidencyManager::RegisterFileTensor(const std::string& name, const std::st
         if (cached.second) backingFiles_.erase(cached.first);
         throw;
     }
+    registeredBytes_ += tensorBytes;
+    return true;
+}
     registeredBytes_ += tensorBytes;
     return true;
 }
@@ -459,9 +467,9 @@ bool ResidencyManager::RegisterTensorImpl(const std::string& name, size_t fileOf
         fprintf(stderr, "[ResidencyManager] ERROR: not initialized\n");
         return false;
     }
-    if (tensorBytes == 0 || name.empty() || !sourceData ||
+    if (tensorBytes == 0 || name.empty() ||
         tensorBytes > (std::numeric_limits<size_t>::max)() - (config_.pageAlignment - 1) ||
-        fileOffset > (std::numeric_limits<size_t>::max)() - tensorBytes)
+        fileOffset > (std::numeric_limits<size_t>::max() - tensorBytes))
     {
         fprintf(stderr, "[ResidencyManager] ERROR: invalid descriptor '%s' bytes=%zu\n", name.c_str(), tensorBytes);
         return false;
