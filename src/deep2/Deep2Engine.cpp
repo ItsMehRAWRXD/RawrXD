@@ -4293,7 +4293,15 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         printf("[Deep2Engine] Using tied embeddings\n");
     }
 
-    // ── VAL-051.7: Initialize ResidencyManager and register all tensors ──
+    // REAPSELF logical offsets address decoded package contents, not the
+    // compressed container file. The legacy pointer/file residency manager
+    // cannot serve these ranges. Use only the canonical package backend below.
+    if (directReapSelf) {
+        residencyEnabled_ = false;
+        residencyManager_.reset();
+        std::fprintf(stderr, "[REAPSELF_RESIDENCY] legacy_registration=skipped provider=canonical_package\n");
+    } else {
+    // ── VAL-051.7: Initialize ResidencyManager for resident sources ──
     residencyManager_ = std::make_unique<ResidencyManager>();
     ResidencyConfig resConfig;
     // Device-budget-aware residency window.  The prior fixed 512 MiB default
@@ -4365,7 +4373,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             const auto& lw = modelWeights.layers[layerIdx];
             auto registerWt = [&](const WeightTensor& wt)
             {
-                if ((wt.data || wt.deferredRom) && wt.sizeBytes > 0 && !wt.name.empty())
+                if (wt.data && !wt.deferredRom && wt.sizeBytes > 0 && !wt.name.empty())
                 {
                     residencyManager_->RegisterTensor(wt.name, 0, wt.sizeBytes, wt.data);
                 }
@@ -4405,17 +4413,17 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             registerWt(lw.ssmIn);
             registerWt(lw.ssmD);
         }
-        if ((modelWeights.tokenEmbed.data || modelWeights.tokenEmbed.deferredRom) && modelWeights.tokenEmbed.sizeBytes > 0)
+        if (modelWeights.tokenEmbed.data && !modelWeights.tokenEmbed.deferredRom && modelWeights.tokenEmbed.sizeBytes > 0)
         {
             residencyManager_->RegisterTensor(modelWeights.tokenEmbed.name, 0, modelWeights.tokenEmbed.sizeBytes,
                                               modelWeights.tokenEmbed.data);
         }
-        if ((modelWeights.lmHead.data || modelWeights.lmHead.deferredRom) && modelWeights.lmHead.sizeBytes > 0)
+        if (modelWeights.lmHead.data && !modelWeights.lmHead.deferredRom && modelWeights.lmHead.sizeBytes > 0)
         {
             residencyManager_->RegisterTensor(modelWeights.lmHead.name, 0, modelWeights.lmHead.sizeBytes,
                                               modelWeights.lmHead.data);
         }
-        if ((modelWeights.finalNorm.data || modelWeights.finalNorm.deferredRom) && modelWeights.finalNorm.sizeBytes > 0)
+        if (modelWeights.finalNorm.data && !modelWeights.finalNorm.deferredRom && modelWeights.finalNorm.sizeBytes > 0)
         {
             residencyManager_->RegisterTensor(modelWeights.finalNorm.name, 0, modelWeights.finalNorm.sizeBytes,
                                               modelWeights.finalNorm.data);
@@ -4425,6 +4433,8 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         printf("[Deep2Engine] ResidencyManager: this=%p  registered=%zu tensors  bytes=%zu  max=%zu\n",
                (void*)residencyManager_.get(), regCount, regBytes, residencyManager_->GetMaxResidentBytes());
     }
+
+    } // legacy resident-source registration
 
     // ROM mode must own its physical backend before registration.  Enabling
     // this only from generate() is too late: the logical descriptors would
@@ -4439,6 +4449,12 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     if ((std::getenv("RAWRXD_REAP_ROM_MANIFEST") || directReapSelfPath) &&
         (!elasticResidencyEnabled_ || !elasticResidency_)) {
         enableElasticResidency(true);
+    }
+
+    if (directReapSelfPath && (!elasticResidencyEnabled_ || !elasticResidency_ || !physicalBackendOwner_)) {
+        std::fprintf(stderr, "[LOAD_FATAL] REAPSELF canonical physical backend unavailable\n");
+        std::fflush(stderr);
+        return false;
     }
 
     // ── Batch 15: Register all tensors with ElasticResidencyManager ──
@@ -4481,27 +4497,43 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             }
         };
 
+        bool elasticRegistrationOk = true;
         for (size_t layerIdx = 0; layerIdx < modelWeights.layers.size(); ++layerIdx)
         {
             auto& lw = modelWeights.layers[layerIdx];
             auto registerElastic = [&](WeightTensor& wt, uint32_t expertIdx)
             {
+                if (wt.name.empty() && wt.sizeBytes == 0) return;
+                const bool romBacked = physicalBackendOwner_ != nullptr && wt.hasFileBacking;
+                if (directReapSelfPath && (!romBacked || wt.name.empty() || wt.sizeBytes == 0)) {
+                    std::fprintf(stderr, "[LOAD_FATAL] invalid package tensor backing: layer=%zu name=%s bytes=%zu\n",
+                                 layerIdx, wt.name.c_str(), wt.sizeBytes);
+                    elasticRegistrationOk = false;
+                    return;
+                }
                 if (wt.hasLogicalBacking() && wt.sizeBytes > 0 && !wt.name.empty())
                 {
-const bool romBacked =
-                        physicalBackendOwner_ != nullptr && wt.hasFileBacking;
                     if (romBacked) wt.deferredRom = true;
-                    elasticResidency_->RegisterTensor(wt.name, static_cast<uint32_t>(layerIdx), expertIdx,
+                    if (!elasticResidency_->RegisterTensor(wt.name, static_cast<uint32_t>(layerIdx), expertIdx,
                                                       romBacked ? wt.fileOffset : 0,
                                                       wt.sizeBytes, ggmlTypeToTensorFormat(wt.type),
                                                       romBacked ? nullptr : wt.data,
-                                                      static_cast<uint32_t>(wt.shardId));
+                                                      static_cast<uint32_t>(wt.shardId))) {
+                        std::fprintf(stderr, "[LOAD_FATAL] tensor registration failed: layer=%zu name=%s\n",
+                                     layerIdx, wt.name.c_str());
+                        elasticRegistrationOk = false;
+                    }
                 }
             };
             registerElastic(lw.wq, ~0u);
             registerElastic(lw.wk, ~0u);
             registerElastic(lw.wv, ~0u);
             registerElastic(lw.wo, ~0u);
+            registerElastic(lw.bq, ~0u);
+            registerElastic(lw.bk, ~0u);
+            registerElastic(lw.bv, ~0u);
+            registerElastic(lw.bo, ~0u);
+            registerElastic(lw.attnSinks, ~0u);
             registerElastic(lw.attnNorm, ~0u);
             registerElastic(lw.attnPostNorm, ~0u);
             registerElastic(lw.ffnNorm, ~0u);
@@ -4533,43 +4565,33 @@ const bool romBacked =
             registerElastic(lw.ssmIn, ~0u);
             registerElastic(lw.ssmD, ~0u);
         }
-        if (modelWeights.tokenEmbed.hasLogicalBacking() && modelWeights.tokenEmbed.sizeBytes > 0)
-        {
-const bool romBacked =
-                physicalBackendOwner_ != nullptr && modelWeights.tokenEmbed.hasFileBacking;
-            modelWeights.tokenEmbed.deferredRom = romBacked;
-            elasticResidency_->RegisterTensor(
-                modelWeights.tokenEmbed.name, ~0u, ~0u,
-                romBacked ? modelWeights.tokenEmbed.fileOffset : 0,
-                modelWeights.tokenEmbed.sizeBytes,
-                ggmlTypeToTensorFormat(modelWeights.tokenEmbed.type),
-                romBacked ? nullptr : modelWeights.tokenEmbed.data,
-                static_cast<uint32_t>(modelWeights.tokenEmbed.shardId));
-        }
-        if (modelWeights.lmHead.hasLogicalBacking() && modelWeights.lmHead.sizeBytes > 0)
-        {
-const bool romBacked =
-                physicalBackendOwner_ != nullptr && modelWeights.lmHead.hasFileBacking;
-            modelWeights.lmHead.deferredRom = romBacked;
-            elasticResidency_->RegisterTensor(modelWeights.lmHead.name, ~0u, ~0u,
-                                              romBacked ? modelWeights.lmHead.fileOffset : 0,
-                                              modelWeights.lmHead.sizeBytes,
-                                              ggmlTypeToTensorFormat(modelWeights.lmHead.type),
-                                              romBacked ? nullptr : modelWeights.lmHead.data,
-                                              static_cast<uint32_t>(modelWeights.lmHead.shardId));
-        }
-        if (modelWeights.finalNorm.hasLogicalBacking() && modelWeights.finalNorm.sizeBytes > 0)
-        {
-const bool romBacked =
-                physicalBackendOwner_ != nullptr && modelWeights.finalNorm.hasFileBacking;
-            modelWeights.finalNorm.deferredRom = romBacked;
-            elasticResidency_->RegisterTensor(
-                modelWeights.finalNorm.name, ~0u, ~0u,
-                romBacked ? modelWeights.finalNorm.fileOffset : 0,
-                modelWeights.finalNorm.sizeBytes,
-                ggmlTypeToTensorFormat(modelWeights.finalNorm.type),
-                romBacked ? nullptr : modelWeights.finalNorm.data,
-                static_cast<uint32_t>(modelWeights.finalNorm.shardId));
+        auto registerGlobal = [&](WeightTensor& wt) {
+            if (wt.name.empty() && wt.sizeBytes == 0) return;
+            const bool romBacked = physicalBackendOwner_ != nullptr && wt.hasFileBacking;
+            if (directReapSelfPath && (!romBacked || wt.name.empty() || wt.sizeBytes == 0)) {
+                std::fprintf(stderr, "[LOAD_FATAL] invalid global package tensor backing: name=%s bytes=%zu\n",
+                             wt.name.c_str(), wt.sizeBytes);
+                elasticRegistrationOk = false;
+                return;
+            }
+            if (wt.hasLogicalBacking() && wt.sizeBytes > 0 && !wt.name.empty()) {
+                wt.deferredRom = romBacked;
+                if (!elasticResidency_->RegisterTensor(
+                        wt.name, ~0u, ~0u, romBacked ? wt.fileOffset : 0,
+                        wt.sizeBytes, ggmlTypeToTensorFormat(wt.type),
+                        romBacked ? nullptr : wt.data, static_cast<uint32_t>(wt.shardId))) {
+                    std::fprintf(stderr, "[LOAD_FATAL] global tensor registration failed: name=%s\n",
+                                 wt.name.c_str());
+                    elasticRegistrationOk = false;
+                }
+            }
+        };
+        registerGlobal(modelWeights.tokenEmbed);
+        registerGlobal(modelWeights.lmHead);
+        registerGlobal(modelWeights.finalNorm);
+        if (!elasticRegistrationOk) {
+            std::fflush(stderr);
+            return false;
         }
         printf("[Deep2Engine] ElasticResidencyManager: registered all tensors\n");
     }
