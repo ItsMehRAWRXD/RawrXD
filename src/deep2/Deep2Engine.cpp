@@ -4477,7 +4477,8 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                 residencyManager_->RegisterFileTensor(modelWeights.lmHead.name, ggufPath,
                                                       static_cast<size_t>(modelWeights.lmHead.fileOffset),
                                                       modelWeights.lmHead.sizeBytes,
-                                                      static_cast<uint32_t>(modelWeights.lmHead.shardId));
+                                                      static_cast<uint32_t>(modelWeights.lmHead.shardId),
+                                                      reapSelfLogicalExtent);
             }
         }
         if (modelWeights.finalNorm.sizeBytes > 0 && !modelWeights.finalNorm.name.empty())
@@ -4494,7 +4495,8 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                 residencyManager_->RegisterFileTensor(modelWeights.finalNorm.name, ggufPath,
                                                       static_cast<size_t>(modelWeights.finalNorm.fileOffset),
                                                       modelWeights.finalNorm.sizeBytes,
-                                                      static_cast<uint32_t>(modelWeights.finalNorm.shardId));
+                                                      static_cast<uint32_t>(modelWeights.finalNorm.shardId),
+                                                      reapSelfLogicalExtent);
             }
         }
         size_t regCount = residencyManager_->GetRegisteredTensorCount();

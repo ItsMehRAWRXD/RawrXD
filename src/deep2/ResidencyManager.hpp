@@ -167,8 +167,13 @@ public:
 
     // Register a file-backed tensor. The open read-only stream is retained
     // until shutdown; the caller must not modify its backing file.
+    // When logicalExtent is non-zero (REAPSELF package backing), validation
+    // uses the package's logical address-space extent instead of the physical
+    // file size, enabling deferred descriptors whose offsets point into the
+    // logical GGUF coordinate space.
     bool RegisterFileTensor(const std::string& name, const std::string& path,
-                            size_t fileOffset, size_t tensorBytes, uint32_t shardId = 0);
+                            size_t fileOffset, size_t tensorBytes, uint32_t shardId = 0,
+                            uint64_t logicalExtent = 0);
 
     // Remove an unpinned descriptor and its resident allocation, if any.
     bool UnregisterTensor(const std::string& name);
