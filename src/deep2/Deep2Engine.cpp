@@ -15474,8 +15474,16 @@ void Deep2Engine::CompleteBeaconismBids()
     }
     if (!beaconism_ || pendingBeaconismBids_.empty()) return;
     for (const auto& b : pendingBeaconismBids_) {
-        beaconism_->complete(b);   // GPU fence signalled: clear pending
-        beaconism_->release(b);    // drop this request's reference (cache stays)
+        beaconism_->complete(b.block);   // GPU fence signalled: clear pending
+        beaconism_->release(b.block);    // drop this request's reference
+        // The generation captured at admission is authoritative. Physical
+        // release must succeed before aggregate retirement is permitted.
+        if (!beaconism_->releasePhysical(b.block, b.generation)) {
+            std::fprintf(stderr,
+                         "[GPU_BEACONISM] physical release deferred block=%llu generation=%llu\n",
+                         static_cast<unsigned long long>(b.block.recordIndex),
+                         static_cast<unsigned long long>(b.generation));
+        }
     }
     pendingBeaconismBids_.clear();
 }

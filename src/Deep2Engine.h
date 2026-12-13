@@ -1284,7 +1284,11 @@ namespace Deep2
         // G12: reservations whose GPU transfer/dispatch is still in flight.
         // Completed (and reclaimed if unreferenced) only after the layer/token
         // fence signals — never freed under the GPU.
-        std::vector<Deep2::Beaconism::BlockId> pendingBeaconismBids_;
+        struct PendingBeaconismBid {
+            Deep2::Beaconism::BlockId block;
+            uint64_t generation = 0;
+        };
+        std::vector<PendingBeaconismBid> pendingBeaconismBids_;
         void CompleteBeaconismBids();
         // G-stream: tile leases whose dispatch failed (timeout/device loss) and
         // must NOT be released while the GPU may still reference them. Retired

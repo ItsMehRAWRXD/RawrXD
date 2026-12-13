@@ -1,0 +1,14 @@
+BEACONISM_NATIVE_GENERATION_BINDING
+DATE=2026-12-12
+SOURCE_CHANGE=Capture authoritative residency generation from admit()
+PENDING_RECORD=Deep2Engine::PendingBeaconismBid
+BOUND_FIELDS=BlockId,generation
+COMPLETION_PATH=Existing CompleteBeaconismBids() boundary
+RETIREMENT_GUARD=releasePhysical(block,generation)
+STALE_GENERATION=Rejected by ResidencyScheduler
+MISSING_GENERATION=admit failure remains rejected; no pending record
+GPU_EXECUTION=NOT_RUN
+R9700=NOT_RUN
+RX_7800_XT=NOT_RUN
+DUAL_GPU=NOT_RUN
+PACKAGE_RECOVERY=Classified separately
