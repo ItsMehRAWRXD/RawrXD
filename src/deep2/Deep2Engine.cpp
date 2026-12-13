@@ -2728,6 +2728,13 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                plan.devices.size(),
                (unsigned long long)plan.kvBytesPerToken,
                (size_t)plan.maxContextEstimated);
+        if (plan.maxContextEstimated > 0 &&
+            (config.maxSeqLen == 0 || config.maxSeqLen > plan.maxContextEstimated))
+        {
+            printf("[Deep2Engine] MODEL_FIT_CONTEXT_CAP requested=%zu admitted=%zu\n",
+                   config.maxSeqLen, static_cast<size_t>(plan.maxContextEstimated));
+            config.maxSeqLen = plan.maxContextEstimated;
+        }
     }
     lap("model-fit");
 
@@ -3544,6 +3551,16 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
     {
         config.maxSeqLen = 4096;  // conservative default when metadata is absent
         printf("[Deep2Engine] Context length: no metadata; defaulting to %zu tokens\n", config.maxSeqLen);
+    }
+
+    // Metadata context is a logical maximum, not an admission grant.  Keep
+    // the previously computed fit-plan ceiling authoritative for allocation.
+    if (fitPlanValid_ && fitPlan_.maxContextEstimated > 0 &&
+        config.maxSeqLen > fitPlan_.maxContextEstimated)
+    {
+        printf("[Deep2Engine] MODEL_FIT_CONTEXT_CAP_APPLIED metadata=%zu admitted=%zu\n",
+               config.maxSeqLen, static_cast<size_t>(fitPlan_.maxContextEstimated));
+        config.maxSeqLen = fitPlan_.maxContextEstimated;
     }
 
     // Guard: refuse to allocate with invalid dimensions
