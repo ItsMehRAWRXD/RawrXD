@@ -4382,20 +4382,39 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         for (size_t layerIdx = 0; layerIdx < modelWeights.layers.size(); ++layerIdx)
         {
             const auto& lw = modelWeights.layers[layerIdx];
-            auto registerWt = [&](const WeightTensor& wt)
+        // Compute REAPSELF logical extent for deferred tensor registration
+        // validation against the package's logical address-space coordinate
+        // system rather than the physical compressed package size.
+        uint64_t reapSelfLogicalExtent = 0;
+        if (!ggufPath.empty() && ggufPath.size() >= 7 &&
+            ggufPath.substr(ggufPath.size() - 7) == ".reapsc" &&
+            physicalBackendOwner_ != nullptr)
+        {
+            if (auto* pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend*>(physicalBackendOwner_.get()))
             {
-                if (wt.data && wt.sizeBytes > 0 && !wt.name.empty())
-                {
-                    residencyManager_->RegisterTensor(wt.name, wt.fileOffset, wt.sizeBytes, wt.data);
-                }
-                else if (wt.deferredRom && wt.hasFileBacking && !ggufPath.empty())
-                {
-                    residencyManager_->RegisterFileTensor(wt.name, ggufPath,
-                                                          static_cast<size_t>(wt.fileOffset),
-                                                          wt.sizeBytes,
-                                                          static_cast<uint32_t>(wt.shardId));
-                }
-            };
+                reapSelfLogicalExtent = pkg->reader().logicalExtent();
+            }
+        }
+
+        auto registerWt = [&](const WeightTensor& wt)
+        {
+            // Register in-memory tensors directly; deferred REAPSELF/package
+            // tensors are registered via file backing for package-only access.
+            if (wt.sizeBytes <= 0 || wt.name.empty())
+                return;
+            if (wt.data)
+            {
+                residencyManager_->RegisterTensor(wt.name, wt.fileOffset, wt.sizeBytes, wt.data);
+            }
+            else if (wt.deferredRom && wt.hasFileBacking && !ggufPath.empty())
+            {
+                residencyManager_->RegisterFileTensor(wt.name, ggufPath,
+                                                      static_cast<size_t>(wt.fileOffset),
+                                                      wt.sizeBytes,
+                                                      static_cast<uint32_t>(wt.shardId),
+                                                      reapSelfLogicalExtent);
+            }
+        };
             registerWt(lw.wq);
             registerWt(lw.wk);
             registerWt(lw.wv);
@@ -4445,7 +4464,8 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                 residencyManager_->RegisterFileTensor(modelWeights.tokenEmbed.name, ggufPath,
                                                       static_cast<size_t>(modelWeights.tokenEmbed.fileOffset),
                                                       modelWeights.tokenEmbed.sizeBytes,
-                                                      static_cast<uint32_t>(modelWeights.tokenEmbed.shardId));
+                                                      static_cast<uint32_t>(modelWeights.tokenEmbed.shardId),
+                                                      reapSelfLogicalExtent);
             }
         }
         if (modelWeights.lmHead.sizeBytes > 0 && !modelWeights.lmHead.name.empty())
