@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <mutex>
 #include <unordered_map>
+#include <exception>
 
 namespace RawrXD::Reap {
 
@@ -26,6 +27,7 @@ struct ReapAllocationTicket {
     uint64_t charged_bytes = 0;
     ReapMemoryDomain memory_domain = ReapMemoryDomain::Host;
     ReapAllocationClass allocation_class = ReapAllocationClass::Shared;
+    const void* issuer = nullptr;
 };
 
 class ReapMemoryBudget final {
@@ -44,8 +46,13 @@ public:
         const uint64_t id = next_id_++;
         pending_ += bytes;
         peak_admitted_ = (std::max)(peak_admitted_, admitted_locked());
-        pending_tickets_.emplace(id, TicketState{bytes, domain, allocation_class});
-        out = {id, bytes, domain, allocation_class};
+        try {
+            pending_tickets_.emplace(id, TicketState{bytes, domain, allocation_class});
+        } catch (...) {
+            ++rejected_allocations_;
+            return false;
+        }
+        out = {id, bytes, domain, allocation_class, this};
         return true;
     }
 
@@ -60,8 +67,14 @@ public:
             if (ticket.charged_bytes > hard_limit_ - gpu_) return false;
             gpu_ += ticket.charged_bytes;
         }
+        try {
+            committed_tickets_.emplace(ticket.allocation_id, it->second);
+        } catch (...) {
+            if (ticket.memory_domain == ReapMemoryDomain::Host) host_ -= ticket.charged_bytes;
+            else gpu_ -= ticket.charged_bytes;
+            return false;
+        }
         pending_ -= ticket.charged_bytes;
-        committed_tickets_.emplace(ticket.allocation_id, it->second);
         pending_tickets_.erase(it);
         peak_committed_ = (std::max)(peak_committed_, committed_locked());
         peak_admitted_ = (std::max)(peak_admitted_, admitted_locked());
@@ -106,8 +119,8 @@ private:
         ReapMemoryDomain domain;
         ReapAllocationClass allocation_class;
     };
-    static bool matches(const ReapAllocationTicket& ticket, const TicketState& state) noexcept {
-        return ticket.allocation_id != 0 && ticket.charged_bytes == state.bytes &&
+    bool matches(const ReapAllocationTicket& ticket, const TicketState& state) const noexcept {
+        return ticket.issuer == this && ticket.allocation_id != 0 && ticket.charged_bytes == state.bytes &&
                ticket.memory_domain == state.domain && ticket.allocation_class == state.allocation_class;
     }
 
