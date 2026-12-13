@@ -7416,6 +7416,15 @@ endif()
 add_test(NAME reap_gptoss_record0_lz_regression COMMAND reap_gptoss_record0_lz_regression)
 set_tests_properties(reap_gptoss_record0_lz_regression PROPERTIES TIMEOUT 60)
 
+add_executable(reap_package_whole_file_verification tests/reap_package_whole_file_verification.cpp)
+target_include_directories(reap_package_whole_file_verification PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_compile_features(reap_package_whole_file_verification PRIVATE cxx_std_17)
+if(MSVC)
+    target_compile_options(reap_package_whole_file_verification PRIVATE /EHsc)
+endif()
+add_test(NAME reap_package_whole_file_verification COMMAND reap_package_whole_file_verification)
+set_tests_properties(reap_package_whole_file_verification PROPERTIES TIMEOUT 1800)
+
 # REAP inventory/planning and guarded candidate-rewrite surface.  The writer
 # remains fail-closed behind the independent evidence gates and explicit
 # authorization; source shards are never overwritten.
