@@ -147,3 +147,9 @@ if(RAWRXD_BUILD_FUZZ)
   set_tests_properties(rawr_fuzz_parsers PROPERTIES TIMEOUT 120)
   message(STATUS "rawr_fuzz_parsers: fuzz harness enabled (build with RAWRXD_BUILD_FUZZ=ON)")
 endif()
+# Actual multi-process conversational-memory acceptance through the shipped runner.
+add_test(NAME rawr_genesis_memory_lifecycle COMMAND ${CMAKE_COMMAND}
+  -DRAWR=$<TARGET_FILE:rawr_run>
+  -DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/genesis-memory-acceptance
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/genesis_memory_lifecycle.cmake)
+set_tests_properties(rawr_genesis_memory_lifecycle PROPERTIES TIMEOUT 120)
