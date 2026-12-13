@@ -9563,6 +9563,13 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
         {
             kvCache->advance();
         }
+
+        // RC03: Release evictable package scratch between prefill positions
+        // so position N+1 does not fail against position N's retained allocations.
+        if (physicalBackendOwner_)
+        {
+            physicalBackendOwner_->flushScratch();
+        }
     }
 
     auto prefillEnd = std::chrono::high_resolution_clock::now();
@@ -9624,6 +9631,13 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
                 const float embScale = std::sqrt(static_cast<float>(config.hiddenDim));
                 for (size_t i = 0; i < config.hiddenDim; ++i)
                     h[i] *= embScale;
+            }
+
+            // RC03: Release evictable package scratch between decode positions
+            // so position N+1 does not fail against position N's retained allocations.
+            if (physicalBackendOwner_)
+            {
+                physicalBackendOwner_->flushScratch();
             }
 
             if (!B3_StageDigestEnabled())

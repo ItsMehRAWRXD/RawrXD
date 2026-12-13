@@ -153,6 +153,8 @@ public:
     // BOT12: expose native device acquisition through the universal base
     // interface (shard ignored; single logical package space).
     bool HasNativeDeviceAcquisition() const override { return open_; }
+    // RC03: Flush evictable package scratch between token positions.
+    void flushScratch() override { if (open_) reader_.flushScratch(); }
     // BOT12 DL01: assemble [off,off+n) into one contiguous device lease.
     bool ReadDevice(uint32_t shard, uint64_t off, uint64_t n, int& leaseOut) override {
         (void)shard;

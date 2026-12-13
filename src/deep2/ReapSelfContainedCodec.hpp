@@ -1143,6 +1143,11 @@ public:
     }
     uint64_t aggregateBudgetBytes() const noexcept { return aggregateBudgetBytes_; }
     uint64_t peakHostReservationBytes() const noexcept {return hostPeak_.load();}
+    // Total logical address-space extent (max logicalOffset + decodedBytes across
+    // all records). Used by ResidencyManager to validate deferred tensor
+    // registration against the package's logical GGUF coordinate space, not the
+    // physical compressed package size.
+    uint64_t logicalExtent() const noexcept { return logicalExtent_; }
     // Admission limits apply to explicit directory storage and individual blocks.
     // Configure before opening; these are not aggregate process-memory limits.
     bool setReconstructionLimits(uint64_t directoryBytes,uint64_t blockBytes) {
@@ -1275,6 +1280,11 @@ public:
             if(!first&&r.logicalOffset<previousEnd){error="REAPSELF overlapping logical records";close();return false;}
             previousEnd=r.logicalOffset+r.decodedBytes;first=false;
         }
+        // Publish the validated logical address-space extent (max logicalOffset +
+        // decodedBytes across all records) so ResidencyManager can validate
+        // deferred tensor registration against the package's logical GGUF
+        // coordinate space rather than the physical compressed package size.
+        logicalExtent_ = previousEnd;
         // The scheduler starts with zero host capacity. Bind its reservation
         // ceiling to the same configured transient workspace budget.
         if (!beaconism_.configureHostBudget(static_cast<size_t>((std::min)(scratchBudget_, static_cast<uint64_t>(SIZE_MAX))))) {
@@ -1349,6 +1359,7 @@ public:
             packageIdCache_.clear();
         }
         payloadStart_ = recordStart_ = recordCount_ = 0;
+        logicalExtent_ = 0;
         std::lock_guard<std::mutex> lock(cacheMutex_);
         blockCache_.clear();
         cacheLru_.clear();
@@ -1698,6 +1709,31 @@ public:
         return prefetched;
     }
 
+    // RC03: Flush all evictable cached blocks between token positions to
+    // release transient scratch headroom under the fixed 256 MiB ceiling.
+    // Blocks held by active consumers (shared_ptr use_count > 1) are retained;
+    // only cache-resident blocks with no external references are evicted.
+    // The Block shared_ptr custom deleter decrements totalTransientBytes_,
+    // so erasing from blockCache_ automatically releases scratch bytes.
+    void flushScratch() {
+        std::lock_guard<std::mutex> lock(cacheMutex_);
+        while (!cacheLru_.empty()) {
+            auto victim = blockCache_.end();
+            for (auto it = blockCache_.begin(); it != blockCache_.end(); ++it) {
+                if (it->second.block.use_count() != 1) continue;  // in use, skip
+                if (victim == blockCache_.end() ||
+                    it->second.hits < victim->second.hits ||
+                    (it->second.hits == victim->second.hits &&
+                     it->second.lastTouch < victim->second.lastTouch))
+                    victim = it;
+            }
+            if (victim == blockCache_.end()) break;  // nothing evictable
+            cacheBytes_ -= victim->second.block->size();
+            cacheLru_.erase(victim->second.lru);
+            blockCache_.erase(victim);  // destroys CacheEntry -> shared_ptr -> deleter -> totalTransientBytes_--
+        }
+    }
+
 private:
     // BC03: persistent bounded worker pool for parallel block reconstruction.
     struct Pool {
@@ -1963,6 +1999,7 @@ private:
     };
 
     void trimCacheLocked() {
+        // Evict based on cache size budget (existing behavior).
         while (cacheBytes_ > cacheBudgetBytes_.load(std::memory_order_relaxed) && !cacheLru_.empty()) {
             // Beaconism policy: frequency is the primary retention signal;
             // recency breaks ties.  This keeps hot expert blocks resident even
@@ -1970,6 +2007,30 @@ private:
             // LRU list remains the stable tie-breaker and eviction order.
             auto victim = blockCache_.end();
             for (auto it = blockCache_.begin(); it != blockCache_.end(); ++it) {
+                if (it->second.block.use_count() != 1) continue;  // in use, skip
+                if (victim == blockCache_.end() ||
+                    it->second.hits < victim->second.hits ||
+                    (it->second.hits == victim->second.hits &&
+                     it->second.lastTouch < victim->second.lastTouch))
+                    victim = it;
+            }
+            if (victim == blockCache_.end()) break;
+            cacheBytes_ -= victim->second.block->size();
+            cacheLru_.erase(victim->second.lru);
+            blockCache_.erase(victim);
+        }
+        // Evict based on transient scratch budget pressure: release transient
+        // bytes held by cached blocks when the transient ceiling is near
+        // exhaustion.  Cached blocks retain their transient charge until the
+        // cache entry is removed; without this eviction path, transient bytes
+        // accumulate until CAS admission in acquireBlock fails even though
+        // cache blocks could be evicted to free headroom.
+        const uint64_t transientPressureThreshold = scratchBudget_ * 85 / 100;
+        while (!cacheLru_.empty() &&
+               totalTransientBytes_->load(std::memory_order_relaxed) > transientPressureThreshold) {
+            auto victim = blockCache_.end();
+            for (auto it = blockCache_.begin(); it != blockCache_.end(); ++it) {
+                if (it->second.block.use_count() != 1) continue;  // in use, skip
                 if (victim == blockCache_.end() ||
                     it->second.hits < victim->second.hits ||
                     (it->second.hits == victim->second.hits &&
@@ -3092,6 +3153,7 @@ public:
     std::vector<uint64_t> recordOrder_;
     bool recordDiskCacheEnabled_ = false;
     uint64_t payloadStart_ = 0, recordStart_ = 0, recordCount_ = 0;
+    uint64_t logicalExtent_ = 0;
     mutable std::mutex cacheMutex_;
     std::unordered_map<uint64_t, CacheEntry> blockCache_;
     std::list<uint64_t> cacheLru_;

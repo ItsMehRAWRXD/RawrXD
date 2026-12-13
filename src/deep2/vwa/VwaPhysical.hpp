@@ -40,6 +40,9 @@ struct IPhysicalBackend {
         (void)shard; (void)off; (void)n; (void)leaseOut;
         return false;
     }
+    // RC03: Flush evictable cached scratch between token positions.
+    // Default no-op; backends with bounded caches override.
+    virtual void flushScratch() {}
 };
 
 // In-process shard image — cert / no-disk path ("regardless physical read").
