@@ -1,0 +1,148 @@
+// Genesis bounded repair agent.
+//
+// This is deliberately a small, deterministic native repair loop.  It is not
+// a general-purpose coding model: only an exact, reviewed MASM defect rule is
+// authorized.  Every write is journaled, every build/test command is fixed,
+// and any failed gate restores the original bytes.
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <cstdint>
+#include <fstream>
+#include <filesystem>
+#include <iostream>
+#include <string>
+
+namespace {
+enum class State { Discover, Plan, Backup, Apply, Build, Test, Commit, Rollback, Failed };
+
+struct Config {
+    std::wstring source;
+    std::wstring backup;
+    std::wstring buildCommand;
+    std::wstring testCommand;
+};
+
+bool ReadFileBytes(const std::wstring& path, std::string& out) {
+    std::ifstream f(std::filesystem::path(path), std::ios::binary);
+    if (!f) return false;
+    out.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+    return true;
+}
+
+bool WriteFileBytes(const std::wstring& path, const std::string& bytes) {
+    std::ofstream f(std::filesystem::path(path), std::ios::binary | std::ios::trunc);
+    if (!f) return false;
+    f.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    return f.good();
+}
+
+bool CopyFileExact(const std::wstring& from, const std::wstring& to) {
+    return CopyFileW(from.c_str(), to.c_str(), FALSE) != FALSE;
+}
+
+bool RunFixedCommand(const std::wstring& command, DWORD& exitCode) {
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    std::wstring mutableCommand = command;
+    if (!CreateProcessW(nullptr, mutableCommand.data(), nullptr, nullptr, FALSE,
+                        CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+        return false;
+    }
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    if (!GetExitCodeProcess(pi.hProcess, &exitCode)) exitCode = STILL_ACTIVE;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
+
+void Emit(State s, const char* detail) {
+    const char* names[] = {"DISCOVER", "PLAN", "BACKUP", "APPLY", "BUILD",
+                           "TEST", "COMMIT", "ROLLBACK", "FAILED"};
+    std::cout << "GENESIS_AGENT_STATE=" << names[static_cast<int>(s)]
+              << " DETAIL=" << detail << "\n";
+}
+
+int FailAndRollback(const Config& c, const std::string& original, const char* why) {
+    Emit(State::Rollback, why);
+    if (!WriteFileBytes(c.source, original)) {
+        Emit(State::Failed, "rollback_write_failed");
+        return 20;
+    }
+    Emit(State::Failed, why);
+    return 10;
+}
+
+int Parse(int argc, wchar_t** argv, Config& c) {
+    for (int i = 1; i < argc; ++i) {
+        std::wstring a(argv[i]);
+        auto take = [&](std::wstring& dst) {
+            if (++i >= argc) return false;
+            dst = argv[i];
+            return true;
+        };
+        if (a == L"--source") { if (!take(c.source)) return 2; }
+        else if (a == L"--backup") { if (!take(c.backup)) return 2; }
+        else if (a == L"--build") { if (!take(c.buildCommand)) return 2; }
+        else if (a == L"--test") { if (!take(c.testCommand)) return 2; }
+        else return 2;
+    }
+    return c.source.empty() || c.backup.empty() || c.buildCommand.empty() || c.testCommand.empty() ? 2 : 0;
+}
+} // namespace
+
+int wmain(int argc, wchar_t** argv) {
+    Config c;
+    if (Parse(argc, argv, c) != 0) {
+        std::wcerr << L"usage: genesis_bounded_repair_agent --source FILE --backup FILE --build COMMAND --test COMMAND\n";
+        return 2;
+    }
+
+    Emit(State::Discover, "source_rule_catalog");
+    std::string original;
+    if (!ReadFileBytes(c.source, original)) {
+        Emit(State::Failed, "source_read_failed");
+        return 3;
+    }
+
+    // Exact rule: preserve a validation error across CloseHandle in the
+    // Genesis loader cleanup path.  No fuzzy matching or generated patching.
+    const std::string needle = "load_close_cleanup:\n    mov     rcx, [rsp + 0140h]\n    call    CloseHandle";
+    const std::string replacement =
+        "load_close_cleanup:\n"
+        "    ; Preserve validation status across Win32 cleanup.\n"
+        "    mov     DWORD PTR [rsp + 0160h], eax\n"
+        "    mov     rcx, [rsp + 0140h]\n"
+        "    call    CloseHandle\n"
+        "    mov     eax, DWORD PTR [rsp + 0160h]";
+    const auto pos = original.find(needle);
+    if (pos == std::string::npos || original.find(needle, pos + 1) != std::string::npos) {
+        Emit(State::Failed, "supported_rule_not_unique");
+        return 4;
+    }
+
+    Emit(State::Plan, "exact_loader_status_rule_match");
+    if (!CopyFileExact(c.source, c.backup)) {
+        Emit(State::Failed, "backup_failed");
+        return 5;
+    }
+    Emit(State::Backup, "source_backup_created");
+
+    std::string patched = original;
+    patched.replace(pos, needle.size(), replacement);
+    Emit(State::Apply, "authorized_masm_repair");
+    if (!WriteFileBytes(c.source, patched)) return FailAndRollback(c, original, "apply_failed");
+
+    DWORD exitCode = STILL_ACTIVE;
+    Emit(State::Build, "fixed_build_command");
+    if (!RunFixedCommand(c.buildCommand, exitCode) || exitCode != 0)
+        return FailAndRollback(c, original, "build_failed");
+
+    Emit(State::Test, "fixed_test_command");
+    if (!RunFixedCommand(c.testCommand, exitCode) || exitCode != 0)
+        return FailAndRollback(c, original, "test_failed");
+
+    Emit(State::Commit, "verified_change_ready");
+    return 0;
+}
