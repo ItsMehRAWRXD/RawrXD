@@ -539,9 +539,19 @@ VulkanCompute::TestSharedHostImport(size_t testBytes) const {
     ai.pNext = &importInfo;
 
     VkDeviceMemory importedMemory = VK_NULL_HANDLE;
+    RawrXD::Reap::ReapAllocationTicket importTicket{};
+    if (!physicalBudget_.reserve(static_cast<uint64_t>(ai.allocationSize),
+                                 RawrXD::Reap::ReapMemoryDomain::Host,
+                                 RawrXD::Reap::ReapAllocationClass::Staging,
+                                 importTicket)) {
+        VirtualFree(hostPtr, 0, MEM_RELEASE);
+        r.importMemoryResult = static_cast<int32_t>(VK_ERROR_OUT_OF_HOST_MEMORY);
+        return r;
+    }
     VkResult ar = vkAllocateMemory(device_, &ai, nullptr, &importedMemory);
     r.importMemoryResult = static_cast<int32_t>(ar);
     if (ar != VK_SUCCESS) {
+        physicalBudget_.cancel(importTicket);
         VirtualFree(hostPtr, 0, MEM_RELEASE);
         return r;
     }
@@ -556,6 +566,7 @@ VulkanCompute::TestSharedHostImport(size_t testBytes) const {
     VkResult br = vkCreateBuffer(device_, &bi, nullptr, &buffer);
     if (br != VK_SUCCESS) {
         vkFreeMemory(device_, importedMemory, nullptr);
+        physicalBudget_.cancel(importTicket);
         VirtualFree(hostPtr, 0, MEM_RELEASE);
         r.bindResult = static_cast<int32_t>(br);
         return r;
@@ -565,7 +576,10 @@ VulkanCompute::TestSharedHostImport(size_t testBytes) const {
     r.bindResult = static_cast<int32_t>(bindR);
 
     vkDestroyBuffer(device_, buffer, nullptr);
+    if (bindR == VK_SUCCESS) physicalBudget_.commit(importTicket);
+    else physicalBudget_.cancel(importTicket);
     vkFreeMemory(device_, importedMemory, nullptr);
+    if (bindR == VK_SUCCESS) physicalBudget_.retire(importTicket);
     VirtualFree(hostPtr, 0, MEM_RELEASE);
     return r;
 }

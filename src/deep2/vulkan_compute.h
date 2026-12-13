@@ -2452,7 +2452,7 @@ public:
     // arenas and scratch buffers outside the quantized-weight cache.
     size_t liveDeviceBytes_ = 0;
     uint64_t liveDeviceAllocations_ = 0;
-    RawrXD::Reap::ReapMemoryBudget physicalBudget_{
+    mutable RawrXD::Reap::ReapMemoryBudget physicalBudget_{
         RawrXD::Reap::kDefaultReapRuntimeBudgetBytes};
     size_t scratchReservedBytes_ = 0;
     bool memoryBudgetAvailable_ = false;
