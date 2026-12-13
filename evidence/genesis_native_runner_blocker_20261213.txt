@@ -1,0 +1,23 @@
+GENESIS NATIVE RUNNER INTEGRATION RECEIPT
+DATE=2026-12-13
+CHANGE=~dev/rawr_monolith_v2.cpp native `genesis` subcommand
+SOURCE_WIRING=ADDED
+ACTIVITY_STREAM=JSONL_OBJECTIVE_INVESTIGATION_OBSERVATION_FINDING_VERIFICATION
+READ_ONLY=TRUE
+MODEL_REQUIRED=FALSE
+PRIMARY_WORKTREE=UNTOUCHED
+
+VALIDATED_SOURCE_BEHAVIOR
+- objective is accepted from argv[2]
+- workspace is accepted from argv[3]
+- native source inventory is emitted
+- IDE-AUDIT-001 is emitted when the HexMag client is absent
+- verification event is emitted with finding count
+
+MSVC_COMPILE_EXIT=2
+FAILURE=missing Vulkan SDK header vulkan/vulkan.h
+FAILURE_STAGE=compile
+RUNTIME_ACCEPTANCE=NOT_RUN
+RAW_RUN_GENESIS=NOT_CERTIFIED
+RESULT=SOURCE_WIRED_BUILD_BLOCKED
+NO_SYNTHETIC_PASS=TRUE

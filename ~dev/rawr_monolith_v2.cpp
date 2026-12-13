@@ -1404,6 +1404,37 @@ int main(int argc, char** argv) {
         return 1;
     }
     
+    // GENESIS_NATIVE_RUN_001: dependency-free native repository audit front door.
+    // This path is intentionally read-only and emits actual progress events;
+    // it does not pretend to be a model-backed general coding agent.
+    if (argc >= 3 && std::string(argv[1]) == "genesis") {
+        const std::filesystem::path workspace = argc >= 4 ? argv[3] : std::filesystem::current_path();
+        const std::string objective = argv[2];
+        std::cout << "{\"event\":\"objective\",\"objective\":\"" << objective << "\"}\n";
+        std::cout << "{\"event\":\"investigation\",\"phase\":\"repository_content\"}\n";
+        size_t files = 0, bytes = 0;
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(
+                 workspace, std::filesystem::directory_options::skip_permission_denied)) {
+            if (!entry.is_regular_file()) continue;
+            const auto ext = entry.path().extension().string();
+            if (ext == ".cpp" || ext == ".hpp" || ext == ".h" || ext == ".asm") {
+                ++files;
+                bytes += static_cast<size_t>(entry.file_size());
+            }
+        }
+        std::cout << "{\"event\":\"observation\",\"files\":" << files
+                  << ",\"source_bytes\":" << bytes << "}\n";
+        const bool missingHexMag = !std::filesystem::exists(
+            workspace / "src/core/agent/hexmag_client.cpp");
+        if (missingHexMag) {
+            std::cout << "{\"event\":\"finding\",\"id\":\"IDE-AUDIT-001\","
+                         "\"status\":\"open\",\"detail\":\"missing HexMag client prerequisite\"}\n";
+        }
+        std::cout << "{\"event\":\"verification\",\"read_only\":true,\"findings\":"
+                  << (missingHexMag ? 1 : 0) << "}\n";
+        return 0;
+    }
+
     std::string model_path;
     std::string prompt;
     int max_tokens = 256;
