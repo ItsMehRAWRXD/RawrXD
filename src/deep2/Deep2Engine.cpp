@@ -3672,17 +3672,24 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             if (static_cast<size_t>(r.layerIndex) >= modelWeights.layers.size())
                 return;
             auto& lw = modelWeights.layers[static_cast<size_t>(r.layerIndex)];
-            if (name.find("attn_output") != std::string::npos)
+            if (name.find("attn_output.weight") != std::string::npos ||
+                name.find("attn_out.weight") != std::string::npos)
                 lw.wo = wt;
+            else if (name.find("attn_output.bias") != std::string::npos ||
+                     name.find("attn_out.bias") != std::string::npos)
+                lw.bo = wt;
             else if (name.find("attn_q.") != std::string::npos)
                 lw.wq = wt;
             else if (name.find("attn_k.") != std::string::npos)
                 lw.wk = wt;
             else if (name.find("attn_v.") != std::string::npos)
                 lw.wv = wt;
-            else if (name.find("ffn_gate_inp") != std::string::npos ||
-                     name.find("gate_inp") != std::string::npos)
+            else if (name.find("ffn_gate_inp.weight") != std::string::npos ||
+                     name.find("gate_inp.weight") != std::string::npos)
                 lw.moeRouter = wt;
+            else if (name.find("ffn_gate_inp.bias") != std::string::npos ||
+                     name.find("gate_inp.bias") != std::string::npos)
+                lw.moeRouterBias = wt;
             else if (name.find("exp_probs_b") != std::string::npos)
                 lw.moeRouterBias = wt;
             else if (name.find("ffn_norm") != std::string::npos)
@@ -3795,7 +3802,8 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                 else if (name.find("attn_o.bias") != std::string::npos)
                     lw.bo = wt;
                 // ── Standard MHA / GQA tensors (check BEFORE MLA to avoid substring matches) ──
-                else if (name.find("attn_output") != std::string::npos)
+                else if (name.find("attn_output.weight") != std::string::npos ||
+                         name.find("attn_out.weight") != std::string::npos)
                 {
                     lw.wo = wt;
                     if (layerIdx == 0)
@@ -3815,6 +3823,9 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                         }
                     }
                 }
+                else if (name.find("attn_output.bias") != std::string::npos ||
+                         name.find("attn_out.bias") != std::string::npos)
+                    lw.bo = wt;
                 else if (name.find("attn_q.") != std::string::npos)
                     lw.wq = wt;
                 else if (name.find("attn_k.") != std::string::npos)
@@ -3900,10 +3911,13 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                 else
                 {
                     // MoE layers
-                    if (name.find("ffn_gate_inp") != std::string::npos ||
-                        name.find("moe.router") != std::string::npos || name.find("gate_inp") != std::string::npos)
+                    if (name.find("ffn_gate_inp.weight") != std::string::npos ||
+                        name.find("moe.router.weight") != std::string::npos ||
+                        name.find("gate_inp.weight") != std::string::npos)
                         lw.moeRouter = wt;
-                    else if (name.find("exp_probs_b") != std::string::npos)
+                    else if (name.find("ffn_gate_inp.bias") != std::string::npos ||
+                             name.find("gate_inp.bias") != std::string::npos ||
+                             name.find("exp_probs_b") != std::string::npos)
                         lw.moeRouterBias = wt;
                     else if (name.find("ffn_gate_exps") == std::string::npos &&
                              name.find("ffn_up_exps") == std::string::npos &&
@@ -4377,7 +4391,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             const auto& lw = modelWeights.layers[layerIdx];
             auto registerWt = [&](const WeightTensor& wt)
             {
-                if ((wt.data || wt.deferredRom) && wt.sizeBytes > 0 && !wt.name.empty())
+                if (wt.data && wt.sizeBytes > 0 && !wt.name.empty())
                 {
                     residencyManager_->RegisterTensor(wt.name, 0, wt.sizeBytes, wt.data);
                 }
@@ -4417,17 +4431,17 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             registerWt(lw.ssmIn);
             registerWt(lw.ssmD);
         }
-        if ((modelWeights.tokenEmbed.data || modelWeights.tokenEmbed.deferredRom) && modelWeights.tokenEmbed.sizeBytes > 0)
+        if (modelWeights.tokenEmbed.data && modelWeights.tokenEmbed.sizeBytes > 0)
         {
             residencyManager_->RegisterTensor(modelWeights.tokenEmbed.name, 0, modelWeights.tokenEmbed.sizeBytes,
                                               modelWeights.tokenEmbed.data);
         }
-        if ((modelWeights.lmHead.data || modelWeights.lmHead.deferredRom) && modelWeights.lmHead.sizeBytes > 0)
+        if (modelWeights.lmHead.data && modelWeights.lmHead.sizeBytes > 0)
         {
             residencyManager_->RegisterTensor(modelWeights.lmHead.name, 0, modelWeights.lmHead.sizeBytes,
                                               modelWeights.lmHead.data);
         }
-        if ((modelWeights.finalNorm.data || modelWeights.finalNorm.deferredRom) && modelWeights.finalNorm.sizeBytes > 0)
+        if (modelWeights.finalNorm.data && modelWeights.finalNorm.sizeBytes > 0)
         {
             residencyManager_->RegisterTensor(modelWeights.finalNorm.name, 0, modelWeights.finalNorm.sizeBytes,
                                               modelWeights.finalNorm.data);
