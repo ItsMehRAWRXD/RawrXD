@@ -7392,6 +7392,15 @@ add_test(NAME reap_gptoss_full_package_verification
     COMMAND reap_gptoss_full_package_verification)
 set_tests_properties(reap_gptoss_full_package_verification PROPERTIES TIMEOUT 1800)
 
+add_executable(reapself_source_equivalence tests/reapself_source_equivalence.cpp)
+target_include_directories(reapself_source_equivalence PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_compile_features(reapself_source_equivalence PRIVATE cxx_std_17)
+if(MSVC)
+    target_compile_options(reapself_source_equivalence PRIVATE /EHsc)
+endif()
+add_test(NAME reapself_source_equivalence COMMAND reapself_source_equivalence)
+set_tests_properties(reapself_source_equivalence PROPERTIES TIMEOUT 1800)
+
 # REAP inventory/planning and guarded candidate-rewrite surface.  The writer
 # remains fail-closed behind the independent evidence gates and explicit
 # authorization; source shards are never overwritten.
