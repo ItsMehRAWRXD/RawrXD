@@ -13,14 +13,14 @@ enum class GenesisOp:uint32_t{Argument,Constant,Multiply,Compare,Branch,Loop,Ret
 struct IR{std::vector<GenesisOp> ops;uint32_t maxInput=20;};
 static std::string emit(const IR&ir){
     if(ir.ops.size()!=7) return {};
-    return "OPTION CASEMAP:NONE\nPUBLIC GenesisGeneratedFactorial\nPUBLIC GenesisFactorialStatus\n.data\nGenesisFactorialStatus dq 0\n.code\n"
+    return "OPTION CASEMAP:NONE\nPUBLIC GenesisGeneratedFactorial\n.code\n"
            "GenesisGeneratedFactorial PROC\n"
-           " mov r8, rcx\n mov eax, 1\n"
+           " mov r9, rdx\n mov r8, rcx\n mov eax, 1\n"
            " cmp r8, "+std::to_string(ir.maxInput)+"\n ja factorial_overflow\n"
            " cmp r8, 1\n jbe factorial_done\n"
            "factorial_loop:\n mul r8\n test rdx, rdx\n jnz factorial_overflow\n dec r8\n cmp r8, 1\n ja factorial_loop\n"
-           "factorial_done:\n mov qword ptr GenesisFactorialStatus, 0\n ret\n"
-           "factorial_overflow:\n xor eax, eax\n mov qword ptr GenesisFactorialStatus, 1\n ret\n"
+           "factorial_done:\n mov qword ptr [r9], 0\n ret\n"
+           "factorial_overflow:\n xor eax, eax\n mov qword ptr [r9], 1\n ret\n"
            "GenesisGeneratedFactorial ENDP\nEND\n";
 }
 int main(int argc,char**argv){
@@ -34,9 +34,8 @@ int main(int argc,char**argv){
 #include <cstdint>
 #include <iostream>
 #include <vector>
-extern "C" unsigned long long GenesisGeneratedFactorial(unsigned long long n);
-extern "C" unsigned long long GenesisFactorialStatus;
-int main(){std::vector<unsigned long long> in{0,1,5,10,20,21};std::vector<unsigned long long> want{1,1,120,3628800,2432902008176640000ull,0};for(size_t i=0;i<in.size();++i){auto got=GenesisGeneratedFactorial(in[i]);auto st=GenesisFactorialStatus;bool ok=(i==5)?(got==0&&st==1):(got==want[i]&&st==0);std::cout<<"INPUT="<<in[i]<<" OUTPUT="<<got<<" STATUS="<<st<<" PASS="<<ok<<"\n";if(!ok)return 1;}return 0;}
+extern "C" unsigned long long GenesisGeneratedFactorial(unsigned long long n, unsigned long long* status);
+int main(){std::vector<unsigned long long> in{0,1,5,10,20,21};std::vector<unsigned long long> want{1,1,120,3628800,2432902008176640000ull,0};for(size_t i=0;i<in.size();++i){unsigned long long st=99;auto got=GenesisGeneratedFactorial(in[i],&st);bool ok=(i==5)?(got==0&&st==1):(got==want[i]&&st==0);std::cout<<"INPUT="<<in[i]<<" OUTPUT="<<got<<" STATUS="<<st<<" PASS="<<ok<<"\n";if(!ok)return 1;}return 0;}
 )cpp";
     auto obj=root/"factorial.obj",ho=root/"harness.obj",exe=root/"factorial.exe";
     auto run=[&](std::string c){std::string full="cmd.exe /d /c \"cd /d \""+root.string()+"\" && "+c+" 2>&1\"";FILE*p=_popen(full.c_str(),"r");if(!p)return std::pair<int,std::string>{-1,{}};std::string o;char b[4096];while(fgets(b,sizeof b,p))o+=b;int x=_pclose(p);return std::pair<int,std::string>{x,o};};
