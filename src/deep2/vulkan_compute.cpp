@@ -4019,6 +4019,7 @@ bool VulkanCompute::SubmitMaterialUploadAsync(
     t.inFlight_ = true;
     t.epoch = epoch;
     t.bytes = bytes;
+    t.generation = deviceGeneration_;
     t.submitted = true;
     return true;
 }
@@ -4027,6 +4028,7 @@ bool VulkanCompute::WaitMaterialUpload(
     MaterialTicket& t, GpuWorkInterval* interval)
 {
     if (!t.submitted || !t.fence) return false;
+    if (t.generation != deviceGeneration_) return false;
     VkResult wait = vkWaitForFences(device_, 1, &t.fence, VK_TRUE, UINT64_MAX);
     const uint64_t done = nowNs();
 
@@ -4036,6 +4038,11 @@ bool VulkanCompute::WaitMaterialUpload(
                          GpuWorkKind::ModelTransfer, wi);
         recordInterval(wi);
         if (interval) *interval = wi;
+    } else {
+        // Timeout/device loss is not physical completion. Keep the fence and
+        // both charged DeviceBuf owners alive so the caller can retry or let
+        // the existing quarantine/teardown path establish safe reclamation.
+        return false;
     }
 
     if (t.fence) vkDestroyFence(device_, t.fence, nullptr);
@@ -4067,6 +4074,7 @@ bool VulkanCompute::CommitWeightPrime(
     GpuWorkInterval* interval)
 {
     if (!t.submitted || !t.fence || !t.target) return false;
+    if (t.generation != deviceGeneration_) return false;
 
     VkResult wait = vkWaitForFences(device_,1,&t.fence,VK_TRUE,UINT64_MAX);
     const uint64_t done=nowNs();
