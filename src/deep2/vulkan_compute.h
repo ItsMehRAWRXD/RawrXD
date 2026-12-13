@@ -20,6 +20,7 @@
 #include "ReapDownloadOwnership.hpp"
 #include "MoEPlaceLiveCounters.hpp"
 #include "gpu/vulkan_fence_guard.hpp"
+#include "reap/ReapMemoryBudget.hpp"
 
 namespace Deep2 {
 
@@ -104,6 +105,8 @@ public:
         VkDeviceSize offset = 0;          // byte offset within buffer for sub-buffer leases
         VkMemoryPropertyFlags memoryFlags = 0;
         uint64_t id = 0;
+        RawrXD::Reap::ReapAllocationTicket physicalBudgetTicket{};
+        bool physicalBudgetCharged = false;
         explicit operator bool() const noexcept {
             return buffer != VK_NULL_HANDLE && memory != VK_NULL_HANDLE && size != 0;
         }
