@@ -2356,6 +2356,17 @@ public:
         // admission gate. A cache hit must never bypass backpressure after
         // a configured memory budget is reduced or a package is closing.
         const Deep2::Beaconism::BlockId id{activePackageScope_,i};
+        RawrXD::Reap::ReapAllocationTicket aggregateTicket{};
+        if (!aggregateBudget_ ||
+            !aggregateBudget_->reserve(static_cast<uint64_t>(outBytes),
+                RawrXD::Reap::ReapMemoryDomain::Host,
+                RawrXD::Reap::ReapAllocationClass::Shared, aggregateTicket) ||
+            !aggregateBudget_->commit(aggregateTicket)) return false;
+        struct AggregateRetirement {
+            RawrXD::Reap::ReapMemoryBudget* budget;
+            RawrXD::Reap::ReapAllocationTicket ticket;
+            ~AggregateRetirement() { if (budget) (void)budget->retire(ticket); }
+        } aggregateRetirement{aggregateBudget_.get(), std::move(aggregateTicket)};
         uint64_t reservation=0;
         const int admission = beaconism_.admit(id,outBytes,-1,&reservation,true);
         if (admission != -1) {
