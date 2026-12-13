@@ -1,6 +1,7 @@
 #include "agentic_memory_system.h"
+#include <filesystem>
 #include <iostream>
-int main(){
+int main(int argc,char**argv){
     AgenticMemorySystem m;
     const auto id=m.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"Vulkan header blocker",{{"project","RawrXD"}});
     const auto strategy=m.storeMemory(AgenticMemorySystem::MemoryType::Procedural,"two workers wins",{{"project","RawrXD"}});
@@ -9,11 +10,15 @@ int main(){
     m.recordSuccess("IR benchmark","two workers",1.0f);
     if(m.getStrategyEffectiveness("two workers")<=0.0f)return 3;
     const auto exported=m.exportMemories();
+    const std::filesystem::path ramf = argc > 1 ? argv[1] : "agentic_memory.ramf";
+    if(!m.persistRamf(ramf))return 6;
     AgenticMemorySystem restored;
     if(!restored.importMemories(exported)||restored.getTotalMemories()!=2)return 4;
+    AgenticMemorySystem cold;
+    if(!cold.restoreRamf(ramf)||cold.getTotalMemories()!=2)return 7;
     m.deleteMemory(id);
     if(m.getMemory(id)!=nullptr)return 5;
     m.consolidateMemories();
-    std::cout<<"MEMORY_SMOKE=PASS\nMEMORIES="<<restored.getTotalMemories()<<"\n";
+    std::cout<<"MEMORY_SMOKE=PASS\nRAMF_COLD_RESTORE=PASS\nMEMORIES="<<cold.getTotalMemories()<<"\n";
     return 0;
 }

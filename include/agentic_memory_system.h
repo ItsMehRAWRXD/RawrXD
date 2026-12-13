@@ -7,6 +7,7 @@
 #include <deque>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 
 #include "nlohmann/json.hpp"
 
@@ -159,6 +160,8 @@ public:
     bool importMemories(const std::string& jsonData);
     std::string exportExperiences() const;
     bool importExperiences(const std::string& jsonData);
+    bool persistRamf(const std::filesystem::path& path) const;
+    bool restoreRamf(const std::filesystem::path& path);
     
     // ===== CONFIGURATION =====
     void setRetentionPolicy(int maxMemories);

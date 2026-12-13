@@ -7,6 +7,7 @@
 #include <sstream>
 #include <iomanip>
 #include <cctype>
+#include <fstream>
 
 namespace {
 
@@ -585,6 +586,37 @@ std::string AgenticMemorySystem::exportMemories() const
     }
 
     return memories.dump();
+}
+
+bool AgenticMemorySystem::persistRamf(const std::filesystem::path& path) const
+{
+    const auto temporary = path.string() + ".tmp";
+    {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out << "RAMF1\n" << exportMemories();
+        out.flush();
+        if (!out) return false;
+    }
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    std::filesystem::rename(temporary, path, ec);
+    if (ec) {
+        std::filesystem::remove(temporary, ec);
+        return false;
+    }
+    return true;
+}
+
+bool AgenticMemorySystem::restoreRamf(const std::filesystem::path& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    std::string magic;
+    std::getline(in, magic);
+    if (magic != "RAMF1") return false;
+    std::string payload((std::istreambuf_iterator<char>(in)), {});
+    return !payload.empty() && importMemories(payload);
 }
 
 bool AgenticMemorySystem::importMemories(const std::string& jsonData)
