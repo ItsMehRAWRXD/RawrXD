@@ -29,6 +29,33 @@ struct ReapAllocationTicket {
     ReapMemoryDomain memory_domain = ReapMemoryDomain::Host;
     ReapAllocationClass allocation_class = ReapAllocationClass::Shared;
     const void* issuer = nullptr;
+    ReapAllocationTicket() = default;
+    ReapAllocationTicket(uint64_t id, uint64_t bytes, ReapMemoryDomain domain,
+                         ReapAllocationClass cls)
+        : allocation_id(id), charged_bytes(bytes), memory_domain(domain), allocation_class(cls) {}
+    ReapAllocationTicket(const ReapAllocationTicket&) = delete;
+    ReapAllocationTicket& operator=(const ReapAllocationTicket&) = delete;
+    ReapAllocationTicket(ReapAllocationTicket&& other) noexcept
+        : allocation_id(other.allocation_id), charged_bytes(other.charged_bytes),
+          memory_domain(other.memory_domain), allocation_class(other.allocation_class),
+          issuer(other.issuer) {
+        other.allocation_id = 0; other.charged_bytes = 0;
+        other.memory_domain = ReapMemoryDomain::Host;
+        other.allocation_class = ReapAllocationClass::Shared;
+        other.issuer = nullptr;
+    }
+    ReapAllocationTicket& operator=(ReapAllocationTicket&& other) noexcept {
+        if (this != &other) {
+            allocation_id = other.allocation_id; charged_bytes = other.charged_bytes;
+            memory_domain = other.memory_domain; allocation_class = other.allocation_class;
+            issuer = other.issuer;
+            other.allocation_id = 0; other.charged_bytes = 0;
+            other.memory_domain = ReapMemoryDomain::Host;
+            other.allocation_class = ReapAllocationClass::Shared;
+            other.issuer = nullptr;
+        }
+        return *this;
+    }
 };
 
 class ReapMemoryBudget final {
@@ -55,30 +82,28 @@ public:
                 --injected_insert_failures_;
                 throw std::bad_alloc();
             }
-            pending_tickets_.emplace(id, TicketState{bytes, domain, allocation_class});
+            states_.emplace(id, TicketState{bytes, domain, allocation_class, State::Pending});
         } catch (...) {
             ++rejected_allocations_;
             return false;
         }
         pending_ += bytes;
         peak_admitted_ = (std::max)(peak_admitted_, admitted_locked());
-        out = {id, bytes, domain, allocation_class, this};
+        out = ReapAllocationTicket{id, bytes, domain, allocation_class};
+        out.issuer = this;
         return true;
     }
 
     bool commit(const ReapAllocationTicket& ticket) noexcept {
         std::lock_guard<std::mutex> lock(mutex_);
-        const auto it = pending_tickets_.find(ticket.allocation_id);
-        if (it == pending_tickets_.end() || !matches(ticket, it->second)) return false;
-        try {
-            committed_tickets_.emplace(ticket.allocation_id, it->second);
-        } catch (...) {
-            return false;
-        }
+        const auto it = states_.find(ticket.allocation_id);
+        if (it == states_.end()) return false;
+        if (it->second.state != State::Pending) return false;
+        if (!matches(ticket, it->second)) return false;
+        pending_ -= ticket.charged_bytes;
+        it->second.state = State::Committed;
         if (ticket.memory_domain == ReapMemoryDomain::Host) host_ += ticket.charged_bytes;
         else gpu_ += ticket.charged_bytes;
-        pending_ -= ticket.charged_bytes;
-        pending_tickets_.erase(it);
         peak_committed_ = (std::max)(peak_committed_, committed_locked());
         peak_admitted_ = (std::max)(peak_admitted_, admitted_locked());
         return true;
@@ -86,21 +111,25 @@ public:
 
     bool cancel(const ReapAllocationTicket& ticket) noexcept {
         std::lock_guard<std::mutex> lock(mutex_);
-        const auto it = pending_tickets_.find(ticket.allocation_id);
-        if (it == pending_tickets_.end() || !matches(ticket, it->second)) return false;
+        const auto it = states_.find(ticket.allocation_id);
+        if (it == states_.end()) return false;
+        if (it->second.state != State::Pending) return false;
+        if (!matches(ticket, it->second)) return false;
         pending_ -= ticket.charged_bytes;
-        pending_tickets_.erase(it);
+        it->second.state = State::Cancelled;
         return true;
     }
 
     bool retire(const ReapAllocationTicket& ticket) noexcept {
         std::lock_guard<std::mutex> lock(mutex_);
-        const auto it = committed_tickets_.find(ticket.allocation_id);
-        if (it == committed_tickets_.end() || !matches(ticket, it->second)) return false;
+        const auto it = states_.find(ticket.allocation_id);
+        if (it == states_.end()) return false;
+        if (it->second.state != State::Committed) return false;
+        if (!matches(ticket, it->second)) return false;
         uint64_t& bucket = ticket.memory_domain == ReapMemoryDomain::Host ? host_ : gpu_;
         if (ticket.charged_bytes > bucket) return false;
         bucket -= ticket.charged_bytes;
-        committed_tickets_.erase(it);
+        it->second.state = State::Retired;
         return true;
     }
 
@@ -117,14 +146,21 @@ public:
 private:
     uint64_t committed_locked() const noexcept { return host_ + gpu_; }
     uint64_t admitted_locked() const noexcept { return committed_locked() + pending_; }
+
+    enum class State : uint8_t { Pending, Committed, Cancelled, Retired };
+
     struct TicketState {
         uint64_t bytes;
         ReapMemoryDomain domain;
         ReapAllocationClass allocation_class;
+        State state;
     };
+
     bool matches(const ReapAllocationTicket& ticket, const TicketState& state) const noexcept {
-        return ticket.issuer == this && ticket.allocation_id != 0 && ticket.charged_bytes == state.bytes &&
-               ticket.memory_domain == state.domain && ticket.allocation_class == state.allocation_class;
+        return ticket.issuer == this && ticket.allocation_id != 0 &&
+               ticket.charged_bytes == state.bytes &&
+               ticket.memory_domain == state.domain &&
+               ticket.allocation_class == state.allocation_class;
     }
 
     mutable std::mutex mutex_;
@@ -133,8 +169,7 @@ private:
     uint64_t peak_committed_ = 0, peak_admitted_ = 0, rejected_allocations_ = 0;
     uint64_t next_id_ = 1;
     uint64_t injected_insert_failures_ = 0;
-    std::unordered_map<uint64_t, TicketState> pending_tickets_;
-    std::unordered_map<uint64_t, TicketState> committed_tickets_;
+    std::unordered_map<uint64_t, TicketState> states_;
 };
 
 } // namespace RawrXD::Reap

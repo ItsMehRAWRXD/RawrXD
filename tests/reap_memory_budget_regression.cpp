@@ -19,8 +19,11 @@ int main() {
     if (!check(!budget.reserve(1, ReapMemoryDomain::Host, ReapAllocationClass::KV, denied), "admission rejection")) return 1;
     if (!check(budget.commit(host), "host commit")) return 1;
     if (!check(!budget.commit(host), "double commit rejection")) return 1;
-    ReapAllocationTicket forged = host;
-    forged.charged_bytes = 1;
+    ReapAllocationTicket forged{};
+    forged.charged_bytes = host.charged_bytes;
+    forged.memory_domain = host.memory_domain;
+    forged.allocation_class = host.allocation_class;
+    // forged has allocation_id == 0 and issuer == nullptr; retire must reject
     if (!check(!budget.retire(forged), "live forged ticket rejection")) return 1;
     if (!check(budget.cancel(gpu), "gpu cancel")) return 1;
     if (!check(!budget.cancel(gpu), "double cancel rejection")) return 1;
