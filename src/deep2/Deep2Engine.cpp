@@ -4379,12 +4379,20 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             const auto& lw = modelWeights.layers[layerIdx];
             auto registerWt = [&](const WeightTensor& wt)
             {
-                // Deferred REAPSELF tensors use original-GGUF logical offsets;
-                // they are owned by ElasticResidencyManager/package backend,
-                // not the raw-file ResidencyManager.
-                if (wt.data && wt.sizeBytes > 0 && !wt.name.empty())
+                // Register in-memory tensors directly; deferred REAPSELF/package
+                // tensors are registered via file backing for package-only access.
+                if (wt.sizeBytes <= 0 || wt.name.empty())
+                    return;
+                if (wt.data)
                 {
                     residencyManager_->RegisterTensor(wt.name, wt.fileOffset, wt.sizeBytes, wt.data);
+                }
+                else if (wt.deferredRom && wt.hasFileBacking && !ggufPath.empty())
+                {
+                    residencyManager_->RegisterFileTensor(wt.name, ggufPath,
+                                                          static_cast<size_t>(wt.fileOffset),
+                                                          wt.sizeBytes,
+                                                          static_cast<uint32_t>(wt.shardId));
                 }
             };
             registerWt(lw.wq);
@@ -4422,20 +4430,56 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             registerWt(lw.ssmIn);
             registerWt(lw.ssmD);
         }
-        if (modelWeights.tokenEmbed.data && modelWeights.tokenEmbed.sizeBytes > 0)
+        if (modelWeights.tokenEmbed.sizeBytes > 0 && !modelWeights.tokenEmbed.name.empty())
         {
-            residencyManager_->RegisterTensor(modelWeights.tokenEmbed.name, modelWeights.tokenEmbed.fileOffset,
-                                              modelWeights.tokenEmbed.sizeBytes, modelWeights.tokenEmbed.data);
+            if (modelWeights.tokenEmbed.data)
+            {
+                residencyManager_->RegisterTensor(modelWeights.tokenEmbed.name,
+                                                  modelWeights.tokenEmbed.fileOffset,
+                                                  modelWeights.tokenEmbed.sizeBytes,
+                                                  modelWeights.tokenEmbed.data);
+            }
+            else if (modelWeights.tokenEmbed.deferredRom && modelWeights.tokenEmbed.hasFileBacking && !ggufPath.empty())
+            {
+                residencyManager_->RegisterFileTensor(modelWeights.tokenEmbed.name, ggufPath,
+                                                      static_cast<size_t>(modelWeights.tokenEmbed.fileOffset),
+                                                      modelWeights.tokenEmbed.sizeBytes,
+                                                      static_cast<uint32_t>(modelWeights.tokenEmbed.shardId));
+            }
         }
-        if (modelWeights.lmHead.data && modelWeights.lmHead.sizeBytes > 0)
+        if (modelWeights.lmHead.sizeBytes > 0 && !modelWeights.lmHead.name.empty())
         {
-            residencyManager_->RegisterTensor(modelWeights.lmHead.name, modelWeights.lmHead.fileOffset,
-                                              modelWeights.lmHead.sizeBytes, modelWeights.lmHead.data);
+            if (modelWeights.lmHead.data)
+            {
+                residencyManager_->RegisterTensor(modelWeights.lmHead.name,
+                                                  modelWeights.lmHead.fileOffset,
+                                                  modelWeights.lmHead.sizeBytes,
+                                                  modelWeights.lmHead.data);
+            }
+            else if (modelWeights.lmHead.deferredRom && modelWeights.lmHead.hasFileBacking && !ggufPath.empty())
+            {
+                residencyManager_->RegisterFileTensor(modelWeights.lmHead.name, ggufPath,
+                                                      static_cast<size_t>(modelWeights.lmHead.fileOffset),
+                                                      modelWeights.lmHead.sizeBytes,
+                                                      static_cast<uint32_t>(modelWeights.lmHead.shardId));
+            }
         }
-        if (modelWeights.finalNorm.data && modelWeights.finalNorm.sizeBytes > 0)
+        if (modelWeights.finalNorm.sizeBytes > 0 && !modelWeights.finalNorm.name.empty())
         {
-            residencyManager_->RegisterTensor(modelWeights.finalNorm.name, modelWeights.finalNorm.fileOffset,
-                                              modelWeights.finalNorm.sizeBytes, modelWeights.finalNorm.data);
+            if (modelWeights.finalNorm.data)
+            {
+                residencyManager_->RegisterTensor(modelWeights.finalNorm.name,
+                                                  modelWeights.finalNorm.fileOffset,
+                                                  modelWeights.finalNorm.sizeBytes,
+                                                  modelWeights.finalNorm.data);
+            }
+            else if (modelWeights.finalNorm.deferredRom && modelWeights.finalNorm.hasFileBacking && !ggufPath.empty())
+            {
+                residencyManager_->RegisterFileTensor(modelWeights.finalNorm.name, ggufPath,
+                                                      static_cast<size_t>(modelWeights.finalNorm.fileOffset),
+                                                      modelWeights.finalNorm.sizeBytes,
+                                                      static_cast<uint32_t>(modelWeights.finalNorm.shardId));
+            }
         }
         size_t regCount = residencyManager_->GetRegisteredTensorCount();
         size_t regBytes = residencyManager_->GetRegisteredBytes();
