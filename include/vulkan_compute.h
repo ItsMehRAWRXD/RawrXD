@@ -608,8 +608,8 @@ private:
     std::unordered_map<std::string, ComputeShader> shaders_;
     std::vector<VulkanTensor> uploaded_tensors_;
     std::vector<std::pair<VkBuffer, VkDeviceMemory>> allocated_buffers_;
-    RawrXD::Reap::ReapMemoryBudget physical_budget_{
-        RawrXD::Reap::kDefaultReapRuntimeBudgetBytes};
+    RawrXD::Reap::ReapMemoryBudget& physical_budget_ =
+        RawrXD::Reap::SharedReapMemoryBudget();
     std::unordered_map<VkDeviceMemory, RawrXD::Reap::ReapAllocationTicket>
         physical_allocations_;
     std::unordered_map<std::string, VkDescriptorSetLayout> descriptor_layouts_;

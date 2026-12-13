@@ -99,4 +99,12 @@ private:
     uint64_t next_id_ = 1;
 };
 
+// All production Vulkan owners in a process must charge the same aggregate
+// ceiling.  This is intentionally a single shared ledger, not one budget per
+// backend instance or per physical GPU.
+inline ReapMemoryBudget& SharedReapMemoryBudget() noexcept {
+    static ReapMemoryBudget budget(kDefaultReapRuntimeBudgetBytes);
+    return budget;
+}
+
 } // namespace RawrXD::Reap
