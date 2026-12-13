@@ -1,0 +1,26 @@
+RawrXD native executable acceptance receipt
+Date: 2026-12-13
+Source/build provenance commit: c46e42e879f81cd9e3352588a295f334240c9a39
+Build directory: F:\rawrxd\build-current-tip-msvc
+
+Native IDE Release target
+  Target: RawrXD-Win32IDE-Native
+  Result: BUILD EXIT 0
+  PE path: F:\rawrxd\build-current-tip-msvc\bin\Release\RawrXD-Win32IDE-Native.exe
+  SHA-256: 8FE8E2EDD9D2949BCA5153AEA2A1D6312385BB366AE902C57B0B9A63F08C9CF5
+  PE signature: PE\\0\\0
+  Machine: 0x8664 (AMD64 PE64)
+  Subsystem: 0x0002 (Windows GUI)
+  Non-empty COFF objects observed in build tree: 598
+  Startup smoke: process remained alive after 3 seconds; cleanly stopped afterward
+
+Missing executable targets
+  reap_tensor_bounds_test: BUILD EXIT 0; 38/38 checks passed; EXIT 0
+    SHA-256: 83C3BA114951A40613AE4E5785FCFACD2C5002AD9BA61DD057ECF30DFF16FB79
+  test_kv_cache: BUILD EXIT 0; all 5 suites passed; EXIT 0
+    SHA-256: 27A6D75471719199A5C2CE5C44DB2E75D8B58BDF307866B0FEA99F22518A8D0B
+
+Scope note
+  This receipt certifies compilation, PE64 structure, startup smoke, and the two
+  CPU-safe executable regressions. It does not certify full IDE functional
+  acceptance, GPT-OSS first-token generation, or GPU production certification.
