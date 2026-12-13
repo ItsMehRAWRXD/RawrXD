@@ -1600,7 +1600,10 @@ bool VulkanCompute::createBuffer(
     out.allocationSize = mr.size;
     out.memoryFlags = required;
     out.id = nextBufferId_++;
+<<<<<<< HEAD
     out.deviceOrdinal = requestedOrdinal_;
+=======
+>>>>>>> 18769646b3 (Converge physical buffer quarantine ownership)
     out.residencyGeneration = deviceGeneration_;
     if (budgetEnabled) {
         if (!physicalBudget.commit(physicalTicket)) {
@@ -1623,6 +1626,16 @@ bool VulkanCompute::createBuffer(
     }
 
 void VulkanCompute::destroyBuffer(DeviceBuf& b) {
+    // Timed-out or lost submissions retain physical ownership in the existing
+    // deferred reclaim queue until a safe completion/teardown proof exists.
+    if (b.memory && OneShotBlocked() && device_) {
+        std::lock_guard<std::mutex> lk(assemblyReclaimMu_);
+        pendingDeviceBufferFrees_.push_back(b);
+        b = {};
+        return;
+    }
+    RawrXD::Reap::ReapAllocationTicket ticket = b.physicalBudgetTicket;
+    const bool budgetCharged = b.physicalBudgetCharged;
     if (b.memory) {
         const size_t allocationBytes = static_cast<size_t>(b.allocationSize);
         liveDeviceBytes_ = allocationBytes <= liveDeviceBytes_
@@ -1633,6 +1646,9 @@ void VulkanCompute::destroyBuffer(DeviceBuf& b) {
     if (b.buffer) vkDestroyBuffer(device_, b.buffer, nullptr);
     if (b.memory) vkFreeMemory(device_, b.memory, nullptr);
     b = {};
+    if (budgetCharged)
+        (void)PhysicalAllocationBudget().retireAfterFence(
+            ticket, RawrXD::Reap::ReapFenceOutcome::Complete, true);
 }
 
 bool VulkanCompute::ensureMappedStaging(
