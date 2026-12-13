@@ -7339,6 +7339,15 @@ enable_testing()
 add_test(NAME deep2_residency_manager_regression COMMAND deep2_residency_manager_regression)
 set_tests_properties(deep2_residency_manager_regression PROPERTIES TIMEOUT 30)
 
+add_executable(reap_memory_budget_regression tests/reap_memory_budget_regression.cpp)
+target_include_directories(reap_memory_budget_regression PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_compile_features(reap_memory_budget_regression PRIVATE cxx_std_17)
+if(MSVC)
+    target_compile_options(reap_memory_budget_regression PRIVATE /EHsc)
+endif()
+add_test(NAME reap_memory_budget_regression COMMAND reap_memory_budget_regression)
+set_tests_properties(reap_memory_budget_regression PROPERTIES TIMEOUT 30)
+
 # REAP inventory/planning and guarded candidate-rewrite surface.  The writer
 # remains fail-closed behind the independent evidence gates and explicit
 # authorization; source shards are never overwritten.
