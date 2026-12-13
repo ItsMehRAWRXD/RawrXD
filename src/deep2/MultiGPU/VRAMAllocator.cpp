@@ -103,7 +103,10 @@ void VRAMAllocator::Free(Allocation& allocation) {
     if (it != allocations_.end()) {
         const int dev = it->second.deviceIndex;
         const uint64_t sz = it->second.size;
+        const bool aggregateCharged = it->second.aggregateCharged;
         allocations_.erase(it);
+        if (aggregateCharged)
+            Deep2::ReapMemoryBudget::instance().release(sz);
         auto pit = pools_.find(dev);
         if (pit != pools_.end()) {
             pit->second.usedSize = sz > pit->second.usedSize
@@ -125,6 +128,8 @@ void VRAMAllocator::FreeById(uint64_t allocationId) {
     const int dev = a.deviceIndex;
     const uint64_t sz = a.size;
     allocations_.erase(it);
+    if (a.aggregateCharged)
+        Deep2::ReapMemoryBudget::instance().release(sz);
     auto pit = pools_.find(dev);
     if (pit != pools_.end())
         pit->second.usedSize = sz > pit->second.usedSize ? 0 : pit->second.usedSize - sz;
@@ -141,6 +146,8 @@ void VRAMAllocator::FreeAllOnDevice(int deviceIndex) {
     for (uint64_t id : toRemove) {
         Allocation tmp = allocations_[id];
         allocations_.erase(id);
+        if (tmp.aggregateCharged)
+            Deep2::ReapMemoryBudget::instance().release(tmp.size);
         stats_.totalFreed += tmp.size;
         if (onFreed_) onFreed_(tmp);
     }
@@ -155,6 +162,8 @@ void VRAMAllocator::FreeAllOfType(AllocationType type) {
     for (uint64_t id : toRemove) {
         Allocation tmp = allocations_[id];
         allocations_.erase(id);
+        if (tmp.aggregateCharged)
+            Deep2::ReapMemoryBudget::instance().release(tmp.size);
         stats_.totalFreed += tmp.size;
         if (onFreed_) onFreed_(tmp);
     }
@@ -312,6 +321,7 @@ Allocation VRAMAllocator::TryAllocate(uint64_t size, int deviceIndex,
                                       AllocationType type,
                                       const std::string& tag) {
     if (!CanAllocate(size, deviceIndex)) return Allocation{};
+    if (!Deep2::ReapMemoryBudget::instance().reserve(size)) return Allocation{};
     Allocation a;
     a.id = nextAllocationId_++;
     a.deviceIndex = deviceIndex;
@@ -319,6 +329,7 @@ Allocation VRAMAllocator::TryAllocate(uint64_t size, int deviceIndex,
     a.type = type;
     a.tag = tag;
     a.resident = true;
+    a.aggregateCharged = true;
     MemoryPool& p = pools_[deviceIndex];
     p.usedSize += size;
     if (p.usedSize > p.peakUsedSize) p.peakUsedSize = p.usedSize;

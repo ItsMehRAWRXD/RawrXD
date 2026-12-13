@@ -8,6 +8,7 @@
 
 #include "GPUDeviceRegistry.h"
 #include "ReservationLedger.hpp"
+#include "deep2/RuntimeMemoryBudget.hpp"
 #include <string>
 #include <vector>
 #include <memory>
@@ -44,6 +45,7 @@ struct Allocation {
     bool resident = false;
     void* hostPtr = nullptr;
     void* devicePtr = nullptr;
+    bool aggregateCharged = false;
     
     bool IsValid() const { return id != 0 && deviceIndex >= 0; }
 };

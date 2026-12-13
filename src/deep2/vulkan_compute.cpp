@@ -538,10 +538,19 @@ VulkanCompute::TestSharedHostImport(size_t testBytes) const {
     ai.memoryTypeIndex = memType;
     ai.pNext = &importInfo;
 
+    if (!Deep2::ReapMemoryBudget::instance().reserve(
+            static_cast<uint64_t>(alignedSize))) {
+        VirtualFree(hostPtr, 0, MEM_RELEASE);
+        r.importMemoryResult = static_cast<int32_t>(VK_ERROR_OUT_OF_HOST_MEMORY);
+        return r;
+    }
+
     VkDeviceMemory importedMemory = VK_NULL_HANDLE;
     VkResult ar = vkAllocateMemory(device_, &ai, nullptr, &importedMemory);
     r.importMemoryResult = static_cast<int32_t>(ar);
     if (ar != VK_SUCCESS) {
+        Deep2::ReapMemoryBudget::instance().release(
+            static_cast<uint64_t>(alignedSize));
         VirtualFree(hostPtr, 0, MEM_RELEASE);
         return r;
     }
@@ -556,6 +565,8 @@ VulkanCompute::TestSharedHostImport(size_t testBytes) const {
     VkResult br = vkCreateBuffer(device_, &bi, nullptr, &buffer);
     if (br != VK_SUCCESS) {
         vkFreeMemory(device_, importedMemory, nullptr);
+        Deep2::ReapMemoryBudget::instance().release(
+            static_cast<uint64_t>(alignedSize));
         VirtualFree(hostPtr, 0, MEM_RELEASE);
         r.bindResult = static_cast<int32_t>(br);
         return r;
@@ -566,6 +577,8 @@ VulkanCompute::TestSharedHostImport(size_t testBytes) const {
 
     vkDestroyBuffer(device_, buffer, nullptr);
     vkFreeMemory(device_, importedMemory, nullptr);
+    Deep2::ReapMemoryBudget::instance().release(
+        static_cast<uint64_t>(alignedSize));
     VirtualFree(hostPtr, 0, MEM_RELEASE);
     return r;
 }
@@ -1583,11 +1596,21 @@ bool VulkanCompute::createBuffer(
     ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     ai.allocationSize = mr.size;
     ai.memoryTypeIndex = mt;
+    if (!Deep2::ReapMemoryBudget::instance().reserve(
+            static_cast<uint64_t>(mr.size))) {
+        fprintf(stderr, "[CB_FAIL] aggregate runtime budget rejected bytes=%zu\n",
+                (size_t)mr.size);
+        vkDestroyBuffer(device_, out.buffer, nullptr);
+        out = {};
+        return false;
+    }
+    out.aggregateCharged = true;
     VkResult ram = vkAllocateMemory(device_, &ai, nullptr, &out.memory);
     if (ram != VK_SUCCESS) {
         fprintf(stderr, "[CB_FAIL] vkAllocateMemory failed bytes=%zu allocSize=%zu mt=%u rc=%d\n",
                 (size_t)bytes, (size_t)mr.size, mt, (int)ram);
         vkDestroyBuffer(device_, out.buffer, nullptr);
+        Deep2::ReapMemoryBudget::instance().release(static_cast<uint64_t>(mr.size));
         out = {};
         return false;
     }
@@ -1619,9 +1642,20 @@ void VulkanCompute::destroyBuffer(DeviceBuf& b) {
             ? liveDeviceBytes_ - allocationBytes : 0;
         if (liveDeviceAllocations_ != 0) --liveDeviceAllocations_;
     }
-    if (!device_) { b = {}; return; }
+    if (!device_) {
+        if (b.aggregateCharged)
+            Deep2::ReapMemoryBudget::instance().release(
+                static_cast<uint64_t>(b.allocationSize));
+        b = {};
+        return;
+    }
     if (b.buffer) vkDestroyBuffer(device_, b.buffer, nullptr);
     if (b.memory) vkFreeMemory(device_, b.memory, nullptr);
+    if (b.aggregateCharged) {
+        Deep2::ReapMemoryBudget::instance().release(
+            static_cast<uint64_t>(b.allocationSize));
+        b.aggregateCharged = false;
+    }
     b = {};
 }
 
@@ -3904,6 +3938,25 @@ bool VulkanCompute::SubmitMaterialUploadAsync(
     t = {};
     if (!initialized_ || !src || !bytes) return false;
 
+    auto abortUpload = [&]() noexcept {
+        if (t.fence) {
+            vkDestroyFence(device_, t.fence, nullptr);
+            t.fence = VK_NULL_HANDLE;
+        }
+        if (t.query) {
+            vkDestroyQueryPool(device_, t.query, nullptr);
+            t.query = VK_NULL_HANDLE;
+        }
+        if (t.cmd) {
+            vkFreeCommandBuffers(device_, commandPool_, 1, &t.cmd);
+            t.cmd = VK_NULL_HANDLE;
+        }
+        destroyBuffer(t.staging);
+        destroyBuffer(t.target);
+        t.submitted = false;
+        t.inFlight_ = false;
+    };
+
     const size_t padded = (bytes + 3u) & ~size_t(3u);
     if (!createBuffer(padded, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
@@ -3928,18 +3981,23 @@ bool VulkanCompute::SubmitMaterialUploadAsync(
 
     if (!beginCommand(t.cmd, t.query, true) ||
         !recordCopy(t.cmd, t.staging, t.target, padded)) {
-        destroyBuffer(t.staging); destroyBuffer(t.target);
+        abortUpload();
         return false;
     }
     if (t.query)
         vkCmdWriteTimestamp(
             t.cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, t.query, 1);
-    if (vkEndCommandBuffer(t.cmd) != VK_SUCCESS) return false;
+    if (vkEndCommandBuffer(t.cmd) != VK_SUCCESS) {
+        abortUpload();
+        return false;
+    }
 
     VkFenceCreateInfo fi{};
     fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    if (vkCreateFence(device_, &fi, nullptr, &t.fence) != VK_SUCCESS)
+    if (vkCreateFence(device_, &fi, nullptr, &t.fence) != VK_SUCCESS) {
+        abortUpload();
         return false;
+    }
 
     VkSubmitInfo si{};
     si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -3952,8 +4010,10 @@ bool VulkanCompute::SubmitMaterialUploadAsync(
         const bool globalSerial = GlobalGpuSerialEnabled();
         if (globalSerial)
             globalLock = std::unique_lock<std::recursive_mutex>(g_gpuSubmitGate);
-        if (gatedSubmit(queue_, &si, t.fence) != VK_SUCCESS)
+        if (gatedSubmit(queue_, &si, t.fence) != VK_SUCCESS) {
+            abortUpload();
             return false;
+        }
     }
     t.inFlight_ = true;
     t.epoch = epoch;
@@ -10653,6 +10713,14 @@ void VulkanCompute::cleanup() {
             cleanupBlocked_.store(true,std::memory_order_release);
             return;
         }
+        // The persistent scratch cache owns physical buffers independently of
+        // the transient scratch vector. Retire it immediately after the
+        // device-idle proof so later ring-teardown failures cannot strand its
+        // aggregate ledger charges.
+        for (auto& entry : scratchBuffers_) {
+            destroyBuffer(entry.second);
+        }
+        scratchBuffers_.clear();
     }
     // Device idle or confirmed terminal loss above authorizes these drains.
     // The caller must quiesce all readers before cleanup, matching the
@@ -10744,7 +10812,9 @@ void VulkanCompute::cleanup() {
     opsDescriptorCache_.clear();
     quantDescriptorCache_.clear();
 
-    for (auto& b : scratch_) destroyBuffer(b);
+    for (auto& b : scratch_) {
+          destroyBuffer(b);
+    }
     scratch_.clear();
     destroyBuffer(mlaKCache_);
     destroyBuffer(mlaVCache_);

@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <limits>
 #include <iterator>
+#include "deep2/RuntimeMemoryBudget.hpp"
 
 namespace Deep2 { namespace Beaconism {
 
@@ -53,6 +54,7 @@ struct ResidentEntry {
     int device = -1;          // -1 = host RAM, >=0 = VRAM device index
     std::list<BlockId>::iterator lru;
     uint64_t generation = 0;
+    bool aggregateCharged = false;
 };
 
 class ResidencyScheduler {
@@ -126,6 +128,7 @@ public:
         if (it->second.device == -1) slot.ramUsed -= it->second.bytes;
         else slot.vramUsed -= it->second.bytes;
         lru_.erase(it->second.lru);
+        releaseAggregateLocked(it->second);
         resident_.erase(it);
         history_.erase(id);
         if (evictions_ != UINT64_MAX) ++evictions_;
@@ -159,6 +162,9 @@ public:
         if (generation_ == std::numeric_limits<uint64_t>::max()) return -2;
         int dev = chooseDeviceLocked(bytes, preferredDevice, hostOnly, requireExactDevice);
         if (dev == -2) return -2;  // backpressure: no budget
+        const bool aggregateCharged = dev >= 0 &&
+            Deep2::ReapMemoryBudget::instance().reserve(bytes);
+        if (dev >= 0 && !aggregateCharged) return -2;
         auto& slot = (dev == -1) ? hostBudget_ : devices_[dev];
         // Advance identities only after a successful allocation and map insert.
         // An allocator failure must not consume an epoch or leave a phantom LRU.
@@ -168,13 +174,16 @@ public:
         lru_.push_front(id);
         try {
             const auto added = resident_.emplace(id, ResidentEntry{id, bytes, 1, nextClock,
-                                    1, false, dev, lru_.begin(), nextGeneration});
+                                    1, false, dev, lru_.begin(), nextGeneration,
+                                    aggregateCharged});
             if (!added.second) {
                 lru_.pop_front();
+                if (aggregateCharged) Deep2::ReapMemoryBudget::instance().release(bytes);
                 return -2;
             }
         } catch (...) {
             lru_.pop_front();
+            if (aggregateCharged) Deep2::ReapMemoryBudget::instance().release(bytes);
             throw;
         }
         generation_ = nextGeneration;
@@ -259,7 +268,7 @@ public:
         if(e.refcount==1){
             if(e.bytes>hostBudget_.ramUsed)return false;
             hostBudget_.ramUsed-=e.bytes;lru_.erase(e.lru);history_.erase(id);
-            resident_.erase(it);if (evictions_ != UINT64_MAX) ++evictions_;
+            releaseAggregateLocked(it->second);resident_.erase(it);if (evictions_ != UINT64_MAX) ++evictions_;
         }else --e.refcount;
         return true;
     }
@@ -389,6 +398,7 @@ public:
         if (e.device == -1) slot.ramUsed -= e.bytes;
         else slot.vramUsed -= e.bytes;
         lru_.erase(e.lru);
+        releaseAggregateLocked(it->second);
         resident_.erase(it);
         history_.erase(id);
         if (evictions_ != UINT64_MAX) ++evictions_;
@@ -428,6 +438,7 @@ public:
         if (e.device == -1) slot.ramUsed -= e.bytes;
         else slot.vramUsed -= e.bytes;
         lru_.erase(e.lru);
+        releaseAggregateLocked(it->second);
         resident_.erase(it);
         history_.erase(id);
         if (evictions_ != UINT64_MAX) ++evictions_;
@@ -515,6 +526,7 @@ public:
             if (e.device == -1) slot.ramUsed -= e.bytes;
             else slot.vramUsed -= e.bytes;
             lru_.erase(e.lru);
+            releaseAggregateLocked(it->second);
             resident_.erase(it);
             history_.erase(f.id);
             if (evictions_ != UINT64_MAX) ++evictions_;
@@ -654,6 +666,10 @@ public:
     }
 
 private:
+    static void releaseAggregateLocked(const ResidentEntry& entry) noexcept {
+        if (entry.aggregateCharged)
+            Deep2::ReapMemoryBudget::instance().release(entry.bytes);
+    }
     int chooseDeviceLocked(size_t bytes, int preferred, bool hostOnly=false, bool requireExactDevice=false) {
         // Prefer the requested device if it has budget and is not quarantined.
         auto fits = [&](int d) {
@@ -710,6 +726,7 @@ private:
                 need -= (rit->second.bytes > need) ? need : rit->second.bytes;
                 auto next = lru_.erase(rit->second.lru);
                 history_.erase(rit->first);
+                releaseAggregateLocked(rit->second);
                 resident_.erase(rit);
                 if (evictions_ != UINT64_MAX) ++evictions_;
                 it = std::make_reverse_iterator(next);
@@ -734,7 +751,7 @@ private:
                         // the apparent RAM/VRAM charge during eviction.
                         used -= r->second.bytes;
                         if (d == -1) slot.ramUsed = used; else slot.vramUsed = used;
-                        lru_.erase(r->second.lru); history_.erase(r->first); resident_.erase(r); if (evictions_ != UINT64_MAX) ++evictions_; evicted = true; break;
+                        lru_.erase(r->second.lru); history_.erase(r->first); releaseAggregateLocked(r->second); resident_.erase(r); if (evictions_ != UINT64_MAX) ++evictions_; evicted = true; break;
                     }
                 }
                 if (!evicted) break;

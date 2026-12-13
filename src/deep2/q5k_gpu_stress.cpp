@@ -35,6 +35,7 @@ int main(int argc, char** argv) {
     uint32_t dispatches = 1;
     if (argc > 1) dispatches = static_cast<uint32_t>(std::stoul(argv[1]));
     const uint64_t rows64 = argc > 2 ? std::stoull(argv[2]) : 1ULL;
+    const uint32_t deviceOrdinal = argc > 3 ? static_cast<uint32_t>(std::stoul(argv[3])) : 0u;
     if (rows64 == 0 || rows64 > std::numeric_limits<uint32_t>::max()) return 2;
     const uint32_t rows = static_cast<uint32_t>(rows64);
     constexpr uint32_t cols = 8192; // production K2 Q5_K projection geometry
@@ -58,7 +59,7 @@ int main(int argc, char** argv) {
     if (!referenceGemv(weights.data(), source.data(), reference.data(), rows, cols))
         return 2;
 
-    Deep2::VulkanCompute vc(0);
+    Deep2::VulkanCompute vc(deviceOrdinal);
     if (!vc.initialize()) {
         std::fprintf(stderr, "HARNESS=deep2_q5k_gpu_stress INIT=FAIL\n");
         return 3;
@@ -79,8 +80,8 @@ int main(int argc, char** argv) {
         return 5;
     }
 
-    std::printf("HARNESS=deep2_q5k_gpu_stress GPU=%s TYPE=%d ROWS=%u COLS=%u DISPATCHES=%u\n",
-                vc.physicalInfo().name.c_str(), kQ5K, rows, cols, dispatches);
+    std::printf("HARNESS=deep2_q5k_gpu_stress GPU=%s ORDINAL=%u TYPE=%d ROWS=%u COLS=%u DISPATCHES=%u\n",
+                vc.physicalInfo().name.c_str(), deviceOrdinal, kQ5K, rows, cols, dispatches);
     for (uint32_t i = 0; i < dispatches; ++i) {
         std::fill(gpu.begin(), gpu.end(), 0.0f);
         const bool ok = vc.DispatchGemvQuant(kQ5K, weights.data(),

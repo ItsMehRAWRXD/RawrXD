@@ -9,6 +9,7 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include "deep2/RuntimeMemoryBudget.hpp"
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -104,6 +105,7 @@ public:
         VkDeviceSize offset = 0;          // byte offset within buffer for sub-buffer leases
         VkMemoryPropertyFlags memoryFlags = 0;
         uint64_t id = 0;
+        bool aggregateCharged = false;
         explicit operator bool() const noexcept {
             return buffer != VK_NULL_HANDLE && memory != VK_NULL_HANDLE && size != 0;
         }

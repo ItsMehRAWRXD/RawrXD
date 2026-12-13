@@ -6337,6 +6337,13 @@ endif()
 add_executable(reap_activation_score_fixture tests/reap_activation_score_fixture.cpp)
 target_compile_features(reap_activation_score_fixture PRIVATE cxx_std_17)
 enable_testing()
+add_executable(reap_memory_budget_regression
+    src/deep2/reap_memory_budget_regression.cpp)
+target_include_directories(reap_memory_budget_regression PRIVATE
+    ${CMAKE_SOURCE_DIR}/src)
+add_test(NAME reap_memory_budget_regression
+    COMMAND reap_memory_budget_regression)
+
 add_test(NAME reap_activation_score_regression
     COMMAND "${CMAKE_COMMAND}"
         "-DSCORER=$<TARGET_FILE:reap_activation_score>"
@@ -8280,6 +8287,17 @@ target_link_libraries(test_sovereign_compose_lab PRIVATE sovereign_emit_formats)
           RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
       add_test(NAME deep2_q5k_gpu_stress COMMAND deep2_q5k_gpu_stress 1)
       message(STATUS "deep2_q5k_gpu_stress enabled (production Q5_K DispatchGemvQuant)")
+      add_executable(deep2_dual_q5k_gpu_stress
+          src/deep2/dual_q5k_gpu_stress.cpp
+          src/deep2/generic_vulkan_matmul.cpp)
+      target_include_directories(deep2_dual_q5k_gpu_stress PRIVATE
+          ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}
+          ${CMAKE_SOURCE_DIR}/3rdparty/ggml/src)
+      target_link_libraries(deep2_dual_q5k_gpu_stress PRIVATE
+          rawrxd_gpu_compute Vulkan::Vulkan)
+      target_compile_features(deep2_dual_q5k_gpu_stress PRIVATE cxx_std_20)
+      set_target_properties(deep2_dual_q5k_gpu_stress PROPERTIES
+          RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
   endif()
 
 # ============================================================================

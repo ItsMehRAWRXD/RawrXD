@@ -27,6 +27,7 @@
 #include <optional>
 #include <functional>
 #include <algorithm>
+#include "deep2/RuntimeMemoryBudget.hpp"
 
 #if defined(_WIN32)
   #ifndef WIN32_LEAN_AND_MEAN
@@ -130,6 +131,7 @@ struct Mapping {
     uint64_t allocation_id = 0;
     uint64_t generation = 0;
     uint64_t last_use = 0;
+    bool aggregate_charged = false;
     std::list<MappingKey>::iterator lru_it;
 };
 
@@ -260,8 +262,12 @@ public:
             return nullptr;  // pinned entries or hard budget prevent admission
         }
 
+        if (!Deep2::ReapMemoryBudget::instance().reserve(map_len)) return nullptr;
         if (map_len > (std::numeric_limits<uint64_t>::max)() - resident_bytes_ ||
-            next_allocation_id_ == (std::numeric_limits<uint64_t>::max)()) return nullptr;
+            next_allocation_id_ == (std::numeric_limits<uint64_t>::max)()) {
+            Deep2::ReapMemoryBudget::instance().release(map_len);
+            return nullptr;
+        }
 
         // Create new mapping
         Mapping m;
@@ -278,21 +284,23 @@ public:
         DWORD hi = (DWORD)(aligned_off >> 32);
         DWORD lo = (DWORD)(aligned_off & 0xFFFFFFFFu);
         HANDLE fm = CreateFileMapping(fh, nullptr, PAGE_READONLY, 0, 0, nullptr);
-        if (!fm) return nullptr;
+        if (!fm) { Deep2::ReapMemoryBudget::instance().release(map_len); return nullptr; }
         void* base = MapViewOfFile(fm, FILE_MAP_READ, hi, lo, (SIZE_T)map_len);
         CloseHandle(fm);
-        if (!base) return nullptr;
+        if (!base) { Deep2::ReapMemoryBudget::instance().release(map_len); return nullptr; }
         m.base = base;
         m.data = (char*)base + delta;
         m.map_len = map_len;
+        m.aggregate_charged = true;
 #else
         int fd = shards_[shard_idx].fd;
         void* base = ::mmap(nullptr, (size_t)map_len, PROT_READ, MAP_PRIVATE,
                             fd, (off_t)aligned_off);
-        if (base == MAP_FAILED) return nullptr;
+        if (base == MAP_FAILED) { Deep2::ReapMemoryBudget::instance().release(map_len); return nullptr; }
         m.base = base;
         m.data = (char*)base + delta;
         m.map_len = map_len;
+        m.aggregate_charged = true;
 #endif
 
         MappingKey key{shard_idx, aligned_off, map_len, offset};
@@ -311,6 +319,7 @@ public:
             if (!ins.second) {
                 lru_.erase(lru_it);
                 discard_view();
+                Deep2::ReapMemoryBudget::instance().release(map_len);
                 return nullptr;
             }
             ++diagnostics_.acquisitions;
@@ -320,6 +329,7 @@ public:
         } catch (...) {
             if (lru_it != lru_.end()) lru_.erase(lru_it);
             discard_view();
+            Deep2::ReapMemoryBudget::instance().release(map_len);
             throw;
         }
     }
@@ -449,6 +459,10 @@ private:
 #endif
         if (m.map_len <= resident_bytes_) resident_bytes_ -= m.map_len;
         else resident_bytes_ = 0;
+        if (m.aggregate_charged) {
+            Deep2::ReapMemoryBudget::instance().release(m.map_len);
+            m.aggregate_charged = false;
+        }
         m.base = nullptr;
         m.data = nullptr;
         m.map_len = 0;

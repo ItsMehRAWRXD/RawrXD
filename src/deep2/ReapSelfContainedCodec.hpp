@@ -33,6 +33,7 @@
 #include <atomic>
 #include <filesystem>
 #include "deep2/BeaconismResidency.h"
+#include "deep2/RuntimeMemoryBudget.hpp"
 #include <atomic>
 #include <chrono>
 
@@ -1268,7 +1269,8 @@ public:
         }
         // The scheduler starts with zero host capacity. Bind its reservation
         // ceiling to the same configured transient workspace budget.
-        if (!beaconism_.configureHostBudget(static_cast<size_t>((std::min)(scratchBudget_, static_cast<uint64_t>(SIZE_MAX))))) {
+        const uint64_t effectiveScratchBudget = Deep2::applyRuntimeMemoryBudget(scratchBudget_);
+        if (!beaconism_.configureHostBudget(static_cast<size_t>((std::min)(effectiveScratchBudget, static_cast<uint64_t>(SIZE_MAX))))) {
             error="REAPSELF host reservation budget unavailable";close();return false;
         }
         path_ = path;
@@ -2778,12 +2780,13 @@ public:
         return leaseOut >= 0;
     }
     class ScratchLease {
-        PackageReader& p_; uint64_t bytes_=0; bool ok_=false;
+        PackageReader& p_; uint64_t bytes_=0; bool aggregate_=false; bool ok_=false;
     public:
         ScratchLease(PackageReader& p,uint64_t n):p_(p){
             auto used=p_.totalTransientBytes_->load();
             for(;;){
-                if(used>p_.scratchBudget_||n>p_.scratchBudget_-used){
+                const uint64_t budget = Deep2::applyRuntimeMemoryBudget(p_.scratchBudget_);
+                if(used>budget||n>budget-used){
                     p_.scratchRejected_.fetch_add(1);
                     p_.scratchRejectUsed_.store(used);
                     p_.scratchRejectRequest_.store(n);
@@ -2791,10 +2794,19 @@ public:
                         std::fprintf(stderr,
                             "[REAP_SCRATCH_REJECT] used=%llu request=%llu budget=%llu\n",
                             (unsigned long long)used, (unsigned long long)n,
-                            (unsigned long long)p_.scratchBudget_);
+                            (unsigned long long)budget);
                     return;
                 }
-                if(p_.totalTransientBytes_->compare_exchange_weak(used,used+n))break;
+                if(!p_.totalTransientBytes_->compare_exchange_weak(used,used+n))continue;
+                if (!Deep2::ReapMemoryBudget::instance().reserve(n)) {
+                    p_.totalTransientBytes_->fetch_sub(n);
+                    p_.scratchRejected_.fetch_add(1);
+                    p_.scratchRejectUsed_.store(used);
+                    p_.scratchRejectRequest_.store(n);
+                    return;
+                }
+                aggregate_=true;
+                break;
             }
             p_.scratchUsed_.fetch_add(n);
             bytes_=n;ok_=true;
@@ -2803,7 +2815,7 @@ public:
         }
         ScratchLease(const ScratchLease&)=delete;
         ScratchLease& operator=(const ScratchLease&)=delete;
-        ~ScratchLease(){if(ok_){p_.scratchUsed_.fetch_sub(bytes_);p_.totalTransientBytes_->fetch_sub(bytes_);}}
+        ~ScratchLease(){if(ok_){p_.scratchUsed_.fetch_sub(bytes_);p_.totalTransientBytes_->fetch_sub(bytes_);if(aggregate_)Deep2::ReapMemoryBudget::instance().release(bytes_);}}
         explicit operator bool() const noexcept{return ok_;}
     };
     // Decode token streams directly from the bounded payload into final output.

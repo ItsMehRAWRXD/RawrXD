@@ -31,6 +31,7 @@
 #include "Deep2LivePath.hpp"
 #include "Deep2LivePath_Internal.hpp"
 #include "Deep2Telemetry.hpp"
+#include "deep2/RuntimeMemoryBudget.hpp"
 #include "ElasticDynamicBudget.hpp"
 #include "FusedLiveController.hpp"
 #include "GGUFLoader.hpp"
@@ -3066,7 +3067,18 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                 return false;
             }
             residencyConfig.max_resident_bytes =
-                static_cast<uint64_t>(reapRuntimeInjection_.workingSetBytes);
+                Deep2::applyRuntimeMemoryBudget(
+                    static_cast<uint64_t>(reapRuntimeInjection_.workingSetBytes));
+        }
+        // Apply the process-wide ceiling even when no explicit REAP runtime
+        // injection was supplied. Zero means the historical cache policy; an
+        // environment ceiling turns it into a bounded fail-closed policy.
+        if (const uint64_t runtimeBudget =
+                Deep2::configuredRuntimeMemoryBudgetBytes(); runtimeBudget != 0 &&
+            (residencyConfig.max_resident_bytes == 0 ||
+             residencyConfig.max_resident_bytes > runtimeBudget))
+        {
+            residencyConfig.max_resident_bytes = runtimeBudget;
         }
         // MiniMax standard multi-shard pins non-expert attn/norm/router for the
         // whole generation. REAP expert working-set must not starve those pins.
