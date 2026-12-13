@@ -7383,6 +7383,15 @@ endif()
 add_test(NAME reap_fence_retirement_regression COMMAND reap_fence_retirement_regression)
 set_tests_properties(reap_fence_retirement_regression PROPERTIES TIMEOUT 30)
 
+add_executable(reap_gptoss_record0_lz_regression tests/reap_gptoss_record0_lz_regression.cpp)
+target_include_directories(reap_gptoss_record0_lz_regression PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_compile_features(reap_gptoss_record0_lz_regression PRIVATE cxx_std_17)
+if(MSVC)
+    target_compile_options(reap_gptoss_record0_lz_regression PRIVATE /EHsc)
+endif()
+add_test(NAME reap_gptoss_record0_lz_regression COMMAND reap_gptoss_record0_lz_regression)
+set_tests_properties(reap_gptoss_record0_lz_regression PROPERTIES TIMEOUT 60)
+
 # REAP inventory/planning and guarded candidate-rewrite surface.  The writer
 # remains fail-closed behind the independent evidence gates and explicit
 # authorization; source shards are never overwritten.

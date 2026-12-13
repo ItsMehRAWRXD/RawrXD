@@ -2852,6 +2852,26 @@ public:
     static bool decodeFileTokens(FILE* f, const Record& r, uint8_t* out) {
         if (!f || !out || !r.encodedBytes || !r.decodedBytes ||
             (r.enc!=Enc::Rle && r.enc!=Enc::Lz)) return false;
+        // Use the canonical bounded LZ decoder for file-backed records.  The
+        // former streaming branch duplicated the token arithmetic and could
+        // reject a structurally valid overlapping back-reference stream even
+        // when the independent decoder reached the exact input/output ends.
+        // RLE remains streamed because it has no backward window.
+        if (r.enc == Enc::Lz) {
+            std::vector<uint8_t> encoded;
+            try { encoded.resize(r.encodedBytes); } catch (...) { return false; }
+            if (std::fread(encoded.data(), 1, encoded.size(), f) != encoded.size()) return false;
+            const bool ok = DecodeLz(encoded.data(), r.encodedBytes, out, r.decodedBytes);
+            if (const char* trace = std::getenv("RAWRXD_REAP_LZ_TRACE");
+                trace && trace[0] == '1' && trace[1] == '\0') {
+                std::fprintf(stderr,
+                    "[REAP_LZ_TRACE] decoded=%u encoded=%u input_fnv64=%016llx status=%s\n",
+                    r.decodedBytes, r.encodedBytes,
+                    static_cast<unsigned long long>(BlockHash(encoded.data(), encoded.size())),
+                    ok ? "PASS" : "FAIL");
+            }
+            return ok;
+        }
         uint32_t remaining=r.encodedBytes, at=0;
         const auto byte=[&](uint8_t& v) {
             if (!remaining || std::fread(&v,1,1,f)!=1) return false;
@@ -2929,6 +2949,7 @@ public:
         if(r.enc==Enc::Entropy && (r.encodedBytes<5 || !r.decodedBytes)) return false;
         uint64_t scratch=0;
         if(r.enc==Enc::Entropy && gpuDecoder_) scratch=uint64_t(r.encodedBytes)+r.decodedBytes;
+        else if (r.enc == Enc::Lz) scratch = r.encodedBytes;
         ScratchLease reservation(*this,scratch);
         if(!reservation)return false;
         // Opt-in actual elapsed decode time, not intervals between callers.
