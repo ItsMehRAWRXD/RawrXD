@@ -57,7 +57,24 @@ using Deep2::Deep2Engine;
 
 // Mutable project root. Default matches the RawrXD tree; override with
 // `rawr --root <path> ...` or `rawr open <path>` for multi-project CLI use.
-static std::string g_workspace_root = R"(F:\rawrxd)";
+// Resolve the workspace from the invocation context.  A baked-in developer
+// checkout makes capability manifests report the wrong Git revision when the
+// production binary is built or tested from an isolated worktree.
+static std::string DiscoverCliWorkspaceRoot() {
+    std::error_code ec;
+    auto p = std::filesystem::current_path(ec);
+    while (!ec && !p.empty()) {
+        if (std::filesystem::exists(p / "CMakeLists.txt", ec)) {
+            return p.string();
+        }
+        const auto parent = p.parent_path();
+        if (parent == p) break;
+        p = parent;
+    }
+    return std::filesystem::current_path().string();
+}
+
+static std::string g_workspace_root = DiscoverCliWorkspaceRoot();
 static bool g_stream_tokens = false;
 
 // Ollama publishes the local llama.cpp-style model name `llama3.2-3b` under
@@ -4451,6 +4468,15 @@ static std::string cliActiveRootFile() {
 }
 
 static void loadPersistedWorkspaceRoot() {
+    // An isolated checkout must not inherit the primary checkout's persisted
+    // project root; doing so makes capability evidence come from the wrong
+    // repository revision.  Keep explicit persisted roots for normal runs
+    // whose invocation is already inside the canonical checkout.
+    const std::string invocationRoot = DiscoverCliWorkspaceRoot();
+    if (invocationRoot != std::string(R"(F:\rawrxd)")) {
+        g_workspace_root = invocationRoot;
+        return;
+    }
     std::ifstream f(cliActiveRootFile());
     if (!f) return;
     std::string line;
