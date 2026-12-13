@@ -31,6 +31,13 @@ struct ReapAllocationTicket {
     ReapAllocationClass allocation_class = ReapAllocationClass::Shared;
 };
 
+enum class ReapFenceOutcome : uint32_t {
+    Complete = 0,
+    Timeout = 1,
+    DeviceLost = 2,
+    UnknownFailure = 3
+};
+
 class ReapMemoryBudget final {
 public:
     explicit ReapMemoryBudget(uint64_t hard_limit_bytes) : hard_limit_(hard_limit_bytes) {}
@@ -70,6 +77,18 @@ public:
         if (ticket.charged_bytes > bucket) return false;
         bucket -= ticket.charged_bytes;
         return true;
+    }
+
+    // Fence-qualified retirement is deliberately fail-closed: a successful
+    // fence is only sufficient when the physical owner has already destroyed
+    // the allocation. Timeout, device loss, stale tickets and duplicate
+    // retirement leave the charge intact.
+    bool retireAfterFence(const ReapAllocationTicket& ticket,
+                          ReapFenceOutcome outcome,
+                          bool physicallyDestroyed) noexcept {
+        if (outcome != ReapFenceOutcome::Complete || !physicallyDestroyed)
+            return false;
+        return retire(ticket);
     }
 
     ReapMemoryBudgetSnapshot snapshot() const noexcept {
