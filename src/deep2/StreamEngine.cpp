@@ -7,6 +7,9 @@
 #include <cstring>
 #include <algorithm>
 #include <cmath>
+#include <cerrno>
+#include <cstdlib>
+#include <limits>
 
 namespace Deep2 {
 
@@ -18,6 +21,30 @@ StreamEngine::~StreamEngine() { Shutdown(); }
 
 bool StreamEngine::Initialize(const StreamConfig& config) {
     config_ = config;
+    // Preserve the historical 16 GiB default for callers that do not provide
+    // a policy, but allow the production runtime to select a smaller budget
+    // without recompilation.  An explicit non-default StreamConfig value is
+    // authoritative and cannot be silently replaced by the environment.
+    constexpr size_t kLegacyDefaultVramBudget = 16ULL * 1024 * 1024 * 1024;
+    if (config_.vramBudgetBytes == kLegacyDefaultVramBudget) {
+        if (const char* raw = std::getenv("RAWRXD_STREAM_VRAM_BUDGET_BYTES");
+            raw && *raw) {
+            char* end = nullptr;
+            errno = 0;
+            const unsigned long long requested = std::strtoull(raw, &end, 10);
+            if (errno == 0 && end != raw && *end == '\0' && requested > 0 &&
+                requested <= (std::numeric_limits<size_t>::max)()) {
+                config_.vramBudgetBytes = static_cast<size_t>(requested);
+                std::fprintf(stderr,
+                             "[StreamEngine] configurable VRAM budget: %zu bytes\n",
+                             config_.vramBudgetBytes);
+            } else {
+                std::fprintf(stderr,
+                             "[StreamEngine] invalid RAWRXD_STREAM_VRAM_BUDGET_BYTES=%s; using legacy default\n",
+                             raw);
+            }
+        }
+    }
     initialized_ = true;
     currentState_ = StreamState::Dead;
     vramUsed_ = 0;

@@ -1,0 +1,15 @@
+RECEIPT=GPT_OSS_CONFIGURABLE_BUDGET_BUILD
+DATE=2026-12-12
+SOURCE_CHANGE=src/deep2/StreamEngine.cpp
+CHANGE=Added RAWRXD_STREAM_VRAM_BUDGET_BYTES override for legacy-default callers
+LEGACY_DEFAULT_BYTES=17179869184
+TARGET_EXAMPLE_BYTES=2931315179
+EXPLICIT_CONFIG_PRECEDENCE=TRUE
+INVALID_OVERRIDE=FAIL_CLOSED_TO_LEGACY_DEFAULT
+BUILD=F:\\rawrxd\\build-current-tip-msvc\\bin-msvc\\Release\\rawr-reap.exe
+BUILD_TARGET=rawr-reap
+BUILD_CONFIGURATION=Release
+BUILD_RESULT=PASS
+VULKAN_SHADER_GENERATOR=PASS
+RUNTIME_EXECUTION=NOT_RUN
+NOTE=This receipt proves compilation and configuration wiring; runtime budget enforcement remains a separate acceptance gate.
