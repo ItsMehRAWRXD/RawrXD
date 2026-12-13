@@ -40,6 +40,7 @@
 #include <string_view>
 #include <thread>
 #include <vector>
+#include "../../src/genesis/conversation_memory.hpp"
 
 namespace fs = std::filesystem;
 using Clock=std::chrono::steady_clock;
@@ -286,7 +287,7 @@ struct Runtime {
 };
 
 struct Options {std::string model,task,backend="deep2",url,workspace=".",ledger;bool allow_exec=false;int max_turns=30,max_invalid=3,timeout_ms=120000,model_timeout_ms=180000,num_predict=1200,num_ctx=16384;};
-static std::string usage(){return "Usage: rawr run <model> <task> [--backend deep2|ollama] [--url http://127.0.0.1:11436/v1/chat/completions] [--workspace path] [--max-turns N] [--allow-exec] [--timeout-ms N] [--num-ctx N] [--num-predict N] [--ledger path]\nAlso: rawr --self-test\n";}
+static std::string usage(){return "Usage: rawr run <model> <task> [--backend deep2|ollama] [--url http://127.0.0.1:11436/v1/chat/completions] [--workspace path] [--max-turns N] [--allow-exec] [--timeout-ms N] [--num-ctx N] [--num-predict N] [--ledger path]\nAlso: rawr run genesis <objective> [--workspace path] [--conversation id] [--memory-dir path] [--all-conversations] [--remember-turn]\nAlso: rawr --self-test\n";}
 static Options options(int argc,char**argv){Options o;int i=1;if(i<argc&&std::string(argv[i])=="run")++i;if(i+1>=argc)throw std::runtime_error(usage());o.model=argv[i++];o.task=argv[i++];for(;i<argc;++i){std::string a=argv[i];auto get=[&]{if(++i>=argc)throw std::runtime_error("missing value for "+a);return std::string(argv[i]);};if(a=="--backend")o.backend=get();else if(a=="--url")o.url=get();else if(a=="--workspace")o.workspace=get();else if(a=="--ledger")o.ledger=get();else if(a=="--max-turns")o.max_turns=std::stoi(get());else if(a=="--max-invalid")o.max_invalid=std::stoi(get());else if(a=="--timeout-ms")o.timeout_ms=std::stoi(get());else if(a=="--model-timeout-ms")o.model_timeout_ms=std::stoi(get());else if(a=="--num-ctx")o.num_ctx=std::stoi(get());else if(a=="--num-predict")o.num_predict=std::stoi(get());else if(a=="--allow-exec")o.allow_exec=true;else throw std::runtime_error("unknown option: "+a);}if(o.backend!="deep2"&&o.backend!="ollama")throw std::runtime_error("invalid backend");if(o.url.empty())o.url=o.backend=="deep2"?"http://127.0.0.1:11436/v1/chat/completions":"http://127.0.0.1:11434/api/chat";if(o.max_turns<1||o.max_turns>500||o.max_invalid<1||o.timeout_ms<1000||o.num_ctx<128||o.num_predict<16)throw std::runtime_error("invalid limits");return o;}
 static J msg(std::string role,std::string content){J x=J::obj();x["role"]=role;x["content"]=content;return x;}
 static std::string model_reply(Options const&o,Url const&url,std::vector<J> const&history,int&completion_tokens){
@@ -338,6 +339,13 @@ static int self_test(){
 int rawr_run_main(int argc,char**argv){
  try{
  if(argc==2&&std::string(argv[1])=="--self-test")return self_test();
+ int gi=(argc>1&&std::string(argv[1])=="run")?2:1;
+ if(argc>gi&&lower(argv[gi])=="genesis"){
+  return rawr::genesis_memory::run(argc,argv,gi+1,[](const std::string& kind,const std::string& detail){
+   J event=J::obj();event["event"]=kind;event["detail"]=detail;
+   std::cout<<event.dump()<<"\n"<<std::flush;
+  });
+ }
  auto o=options(argc,argv);auto url=url_parse(o.url);auto root=fs::canonical(path_from_utf8(o.workspace));if(!fs::is_directory(root))throw std::runtime_error("workspace is not a directory");
  Runtime rt;rt.root=root;rt.allow_exec=o.allow_exec;rt.timeout=o.timeout_ms;
  std::string id=hx(fnv(o.model+o.task+std::to_string(Clock::now().time_since_epoch().count())));
