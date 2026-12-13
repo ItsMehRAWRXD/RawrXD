@@ -170,7 +170,15 @@ int main(int argc, char** argv) {
     expect(kvOk, "kv_heads_from_metadata");
     expect(topkOk, "topk_from_metadata");
     expect(reap::CountRole(layers, reap::OpRole::AttnQ) > 0, "attention_present");
-    expect(reap::CountRole(layers, reap::OpRole::ExpertGate) > 0, "moe_experts_present");
+    bool hasExpertTensors = false;
+    for (const auto& t : tensors) {
+        hasExpertTensors = hasExpertTensors ||
+            t.family == "expert_gate" || t.family == "expert_up" ||
+            t.family == "expert_down";
+    }
+    const bool moeGeometry = g.expertCount > 0 || g.expertUsedCount > 0 || hasExpertTensors;
+    expect(!moeGeometry || reap::CountRole(layers, reap::OpRole::ExpertGate) > 0,
+           "moe_experts_present_when_declared");
     if (!layers.empty())
         expect(layers[0].kvCachePerToken ==
                    static_cast<uint64_t>(layers[0].kvHeads) * layers[0].headDim,
