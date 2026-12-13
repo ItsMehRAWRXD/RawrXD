@@ -3951,6 +3951,16 @@ bool VulkanCompute::SubmitMaterialUploadAsync(
     t = {};
     if (!initialized_ || !src || !bytes) return false;
 
+    auto abortUpload = [&]() noexcept {
+        if (t.fence) { vkDestroyFence(device_, t.fence, nullptr); t.fence = VK_NULL_HANDLE; }
+        if (t.query) { vkDestroyQueryPool(device_, t.query, nullptr); t.query = VK_NULL_HANDLE; }
+        if (t.cmd) { vkFreeCommandBuffers(device_, commandPool_, 1, &t.cmd); t.cmd = VK_NULL_HANDLE; }
+        destroyBuffer(t.staging);
+        destroyBuffer(t.target);
+        t.submitted = false;
+        t.inFlight_ = false;
+    };
+
     const size_t padded = (bytes + 3u) & ~size_t(3u);
     if (!createBuffer(padded, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
@@ -3965,7 +3975,7 @@ bool VulkanCompute::SubmitMaterialUploadAsync(
 
     void* mapped = nullptr;
     if (vkMapMemory(device_, t.staging.memory, 0, padded, 0, &mapped) != VK_SUCCESS) {
-        destroyBuffer(t.staging); destroyBuffer(t.target);
+        abortUpload();
         return false;
     }
     std::memcpy(mapped, src, bytes);
@@ -3975,18 +3985,20 @@ bool VulkanCompute::SubmitMaterialUploadAsync(
 
     if (!beginCommand(t.cmd, t.query, true) ||
         !recordCopy(t.cmd, t.staging, t.target, padded)) {
-        destroyBuffer(t.staging); destroyBuffer(t.target);
+        abortUpload();
         return false;
     }
     if (t.query)
         vkCmdWriteTimestamp(
             t.cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, t.query, 1);
-    if (vkEndCommandBuffer(t.cmd) != VK_SUCCESS) return false;
+    if (vkEndCommandBuffer(t.cmd) != VK_SUCCESS) { abortUpload(); return false; }
 
     VkFenceCreateInfo fi{};
     fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    if (vkCreateFence(device_, &fi, nullptr, &t.fence) != VK_SUCCESS)
+    if (vkCreateFence(device_, &fi, nullptr, &t.fence) != VK_SUCCESS) {
+        abortUpload();
         return false;
+    }
 
     VkSubmitInfo si{};
     si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -3999,8 +4011,10 @@ bool VulkanCompute::SubmitMaterialUploadAsync(
         const bool globalSerial = GlobalGpuSerialEnabled();
         if (globalSerial)
             globalLock = std::unique_lock<std::recursive_mutex>(g_gpuSubmitGate);
-        if (gatedSubmit(queue_, &si, t.fence) != VK_SUCCESS)
+        if (gatedSubmit(queue_, &si, t.fence) != VK_SUCCESS) {
+            abortUpload();
             return false;
+        }
     }
     t.inFlight_ = true;
     t.epoch = epoch;
