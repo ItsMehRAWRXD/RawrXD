@@ -7137,6 +7137,13 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
     target_compile_definitions(RawrXD-CLI-V2 PRIVATE NOMINMAX _WIN32_WINNT=0x0A00 _CRT_SECURE_NO_WARNINGS)
     set_target_properties(RawrXD-CLI-V2 PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}"
+          # Keep the authoritative CLI at the path consumed by the Gate 2
+          # manifest test for multi-config generators (MSVC otherwise appends
+          # the configuration name, producing bin-msvc/Release/rawr.exe).
+          RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}"
+          RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}"
+          RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}"
+          RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}"
         OUTPUT_NAME "rawr"
     )
     if(TARGET RawrXD-ExtensionHost)
