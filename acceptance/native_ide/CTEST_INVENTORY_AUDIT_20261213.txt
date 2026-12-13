@@ -1,0 +1,22 @@
+CTest inventory audit receipt
+Date: 2026-12-13
+Build directory: F:\rawrxd\build-current-tip-msvc
+Source/build provenance commit: c46e42e879f81cd9e3352588a295f334240c9a39
+
+Observed registered tests: 127
+Observed CTest result: 7% passed; 118 tests Not Run because their expected
+Release executables were absent. This is not a full CTest pass.
+
+Targeted executable results already verified:
+  reap_tensor_bounds_test: 38/38 checks passed, EXIT 0
+  test_kv_cache: all 5 suites passed, EXIT 0
+
+Full Release target-graph attempt:
+  Started with cmake --build ... --config Release --parallel 2.
+  Broad graph compilation progressed and produced additional executables.
+  It was stopped after exposing a generated MASM custom-build race where two
+  targets attempted to create the same reap_weight_eight.obj concurrently.
+  No full-graph or full-CTest PASS is claimed by this receipt.
+
+Next required action: serialize or otherwise correct the shared generated-object
+custom-build dependency, rebuild the remaining targets, then rerun CTest.
