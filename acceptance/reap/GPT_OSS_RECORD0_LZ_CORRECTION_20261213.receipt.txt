@@ -1,0 +1,26 @@
+GPT_OSS_RECORD0_LZ_CORRECTION
+DATE=2026-12-13
+ARTIFACT=E:\reap_build\gpt_oss_latest_20261212_retry.reapsc
+ARTIFACT_SHA256=3DD526396344642077785C6FB3158392197E3EC7265DF307E0A156D9AC6CD150
+
+CORRECTION
+Native file-backed LZ records now read the bounded encoded extent into an
+accounted workspace and use the canonical DecodeLz validator/decoder. This
+removes the duplicated file-token arithmetic while preserving all bounds checks.
+
+REGRESSION
+TEST=tests/reap_gptoss_record0_lz_regression.cpp
+COMPILER=clang++
+RESULT=PASS
+EXIT_CODE=0
+RECORD_ZERO=READ_64_LOGICAL_BYTES
+RECORD_COUNT=1985
+SOURCE_PACKAGE=Preserved original recovery artifact
+
+LIMITATIONS
+FULL_PACKAGE_VERIFICATION=NOT_YET_RUN
+RELEASE_MSVC_REBUILD=BLOCKED_BY_UNRELATED_CROSS_WORKTREE_ERROR
+R9700=NOT_RUN
+RX_7800_XT=NOT_RUN
+DUAL_GPU=NOT_RUN
+RECONSTRUCTION_RESTARTED=FALSE
