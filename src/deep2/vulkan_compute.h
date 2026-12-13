@@ -151,6 +151,9 @@ public:
     };
 
     explicit VulkanCompute(uint32_t physicalOrdinal = 0);
+    RawrXD::Reap::ReapMemoryBudgetSnapshot physicalBudgetSnapshot() const noexcept {
+        return physicalBudget_.snapshot();
+    }
     ~VulkanCompute();
 
     VulkanCompute(const VulkanCompute&) = delete;

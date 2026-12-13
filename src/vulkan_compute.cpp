@@ -654,6 +654,11 @@ bool VulkanCompute::ReservePhysicalAllocation(
                                     allocation_class, ticket);
 }
 
+RawrXD::Reap::ReapMemoryBudgetSnapshot
+VulkanCompute::physicalBudgetSnapshot() const noexcept {
+    return physical_budget_.snapshot();
+}
+
 bool VulkanCompute::ReserveExternalVulkanAllocation(
     uint64_t bytes, RawrXD::Reap::ReapAllocationClass allocation_class,
     RawrXD::Reap::ReapAllocationTicket& ticket) {

@@ -103,6 +103,7 @@ public:
     ~VulkanCompute();
 
     bool Initialize();
+    RawrXD::Reap::ReapMemoryBudgetSnapshot physicalBudgetSnapshot() const noexcept;
     bool ReserveExternalVulkanAllocation(
         uint64_t bytes, RawrXD::Reap::ReapAllocationClass allocation_class,
         RawrXD::Reap::ReapAllocationTicket& ticket);
