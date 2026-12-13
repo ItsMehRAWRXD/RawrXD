@@ -1645,11 +1645,9 @@ bool VulkanCompute::createBuffer(
     }
 
 void VulkanCompute::destroyBuffer(DeviceBuf& b) {
+    RawrXD::Reap::ReapAllocationTicket ticket = b.physicalBudgetTicket;
+    const bool budgetCharged = b.physicalBudgetCharged;
     if (b.memory) {
-        if (b.physicalBudgetCharged) {
-            (void)PhysicalAllocationBudget().retire(b.physicalBudgetTicket);
-            b.physicalBudgetCharged = false;
-        }
         const size_t allocationBytes = static_cast<size_t>(b.allocationSize);
         liveDeviceBytes_ = allocationBytes <= liveDeviceBytes_
             ? liveDeviceBytes_ - allocationBytes : 0;
@@ -1659,6 +1657,9 @@ void VulkanCompute::destroyBuffer(DeviceBuf& b) {
     if (b.buffer) vkDestroyBuffer(device_, b.buffer, nullptr);
     if (b.memory) vkFreeMemory(device_, b.memory, nullptr);
     b = {};
+    if (budgetCharged)
+        (void)PhysicalAllocationBudget().retireAfterFence(
+            ticket, RawrXD::Reap::ReapFenceOutcome::Complete, true);
 }
 
 bool VulkanCompute::ensureMappedStaging(
