@@ -105,6 +105,9 @@ bool ResidencyManager::RegisterFileTensor(const std::string& name, const std::st
     registeredBytes_ += tensorBytes;
     return true;
 }
+    registeredBytes_ += tensorBytes;
+    return true;
+}
 
 // AcquireLease is defined inline in ResidencyManager.hpp (pins after
 // allocating the owned name); a second out-of-line body would be a redefinition.
