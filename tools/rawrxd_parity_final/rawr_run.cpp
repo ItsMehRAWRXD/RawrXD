@@ -339,13 +339,15 @@ static int self_test(){
 int rawr_run_main(int argc,char**argv){
  try{
  if(argc==2&&std::string(argv[1])=="--self-test")return self_test();
+ const auto genesis_event=[](const std::string& kind,const std::string& detail){
+  J event=J::obj();event["event"]=kind;event["detail"]=detail;
+  std::cout<<event.dump()<<"\n"<<std::flush;
+ };
+ if(argc==3&&std::string(argv[1])=="--genesis-memory-self-test")
+  return rawr::genesis_memory::integrity_self_test(path_from_utf8(argv[2]),genesis_event);
  int gi=(argc>1&&std::string(argv[1])=="run")?2:1;
- if(argc>gi&&lower(argv[gi])=="genesis"){
-  return rawr::genesis_memory::run(argc,argv,gi+1,[](const std::string& kind,const std::string& detail){
-   J event=J::obj();event["event"]=kind;event["detail"]=detail;
-   std::cout<<event.dump()<<"\n"<<std::flush;
-  });
- }
+ if(argc>gi&&lower(argv[gi])=="genesis")
+  return rawr::genesis_memory::run(argc,argv,gi+1,genesis_event);
  auto o=options(argc,argv);auto url=url_parse(o.url);auto root=fs::canonical(path_from_utf8(o.workspace));if(!fs::is_directory(root))throw std::runtime_error("workspace is not a directory");
  Runtime rt;rt.root=root;rt.allow_exec=o.allow_exec;rt.timeout=o.timeout_ms;
  std::string id=hx(fnv(o.model+o.task+std::to_string(Clock::now().time_since_epoch().count())));

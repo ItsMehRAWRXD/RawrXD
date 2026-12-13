@@ -92,9 +92,18 @@ inline std::string read_exact(std::istream& f,size_t n){
 }
 inline void regular(const fs::path& p){require(fs::is_regular_file(fs::symlink_status(p)),"memory record not regular");}
 inline void private_dir(const fs::path& p){
-    fs::create_directories(p);require(fs::is_directory(fs::symlink_status(p)),"memory directory invalid");
-#ifndef _WIN32
-    fs::permissions(p,fs::perms::owner_all,fs::perm_options::replace);
+    const bool created=fs::create_directories(p);
+    require(fs::is_directory(fs::symlink_status(p)),"memory directory invalid");
+#ifdef _WIN32
+    (void)created;
+    auto attr=GetFileAttributesW(p.c_str());
+    require(attr!=INVALID_FILE_ATTRIBUTES&&!(attr&FILE_ATTRIBUTE_REPARSE_POINT),"memory directory is a reparse point");
+#else
+    // Never change permissions of a preexisting caller-supplied directory.
+    if(created)fs::permissions(p,fs::perms::owner_all,fs::perm_options::replace);
+    struct stat st{};
+    require(::lstat(p.c_str(),&st)==0&&S_ISDIR(st.st_mode)&&st.st_uid==::geteuid()&&
+        !(st.st_mode&(S_IRWXG|S_IRWXO)),"memory directory must be privately owned (0700)");
 #endif
 }
 inline fs::path default_dir(){
@@ -250,11 +259,13 @@ inline uint64_t key64(const std::string& hex){
 }
 inline int recall(Store& store,const std::string& query,bool all,bool continuation,const Emit& emit){
     auto records=store.index(all);
+    const bool listing=lower(trim(query))=="what do you remember"||lower(trim(query))=="show memory";
     std::map<std::string,std::vector<size_t>> postings;
     for(size_t i=0;i<records.size();++i)for(const auto& w:words(records[i].cues))postings[w].push_back(i);
     std::map<size_t,int> scores;
     for(const auto& w:words(query)){auto it=postings.find(w);if(it!=postings.end())for(auto i:it->second)++scores[i];}
     for(size_t i=0;i<records.size();++i){
+        if(listing)scores[i]+=1;
         if(continuation&&records[i].kind=="objective")scores[i]+=1000;
         if(lower(trim(records[i].question))==lower(trim(query)))scores[i]+=100;
     }
@@ -325,7 +336,7 @@ inline int run(int argc,char** argv,int objective_index,const Emit& emit){
         emit("memory_compact","removed_abandoned_transactions="+std::to_string(store.compact()));result=0;
     }else{
         bool continuation=cmd=="continue"||cmd=="keep going"||cmd=="continue where we left off";
-        bool question=cmd.rfind("recall ",0)==0||cmd.rfind("what do you remember",0)==0||continuation;
+        bool question=cmd.rfind("recall ",0)==0||cmd.rfind("what do you remember",0)==0||cmd=="show memory"||continuation;
         if(remember_turn&&!question){
             auto r=store.save("objective",objective,objective);emit("memory_saved","id="+r.id+" generation="+std::to_string(r.generation));
         }
@@ -339,4 +350,41 @@ inline int run(int argc,char** argv,int objective_index,const Emit& emit){
     emit(result==0?"completed":"blocked",result==0?"Requested memory operation completed.":"No verified objective completion.");
     return result;
 }
+
+// Built into the actual runner; tests its real store and validators, not a copy.
+// Caller supplies a fresh test directory. No existing file is removed.
+inline int integrity_self_test(const fs::path& root,const Emit& emit){
+    require(!fs::exists(fs::symlink_status(root)),"self-test directory already exists");
+    private_dir(root);auto workspace=root/"workspace";private_dir(workspace);
+    require(sha("abc")=="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","SHA-256 known-answer test failed");
+    Store s(root/"store",workspace,"alpha");
+    auto a=s.save("qa","payload integrity","original answer");
+    auto same=s.save("qa","payload integrity","original answer");
+    require(a.id==same.id&&a.generation==same.generation,"identical record was not coalesced");
+    auto changed=s.save("qa","payload integrity","updated answer");
+    require(changed.id==a.id&&changed.generation==a.generation+1,"generation not derived");
+    auto flip=[](const fs::path& p,uint64_t offset){
+        std::fstream f(p,std::ios::in|std::ios::out|std::ios::binary);
+        require(bool(f),"cannot open corruption fixture");
+        f.seekg(std::streamoff(offset));char c=0;f.get(c);require(bool(f),"cannot read corruption byte");
+        f.seekp(std::streamoff(offset));f.put(char(static_cast<unsigned char>(c)^1u));
+        f.flush();require(bool(f),"cannot write corruption byte");
+    };
+    flip(changed.path,changed.offset);
+    bool payload_rejected=false;
+    try{(void)payload(metadata(changed.path,s.project));}catch(const std::runtime_error& e){
+        payload_rejected=std::string(e.what())=="memory payload integrity failure";
+    }
+    require(payload_rejected,"same-length payload corruption accepted");
+    auto b=s.save("qa","metadata integrity","second answer");
+    flip(b.path,header_bytes);
+    bool metadata_rejected=false;
+    try{(void)metadata(b.path,s.project);}catch(const std::runtime_error& e){
+        metadata_rejected=std::string(e.what())=="memory metadata integrity failure";
+    }
+    require(metadata_rejected,"same-length metadata corruption accepted");
+    emit("integrity_self_test","SHA256_KAT=PASS DEDUP=PASS GENERATION=PASS PAYLOAD_CORRUPTION=REJECTED METADATA_CORRUPTION=REJECTED");
+    return 0;
+}
+
 } // namespace rawr::genesis_memory

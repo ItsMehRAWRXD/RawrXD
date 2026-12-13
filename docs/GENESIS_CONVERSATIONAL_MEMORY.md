@@ -20,3 +20,9 @@ Recall indexes metadata, scores scoped cue intersections, exact questions and re
 Acceptance: build tools/rawrxd_parity_final with CMake and run ctest --output-on-failure. The new rawr_genesis_memory_lifecycle test invokes the shipped runner in distinct processes to exercise identity, scoped append, Q/A, associations, update, cross-conversation opt-in, project isolation, preferences, continuation, explicit capture, Beaconism retirement, forgetting, compaction and corruption rejection. The tests have not yet been executed in the user's Windows environment. Production MASM RAMF integration, broader semantic graph relationships, actual predictive prefetch, full 1M-token effective context, HexMag swarm, general conversational intent/execution, and native IDE wiring remain open.
 
 Winning strategy: correctness and authorization before speed; scope and provenance on every memory; restore, reuse, independently verify, measure comparable workloads, select a verified winner, persist it. No hardcoded acceptance, force-push or release promotion.
+
+## Acceptance tightening
+
+The built-in --genesis-memory-self-test uses the shipped store to verify the existing SHA-256 implementation against a known-answer vector, stable-key deduplication, derived generation, and same-length payload/metadata corruption rejection. The multi-process CTest additionally exercises scoped listing, unauthorized cross-conversation forgetting, and non-persistence of ordinary unsupported requests unless explicitly opted in. Test workspaces are uniquely created under the CTest build directory. Existing POSIX memory directories must already be privately owned; their permissions are not changed. Windows directory reparse points are rejected; local account ACLs remain the access boundary.
+
+A branch-specific hosted Windows/Linux CI workflow has been registered. CI registration is not proof of a passing build or test.
