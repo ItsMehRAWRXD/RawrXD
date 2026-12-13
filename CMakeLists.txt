@@ -1764,11 +1764,21 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/utils/input_sanitizer.cpp
     )
     # Keep the headless bridge linked to exactly one production modifier owner.
+    get_filename_component(
+        _expected_modifier
+        "${CMAKE_SOURCE_DIR}/src/agentic/BackendModifiers.cpp"
+        REALPATH
+    )
     get_target_property(_strata_bridge_sources strata_bridge_acceptance SOURCES)
     set(_strata_modifier_count 0)
     foreach(_strata_source IN LISTS _strata_bridge_sources)
-        get_filename_component(_strata_source_abs "${_strata_source}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
-        if(_strata_source_abs STREQUAL "${CMAKE_SOURCE_DIR}/src/agentic/BackendModifiers.cpp")
+        get_filename_component(
+            _strata_source_abs
+            "${_strata_source}"
+            REALPATH
+            BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}"
+        )
+        if("${_strata_source_abs}" STREQUAL "${_expected_modifier}")
             math(EXPR _strata_modifier_count "${_strata_modifier_count} + 1")
         endif()
     endforeach()
