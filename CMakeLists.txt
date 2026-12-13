@@ -3627,8 +3627,15 @@ if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/src/agentic/HexMagSwarmOrchestrator.cpp
         set(_hexmag_evidence_objects)
         foreach(_evidence_name RuntimeEvidence512_Core RuntimeEvidence512_Emit
                                 RuntimeEvidence512_Collect RuntimeEvidence512_IDEEmit
-                                RuntimeEvidence512_IDECollect)
-            set(_evidence_src "${CMAKE_SOURCE_DIR}/src/asm/${_evidence_name}.asm")
+                                RuntimeEvidence512_IDECollect VwaRangeLineageX64
+                                KN_O3KKEN)
+            if(_evidence_name STREQUAL VwaRangeLineageX64)
+                set(_evidence_src "${CMAKE_SOURCE_DIR}/src/deep2/vwa/${_evidence_name}.asm")
+            elseif(_evidence_name STREQUAL KN_O3KKEN)
+                set(_evidence_src "${CMAKE_SOURCE_DIR}/src/deep2/lavapath/${_evidence_name}.asm")
+            else()
+                set(_evidence_src "${CMAKE_SOURCE_DIR}/src/asm/${_evidence_name}.asm")
+            endif()
             set(_evidence_obj "${_hexmag_evidence_dir}/${_evidence_name}.obj")
             set(_evidence_deps "${_evidence_src}")
             if(_evidence_name STREQUAL RuntimeEvidence512_Collect)
@@ -7398,6 +7405,50 @@ set_tests_properties(reap_gptoss_record0_lz_regression PROPERTIES TIMEOUT 60)
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_cli.cpp")
     add_executable(rawr-reap src/reap_cli.cpp src/reap_cli_contract.cpp
         src/deep2/ReapMoETransformer.cpp)
+    # The production CLI consumes the canonical RuntimeEvidence512 ABI.  On
+    # MinGW, CMake's MSVC-only MASM block is not entered, but LLVM-MinGW can
+    # link the same x64 COFF objects emitted by native ml64.  Keep this path
+    # explicit and fail closed if the genuine provider is unavailable.
+    if(NOT MSVC AND WIN32)
+        find_program(_rawr_ml64 NAMES ml64.exe
+            PATHS
+                "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64"
+                "C:/Program Files/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64"
+            NO_DEFAULT_PATH)
+        if(NOT _rawr_ml64)
+            message(FATAL_ERROR "rawr-reap requires native ml64.exe for RuntimeEvidence512")
+        endif()
+        set(_rawr_evidence_dir "${CMAKE_CURRENT_BINARY_DIR}/rawr_masm/runtime_evidence")
+        set(_rawr_evidence_objects)
+        foreach(_evidence_name RuntimeEvidence512_Core RuntimeEvidence512_Emit
+                                RuntimeEvidence512_Collect RuntimeEvidence512_IDEEmit
+                                RuntimeEvidence512_IDECollect VwaRangeLineageX64
+                                KN_O3KKEN)
+            if(_evidence_name STREQUAL VwaRangeLineageX64)
+                set(_evidence_src "${CMAKE_SOURCE_DIR}/src/deep2/vwa/${_evidence_name}.asm")
+            elseif(_evidence_name STREQUAL KN_O3KKEN)
+                set(_evidence_src "${CMAKE_SOURCE_DIR}/src/deep2/lavapath/${_evidence_name}.asm")
+            else()
+                set(_evidence_src "${CMAKE_SOURCE_DIR}/src/asm/${_evidence_name}.asm")
+            endif()
+            set(_evidence_obj "${_rawr_evidence_dir}/${_evidence_name}.obj")
+            set(_evidence_deps "${_evidence_src}")
+            if(_evidence_name STREQUAL RuntimeEvidence512_Collect)
+                list(APPEND _evidence_deps "${CMAKE_SOURCE_DIR}/src/asm/RuntimeEvidence512_Collect.inc")
+            elseif(_evidence_name STREQUAL RuntimeEvidence512_IDEEmit)
+                list(APPEND _evidence_deps "${CMAKE_SOURCE_DIR}/src/asm/RuntimeEvidence512_IDEClaims.inc")
+            elseif(_evidence_name STREQUAL KN_O3KKEN)
+                list(APPEND _evidence_deps "${CMAKE_SOURCE_DIR}/src/deep2/lavapath/KN_O3KKEN.inc")
+            endif()
+            add_custom_command(OUTPUT "${_evidence_obj}"
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${_rawr_evidence_dir}"
+                COMMAND "${_rawr_ml64}" /nologo /W3 /WX /c "/Fo${_evidence_obj}" "${_evidence_src}"
+                DEPENDS ${_evidence_deps} VERBATIM)
+            list(APPEND _rawr_evidence_objects "${_evidence_obj}")
+        endforeach()
+        target_sources(rawr-reap PRIVATE ${_rawr_evidence_objects})
+        target_link_libraries(rawr-reap PRIVATE dxgi setupapi cfgmgr32)
+    endif()
     if(TARGET deep2_engine_lib)
         target_link_libraries(rawr-reap PRIVATE deep2_engine_lib)
         target_compile_definitions(rawr-reap PRIVATE RAWR_REAP_RUNTIME_AVAILABLE=1)
