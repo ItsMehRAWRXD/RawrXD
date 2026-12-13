@@ -1,0 +1,19 @@
+EP18_R9700_SEQUENTIAL_638_20261213
+SOURCE_EXECUTABLE=E:\\ri-authoritative\\bin-msvc\\Release\\reap_vulkan_dual_gpu_entropy_parity.exe
+SOURCE_COMMIT=009f82316ce402011da56728f2fd0e22fa4e16fa
+EXECUTABLE_SHA256=DE28468D8C89369A74D99337310F30666DF9ABA72520D873ECAFA51E4E1AE4BA
+PACKAGE=E:\\reap_build\\cd01_gemma3\\gemma3.reapsc
+EXPECTED_RECORDS=638
+DEVICE=AMD Radeon AI PRO R9700
+MODE=sequential
+RECORDS_CHECKED=638
+MATCHED=638
+MISMATCHED=0
+GPU_FAILED=0
+GPU_DISPATCHES=638
+CPU_FALLBACKS=0
+FENCE_TERMINAL_TICKET=638
+FENCE_WAIT_RESULT=VK_SUCCESS
+EXIT_CODE=0
+RESULT=PASS
+NOTE=Receipt records the executable/source provenance used for the run; the candidate implementation commit was not ancestor of origin/main at publication time.
