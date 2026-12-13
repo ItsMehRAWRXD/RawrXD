@@ -1,4 +1,5 @@
 #include "gpu/vulkan_fence_guard.hpp"
+#include "reap/ReapMemoryBudget.hpp"
 
 #include <cstdio>
 
@@ -56,10 +57,31 @@ int main() {
     if (!check(waited.vk_result == kRawVkSuccess && g_wait_calls == 1,
                "submitted fence completion is observed")) return 1;
 
+    g_wait_result = kRawVkTimeout;
+    g_status_result = kRawVkNotReady;
+    auto timed = WaitForFenceBounded(device, 7, 1, fakeWait, fakeStatus);
+    if (!check(timed.timed_out && timed.vk_result == kRawVkTimeout,
+               "returned timeout is surfaced")) return 1;
+
     g_wait_result = kRawVkErrorDeviceLost;
     auto lost = WaitForFenceBounded(device, 7, 1'000'000, fakeWait, fakeStatus);
     if (!check(lost.device_lost && lost.vk_result == kRawVkErrorDeviceLost,
                "device loss is surfaced")) return 1;
+
+    // A device-loss result cannot retire the physical charge.  The charge
+    // remains committed until the owner explicitly confirms physical free.
+    RawrXD::Reap::ReapMemoryBudget ledger(256);
+    RawrXD::Reap::ReapAllocationTicket gpu_ticket{};
+    if (!check(ledger.reserve(128, RawrXD::Reap::ReapMemoryDomain::GPU,
+                              RawrXD::Reap::ReapAllocationClass::Expert,
+                              gpu_ticket) && ledger.commit(gpu_ticket),
+               "device-loss charge committed")) return 1;
+    if (!check(ledger.snapshot().gpu_resident_bytes == 128,
+               "device-loss preserves GPU charge")) return 1;
+    if (!check(ledger.retire(gpu_ticket) &&
+                   ledger.snapshot().gpu_resident_bytes == 0 &&
+                   ledger.validate(),
+               "physical-free retires GPU charge")) return 1;
 
     g_wait_result = kRawVkSuccess;
     g_submit_result = kRawVkSuccess;
