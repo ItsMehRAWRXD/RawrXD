@@ -19,12 +19,19 @@ int main() {
     if (!check(!budget.reserve(1, ReapMemoryDomain::Host, ReapAllocationClass::KV, denied), "admission rejection")) return 1;
     if (!check(budget.commit(host), "host commit")) return 1;
     if (!check(!budget.commit(host), "double commit rejection")) return 1;
-    ReapAllocationTicket forged{};
-    forged.charged_bytes = host.charged_bytes;
-    forged.memory_domain = host.memory_domain;
-    forged.allocation_class = host.allocation_class;
-    // forged has allocation_id == 0 and issuer == nullptr; retire must reject
-    if (!check(!budget.retire(forged), "live forged ticket rejection")) return 1;
+    // Forged ticket with allocation_id == 0 and issuer == nullptr must be rejected
+    ReapAllocationTicket forged_zero{};
+    forged_zero.charged_bytes = host.charged_bytes;
+    forged_zero.memory_domain = host.memory_domain;
+    forged_zero.allocation_class = host.allocation_class;
+    if (!check(!budget.retire(forged_zero), "zero-id forged ticket rejection")) return 1;
+    // Forged ticket with same allocation_id but altered bytes must be rejected
+    ReapAllocationTicket forged_bytes{};
+    forged_bytes.allocation_id = host.allocation_id;
+    forged_bytes.charged_bytes = host.charged_bytes - 1;
+    forged_bytes.memory_domain = host.memory_domain;
+    forged_bytes.allocation_class = host.allocation_class;
+    if (!check(!budget.retire(forged_bytes), "altered-bytes forged ticket rejection")) return 1;
     if (!check(budget.cancel(gpu), "gpu cancel")) return 1;
     if (!check(!budget.cancel(gpu), "double cancel rejection")) return 1;
     if (!check(budget.retire(host), "host retire")) return 1;

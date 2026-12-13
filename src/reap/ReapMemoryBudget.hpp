@@ -82,7 +82,7 @@ public:
                 --injected_insert_failures_;
                 throw std::bad_alloc();
             }
-            states_.emplace(id, TicketState{bytes, domain, allocation_class, State::Pending});
+            states_.emplace(id, TicketInfo{bytes, domain, allocation_class, State::Pending});
         } catch (...) {
             ++rejected_allocations_;
             return false;
@@ -96,12 +96,7 @@ public:
 
     bool commit(const ReapAllocationTicket& ticket) noexcept {
         std::lock_guard<std::mutex> lock(mutex_);
-        const auto it = states_.find(ticket.allocation_id);
-        if (it == states_.end()) return false;
-        if (it->second.state != State::Pending) return false;
-        if (!matches(ticket, it->second)) return false;
-        pending_ -= ticket.charged_bytes;
-        it->second.state = State::Committed;
+        if (!take_pending_locked(ticket, State::Committed)) return false;
         if (ticket.memory_domain == ReapMemoryDomain::Host) host_ += ticket.charged_bytes;
         else gpu_ += ticket.charged_bytes;
         peak_committed_ = (std::max)(peak_committed_, committed_locked());
@@ -111,21 +106,14 @@ public:
 
     bool cancel(const ReapAllocationTicket& ticket) noexcept {
         std::lock_guard<std::mutex> lock(mutex_);
-        const auto it = states_.find(ticket.allocation_id);
-        if (it == states_.end()) return false;
-        if (it->second.state != State::Pending) return false;
-        if (!matches(ticket, it->second)) return false;
-        pending_ -= ticket.charged_bytes;
-        it->second.state = State::Cancelled;
-        return true;
+        return take_pending_locked(ticket, State::Cancelled);
     }
 
     bool retire(const ReapAllocationTicket& ticket) noexcept {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto it = states_.find(ticket.allocation_id);
-        if (it == states_.end()) return false;
-        if (it->second.state != State::Committed) return false;
-        if (!matches(ticket, it->second)) return false;
+        if (it == states_.end() || it->second.state != State::Committed ||
+            !matches(ticket, it->second)) return false;
         uint64_t& bucket = ticket.memory_domain == ReapMemoryDomain::Host ? host_ : gpu_;
         if (ticket.charged_bytes > bucket) return false;
         bucket -= ticket.charged_bytes;
@@ -149,18 +137,29 @@ private:
 
     enum class State : uint8_t { Pending, Committed, Cancelled, Retired };
 
-    struct TicketState {
+    struct TicketInfo {
         uint64_t bytes;
         ReapMemoryDomain domain;
         ReapAllocationClass allocation_class;
         State state;
     };
 
-    bool matches(const ReapAllocationTicket& ticket, const TicketState& state) const noexcept {
+    static bool matches(const ReapAllocationTicket& ticket,
+                        const TicketInfo& info) noexcept {
         return ticket.issuer == this && ticket.allocation_id != 0 &&
-               ticket.charged_bytes == state.bytes &&
-               ticket.memory_domain == state.domain &&
-               ticket.allocation_class == state.allocation_class;
+               ticket.charged_bytes == info.bytes &&
+               ticket.memory_domain == info.domain &&
+               ticket.allocation_class == info.allocation_class;
+    }
+
+    bool take_pending_locked(const ReapAllocationTicket& ticket, State next) noexcept {
+        const auto it = states_.find(ticket.allocation_id);
+        if (it == states_.end() || it->second.state != State::Pending ||
+            ticket.allocation_id == 0 || ticket.charged_bytes > pending_ ||
+            !matches(ticket, it->second)) return false;
+        pending_ -= ticket.charged_bytes;
+        it->second.state = next;
+        return true;
     }
 
     mutable std::mutex mutex_;
@@ -169,7 +168,7 @@ private:
     uint64_t peak_committed_ = 0, peak_admitted_ = 0, rejected_allocations_ = 0;
     uint64_t next_id_ = 1;
     uint64_t injected_insert_failures_ = 0;
-    std::unordered_map<uint64_t, TicketState> states_;
+    std::unordered_map<uint64_t, TicketInfo> states_;
 };
 
 } // namespace RawrXD::Reap
