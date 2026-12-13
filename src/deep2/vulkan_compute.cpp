@@ -1600,6 +1600,16 @@ bool VulkanCompute::createBuffer(
     out.allocationSize = mr.size;
     out.memoryFlags = required;
     out.id = nextBufferId_++;
+    out.deviceOrdinal = requestedOrdinal_;
+    out.residencyGeneration = deviceGeneration_;
+    if (budgetEnabled) {
+        if (!physicalBudget.commit(physicalTicket)) {
+            destroyBuffer(out);
+            return false;
+        }
+        out.physicalBudgetTicket = physicalTicket;
+        out.physicalBudgetCharged = true;
+    }
     liveDeviceBytes_ += static_cast<size_t>(mr.size);
     ++liveDeviceAllocations_;
     return true;
