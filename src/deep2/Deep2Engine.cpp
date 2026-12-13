@@ -4307,6 +4307,11 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         printf("[Deep2Engine] Using tied embeddings\n");
     }
 
+    // Direct REAPSELF tensors are logical ranges in the decoded package, not
+    // byte ranges in the compressed container. Keep them out of the legacy
+    // pointer/file residency manager; the canonical package backend owns them.
+    if (!directReapSelf)
+    {
     // ── VAL-051.7: Initialize ResidencyManager and register all tensors ──
     residencyManager_ = std::make_unique<ResidencyManager>();
     ResidencyConfig resConfig;
@@ -4379,11 +4384,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             const auto& lw = modelWeights.layers[layerIdx];
             auto registerWt = [&](const WeightTensor& wt)
             {
-                // Register in-memory tensors directly; deferred REAPSELF/package
-                // tensors are registered via file backing for package-only access.
-                if (wt.sizeBytes <= 0 || wt.name.empty())
-                    return;
-                if (wt.data)
+                if (wt.data && wt.sizeBytes > 0 && !wt.name.empty())
                 {
                     residencyManager_->RegisterTensor(wt.name, wt.fileOffset, wt.sizeBytes, wt.data);
                 }
@@ -4485,6 +4486,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         size_t regBytes = residencyManager_->GetRegisteredBytes();
         printf("[Deep2Engine] ResidencyManager: this=%p  registered=%zu tensors  bytes=%zu  max=%zu\n",
                (void*)residencyManager_.get(), regCount, regBytes, residencyManager_->GetMaxResidentBytes());
+    }
     }
 
     // ROM mode must own its physical backend before registration.  Enabling
