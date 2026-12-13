@@ -4374,9 +4374,6 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         printf("[Deep2Engine] ResidencyManager initialized: maxResidentBytes=%zu MB\n",
                resConfig.maxResidentBytes / (1024 * 1024));
 
-        for (size_t layerIdx = 0; layerIdx < modelWeights.layers.size(); ++layerIdx)
-        {
-            const auto& lw = modelWeights.layers[layerIdx];
         // Compute REAPSELF logical extent for deferred tensor registration
         // validation against the package's logical address-space coordinate
         // system rather than the physical compressed package size.
@@ -4391,7 +4388,10 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             }
         }
 
-        auto registerWt = [&](const WeightTensor& wt)
+        for (size_t layerIdx = 0; layerIdx < modelWeights.layers.size(); ++layerIdx)
+        {
+            const auto& lw = modelWeights.layers[layerIdx];
+            auto registerWt = [&](const WeightTensor& wt)
         {
             // Register in-memory tensors directly; deferred REAPSELF/package
             // tensors are registered via file backing for package-only access.

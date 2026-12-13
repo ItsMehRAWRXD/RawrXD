@@ -78,14 +78,22 @@ bool ResidencyManager::RegisterFileTensor(const std::string& name, const std::st
     if (!file) file = std::make_shared<std::ifstream>(canonical, std::ios::binary | std::ios::ate);
     if (!file->is_open()) return false;
     file->clear();
-    file->seekg(0, std::ios::end);
-    if (!*file) return false;
-    const auto length = file->tellg();
-    if (length < std::streampos(0)) return false;
-    const auto physicalSize = static_cast<uintmax_t>(static_cast<std::streamoff>(length));
-    // Validation extent: logical extent for REAPSELF package backing,
-    // physical file size for ordinary GGUF backing.
-    const uint64_t extent = logicalExtent != 0 ? logicalExtent : static_cast<uint64_t>(physicalSize);
+    // For REAPSELF package-backed tensors (logicalExtent != 0), the physical
+    // compressed file size is not the logical address-space boundary. Tensor
+    // offsets point into the reconstructed GGUF coordinate space, which can
+    // exceed the compressed package's physical file size. Skip the physical
+    // size validation and rely solely on the package logical extent check
+    // below. Ordinary GGUF-backed tensors (logicalExtent == 0) still validate
+    // against the physical file size.
+    uint64_t extent;
+    if (logicalExtent != 0) {
+        extent = logicalExtent;
+    } else {
+        if (!*file) return false;
+        const auto length = file->tellg();
+        if (length < std::streampos(0)) return false;
+        extent = static_cast<uint64_t>(length);
+    }
     // Overflow-safe range check: offset <= extent && length <= extent - offset
     if (fileOffset > extent || tensorBytes > extent - fileOffset)
         return false;
