@@ -14,6 +14,7 @@
 #include <string>
 
 namespace {
+extern "C" unsigned GenesisAgentNext(unsigned state, unsigned event);
 enum class State { Discover, Plan, Backup, Apply, Build, Test, Commit, Rollback, Failed };
 
 struct Config {
@@ -134,14 +135,28 @@ int wmain(int argc, wchar_t** argv) {
     Emit(State::Apply, "authorized_masm_repair");
     if (!WriteFileBytes(c.source, patched)) return FailAndRollback(c, original, "apply_failed");
 
+    // The MASM decision engine owns the acceptance transitions.  The host
+    // executor supplies only observed process outcomes.
+    unsigned gate = GenesisAgentNext(0, 0); // baseline build observed
+    gate = GenesisAgentNext(gate, 0);       // baseline guard observed
+    gate = GenesisAgentNext(gate, 1);       // baseline defect reproduced
+    if (gate != 3) return FailAndRollback(c, original, "baseline_gate_rejected");
+
     DWORD exitCode = STILL_ACTIVE;
     Emit(State::Build, "fixed_build_command");
-    if (!RunFixedCommand(c.buildCommand, exitCode) || exitCode != 0)
+    if (!RunFixedCommand(c.buildCommand, exitCode) || exitCode != 0 ||
+        GenesisAgentNext(gate, 0) != 4)
         return FailAndRollback(c, original, "build_failed");
+    gate = 4;
 
     Emit(State::Test, "fixed_test_command");
-    if (!RunFixedCommand(c.testCommand, exitCode) || exitCode != 0)
+    if (!RunFixedCommand(c.testCommand, exitCode) || exitCode != 0 ||
+        GenesisAgentNext(gate, 0) != 5)
         return FailAndRollback(c, original, "test_failed");
+    gate = 5;
+
+    if (GenesisAgentNext(gate, 0) != 6)
+        return FailAndRollback(c, original, "guard_gate_rejected");
 
     Emit(State::Commit, "verified_change_ready");
     return 0;
