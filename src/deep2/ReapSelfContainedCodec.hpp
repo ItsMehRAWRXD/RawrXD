@@ -33,6 +33,7 @@
 #include <atomic>
 #include <filesystem>
 #include "deep2/BeaconismResidency.h"
+#include "reap/ReapMemoryBudget.hpp"
 #include <atomic>
 #include <chrono>
 
@@ -1133,6 +1134,14 @@ public:
     uint64_t lastScratchRejectUsedBytes() const noexcept {return scratchRejectUsed_.load();}
     uint64_t lastScratchRejectRequestBytes() const noexcept {return scratchRejectRequest_.load();}
     uint64_t scratchBudgetBytes() const noexcept {return scratchBudget_;}
+    bool setAggregateBudgetBytes(uint64_t bytes) noexcept {
+        if (isOpen() || !bytes || bytes > (std::numeric_limits<uint64_t>::max)() / 2) return false;
+        aggregateBudgetBytes_ = bytes;
+        aggregateBudgetExplicit_ = true;
+        aggregateBudget_ = std::make_unique<RawrXD::Reap::ReapMemoryBudget>(bytes);
+        return true;
+    }
+    uint64_t aggregateBudgetBytes() const noexcept { return aggregateBudgetBytes_; }
     uint64_t peakHostReservationBytes() const noexcept {return hostPeak_.load();}
     // Admission limits apply to explicit directory storage and individual blocks.
     // Configure before opening; these are not aggregate process-memory limits.
@@ -1283,6 +1292,16 @@ public:
             close(); return false;
         }
         activePackageScope_ = ++nextPackageScope_;
+        if (!aggregateBudgetExplicit_) {
+            if (const char* env = std::getenv("RAWRXD_REAP_AGGREGATE_BUDGET_BYTES")) {
+                char* end = nullptr;
+                const auto value = std::strtoull(env, &end, 10);
+                if (end && *end == '\0' && value > 0 && value <= (std::numeric_limits<uint64_t>::max)() / 2) {
+                    aggregateBudgetBytes_ = value;
+                    aggregateBudget_ = std::make_unique<RawrXD::Reap::ReapMemoryBudget>(value);
+                }
+            }
+        }
         const char* ml = std::getenv("RAWRXD_REAPSELF_MEMORYLESS");
         memoryless_ = ml && ml[0] == '1' && ml[1] == '\0';
         // Keep the residency scheduler's speculative metadata policy
@@ -2314,6 +2333,17 @@ public:
         // admission gate. A cache hit must never bypass backpressure after
         // a configured memory budget is reduced or a package is closing.
         const Deep2::Beaconism::BlockId id{activePackageScope_,i};
+        RawrXD::Reap::ReapAllocationTicket aggregateTicket{};
+        if (!aggregateBudget_ ||
+            !aggregateBudget_->reserve(static_cast<uint64_t>(outBytes),
+                RawrXD::Reap::ReapMemoryDomain::Host,
+                RawrXD::Reap::ReapAllocationClass::Shared, aggregateTicket) ||
+            !aggregateBudget_->commit(aggregateTicket)) return false;
+        struct AggregateRetirement {
+            RawrXD::Reap::ReapMemoryBudget* budget;
+            RawrXD::Reap::ReapAllocationTicket ticket;
+            ~AggregateRetirement() { if (budget) (void)budget->retire(ticket); }
+        } aggregateRetirement{aggregateBudget_.get(), aggregateTicket};
         uint64_t reservation=0;
         const int admission = beaconism_.admit(id,outBytes,-1,&reservation,true);
         if (admission != -1) {
@@ -3000,6 +3030,10 @@ public:
     }
 
     uint64_t scratchBudget_=256ull*1024*1024;
+    uint64_t aggregateBudgetBytes_=16ull*1024*1024*1024;
+    bool aggregateBudgetExplicit_=false;
+    std::unique_ptr<RawrXD::Reap::ReapMemoryBudget> aggregateBudget_ =
+        std::make_unique<RawrXD::Reap::ReapMemoryBudget>(aggregateBudgetBytes_);
     std::shared_ptr<std::atomic<uint64_t>> totalTransientBytes_ =
         std::make_shared<std::atomic<uint64_t>>(0);
     std::atomic<uint64_t> scratchUsed_{0},scratchPeak_{0},scratchRejected_{0},hostPeak_{0};
