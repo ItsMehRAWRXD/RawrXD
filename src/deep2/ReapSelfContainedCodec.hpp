@@ -1861,17 +1861,40 @@ private:
                             break;
                         }
                     }
-                    if (admitted) {
+                    RawrXD::Reap::ReapAllocationTicket aggregateTicket{};
+                    const bool aggregateReserved = aggregateBudget_ &&
+                        aggregateBudget_->reserve(bytes, RawrXD::Reap::ReapMemoryDomain::Host,
+                            RawrXD::Reap::ReapAllocationClass::Shared, aggregateTicket);
+                    if (admitted && aggregateReserved) {
                         accounting->fetch_add(bytes);
                         Block* raw = nullptr;
                         try { raw = new Block(r.decodedBytes); }
-                        catch (...) { accounting->fetch_sub(bytes); total->fetch_sub(bytes); throw; }
-                        block = std::shared_ptr<Block>(raw, [accounting, total, bytes](Block* p) noexcept {
+                        catch (...) {
+                            (void)aggregateBudget_->cancel(aggregateTicket);
+                            accounting->fetch_sub(bytes); total->fetch_sub(bytes); throw;
+                        }
+                        block = std::shared_ptr<Block>(raw, [accounting, total, bytes,
+                            budget=aggregateBudget_, ticket=aggregateTicket](Block* p) noexcept {
                             delete p;
                             accounting->fetch_sub(bytes);
                             total->fetch_sub(bytes);
+                            if (budget) (void)budget->retire(ticket);
                         });
                         ok = decodeInto(i, block->data(), block->size(), 0);
+                        if (ok) {
+                            if (!aggregateBudget_->commit(aggregateTicket)) {
+                                (void)aggregateBudget_->cancel(aggregateTicket);
+                                block.reset();
+                                ok = false;
+                            }
+                        } else {
+                            (void)aggregateBudget_->cancel(aggregateTicket);
+                        }
+                    } else if (aggregateReserved) {
+                        (void)aggregateBudget_->cancel(aggregateTicket);
+                        if (admitted) total->fetch_sub(bytes);
+                    } else if (admitted) {
+                        total->fetch_sub(bytes);
                     }
                 }
             } catch (...) {
@@ -2333,17 +2356,6 @@ public:
         // admission gate. A cache hit must never bypass backpressure after
         // a configured memory budget is reduced or a package is closing.
         const Deep2::Beaconism::BlockId id{activePackageScope_,i};
-        RawrXD::Reap::ReapAllocationTicket aggregateTicket{};
-        if (!aggregateBudget_ ||
-            !aggregateBudget_->reserve(static_cast<uint64_t>(outBytes),
-                RawrXD::Reap::ReapMemoryDomain::Host,
-                RawrXD::Reap::ReapAllocationClass::Shared, aggregateTicket) ||
-            !aggregateBudget_->commit(aggregateTicket)) return false;
-        struct AggregateRetirement {
-            RawrXD::Reap::ReapMemoryBudget* budget;
-            RawrXD::Reap::ReapAllocationTicket ticket;
-            ~AggregateRetirement() { if (budget) (void)budget->retire(ticket); }
-        } aggregateRetirement{aggregateBudget_.get(), aggregateTicket};
         uint64_t reservation=0;
         const int admission = beaconism_.admit(id,outBytes,-1,&reservation,true);
         if (admission != -1) {
@@ -3030,10 +3042,10 @@ public:
     }
 
     uint64_t scratchBudget_=256ull*1024*1024;
-    uint64_t aggregateBudgetBytes_=16ull*1024*1024*1024;
+    uint64_t aggregateBudgetBytes_=2931315179ull;
     bool aggregateBudgetExplicit_=false;
-    std::unique_ptr<RawrXD::Reap::ReapMemoryBudget> aggregateBudget_ =
-        std::make_unique<RawrXD::Reap::ReapMemoryBudget>(aggregateBudgetBytes_);
+    std::shared_ptr<RawrXD::Reap::ReapMemoryBudget> aggregateBudget_ =
+        std::make_shared<RawrXD::Reap::ReapMemoryBudget>(aggregateBudgetBytes_);
     std::shared_ptr<std::atomic<uint64_t>> totalTransientBytes_ =
         std::make_shared<std::atomic<uint64_t>>(0);
     std::atomic<uint64_t> scratchUsed_{0},scratchPeak_{0},scratchRejected_{0},hostPeak_{0};
