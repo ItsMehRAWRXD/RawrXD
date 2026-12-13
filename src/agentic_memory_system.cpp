@@ -8,6 +8,10 @@
 #include <iomanip>
 #include <cctype>
 #include <fstream>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 namespace {
 
@@ -598,13 +602,20 @@ bool AgenticMemorySystem::persistRamf(const std::filesystem::path& path) const
         out.flush();
         if (!out) return false;
     }
-    std::error_code ec;
-    std::filesystem::remove(path, ec);
-    std::filesystem::rename(temporary, path, ec);
-    if (ec) {
+#ifdef _WIN32
+    const std::wstring source = std::filesystem::path(temporary).wstring();
+    const std::wstring target = path.wstring();
+    if (!MoveFileExW(source.c_str(), target.c_str(),
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        std::error_code ec;
         std::filesystem::remove(temporary, ec);
         return false;
     }
+#else
+    std::error_code ec;
+    std::filesystem::rename(temporary, path, ec);
+    if (ec) { std::filesystem::remove(temporary, ec); return false; }
+#endif
     return true;
 }
 

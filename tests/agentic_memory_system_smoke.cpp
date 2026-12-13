@@ -1,5 +1,6 @@
 #include "agentic_memory_system.h"
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 int main(int argc,char**argv){
     AgenticMemorySystem m;
@@ -16,9 +17,15 @@ int main(int argc,char**argv){
     if(!restored.importMemories(exported)||restored.getTotalMemories()!=2)return 4;
     AgenticMemorySystem cold;
     if(!cold.restoreRamf(ramf)||cold.getTotalMemories()!=2)return 7;
+    if(!m.persistRamf(ramf))return 8;
+    std::ofstream invalid(ramf.string()+".invalid");
+    invalid << "NOT_RAMF\n";
+    invalid.close();
+    AgenticMemorySystem rejected;
+    if(rejected.restoreRamf(ramf.string()+".invalid"))return 9;
     m.deleteMemory(id);
     if(m.getMemory(id)!=nullptr)return 5;
     m.consolidateMemories();
-    std::cout<<"MEMORY_SMOKE=PASS\nRAMF_COLD_RESTORE=PASS\nMEMORIES="<<cold.getTotalMemories()<<"\n";
+    std::cout<<"MEMORY_SMOKE=PASS\nRAMF_COLD_RESTORE=PASS\nRAMF_REPLACEMENT=PASS\nRAMF_INVALID_REJECT=PASS\nMEMORIES="<<cold.getTotalMemories()<<"\n";
     return 0;
 }
