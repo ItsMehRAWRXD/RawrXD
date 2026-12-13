@@ -79,7 +79,7 @@ int main() {
             return 1;
         }
         peak += static_cast<uint64_t>(buf.allocationSize);
-        std::cout << "PH07_ALLOCATION ordinal=" << ordinal
+        std::cout << "PH07_ALLOCATION ordinal=" << buf.deviceOrdinal
                   << " id=" << buf.id
                   << " requested=" << kProbeBytes
                   << " requirements=" << buf.allocationSize << '\n';

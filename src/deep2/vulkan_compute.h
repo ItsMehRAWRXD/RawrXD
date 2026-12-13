@@ -105,6 +105,7 @@ public:
         VkDeviceSize offset = 0;          // byte offset within buffer for sub-buffer leases
         VkMemoryPropertyFlags memoryFlags = 0;
         uint64_t id = 0;
+        uint32_t deviceOrdinal = 0;
         uint64_t residencyGeneration = 0;
         RawrXD::Reap::ReapAllocationTicket physicalBudgetTicket{};
         bool physicalBudgetCharged = false;
