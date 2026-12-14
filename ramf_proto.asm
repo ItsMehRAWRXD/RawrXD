@@ -171,6 +171,32 @@ dll_done:
     ret
 DllMain ENDP
 
+; Explicit learning API: RCX = UTF-8 text, RDX = byte length.
+ramf_learn PROC FRAME
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+    test    rcx, rcx
+    jz      learn_fail
+    test    rdx, rdx
+    jz      learn_fail
+    cmp     rdx, 256
+    jbe     learn_len_ok
+    mov     rdx, 256
+learn_len_ok:
+    cld
+    mov     r8, rdx
+    mov     rdx, rcx
+    lea     rcx, g_GenesisState
+    call    GenesisObserve
+    add     rsp, 20h
+    ret
+learn_fail:
+    xor     eax, eax
+    add     rsp, 20h
+    ret
+ramf_learn ENDP
+
 ; ============================================================================
 ; ramf_init(RCX = model_base, RDX = model_size, R8 = out_header)
 ; Fills ramf_header_t struct with fixed constants. No DLL-image reads.
@@ -431,22 +457,13 @@ ramf_query PROC FRAME
     xor     r10d, r10d
 q_len:
     cmp     r10d, 256
-    jae     q_ingest
+    jae     q_len_done
     cmp     BYTE PTR [rdx + r10], 0
-    je      q_ingest
+    je      q_len_done
     inc     r10d
     jmp     q_len
-q_ingest:
+q_len_done:
     mov     QWORD PTR [rsp+24], r10
-    test    r10d, r10d
-    jz      q_copy_start
-    cmp     g_GenesisReady, 1
-    jne     q_copy_start
-    cld
-    lea     rcx, g_GenesisState
-    mov     rdx, QWORD PTR [rsp+8]
-    mov     r8, QWORD PTR [rsp+24]
-    call    GenesisObserve
 
 q_copy_start:
 

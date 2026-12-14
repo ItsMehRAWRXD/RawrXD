@@ -146,6 +146,7 @@ $LinkArgs = @(
     "/EXPORT:ramf_forward",
     "/EXPORT:ramf_token",
     "/EXPORT:ramf_query",
+    "/EXPORT:ramf_learn",
     "/EXPORT:ramf_verify",
     "/EXPORT:ramf_get_api",
     "/EXPORT:ramf_free",

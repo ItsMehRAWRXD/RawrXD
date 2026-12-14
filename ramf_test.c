@@ -32,6 +32,7 @@ typedef int32_t (*ramf_token_fn)(void* ctx, float* logits, ramf_token_t* out_tok
 typedef int32_t (*ramf_query_fn)(void* ctx, const char* prompt, char* out, int32_t out_cap);
 typedef int32_t (*ramf_verify_fn)(void* ctx, uint32_t* out_hash);
 typedef void    (*ramf_free_fn)(void* ctx);
+typedef int32_t (*ramf_learn_fn)(const char* text, int32_t len);
 
 typedef struct {
     int32_t         version;
@@ -84,6 +85,10 @@ int main(void) {
     ramf_api_t api = {0};
     int32_t rc = get_api(&api);
     CHECK(rc == 0, 12);
+    ramf_learn_fn learn = (ramf_learn_fn)GetProcAddress(hMod, "ramf_learn");
+    CHECK(learn != NULL, 121);
+    const char learned[] = "dax mineral";
+    CHECK(learn(learned, (int32_t)strlen(learned)) == 2, 122);
     TRACE("ramf_get_api returned 0");
 
     fprintf(stderr, "[INFO] version=%d vocab=%d dim=%d quant=%d knowledge_bytes=%lld reap_bytes=%lld\n",
@@ -204,6 +209,12 @@ int main(void) {
     CHECK(rc == (int)sizeof(known_expected), 19);
     CHECK(memcmp(known_out, known_expected, sizeof(known_expected)) == 0, 20);
     TRACE("Genesis dictionary retrieval succeeded");
+
+    char learned_out[128] = {0};
+    const char learned_expected[] = "Genesis knowledge retrieved.";
+    rc = api.query(NULL, "dax", learned_out, 128);
+    CHECK(rc == (int)sizeof(learned_expected), 21);
+    CHECK(memcmp(learned_out, learned_expected, sizeof(learned_expected)) == 0, 22);
 
     api.free(NULL);
     TRACE("ramf_free called");
