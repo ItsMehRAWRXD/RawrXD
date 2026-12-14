@@ -112,7 +112,8 @@ bool AgenticMemorySystem::learnStatement(const std::string& statement, const std
 std::string AgenticMemorySystem::answerQuestion(const std::string& question, const std::string& scope) const
 {
     static const std::regex q(R"(^\s*What\s+would\s+happen\s+if\s+I\s+heated\s+a\s+([A-Za-z][A-Za-z0-9_-]*)\s*\??\s*$)", std::regex::icase);
-    std::smatch qm; if (!std::regex_match(question,qm,q)) return "I don't have enough information to determine that.";
+    static const std::regex q2(R"(^\s*What\s+color\s+would\s+a\s+heated\s+([A-Za-z][A-Za-z0-9_-]*)\s+emit\s*\??\s*$)", std::regex::icase);
+    std::smatch qm; if (!std::regex_match(question,qm,q) && !std::regex_match(question,qm,q2)) return "I don't have enough information to determine that.";
     const std::string entity=qm[1].str(); std::string type, region, property;
     for (const auto& p : m_memories) { const auto& e=*p.second; if (e.tombstoned || (e.scopeId!=scope && e.scopeId!="global")) continue; const auto& md=e.metadata; const auto rel=md.value("relation","");
         if (rel=="is_a" && containsCI(md.value("subject", ""),entity)) type=md.value("object", "");

@@ -17,6 +17,7 @@ int main(int argc,char**argv){
         if(!learner.persistRamfV3(argv[2])) return 61;
         AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2])) return 62;
         if(restored.answerQuestion("What would happen if I heated a dax?","reasoning") != "It would glow because dax is a mineral found in the Zorin region.") return 63;
+        if(restored.answerQuestion("What color would a heated dax emit?","reasoning") != "It would glow because dax is a mineral found in the Zorin region.") return 68;
         if(restored.answerQuestion("What would happen if I heated a zorb?","reasoning") != "I don't have enough information to determine that.") return 64;
         std::cout<<"GENESIS_LEARNED_REASONING=PASS\nGENESIS_COLD_RESTART_REASONING=PASS\n"; return 0;
     }
