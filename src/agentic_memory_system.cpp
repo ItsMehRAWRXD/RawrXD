@@ -51,6 +51,16 @@ std::string generateUuid() {
     return ss.str();
 }
 
+std::vector<std::string> indexTokens(const std::string& text) {
+    std::vector<std::string> tokens; std::string token;
+    for (const unsigned char c : text) {
+        if (std::isalnum(c)) token.push_back(static_cast<char>(std::tolower(c)));
+        else if (!token.empty()) { tokens.push_back(token); token.clear(); }
+    }
+    if (!token.empty()) tokens.push_back(token);
+    return tokens;
+}
+
 // Simple FNV-1a 64-bit hash (replaces QCryptographicHash::Sha256 for content hashing)
 std::string hashString(const std::string& content) {
     const uint64_t fnv_prime = 1099511628211ull;
@@ -162,6 +172,7 @@ std::string AgenticMemorySystem::storeMemory(
     memory->isPinned = false;
 
     m_memories[memoryId] = std::move(memory);
+    for (const auto& token : indexTokens(content)) m_keywordIndex[token].insert(memoryId);
     m_totalStored++;
 
     return memoryId;
@@ -172,6 +183,7 @@ void AgenticMemorySystem::updateMemory(const std::string& memoryId, const std::s
     auto it = m_memories.find(memoryId);
     if (it != m_memories.end()) {
         it->second->content = content;
+        for (const auto& token : indexTokens(content)) m_keywordIndex[token].insert(memoryId);
     }
 }
 
@@ -397,7 +409,10 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
 
     std::unordered_set<std::string> superseded;
     for (const auto& pair : m_memories) if (!pair.second->supersedesId.empty()) superseded.insert(pair.second->supersedesId);
+    std::unordered_set<std::string> candidates;
+    for (const auto& token : indexTokens(query)) { const auto it=m_keywordIndex.find(token); if(it!=m_keywordIndex.end()) candidates.insert(it->second.begin(),it->second.end()); }
     for (auto& pair : m_memories) {
+        if (!candidates.empty() && !candidates.count(pair.first)) continue;
         if (!pair.second->tombstoned && superseded.find(pair.second->id)==superseded.end() && containsCI(pair.second->content, query)) {
             results.push_back(pair.second.get());
         }
@@ -422,9 +437,13 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
     std::vector<MemoryEntry*> results;
     std::unordered_set<std::string> superseded;
     for (const auto& pair : m_memories) if (!pair.second->supersedesId.empty()) superseded.insert(pair.second->supersedesId);
-    for (auto& pair : m_memories)
+    std::unordered_set<std::string> candidates;
+    for (const auto& token : indexTokens(query)) { const auto it=m_keywordIndex.find(token); if(it!=m_keywordIndex.end()) candidates.insert(it->second.begin(),it->second.end()); }
+    for (auto& pair : m_memories){
+        if (!candidates.empty() && !candidates.count(pair.first)) continue;
         if (!pair.second->tombstoned && superseded.find(pair.second->id)==superseded.end() && pair.second->scopeId == scope && containsCI(pair.second->content, query))
             results.push_back(pair.second.get());
+    }
     std::sort(results.begin(), results.end(), [](MemoryEntry* a, MemoryEntry* b){ return a->relevanceScore > b->relevanceScore; });
     if (limit > 0 && static_cast<int>(results.size()) > limit) results.resize(limit);
     return results;
@@ -1054,7 +1073,7 @@ bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
     std::unordered_set<std::string> candidateScopes;
     for (const auto& item : candidate.m_memories) candidateScopes.insert(item.second->scopeId);
     for (const auto& scope : candidateScopes) if (!candidate.validateSourceGraph(scope)) return false;
-    m_memories=std::move(candidate.m_memories); m_totalStored=candidate.m_totalStored;
+    m_memories=std::move(candidate.m_memories); m_keywordIndex.clear(); for(const auto& item:m_memories) for(const auto& token:indexTokens(item.second->content)) m_keywordIndex[token].insert(item.first); m_totalStored=candidate.m_totalStored;
     return true;
 }
 
@@ -1134,6 +1153,10 @@ bool AgenticMemorySystem::importMemories(const std::string& jsonData)
             it = next->second;
         }
     }
+
+    m_keywordIndex.clear();
+    for (const auto& item : m_memories)
+        for (const auto& token : indexTokens(item.second->content)) m_keywordIndex[token].insert(item.first);
 
     return true;
 }

@@ -269,6 +269,18 @@ int main(int argc,char**argv){
         return 154;
 #endif
     }
+    if(argc > 2 && std::string(argv[1]) == "indexed-retrieval-v3"){
+        AgenticMemorySystem source;
+        for(int i=0;i<1000;++i) source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"indexed distractor "+std::to_string(i),{{"scope","indexed"}});
+        const auto target=source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"needle associative retrieval",{{"scope","indexed"}});
+        if(!source.persistRamfV3(argv[2])) return 155;
+        AgenticMemorySystem restored;
+        const auto matches=restored.restoreRamfV3(argv[2]) ? restored.searchMemoriesInScope("needle associative retrieval","indexed") : std::vector<AgenticMemorySystem::MemoryEntry*>{};
+        if(matches.size()!=1 || matches.front()->id!=target) return 156;
+        restored.forgetMemory(target);
+        if(!restored.searchMemoriesInScope("needle associative retrieval","indexed").empty()) return 157;
+        std::cout<<"GENESIS_INDEXED_RETRIEVAL=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||
