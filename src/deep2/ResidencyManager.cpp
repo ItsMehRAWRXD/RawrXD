@@ -472,7 +472,7 @@ bool ResidencyManager::RegisterTensorImpl(const std::string& name, size_t fileOf
         fprintf(stderr, "[ResidencyManager] ERROR: not initialized\n");
         return false;
     }
-    if (tensorBytes == 0 || name.empty() ||
+    if (tensorBytes == 0 || name.empty() || !sourceData ||
         tensorBytes > (std::numeric_limits<size_t>::max)() - (config_.pageAlignment - 1) ||
         fileOffset > (std::numeric_limits<size_t>::max() - tensorBytes))
     {
