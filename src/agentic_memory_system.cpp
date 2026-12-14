@@ -772,7 +772,20 @@ bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
     auto scopeHash=[](const std::string& value) { std::uint64_t h=1469598103934665603ull; for(unsigned char c:value){h^=c;h*=1099511628211ull;} return h; };
     const auto document=json::parse(payload,nullptr,false);
     if(document.is_discarded() || !document.is_array()) return false;
-    for(const auto& item:document){ const auto scope=item.value("scopeId",std::string("global")); if(scopeIds.find(scopeHash(scope))==scopeIds.end()) return false; }
+    auto memoryHash=[](const std::string& value) { std::uint64_t h=1469598103934665603ull; for(unsigned char c:value){h^=c;h*=1099511628211ull;} return h; };
+    std::unordered_map<std::uint64_t,std::pair<std::uint64_t,bool>> memoryRefs;
+    for(const auto& item:document){
+        const auto scope=item.value("scopeId",std::string("global"));
+        const auto id=item.value("id",std::string{});
+        if(id.empty() || scopeIds.find(scopeHash(scope))==scopeIds.end()) return false;
+        const auto key=memoryHash(id); if(!memoryRefs.emplace(key,std::make_pair(scopeHash(scope),item.value("tombstoned",false))).second) return false;
+    }
+    std::unordered_set<std::uint64_t> tombstoneIds;
+    for(std::uint32_t i=0;i<d[10].record_count;++i){
+        if(!tombstoneIds.insert(tombs[i].memory_id).second) return false;
+        const auto it=memoryRefs.find(tombs[i].memory_id);
+        if(it==memoryRefs.end() || !it->second.second || it->second.first!=tombs[i].scope_id) return false;
+    }
     AgenticMemorySystem candidate; if(!candidate.importMemories(payload))return false;
     m_memories=std::move(candidate.m_memories); m_totalStored=candidate.m_totalStored;
     return true;
