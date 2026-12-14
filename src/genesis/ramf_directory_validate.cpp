@@ -30,7 +30,7 @@ RamfDirectoryStatus Genesis_RamfValidateDirectory(const std::byte* image,
       read<std::uint16_t>(image + 4) != kVersion ||
       read<std::uint32_t>(image + 8) != kHeader ||
       read<std::uint32_t>(image + 12) != kStride ||
-      read<std::uint16_t>(image + 16) != kSections ||
+      read<std::uint32_t>(image + 16) != kSections ||
       read<std::uint64_t>(image + 20) != kHeader)
     return RamfDirectoryStatus::bad_header;
 
@@ -38,8 +38,11 @@ RamfDirectoryStatus Genesis_RamfValidateDirectory(const std::byte* image,
   const std::uint64_t dir_bytes = std::uint64_t(kSections) * kStride;
   if (!add_ok(kHeader, dir_bytes, dir_end) || dir_end > length)
     return RamfDirectoryStatus::invalid_directory;
+  const auto declared = read<std::uint64_t>(image + 28);
+  if (declared < dir_end || declared != length)
+    return RamfDirectoryStatus::invalid_directory;
   const auto payload = read<std::uint64_t>(image + 44);
-  if (payload < dir_end || (payload & 63u) != 0 || payload > length)
+  if (payload < dir_end || (payload & 63u) != 0 || payload > declared)
     return RamfDirectoryStatus::invalid_directory;
 
   std::array<std::uint64_t, kSections> starts{};
@@ -67,14 +70,15 @@ RamfDirectoryStatus Genesis_RamfValidateDirectory(const std::byte* image,
         std::uint64_t(count) * stride != bytes)
       return RamfDirectoryStatus::invalid_geometry;
     std::uint64_t end = 0;
-    if (!add_ok(start, bytes, end) || end > length)
+    if (!add_ok(start, bytes, end) || end > declared)
       return RamfDirectoryStatus::out_of_bounds;
     starts[i] = start; ends[i] = end;
   }
   if (seen != 0x1FFEu) return RamfDirectoryStatus::invalid_identifier;
   for (std::uint32_t i = 0; i < kSections; ++i)
     for (std::uint32_t j = i + 1; j < kSections; ++j)
-      if (starts[i] < ends[i] && starts[j] < ends[j] &&
+      if (ends[i] > starts[i] && ends[j] > starts[j] &&
+          starts[i] < ends[i] && starts[j] < ends[j] &&
           starts[i] < ends[j] && starts[j] < ends[i])
         return RamfDirectoryStatus::overlapping_sections;
   return RamfDirectoryStatus::ok;

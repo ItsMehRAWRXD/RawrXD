@@ -3,8 +3,10 @@ OPTION CASEMAP:NONE
 PUBLIC Genesis_RamfValidateDirectoryNative
 
 ; RCX=image, RDX=length -> EAX=RamfDirectoryStatus.
-Genesis_RamfValidateDirectoryNative PROC
+Genesis_RamfValidateDirectoryNative PROC FRAME
     push r12
+    .pushreg r12
+    .endprolog
     test rcx,rcx
     jz nv_null
     cmp rdx,64
@@ -21,8 +23,10 @@ Genesis_RamfValidateDirectoryNative PROC
     jne nv_bad_header
     cmp QWORD PTR [rcx+14h],40h
     jne nv_bad_header
-    mov r10,rdx
     mov r11,rcx
+    mov r10,QWORD PTR [r11+1Ch]
+    cmp r10,rdx
+    jne nv_invalid_directory
     mov rax,QWORD PTR [r11+1Ch]
     cmp rax,r10
     ja nv_invalid_directory
@@ -97,6 +101,8 @@ nv_inner:
     add rax,40h
     mov rcx,QWORD PTR [r11+rax+8]
     mov rdx,QWORD PTR [r11+rax+10h]
+    test rdx,rdx
+    jz nv_pair_ok
     add rdx,rcx
     jc nv_out_of_bounds
     mov rax,r9
@@ -104,6 +110,8 @@ nv_inner:
     add rax,40h
     mov r10,QWORD PTR [r11+rax+8]
     mov rax,QWORD PTR [r11+rax+10h]
+    test rax,rax
+    jz nv_pair_ok
     add rax,r10
     jc nv_out_of_bounds
     cmp rcx,rax
