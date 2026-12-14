@@ -190,6 +190,7 @@ void AgenticMemorySystem::updateMemory(const std::string& memoryId, const std::s
 void AgenticMemorySystem::deleteMemory(const std::string& memoryId)
 {
     m_memories.erase(memoryId);
+    rebuildDerivedIndexes();
 }
 
 void AgenticMemorySystem::pinMemory(const std::string& memoryId, bool pinned)
@@ -371,6 +372,16 @@ AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::stri
         return it->second.get();
     }
     return nullptr;
+}
+
+void AgenticMemorySystem::rebuildDerivedIndexes()
+{
+    m_keywordIndex.clear();
+    m_supersededIds.clear();
+    for (const auto& item : m_memories) {
+        for (const auto& token : indexTokens(item.second->content)) m_keywordIndex[token].insert(item.first);
+        if (!item.second->supersedesId.empty()) m_supersededIds.insert(item.second->supersedesId);
+    }
 }
 
 std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::getMemoriesByType(
@@ -758,6 +769,7 @@ void AgenticMemorySystem::consolidateMemories()
         keep->second->isPinned = keep->second->isPinned || entry.isPinned;
         it = m_memories.erase(it);
     }
+    rebuildDerivedIndexes();
 }
 
 void AgenticMemorySystem::pruneOldMemories(int ageInDays)
@@ -774,6 +786,7 @@ void AgenticMemorySystem::pruneOldMemories(int ageInDays)
             ++it;
         }
     }
+    rebuildDerivedIndexes();
 }
 
 void AgenticMemorySystem::forgetMemory(const std::string& memoryId)
@@ -1081,7 +1094,7 @@ bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
     std::unordered_set<std::string> candidateScopes;
     for (const auto& item : candidate.m_memories) candidateScopes.insert(item.second->scopeId);
     for (const auto& scope : candidateScopes) if (!candidate.validateSourceGraph(scope)) return false;
-    m_memories=std::move(candidate.m_memories); m_keywordIndex.clear(); m_supersededIds.clear(); for(const auto& item:m_memories) { for(const auto& token:indexTokens(item.second->content)) m_keywordIndex[token].insert(item.first); if(!item.second->supersedesId.empty()) m_supersededIds.insert(item.second->supersedesId); } m_totalStored=candidate.m_totalStored;
+    m_memories=std::move(candidate.m_memories); rebuildDerivedIndexes(); m_totalStored=candidate.m_totalStored;
     return true;
 }
 
@@ -1162,10 +1175,7 @@ bool AgenticMemorySystem::importMemories(const std::string& jsonData)
         }
     }
 
-    m_keywordIndex.clear();
-    m_supersededIds.clear();
-    for (const auto& item : m_memories)
-    { for (const auto& token : indexTokens(item.second->content)) m_keywordIndex[token].insert(item.first); if(!item.second->supersedesId.empty()) m_supersededIds.insert(item.second->supersedesId); }
+    rebuildDerivedIndexes();
 
     return true;
 }

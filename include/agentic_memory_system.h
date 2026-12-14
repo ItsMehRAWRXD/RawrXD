@@ -215,6 +215,7 @@ private:
     std::unordered_map<std::string, std::unique_ptr<MemoryEntry>> m_memories;
     std::unordered_map<std::string, std::unordered_set<std::string>> m_keywordIndex;
         std::unordered_set<std::string> m_supersededIds;
+        void rebuildDerivedIndexes();
     std::unordered_map<std::string, std::unique_ptr<Experience>> m_experiences;
     std::unordered_map<std::string, std::unique_ptr<Pattern>> m_patterns;
     std::deque<std::string> m_accessHistory;
