@@ -16,6 +16,10 @@ EXTERN GenesisInit:PROC
 EXTERN GenesisObserve:PROC
 EXTERN GenesisDictLookup:PROC
 EXTERN GenesisTraverseNeighbors:PROC
+EXTERN CreateFileA:PROC
+EXTERN WriteFile:PROC
+EXTERN ReadFile:PROC
+EXTERN CloseHandle:PROC
 
 ; ----------------------------------------------------------------------------
 ; RAMF format version
@@ -196,6 +200,88 @@ learn_fail:
     add     rsp, 20h
     ret
 ramf_learn ENDP
+
+; Persist/restore the authoritative Genesis arena.
+ramf_save PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 60h
+    .allocstack 60h
+    .endprolog
+    test    rcx, rcx
+    jz      save_fail
+    mov     qword ptr [rsp+20h], 2
+    mov     qword ptr [rsp+28h], 80h
+    mov     qword ptr [rsp+30h], 0
+    mov     rdx, 40000000h
+    xor     r8d, r8d
+    xor     r9d, r9d
+    call    CreateFileA
+    cmp     rax, -1
+    je      save_fail
+    mov     rbx, rax
+    mov     rcx, rbx
+    lea     rdx, g_GenesisState
+    mov     r8d, 67648
+    lea     r9, [rsp+18h]
+    mov     qword ptr [rsp+20h], 0
+    call    WriteFile
+    mov     rdx, rax
+    mov     [rsp+10h], rdx
+    mov     rcx, rbx
+    call    CloseHandle
+    cmp     qword ptr [rsp+10h], 0
+    je      save_fail
+    mov     eax, 1
+    jmp     save_done
+save_fail:
+    xor     eax, eax
+save_done:
+    add     rsp, 60h
+    pop     rbx
+    ret
+ramf_save ENDP
+
+ramf_load PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 60h
+    .allocstack 60h
+    .endprolog
+    test    rcx, rcx
+    jz      load_fail
+    mov     qword ptr [rsp+20h], 3
+    mov     qword ptr [rsp+28h], 80h
+    mov     qword ptr [rsp+30h], 0
+    mov     rdx, 80000000h
+    mov     r8d, 1
+    xor     r9d, r9d
+    call    CreateFileA
+    cmp     rax, -1
+    je      load_fail
+    mov     rbx, rax
+    mov     rcx, rbx
+    lea     rdx, g_GenesisState
+    mov     r8d, 67648
+    lea     r9, [rsp+18h]
+    mov     qword ptr [rsp+20h], 0
+    call    ReadFile
+    mov     rdx, rax
+    mov     [rsp+10h], rdx
+    mov     rcx, rbx
+    call    CloseHandle
+    cmp     qword ptr [rsp+10h], 0
+    je      load_fail
+    mov     g_GenesisReady, 1
+    mov     eax, 1
+    jmp     load_done
+load_fail:
+    xor     eax, eax
+load_done:
+    add     rsp, 60h
+    pop     rbx
+    ret
+ramf_load ENDP
 
 ; ============================================================================
 ; ramf_init(RCX = model_base, RDX = model_size, R8 = out_header)

@@ -87,8 +87,14 @@ int main(void) {
     CHECK(rc == 0, 12);
     ramf_learn_fn learn = (ramf_learn_fn)GetProcAddress(hMod, "ramf_learn");
     CHECK(learn != NULL, 121);
+    typedef int32_t (*ramf_path_fn)(const char*);
+    ramf_path_fn save = (ramf_path_fn)GetProcAddress(hMod, "ramf_save");
+    ramf_path_fn load = (ramf_path_fn)GetProcAddress(hMod, "ramf_load");
+    CHECK(save != NULL && load != NULL, 123);
     const char learned[] = "dax mineral";
     CHECK(learn(learned, (int32_t)strlen(learned)) == 2, 122);
+    const char state_path[] = "F:\\rawrxd\\ramf_build\\genesis_state.ramf";
+    CHECK(save(state_path) == 1, 124);
     TRACE("ramf_get_api returned 0");
 
     fprintf(stderr, "[INFO] version=%d vocab=%d dim=%d quant=%d knowledge_bytes=%lld reap_bytes=%lld\n",
@@ -215,6 +221,13 @@ int main(void) {
     rc = api.query(NULL, "dax", learned_out, 128);
     CHECK(rc == (int)sizeof(learned_expected), 21);
     CHECK(memcmp(learned_out, learned_expected, sizeof(learned_expected)) == 0, 22);
+    const char post_save[] = "quux learned";
+    CHECK(learn(post_save, (int32_t)strlen(post_save)) == 2, 23);
+    CHECK(load(state_path) == 1, 24);
+    char restored_out[128] = {0};
+    rc = api.query(NULL, "quux", restored_out, 128);
+    CHECK(rc == (int)sizeof(expected), 25);
+    CHECK(memcmp(restored_out, expected, sizeof(expected)) == 0, 26);
 
     api.free(NULL);
     TRACE("ramf_free called");
