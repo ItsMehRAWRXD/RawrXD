@@ -15,12 +15,15 @@
 #include <fstream>
 #include <array>
 #include <cstring>
+#include <atomic>
+#include <unordered_set>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #endif
 
 namespace {
+std::atomic<int> g_ramf_v3_failure_after{-1};
 
 // Simple UUID v4 generator
 std::string generateUuid() {
@@ -700,12 +703,22 @@ bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
     return true;
 }
 
+void AgenticMemorySystem::setRamfV3FailureAfter(int records)
+{
+    g_ramf_v3_failure_after.store(records, std::memory_order_release);
+}
+
 bool AgenticMemorySystem::importMemories(const std::string& jsonData)
 {
     json doc = json::parse(jsonData, nullptr, false);
     if (doc.is_discarded() || !doc.is_array()) return false;
 
+    std::unordered_set<std::string> ids;
     for (const auto& item : doc) {
+        const auto requestedId = item.value("id", std::string{});
+        if (!requestedId.empty() && !ids.insert(requestedId).second) return false;
+        auto failure = g_ramf_v3_failure_after.load(std::memory_order_acquire);
+        if (failure >= 0 && g_ramf_v3_failure_after.fetch_sub(1, std::memory_order_acq_rel) == 0) return false;
         const auto id = storeMemory(
             static_cast<MemoryType>(item.value("type", 0)),
             item.value("content", ""),

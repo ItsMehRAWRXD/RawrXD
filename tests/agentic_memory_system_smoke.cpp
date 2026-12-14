@@ -25,6 +25,7 @@ int main(int argc,char**argv){
         const std::filesystem::path path=argv[2];
         AgenticMemorySystem source;
         const auto id=source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"campaign fact",{{"campaign",true}});
+        source.storeMemory(AgenticMemorySystem::MemoryType::Procedural,"campaign strategy",{{"campaign",true}});
         auto* fact=source.getMemory(id); fact->tags="campaign"; fact->isPinned=true; fact->accessCount=11; fact->relevanceScore=0.875f;
         if(!source.persistRamfV3(path)) return 30;
         std::ifstream in(path,std::ios::binary); std::vector<char> bytes((std::istreambuf_iterator<char>(in)),{}); in.close();
@@ -33,6 +34,11 @@ int main(int argc,char**argv){
         const auto bad=path.string()+".bad"; std::ofstream out(bad,std::ios::binary); out.write(bytes.data(),bytes.size()); out.close();
         if(source.restoreRamfV3(bad) || source.getMemory(id)==nullptr || source.searchMemories("campaign fact").size()!=1) return 32;
         if(!source.restoreRamfV3(path) || source.searchMemories("campaign fact").size()!=1) return 33;
+        AgenticMemorySystem::setRamfV3FailureAfter(0);
+        if(source.restoreRamfV3(path) || source.searchMemories("campaign fact").size()!=1) return 37;
+        AgenticMemorySystem::setRamfV3FailureAfter(1);
+        if(source.restoreRamfV3(path) || source.searchMemories("campaign fact").size()!=1) return 38;
+        AgenticMemorySystem::setRamfV3FailureAfter(-1);
         for(int cycle=0;cycle<100;++cycle){
             if(!source.persistRamfV3(path)) return 34;
             AgenticMemorySystem restarted;
