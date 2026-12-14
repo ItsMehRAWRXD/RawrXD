@@ -6336,6 +6336,12 @@ if(MSVC AND RAWRXD_BUILD_TESTS)
         src/asm/rgie/ramf_integrity_binding_test.cpp)
     target_sources(genesis_ramf_integrity_binding_test PRIVATE
         "${_genesis_crc64_obj}" "${_genesis_sha256_obj}")
+    set(_genesis_crc64_stream_obj "${CMAKE_CURRENT_BINARY_DIR}/genesis_ramf_crc64_stream_native.obj")
+    add_custom_command(OUTPUT "${_genesis_crc64_stream_obj}"
+        COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /Fo"${_genesis_crc64_stream_obj}"
+                "${CMAKE_SOURCE_DIR}/src/asm/rgie/ramf_crc64_stream_native.asm"
+        DEPENDS "${CMAKE_SOURCE_DIR}/src/asm/rgie/ramf_crc64_stream_native.asm")
+    target_sources(genesis_ramf_integrity_binding_test PRIVATE "${_genesis_crc64_stream_obj}")
     target_include_directories(genesis_ramf_integrity_binding_test PRIVATE src)
     add_test(NAME genesis_ramf_integrity_binding
         COMMAND genesis_ramf_integrity_binding_test)

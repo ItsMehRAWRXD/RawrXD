@@ -13,8 +13,13 @@ Acceptance executed on the Windows MSVC/ML64 build:
 - Single-byte section corruption: rejected with `section_crc_mismatch`.
 - Null and malformed headers: rejected.
 
-FG006 remains OPEN. The current whole-image normalization uses a temporary
-buffer because the existing native CRC entry point is one-shot. A bounded
-incremental CRC API is still required before claiming the complete FG006
-contract, along with payload-record corruption, truncation, substitution,
-transactional rollback, and independent cold-restart tests.
+The checkpoint now includes a native MASM incremental CRC64 context with
+virtual-zero normalization for the header checksum field. Chunked known-answer
+processing and the complete three-test integrity set pass:
+
+- `genesis_ramf_integrity`: PASS.
+- `genesis_ramf_sha256_native`: PASS.
+- `genesis_ramf_integrity_binding`: PASS.
+
+FG006 remains OPEN for the truncation/substitution matrix, transactional
+rollback, payload-record corruption coverage, and independent cold restart.

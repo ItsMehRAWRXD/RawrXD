@@ -1,6 +1,7 @@
 #include "ramf_integrity_binding.hpp"
 #include "ramf_integrity.hpp"
 #include "ramf_sha256_native.hpp"
+#include "ramf_crc64_stream_native.hpp"
 #include <array>
 #include <cstring>
 #include <limits>
@@ -61,9 +62,13 @@ RamfIntegrityStatus VerifyRamfV3(const std::byte* image, std::size_t length) {
         return RamfIntegrityStatus::payload_digest_mismatch;
     }
   }
-  std::vector<std::byte> normalized(image, image + length);
-  std::memset(normalized.data() + offsetof(Header, file_crc64), 0, sizeof h.file_crc64);
-  if (RamfCrc64Xz(normalized.data(), normalized.size()) != h.file_crc64)
+  Crc64StreamContext crc{}; std::array<std::byte, 8> zeros{};
+  if (Genesis_RamfCrc64StreamInit(&crc) != 0 ||
+      Genesis_RamfCrc64StreamUpdate(&crc, image, offsetof(Header, file_crc64)) != 0 ||
+      Genesis_RamfCrc64StreamUpdate(&crc, zeros.data(), zeros.size()) != 0 ||
+      Genesis_RamfCrc64StreamUpdate(&crc, image + offsetof(Header, file_crc64) + zeros.size(),
+          length - offsetof(Header, file_crc64) - zeros.size()) != 0 ||
+      Genesis_RamfCrc64StreamFinal(&crc) != h.file_crc64)
     return RamfIntegrityStatus::file_crc_mismatch;
   return RamfIntegrityStatus::ok;
 }

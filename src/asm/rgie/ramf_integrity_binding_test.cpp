@@ -1,13 +1,19 @@
 #include "../../genesis/ramf_integrity_binding.hpp"
 #include "../../genesis/ramf_integrity.hpp"
+#include "../../genesis/ramf_crc64_stream_native.hpp"
 #include <array>
 #include <cstring>
 #include <vector>
 using namespace rawr::genesis;
 int main() {
+  const auto* kat = reinterpret_cast<const std::byte*>("123456789");
+  Crc64StreamContext stream{};
+  if (Genesis_RamfCrc64StreamInit(&stream) || Genesis_RamfCrc64StreamUpdate(&stream, kat, 3) ||
+      Genesis_RamfCrc64StreamUpdate(&stream, kat + 3, 2) || Genesis_RamfCrc64StreamUpdate(&stream, kat + 5, 4) ||
+      Genesis_RamfCrc64StreamFinal(&stream) != 0x995DC9BBDF1939FAull) return 1;
   std::array<std::byte, 64> bad{};
-  if (VerifyRamfV3(bad.data(), bad.size()) != RamfIntegrityStatus::bad_header) return 1;
-  if (VerifyRamfV3(nullptr, 0) != RamfIntegrityStatus::null_image) return 2;
+  if (VerifyRamfV3(bad.data(), bad.size()) != RamfIntegrityStatus::bad_header) return 2;
+  if (VerifyRamfV3(nullptr, 0) != RamfIntegrityStatus::null_image) return 3;
   constexpr std::size_t total = 1472;
   std::vector<std::byte> image(total); auto* h = reinterpret_cast<ramf_v3::Header*>(image.data());
   h->magic=ramf_v3::magic; h->version=3; h->header_size=64; h->descriptor_size=48;
@@ -21,8 +27,8 @@ int main() {
   h=reinterpret_cast<ramf_v3::Header*>(image.data()); h->file_crc64=0;
   h->file_crc64=RamfCrc64Xz(image.data(), total);
   if (h->magic != ramf_v3::magic || h->version != 3 || h->header_size != 64 || h->descriptor_size != 48 || h->section_count != 12 || h->directory_offset != 64 || h->total_file_size != total || h->first_payload_offset != 640) return 20;
-  if (VerifyRamfV3(image.data(), image.size()) != RamfIntegrityStatus::ok) return 3;
+  if (VerifyRamfV3(image.data(), image.size()) != RamfIntegrityStatus::ok) return 4;
   image[640]=std::byte(0x7f);
-  if (VerifyRamfV3(image.data(), image.size()) != RamfIntegrityStatus::section_crc_mismatch) return 4;
+  if (VerifyRamfV3(image.data(), image.size()) != RamfIntegrityStatus::section_crc_mismatch) return 5;
   return 0;
 }
