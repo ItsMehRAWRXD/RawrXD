@@ -73,6 +73,8 @@ w_mat0    REAL4 0.500000, 0.100000, 0.000000, 0.000000
 ; Bias vector
 align 16
 b_vec     REAL4 0.010000, 0.010000, 0.010000, 0.010000
+q_str     DB      'RAMF native inference response.'
+q_str_len EQU     $ - q_str
 
 ; Token embedding table: VOCAB_SIZE x DIM (tiny, deterministic)
 align 16
@@ -369,58 +371,44 @@ ramf_token ENDP
 ; Returns: RAX = bytes written (incl. null), -1 on failure
 ; ============================================================================
 ramf_query PROC FRAME
-    push    rbx
-    .pushreg rbx
-    sub     rsp, 32
-    .allocstack 32
+    push    rsi
+    .pushreg rsi
+    push    rdi
+    .pushreg rdi
+    sub     rsp, 20h
+    .allocstack 20h
     .endprolog
 
-    mov     rbx, r8              ; rbx = out buffer
-    mov     rsi, rdx             ; rsi = prompt
-    mov     rdi, r9              ; rdi = capacity
-
-    test    rbx, rbx
+    test    rdx, rdx
     jz      q_fail
-    test    rsi, rsi
-    jz      q_fail
-    test    rdi, rdi
+    test    r8, r8
     jz      q_fail
 
-    ; Fixed prototype response
-    lea     rax, [q_str]
-    mov     rcx, q_str_len
+    test    r9d, r9d
+    jle     q_fail
 
-    ; Copy response into out buffer (bounded)
-    xor     r10, r10             ; i = 0
-q_copy:
-    cmp     r10, rcx
-    jge     q_copy_done
-    cmp     r10, rdi
-    jae     q_copy_done         ; capacity exceeded
-    mov     al, [rax + r10]
-    mov     [rbx + r10], al
-    inc     r10
-    jmp     q_copy
-q_copy_done:
-    ; Null-terminate
-    cmp     r10, rdi
-    jae     q_fail
-    mov     byte ptr [rbx + r10], 0
-    inc     r10                 ; include null in count
-    mov     rax, r10
-    jmp     q_done
+    cmp     r9d, q_str_len + 1
+    jb      q_fail
+
+    lea     rsi, q_str
+    mov     rdi, r8
+    mov     ecx, q_str_len
+    mov     eax, q_str_len + 1
+    cld
+    rep     movsb
+    mov     BYTE PTR [rdi], 0
+    add     rsp, 20h
+    pop     rdi
+    pop     rsi
+    ret
 
 q_fail:
     mov     eax, -1
-
-q_done:
-    add     rsp, 32
-    pop     rbx
+    add     rsp, 20h
+    pop     rdi
+    pop     rsi
     ret
 ramf_query ENDP
-
-q_str      DB      'RAMF native inference response.'
-q_str_len  EQU     $ - q_str
 
 ; ============================================================================
 ; ramf_verify(RCX = ctx, RDX = out_hash (uint32[4]))

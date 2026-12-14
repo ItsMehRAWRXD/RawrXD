@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <windows.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef int64_t ramf_token_t;
 
@@ -61,9 +62,20 @@ int main(void) {
     SetLastError(0);
     TRACE("Starting RAMF diagnostic harness");
 
-    HMODULE hMod = LoadLibraryA("ramf_proto.dll");
+    HMODULE hMod = LoadLibraryW(L"F:\\rawrxd\\ramf_proto.dll");
     CHECK(hMod != NULL, 10);
     TRACE("LoadLibraryA succeeded");
+
+    ramf_query_fn early_query = (ramf_query_fn)GetProcAddress(hMod, "ramf_query");
+    CHECK(early_query != NULL, 101);
+    char early_out[128] = {0};
+    int32_t early_rc = early_query(NULL, "hello RAMF", early_out, 128);
+    fprintf(stderr, "[EARLY] rc=%d bytes:", early_rc);
+    for (size_t i = 0; i < sizeof(early_out); ++i) {
+        fprintf(stderr, " %02X", (unsigned char)early_out[i]);
+        if (early_out[i] == 0) break;
+    }
+    fprintf(stderr, "\n");
 
     ramf_get_api_fn get_api = (ramf_get_api_fn)GetProcAddress(hMod, "ramf_get_api");
     CHECK(get_api != NULL, 11);
@@ -124,11 +136,21 @@ int main(void) {
 
     // ramf_query
     char out[128] = {0};
+    const char expected[] = "RAMF native inference response.";
+    ramf_query_fn direct_query = (ramf_query_fn)GetProcAddress(hMod, "ramf_query");
+    CHECK(direct_query != NULL, 170);
+    char direct_out[128] = {0};
+    int32_t direct_rc = direct_query(NULL, "hello RAMF", direct_out, 128);
+    fprintf(stderr, "[DIRECT] rc=%d out='%s' first=%02X\n", direct_rc, direct_out, (unsigned char)direct_out[0]);
     TRACE("Calling ramf_query(NULL, \"hello RAMF\", out, 128)");
     rc = api.query(NULL, "hello RAMF", out, 128);
     fprintf(stderr, "[TRACE] ramf_query returned %d, out='%s'\n", rc, out);
+    fprintf(stderr, "[HEX]");
+    for (size_t i = 0; i < sizeof(expected) - 1; ++i) fprintf(stderr, " %02X", (unsigned char)out[i]);
+    fprintf(stderr, "\n");
     fflush(stderr);
-    CHECK(rc >= 0, 17);
+    CHECK(rc == (int)sizeof(expected), 17);
+    CHECK(memcmp(out, expected, sizeof(expected)) == 0, 18);
     TRACE("ramf_query succeeded");
 
     api.free(NULL);
