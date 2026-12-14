@@ -87,3 +87,22 @@ OBJECT_SIZE=460 bytes
 
 This closes V304-R3. Serialization, validation and independent restoration are
 still open.
+
+## V305 version dispatch
+
+`src/asm/rgie/ramf_dispatch.asm` now provides the native version-only entry
+point. It checks null input, the six-byte minimum, RAMF magic and the version
+word before any version-specific structure is read. It routes only v2 and v3;
+unsupported versions return an explicit error.
+
+Native acceptance used the recovered MSVC x64 environment:
+
+```text
+ML64_EXIT=0
+CL/LINK_EXIT=0
+RUNTIME_EXIT=0
+```
+
+The runtime harness covered valid v2 and v3 images, truncation, bad magic,
+null input and an unsupported version. Header, directory and payload
+validation remain separate milestones.
