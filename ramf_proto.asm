@@ -220,6 +220,18 @@ ramf_save PROC FRAME
     cmp     rax, -1
     je      save_fail
     mov     rbx, rax
+    mov     dword ptr [rsp+40h], 464D4152h
+    mov     dword ptr [rsp+44h], 314E4547h
+    mov     dword ptr [rsp+48h], 1
+    mov     dword ptr [rsp+4Ch], 67648
+    mov     rcx, rbx
+    lea     rdx, [rsp+40h]
+    mov     r8d, 16
+    lea     r9, [rsp+18h]
+    mov     qword ptr [rsp+20h], 0
+    call    WriteFile
+    test    eax, eax
+    jz      save_close_fail
     mov     rcx, rbx
     lea     rdx, g_GenesisState
     mov     r8d, 67648
@@ -235,6 +247,11 @@ ramf_save PROC FRAME
     mov     eax, 1
     jmp     save_done
 save_fail:
+    xor     eax, eax
+    jmp     save_done
+save_close_fail:
+    mov     rcx, rbx
+    call    CloseHandle
     xor     eax, eax
 save_done:
     add     rsp, 60h
@@ -261,6 +278,22 @@ ramf_load PROC FRAME
     je      load_fail
     mov     rbx, rax
     mov     rcx, rbx
+    lea     rdx, [rsp+40h]
+    mov     r8d, 16
+    lea     r9, [rsp+18h]
+    mov     qword ptr [rsp+20h], 0
+    call    ReadFile
+    test    eax, eax
+    jz      load_close_fail
+    cmp     dword ptr [rsp+40h], 464D4152h
+    jne     load_close_fail
+    cmp     dword ptr [rsp+44h], 314E4547h
+    jne     load_close_fail
+    cmp     dword ptr [rsp+48h], 1
+    jne     load_close_fail
+    cmp     dword ptr [rsp+4Ch], 67648
+    jne     load_close_fail
+    mov     rcx, rbx
     lea     rdx, g_GenesisState
     mov     r8d, 67648
     lea     r9, [rsp+18h]
@@ -276,6 +309,11 @@ ramf_load PROC FRAME
     mov     eax, 1
     jmp     load_done
 load_fail:
+    xor     eax, eax
+    jmp     load_done
+load_close_fail:
+    mov     rcx, rbx
+    call    CloseHandle
     xor     eax, eax
 load_done:
     add     rsp, 60h
