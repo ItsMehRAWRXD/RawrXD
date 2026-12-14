@@ -25,6 +25,7 @@
 
 namespace {
 std::atomic<int> g_ramf_v3_failure_after{-1};
+std::atomic<std::size_t> g_ramf_v3_max_image_bytes{0};
 
 // Simple UUID v4 generator
 std::string generateUuid() {
@@ -998,7 +999,8 @@ bool AgenticMemorySystem::persistRamfV3(const std::filesystem::path& path) const
 bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
 {
     std::ifstream in(path,std::ios::binary); if(!in)return false;
-    std::error_code fileError; const auto fileSize=std::filesystem::file_size(path,fileError); if(fileError || fileSize==0)return false;
+    std::error_code fileError; const auto fileSize=std::filesystem::file_size(path,fileError); const auto maxImageBytes=g_ramf_v3_max_image_bytes.load(std::memory_order_acquire);
+    if(fileError || fileSize==0 || (maxImageBytes!=0 && fileSize>maxImageBytes))return false;
     std::vector<std::byte> image(fileSize); constexpr std::size_t chunkSize=1u<<20;
     for(std::size_t offset=0; offset<fileSize;){
         const auto chunk=std::min(chunkSize,fileSize-offset);
@@ -1051,6 +1053,11 @@ bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
 void AgenticMemorySystem::setRamfV3FailureAfter(int records)
 {
     g_ramf_v3_failure_after.store(records, std::memory_order_release);
+}
+
+void AgenticMemorySystem::setRamfV3MaxImageBytes(std::size_t bytes)
+{
+    g_ramf_v3_max_image_bytes.store(bytes, std::memory_order_release);
 }
 
 bool AgenticMemorySystem::importMemories(const std::string& jsonData)

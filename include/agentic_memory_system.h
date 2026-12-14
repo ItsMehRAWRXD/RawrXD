@@ -187,6 +187,7 @@ public:
     bool persistRamfV3(const std::filesystem::path& path) const;
     bool restoreRamfV3(const std::filesystem::path& path);
     static void setRamfV3FailureAfter(int records);
+    static void setRamfV3MaxImageBytes(std::size_t bytes);
     
     // ===== CONFIGURATION =====
     void setRetentionPolicy(int maxMemories);
