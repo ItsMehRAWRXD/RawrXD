@@ -15,6 +15,7 @@ OPTION DOTNAME
 EXTERN GenesisInit:PROC
 EXTERN GenesisObserve:PROC
 EXTERN GenesisDictLookup:PROC
+EXTERN GenesisTraverseNeighbors:PROC
 
 ; ----------------------------------------------------------------------------
 ; RAMF format version
@@ -409,8 +410,8 @@ ramf_query PROC FRAME
     .pushreg rsi
     push    rdi
     .pushreg rdi
-    sub     rsp, 20h
-    .allocstack 20h
+    sub     rsp, 40h
+    .allocstack 40h
     .endprolog
 
     test    rdx, rdx
@@ -457,6 +458,13 @@ q_copy_start:
     mov     ecx, q_unknown_len
     test    rax, rax
     js      q_select_done
+    mov     rdx, rax
+    lea     r8, [rsp+32]
+    mov     r9d, 4
+    lea     rcx, g_GenesisState
+    call    GenesisTraverseNeighbors
+    test    rax, rax
+    jz      q_select_done
     lea     rsi, q_known
     mov     ecx, q_known_len
 q_select_done:
@@ -468,14 +476,14 @@ q_select_done:
     cld
     rep     movsb
     mov     BYTE PTR [rdi], 0
-    add     rsp, 20h
+    add     rsp, 40h
     pop     rdi
     pop     rsi
     ret
 
 q_fail:
     mov     eax, -1
-    add     rsp, 20h
+    add     rsp, 40h
     pop     rdi
     pop     rsi
     ret
