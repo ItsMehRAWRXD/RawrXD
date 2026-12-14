@@ -1,0 +1,227 @@
+Internal ctest changing into directory: /tmp/genesis-converge-san
+UpdateCTestConfiguration  from :/tmp/genesis-converge-san/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/tmp/genesis-converge-san/DartConfiguration.tcl
+Test project /tmp/genesis-converge-san
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+      Start  1: FG3_native
+
+1: Test command: /tmp/genesis-converge-san/fg3_test "native"
+1: Working Directory: /tmp/genesis-converge-san
+1: Test timeout computed to be: 10000000
+1: 1000/1000 independent arithmetic/vector differential trials; six invalid ops preserved output
+ 1/26 Test  #1: FG3_native .......................   Passed    0.04 sec
+test 2
+      Start  2: FG3_reason
+
+2: Test command: /tmp/genesis-converge-san/fg3_test "reason"
+2: Working Directory: /tmp/genesis-converge-san
+2: Test timeout computed to be: 10000000
+2: checked math, finite CSP, counterexample, budget, calibration score and evidence rejection
+ 2/26 Test  #2: FG3_reason .......................   Passed    0.03 sec
+test 3
+      Start  3: FG3_learn
+
+3: Test command: /tmp/genesis-converge-san/fg3_test "learn"
+3: Working Directory: /tmp/genesis-converge-san
+3: Test timeout computed to be: 10000000
+3: bounded learned transitions, independent held-out sequence, ablation 1 vs 0 (controlled fixture only)
+ 3/26 Test  #3: FG3_learn ........................   Passed    0.05 sec
+test 4
+      Start  4: FG3_source
+
+4: Test command: /tmp/genesis-converge-san/fg3_test "source"
+4: Working Directory: /tmp/genesis-converge-san
+4: Test timeout computed to be: 10000000
+4: restricted language AST, symbol resolution, module DAG and transactional verified edits; no general repo certification
+ 4/26 Test  #4: FG3_source .......................   Passed    0.07 sec
+test 5
+      Start  5: FG4_native
+
+5: Test command: /tmp/genesis-converge-san/fg4_test "native"
+5: Working Directory: /tmp/genesis-converge-san
+5: Test timeout computed to be: 10000000
+5: NATIVE_RANDOM_TRIALS=1000 NATIVE_RANDOM_COMPARISONS=5000 EDGE_CASES=5
+ 5/26 Test  #5: FG4_native .......................   Passed    0.09 sec
+test 6
+      Start  6: FG4_execution
+
+6: Test command: /tmp/genesis-converge-san/fg4_test "execution"
+6: Working Directory: /tmp/genesis-converge-san
+6: Test timeout computed to be: 10000000
+6: APPROVAL_OPCODE_REPLAY_BUDGET_OVERFLOW_CAPACITY=PASS
+ 6/26 Test  #6: FG4_execution ....................   Passed    0.02 sec
+test 7
+      Start  7: FG4_learning
+
+7: Test command: /tmp/genesis-converge-san/fg4_test "learning"
+7: Working Directory: /tmp/genesis-converge-san
+7: Test timeout computed to be: 10000000
+7: CONTROLLED_HELD_OUT_TRAINED=4/4 UNTRAINED=0/4 UNTRAINED_ABSTAIN=4
+7: DRIFT_ADAPTATION=PASS STRUCTURAL_RESTORE_ROLLBACK=PASS
+ 7/26 Test  #7: FG4_learning .....................   Passed    0.05 sec
+test 8
+      Start  8: FG4_adaptation
+
+8: Test command: /tmp/genesis-converge-san/fg4_test "adaptation"
+8: Working Directory: /tmp/genesis-converge-san
+8: Test timeout computed to be: 10000000
+8: DETERMINISTIC_STRATEGY_RANKING=PASS WORK_BUDGET=PASS
+ 8/26 Test  #8: FG4_adaptation ...................   Passed    0.03 sec
+test 9
+      Start  9: FG5_native
+
+9: Test command: /tmp/genesis-converge-san/fg5_test "native"
+9: Working Directory: /tmp/genesis-converge-san
+9: Test timeout computed to be: 10000000
+9: NATIVE_DIFFERENTIAL=5000/5000; 1000 trials x 5 kernels; boundary tests PASS
+ 9/26 Test  #9: FG5_native .......................   Passed    0.09 sec
+test 10
+      Start 10: FG5_formats
+
+10: Test command: /tmp/genesis-converge-san/fg5_test "formats"
+10: Working Directory: /tmp/genesis-converge-san
+10: Test timeout computed to be: 10000000
+10: PPM and PCM16 roundtrip/decode and truncated input rejection PASS
+10/26 Test #10: FG5_formats ......................   Passed    0.03 sec
+test 11
+      Start 11: FG5_perception
+
+11: Test command: /tmp/genesis-converge-san/fg5_test "perception"
+11: Working Directory: /tmp/genesis-converge-san
+11: Test timeout computed to be: 10000000
+11: Image feature, edges, resize, blend and audio feature PASS
+11/26 Test #11: FG5_perception ...................   Passed    0.02 sec
+test 12
+      Start 12: FG5_learning
+
+12: Test command: /tmp/genesis-converge-san/fg5_test "learning"
+12: Working Directory: /tmp/genesis-converge-san
+12: Test timeout computed to be: 10000000
+12: HELDOUT_COLOR_FIXTURE=4/4; untrained abstention; class mean synthesis; conflict and capacity rejection PASS
+12/26 Test #12: FG5_learning .....................   Passed    0.02 sec
+test 13
+      Start 13: FG6_native
+
+13: Test command: /tmp/genesis-converge-san/fg6_test "native"
+13: Working Directory: /tmp/genesis-converge-san
+13: Test timeout computed to be: 10000000
+13: NATIVE_DIFFERENTIAL=5000/5000 (1000 per kernel; XOR reversal additionally verified)
+13/26 Test #13: FG6_native .......................   Passed    0.10 sec
+test 14
+      Start 14: FG6_formats
+
+14: Test command: /tmp/genesis-converge-san/fg6_test "formats"
+14: Working Directory: /tmp/genesis-converge-san
+14: Test timeout computed to be: 10000000
+14: CRC64_KAT=PASS; CLIP_ROUNDTRIP=PASS; SINGLE_BYTE_CORRUPTIONS_REJECTED=172; TRUNCATIONS_REJECTED=172; INTERPOLATION=PASS
+14/26 Test #14: FG6_formats ......................   Passed    0.02 sec
+test 15
+      Start 15: FG6_learning
+
+15: Test command: /tmp/genesis-converge-san/fg6_test "learning"
+15: Working Directory: /tmp/genesis-converge-san
+15: Test timeout computed to be: 10000000
+15: HELDOUT_MOTION_FIXTURE=4/4; UNTRAINED=0/4; PROTOTYPE=PASS; ABSTENTION=PASS
+15/26 Test #15: FG6_learning .....................   Passed    0.02 sec
+test 16
+      Start 16: FG6_rollback
+
+16: Test command: /tmp/genesis-converge-san/fg6_test "rollback"
+16: Working Directory: /tmp/genesis-converge-san
+16: Test timeout computed to be: 10000000
+16: ROLLBACK_CORRUPTION_TRIALS=754; STRUCTURAL_REJECTION=PASS; LOGICAL_FORGET_RESTART=PASS
+16/26 Test #16: FG6_rollback .....................   Passed    0.09 sec
+test 17
+      Start 17: FG6_cold_write
+
+17: Test command: /tmp/genesis-converge-san/fg6_test "write" "/tmp/genesis-converge-san/cold.gfl"
+17: Working Directory: /tmp/genesis-converge-san
+17: Test timeout computed to be: 10000000
+17: COLD_WRITE_BYTES=754
+17/26 Test #17: FG6_cold_write ...................   Passed    0.02 sec
+test 18
+      Start 18: FG6_cold_read
+
+18: Test command: /tmp/genesis-converge-san/fg6_test "read" "/tmp/genesis-converge-san/cold.gfl"
+18: Working Directory: /tmp/genesis-converge-san
+18: Test timeout computed to be: 10000000
+18: INDEPENDENT_PROCESS_RESTORE=PASS
+18/26 Test #18: FG6_cold_read ....................   Passed    0.02 sec
+test 19
+      Start 19: FG6_video_export
+
+19: Test command: /tmp/genesis-converge-san/fg6_test "video" "/tmp/genesis-converge-san/sequence.y4m"
+19: Working Directory: /tmp/genesis-converge-san
+19: Test timeout computed to be: 10000000
+19: Y4M_FRAMES=5; FPS=24; BYTES=163
+19/26 Test #19: FG6_video_export .................   Passed    0.02 sec
+test 20
+      Start 20: MM_kernel
+
+20: Test command: /tmp/genesis-converge-san/mm_test "kernel" "/tmp/genesis-converge-san"
+20: Working Directory: /tmp/genesis-converge-san
+20: Test timeout computed to be: 10000000
+20: 1000 dense/backward differential trials; 256 pixel roundtrips; token/caption bounds PASS
+20/26 Test #20: MM_kernel ........................   Passed    0.12 sec
+test 21
+      Start 21: MM_gradient
+
+21: Test command: /tmp/genesis-converge-san/mm_test "gradient" "/tmp/genesis-converge-san"
+21: Working Directory: /tmp/genesis-converge-san
+21: Test timeout computed to be: 10000000
+21: 32 finite-difference weights PASS
+21/26 Test #21: MM_gradient ......................   Passed    0.02 sec
+test 22
+      Start 22: MM_image
+
+22: Test command: /tmp/genesis-converge-san/mm_test "image" "/tmp/genesis-converge-san"
+22: Working Directory: /tmp/genesis-converge-san
+22: Test timeout computed to be: 10000000
+22: 1 frame(s): initial MSE=0.0285024 trained MSE=2.5874e-12; learned weights, 4 trained conditions, reordered prompt PASS
+22: Unseen color/side combination MSE: 0.0300961 -> 0.0439778 (measurement only)
+22/26 Test #22: MM_image .........................   Passed    0.20 sec
+test 23
+      Start 23: MM_video
+
+23: Test command: /tmp/genesis-converge-san/mm_test "video" "/tmp/genesis-converge-san"
+23: Working Directory: /tmp/genesis-converge-san
+23: Test timeout computed to be: 10000000
+23: 4 frame(s): initial MSE=0.0287785 trained MSE=7.22371e-05; learned weights, 4 trained conditions, reordered prompt PASS
+23: Unseen color/side combination MSE: 0.0296798 -> 0.0317625 (measurement only)
+23/26 Test #23: MM_video .........................   Passed    0.78 sec
+test 24
+      Start 24: MM_vision
+
+24: Test command: /tmp/genesis-converge-san/mm_test "vision" "/tmp/genesis-converge-san"
+24: Working Directory: /tmp/genesis-converge-san
+24: Test timeout computed to be: 10000000
+24: Held-out brightness/position variant caption: 0/4 -> 4/4
+24/26 Test #24: MM_vision ........................   Passed    0.24 sec
+test 25
+      Start 25: UNIFIED_composition
+
+25: Test command: /tmp/genesis-converge-san/unified_test "composition" "/tmp/genesis-converge-san"
+25: Working Directory: /tmp/genesis-converge-san
+25: Test timeout computed to be: 10000000
+25: 1 frame(s): 9/9 withheld combinations exact, labels exact, empty control abstained
+25: 4 frame(s): 9/9 withheld combinations exact, labels exact, empty control abstained
+25: 1000 native composition differential trials PASS
+25/26 Test #25: UNIFIED_composition ..............   Passed    0.05 sec
+test 26
+      Start 26: UNIFIED_cross_domain
+
+26: Test command: /tmp/genesis-converge-san/unified_test "cross_domain" "/tmp/genesis-converge-san"
+26: Working Directory: /tmp/genesis-converge-san
+26: Test timeout computed to be: 10000000
+26: Cross-domain checks: checked math, approved arithmetic, learned token checkpoint, learned image, raster codec, clip checkpoint PASS
+26/26 Test #26: UNIFIED_cross_domain .............   Passed    0.03 sec
+
+100% tests passed, 0 tests failed out of 26
+
+Total Test time (real) =   2.29 sec
