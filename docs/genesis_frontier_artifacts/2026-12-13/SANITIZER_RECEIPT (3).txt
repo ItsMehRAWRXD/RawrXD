@@ -1,0 +1,56 @@
+Internal ctest changing into directory: /tmp/gen_mm_san
+UpdateCTestConfiguration  from :/tmp/gen_mm_san/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/tmp/gen_mm_san/DartConfiguration.tcl
+Test project /tmp/gen_mm_san
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: MM_kernel
+
+1: Test command: /tmp/gen_mm_san/mm_test "kernel" "/tmp/gen_mm_san"
+1: Working Directory: /tmp/gen_mm_san
+1: Test timeout computed to be: 10000000
+1: 1000 dense/backward differential trials; 256 pixel roundtrips; token/caption bounds PASS
+1/5 Test #1: MM_kernel ........................   Passed    0.07 sec
+test 2
+    Start 2: MM_gradient
+
+2: Test command: /tmp/gen_mm_san/mm_test "gradient" "/tmp/gen_mm_san"
+2: Working Directory: /tmp/gen_mm_san
+2: Test timeout computed to be: 10000000
+2: 32 finite-difference weights PASS
+2/5 Test #2: MM_gradient ......................   Passed    0.01 sec
+test 3
+    Start 3: MM_image
+
+3: Test command: /tmp/gen_mm_san/mm_test "image" "/tmp/gen_mm_san"
+3: Working Directory: /tmp/gen_mm_san
+3: Test timeout computed to be: 10000000
+3: 1 frame(s): initial MSE=0.0285024 trained MSE=2.5874e-12; learned weights, 4 trained conditions, reordered prompt PASS
+3: Unseen color/side combination MSE: 0.0300961 -> 0.0439778 (measurement only)
+3/5 Test #3: MM_image .........................   Passed    0.17 sec
+test 4
+    Start 4: MM_video
+
+4: Test command: /tmp/gen_mm_san/mm_test "video" "/tmp/gen_mm_san"
+4: Working Directory: /tmp/gen_mm_san
+4: Test timeout computed to be: 10000000
+4: 4 frame(s): initial MSE=0.0287785 trained MSE=7.22371e-05; learned weights, 4 trained conditions, reordered prompt PASS
+4: Unseen color/side combination MSE: 0.0296798 -> 0.0317625 (measurement only)
+4/5 Test #4: MM_video .........................   Passed    0.74 sec
+test 5
+    Start 5: MM_vision
+
+5: Test command: /tmp/gen_mm_san/mm_test "vision" "/tmp/gen_mm_san"
+5: Working Directory: /tmp/gen_mm_san
+5: Test timeout computed to be: 10000000
+5: Held-out brightness/position variant caption: 0/4 -> 4/4
+5/5 Test #5: MM_vision ........................   Passed    0.17 sec
+
+100% tests passed, 0 tests failed out of 5
+
+Total Test time (real) =   1.17 sec

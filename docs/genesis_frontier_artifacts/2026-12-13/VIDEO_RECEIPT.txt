@@ -1,0 +1,4 @@
+width=8
+height=8
+r_frame_rate=12/1
+nb_read_frames=4
