@@ -18,9 +18,9 @@ int main(int argc,char**argv){
         AgenticMemorySystem source;
         const std::string cpp="int add(int a,int b) { return a+b; }\nint boot() { add(1,2); return 0; }\n";
         const std::string masm="Genesis_Boot PROC\n call Genesis_Init\n ret\nGenesis_Boot ENDP\n";
-        if(source.learnSourceSymbols(cpp,"C++","relations")!=2 || source.learnSourceRelationships(cpp,"C++","relations")!=1 ||
+        if(source.learnSourceSymbols(cpp,"C++","relations")!=2 || source.learnSourceRelationships(cpp,"C++","relations")!=1 || source.learnSourceRelationships(cpp,"C++","relations")!=0 ||
            source.learnSourceSymbols("Genesis_Init PROC\n ret\nGenesis_Init ENDP\n","MASM","relations")!=1 || source.learnSourceSymbols(masm,"MASM","relations")!=1 ||
-           source.learnSourceRelationships(masm,"MASM","relations")!=1 || source.searchMemoriesInScope("C++ call boot -> add","relations").size()!=1 ||
+           source.learnSourceRelationships(masm,"MASM","relations")!=1 || source.learnSourceRelationships(masm,"MASM","relations")!=0 || source.searchMemoriesInScope("C++ call boot -> add","relations").size()!=1 ||
            source.searchMemoriesInScope("MASM call Genesis_Boot -> Genesis_Init","relations").size()!=1 || !source.persistRamfV3(argv[2])) return 84;
         AgenticMemorySystem restored;
         if(!restored.restoreRamfV3(argv[2]) || restored.searchMemoriesInScope("C++ call boot -> add","relations").size()!=1 ||

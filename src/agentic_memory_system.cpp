@@ -221,9 +221,8 @@ std::size_t AgenticMemorySystem::learnSourceRelationships(const std::string& sou
         for (std::sregex_iterator c(body.begin(), body.end(), call), ce; c!=ce; ++c) {
             const auto callee=(*c)[1].str();
             if (callee==caller || callee=="if" || callee=="for" || callee=="while" || callee=="return") continue;
-            storeMemory(MemoryType::Semantic, language + " call " + caller + " -> " + callee,
-                        json{{"scope",scope},{"language",language},{"relation","calls"},{"caller",caller},{"callee",callee},{"source_hash",rawr::genesis::RamfSha256(reinterpret_cast<const std::byte*>(source.data()),source.size())}});
-            ++count;
+            bool exists=false; for (const auto& item:m_memories) if (!item.second->tombstoned && item.second->scopeId==scope && item.second->metadata.value("language",std::string{})==language && item.second->metadata.value("relation",std::string{})=="calls" && item.second->metadata.value("caller",std::string{})==caller && item.second->metadata.value("callee",std::string{})==callee) { exists=true; break; }
+            if (!exists) { storeMemory(MemoryType::Semantic, language + " call " + caller + " -> " + callee, json{{"scope",scope},{"language",language},{"relation","calls"},{"caller",caller},{"callee",callee},{"source_hash",rawr::genesis::RamfSha256(reinterpret_cast<const std::byte*>(source.data()),source.size())}}); ++count; }
         }
     }
     if (language == "MASM" || language == "masm") {
@@ -232,9 +231,8 @@ std::size_t AgenticMemorySystem::learnSourceRelationships(const std::string& sou
             const auto caller=(*it)[1].str(); const auto body=(*it)[2].str();
             for (std::sregex_iterator c(body.begin(), body.end(), masmCall), ce; c!=ce; ++c) {
                 const auto callee=(*c)[1].str();
-                storeMemory(MemoryType::Semantic, language + " call " + caller + " -> " + callee,
-                            json{{"scope",scope},{"language",language},{"relation","calls"},{"caller",caller},{"callee",callee},{"source_hash",rawr::genesis::RamfSha256(reinterpret_cast<const std::byte*>(source.data()),source.size())}});
-                ++count;
+                bool exists=false; for (const auto& item:m_memories) if (!item.second->tombstoned && item.second->scopeId==scope && item.second->metadata.value("language",std::string{})==language && item.second->metadata.value("relation",std::string{})=="calls" && item.second->metadata.value("caller",std::string{})==caller && item.second->metadata.value("callee",std::string{})==callee) { exists=true; break; }
+                if (!exists) { storeMemory(MemoryType::Semantic, language + " call " + caller + " -> " + callee, json{{"scope",scope},{"language",language},{"relation","calls"},{"caller",caller},{"callee",callee},{"source_hash",rawr::genesis::RamfSha256(reinterpret_cast<const std::byte*>(source.data()),source.size())}}); ++count; }
             }
         }
     }
