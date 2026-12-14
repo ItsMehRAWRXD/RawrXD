@@ -1,0 +1,27 @@
+# RAMF directory diagnostic receipt
+
+Date: 2026-12-13 (America/New_York)
+
+The prior complete directory validator was removed after a native access
+violation. This checkpoint intentionally contains only isolated D01–D06
+probes; it does not claim full directory validation.
+
+Verified stages:
+
+- D01 native entry and argument preservation
+- D02 RAMF header access
+- D03 directory base calculation
+- D04 first descriptor address calculation
+- D05 first descriptor field reads
+- D06 single-descriptor range validation
+
+Actual native results:
+
+```text
+ML64/CL/LINK_EXIT=0
+RUNTIME_EXIT=0
+```
+
+The diagnostic uses a valid 12-section-shaped v3 image and executes each stage
+in order. D07–D15 remain open; in particular, no sequential traversal or
+pairwise overlap implementation is included in this checkpoint.
