@@ -7,6 +7,11 @@
 #include "../src/genesis/ramf_v3_abi.hpp"
 #include "../src/genesis/ramf_integrity.hpp"
 #include "../src/genesis/ramf_crc64_stream_native.hpp"
+#ifdef _WIN32
+#include <windows.h>
+#include <psapi.h>
+static std::size_t peakWorkingSetBytes(){ PROCESS_MEMORY_COUNTERS counters{}; if(!GetProcessMemoryInfo(GetCurrentProcess(),&counters,sizeof(counters))) return 0; return static_cast<std::size_t>(counters.PeakWorkingSetSize); }
+#endif
 int main(int argc,char**argv){
     if(argc > 2 && std::string(argv[1]) == "source-writer-v3"){
         AgenticMemorySystem writer;
@@ -203,6 +208,19 @@ int main(int argc,char**argv){
         const auto* active=restored.getMemory(ids[5]);
         if(!active || active->scopeId!="conversation-b" || restored.searchMemoriesInScope("multiscope fact 5;","conversation-a").size()!=0) return 138;
         std::cout<<"GENESIS_MULTISCOPE_CAPACITY_100000=PASS\n"; return 0;
+    }
+    if(argc > 2 && std::string(argv[1]) == "capacity-telemetry-v3"){
+#ifdef _WIN32
+        AgenticMemorySystem source; std::vector<std::string> ids; ids.reserve(100000);
+        for(int i=0;i<100000;++i) ids.push_back(source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"telemetry fact "+std::to_string(i),{{"scope","telemetry"}}));
+        for(int i=0;i<50000;++i) source.forgetMemory(ids[static_cast<size_t>(i)]);
+        if(!source.persistRamfV3(argv[2])) return 140;
+        const auto peak=peakWorkingSetBytes(); AgenticMemorySystem restored;
+        if(!restored.restoreRamfV3(argv[2]) || restored.getTotalMemories()!=100000) return 141;
+        std::cout<<"GENESIS_CAPACITY_TELEMETRY=PASS\nPEAK_WORKING_SET_BYTES="<<peak<<"\n"; return peak==0 ? 142 : 0;
+#else
+        return 143;
+#endif
     }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
