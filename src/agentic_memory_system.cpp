@@ -587,6 +587,10 @@ std::string AgenticMemorySystem::exportMemories() const
         memObj["type"] = static_cast<int>(pair.second->type);
         memObj["content"] = pair.second->content;
         memObj["metadata"] = pair.second->metadata;
+        memObj["relevanceScore"] = pair.second->relevanceScore;
+        memObj["accessCount"] = pair.second->accessCount;
+        memObj["tags"] = pair.second->tags;
+        memObj["isPinned"] = pair.second->isPinned;
         
         auto t = std::chrono::system_clock::to_time_t(pair.second->timestamp);
         std::stringstream ss;
@@ -702,11 +706,35 @@ bool AgenticMemorySystem::importMemories(const std::string& jsonData)
     if (doc.is_discarded() || !doc.is_array()) return false;
 
     for (const auto& item : doc) {
-        storeMemory(
+        const auto id = storeMemory(
             static_cast<MemoryType>(item.value("type", 0)),
             item.value("content", ""),
             item.value("metadata", json::object())
         );
+        auto* restored = getMemory(id);
+        if (!restored) return false;
+        restored->id = item.value("id", restored->id);
+        restored->relevanceScore = item.value("relevanceScore", restored->relevanceScore);
+        restored->accessCount = item.value("accessCount", restored->accessCount);
+        restored->tags = item.value("tags", restored->tags);
+        restored->isPinned = item.value("isPinned", restored->isPinned);
+        const auto stamp = item.value("timestamp", std::string{});
+        if (!stamp.empty()) {
+            std::tm tm{}; std::istringstream ts(stamp);
+            ts >> std::get_time(&tm, "%Y-%m-%dT%H:%M:%SZ");
+            if (ts.fail()) return false;
+#ifdef _WIN32
+            const auto epoch = _mkgmtime(&tm);
+#else
+            const auto epoch = timegm(&tm);
+#endif
+            restored->timestamp = std::chrono::system_clock::from_time_t(epoch);
+        }
+        if (restored->id != id) {
+            auto node = m_memories.extract(id);
+            node.key() = restored->id;
+            m_memories.insert(std::move(node));
+        }
     }
 
     return true;

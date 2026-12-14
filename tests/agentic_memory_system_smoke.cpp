@@ -5,7 +5,8 @@
 int main(int argc,char**argv){
     if(argc > 2 && std::string(argv[1]) == "write-v3"){
         AgenticMemorySystem writer;
-        writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"native v3 independent fact",{{"project","RawrXD"}});
+        const auto id=writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"native v3 independent fact",{{"project","RawrXD"}});
+        auto* fact=writer.getMemory(id); fact->tags="native,v3"; fact->isPinned=true; fact->accessCount=7; fact->relevanceScore=0.75f;
         if(!writer.persistRamfV3(argv[2]))return 20;
         std::cout<<"RAMF_V3_WRITER=PASS\n"; return 0;
     }
@@ -13,7 +14,9 @@ int main(int argc,char**argv){
         AgenticMemorySystem reader;
         reader.storeMemory(AgenticMemorySystem::MemoryType::Working,"preexisting live state",{});
         if(reader.restoreRamfV3(argv[2])) {
-            if(reader.searchMemories("native v3 independent").size()!=1)return 21;
+            const auto found=reader.searchMemories("native v3 independent");
+            if(found.size()!=1 || found[0]->id.empty() || found[0]->metadata["project"]!="RawrXD" ||
+               found[0]->tags!="native,v3" || !found[0]->isPinned || found[0]->accessCount!=7) return 21;
         } else return 22;
         std::cout<<"RAMF_V3_READER=PASS\n"; return 0;
     }
