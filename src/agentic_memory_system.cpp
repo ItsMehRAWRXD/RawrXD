@@ -267,6 +267,16 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
     return results;
 }
 
+std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemoriesInProject(
+    const std::string& query, const std::string& scope, const std::string& project, int limit)
+{
+    auto results = searchMemoriesInScope(query, scope, limit);
+    results.erase(std::remove_if(results.begin(), results.end(), [&](MemoryEntry* entry) {
+        return entry->metadata.value("project", std::string{}) != project;
+    }), results.end());
+    return results;
+}
+
 std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::getRelevantMemories(
     const std::string& context,
     int limit)

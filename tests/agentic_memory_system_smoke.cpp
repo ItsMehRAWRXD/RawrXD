@@ -45,6 +45,17 @@ int main(int argc,char**argv){
         AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2]) || restored.answerQuestion("What would happen if I heated a dax?","contradiction") != "I don't have enough information to determine that.") return 71;
         std::cout<<"GENESIS_CONTRADICTION_ABSTENTION=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "project-v3"){
+        AgenticMemorySystem source;
+        source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"private alpha fact",{{"scope","conversation-A"},{"project","alpha"}});
+        source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"private beta fact",{{"scope","conversation-B"},{"project","beta"}});
+        if(source.searchMemoriesInProject("private","conversation-A","alpha").size()!=1 ||
+           !source.searchMemoriesInProject("private","conversation-A","beta").empty() || !source.persistRamfV3(argv[2])) return 72;
+        AgenticMemorySystem restored;
+        if(!restored.restoreRamfV3(argv[2]) || restored.searchMemoriesInProject("private","conversation-A","alpha").size()!=1 ||
+           !restored.searchMemoriesInProject("private","conversation-A","beta").empty() || !restored.searchMemoriesInProject("private","conversation-B","alpha").empty()) return 73;
+        std::cout<<"GENESIS_PROJECT_ISOLATION=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "write-v3"){
         AgenticMemorySystem writer;
         const auto id=writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"native v3 independent fact",{{"project","RawrXD"}});
