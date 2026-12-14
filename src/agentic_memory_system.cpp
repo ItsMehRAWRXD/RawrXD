@@ -61,7 +61,7 @@ std::vector<std::string> indexTokens(const std::string& text) {
     return tokens;
 }
 void addPosting(std::vector<std::string>& postings, const std::string& id) { postings.push_back(id); }
-void removePosting(std::vector<std::string>& postings, const std::string& id) { const auto it=std::lower_bound(postings.begin(), postings.end(), id); if(it!=postings.end() && *it==id) postings.erase(it); }
+void removePosting(std::vector<std::string>& postings, const std::string& id) { postings.erase(std::remove(postings.begin(), postings.end(), id), postings.end()); }
 
 // Simple FNV-1a 64-bit hash (replaces QCryptographicHash::Sha256 for content hashing)
 std::string hashString(const std::string& content) {
