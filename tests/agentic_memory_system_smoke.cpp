@@ -55,6 +55,30 @@ int main(int argc,char**argv){
         if(source.restoreRamfV3(bad) || source.searchMemoriesInScope("semantic fact","semantic").size()!=1) return 42;
         std::filesystem::remove(bad); std::cout<<"RAMF_V3_SEMANTIC_REJECTION=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "full-lifecycle-v3"){
+        const std::filesystem::path path=argv[2];
+        for(int cycle=0; cycle<100; ++cycle){
+            AgenticMemorySystem source;
+            const auto oldId=source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"favorite color blue",{{"scope","conversation-A"}});
+            const auto newId=source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"favorite color red",{{"scope","conversation-A"}});
+            auto* corrected=source.getMemory(newId); corrected->scopeId="conversation-A"; corrected->supersedesId=oldId; corrected->generation=2;
+            const auto forgottenId=source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"temporary fact",{{"scope","conversation-B"}});
+            source.forgetMemory(forgottenId);
+            if(!source.persistRamfV3(path)) return 50;
+            AgenticMemorySystem restored;
+            if(!restored.restoreRamfV3(path)) return 51;
+            if(restored.searchMemoriesInScope("red","conversation-A").size()!=1 ||
+               !restored.searchMemoriesInScope("blue","conversation-A").empty() ||
+               !restored.searchMemoriesInScope("temporary","conversation-B").empty() ||
+               !restored.searchMemoriesInScope("red","conversation-B").empty()) return 52;
+            std::ifstream in(path,std::ios::binary); std::vector<char> raw((std::istreambuf_iterator<char>(in)),{}); in.close();
+            if(raw.size()<10) return 53; raw[raw.size()-1]^=1;
+            const auto bad=path.string()+".bad"; std::ofstream out(bad,std::ios::binary); out.write(raw.data(),raw.size()); out.close();
+            if(restored.restoreRamfV3(bad) || restored.searchMemoriesInScope("red","conversation-A").size()!=1) return 54;
+            std::filesystem::remove(bad);
+        }
+        std::cout<<"RAMF_V3_FULL_LIFECYCLE=100_OF_100_PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "campaign-v3"){
         const std::filesystem::path path=argv[2];
         AgenticMemorySystem source;
