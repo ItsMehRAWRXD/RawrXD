@@ -907,8 +907,17 @@ bool AgenticMemorySystem::persistRamfV3(const std::filesystem::path& path) const
 {
     using namespace rawr::genesis::ramf_v3;
     const std::string payload = exportMemories();
-    const std::size_t payloadOffset = 1472;
-    if (m_memories.size() > 12) return false;
+    auto align64=[](std::size_t value){ return (value+63u)&~std::size_t(63u); };
+    auto idHash=[](const std::string& value) { std::uint64_t h=1469598103934665603ull; for(unsigned char c:value){h^=c;h*=1099511628211ull;} return h; };
+    std::unordered_set<std::string> scopeNames;
+    for (const auto& entry : m_memories) scopeNames.insert(entry.second->scopeId.empty()?"global":entry.second->scopeId);
+    std::vector<const MemoryEntry*> tombstones;
+    for (const auto& entry:m_memories) if (entry.second->tombstoned) tombstones.push_back(entry.second.get());
+    const std::size_t scopeOffset=640;
+    const std::size_t generationOffset=align64(scopeOffset+scopeNames.size()*sizeof(ScopeRecord));
+    const std::size_t tombstoneOffset=align64(generationOffset+m_memories.size()*sizeof(GenerationRecord));
+    const std::size_t payloadRecordOffset=align64(tombstoneOffset+tombstones.size()*sizeof(TombstoneRecord));
+    const std::size_t payloadOffset=align64(payloadRecordOffset+sizeof(PayloadRecord));
     const std::size_t total = payloadOffset + payload.size();
     std::vector<std::byte> image((total + 63u) & ~std::size_t(63u));
     auto* h = reinterpret_cast<Header*>(image.data());
@@ -920,16 +929,12 @@ bool AgenticMemorySystem::persistRamfV3(const std::filesystem::path& path) const
     for (std::uint32_t i=0;i<default_section_count;++i) {
         d[i].id=i+1; d[i].file_offset=640+i*64; d[i].byte_length=0;
     }
-    auto idHash=[](const std::string& value) { std::uint64_t h=1469598103934665603ull; for(unsigned char c:value){h^=c;h*=1099511628211ull;} return h; };
-    std::unordered_set<std::string> scopeNames;
-    for (const auto& entry : m_memories) scopeNames.insert(entry.second->scopeId.empty()?"global":entry.second->scopeId);
-    if (scopeNames.size() > 12) return false;
-    d[6].file_offset=640; d[6].byte_length=scopeNames.size()*sizeof(ScopeRecord);
+    d[6].file_offset=scopeOffset; d[6].byte_length=scopeNames.size()*sizeof(ScopeRecord);
     d[6].record_count=static_cast<std::uint32_t>(scopeNames.size()); d[6].record_stride=sizeof(ScopeRecord);
     auto* scopes=reinterpret_cast<ScopeRecord*>(image.data()+d[6].file_offset);
     std::size_t si=0; for(const auto& name:scopeNames){scopes[si].scope_id=idHash(name); scopes[si].project_id=0; ++si;}
     d[6].section_crc64=rawr::genesis::RamfCrc64Xz(image.data()+d[6].file_offset,d[6].byte_length);
-    d[8].file_offset=768; d[8].byte_length=m_memories.size()*sizeof(GenerationRecord);
+    d[8].file_offset=generationOffset; d[8].byte_length=m_memories.size()*sizeof(GenerationRecord);
     d[8].record_count=static_cast<std::uint32_t>(m_memories.size()); d[8].record_stride=sizeof(GenerationRecord);
     auto* generations=reinterpret_cast<GenerationRecord*>(image.data()+d[8].file_offset);
     std::size_t gi=0;
@@ -941,10 +946,7 @@ bool AgenticMemorySystem::persistRamfV3(const std::filesystem::path& path) const
         ++gi;
     }
     d[8].section_crc64=rawr::genesis::RamfCrc64Xz(image.data()+d[8].file_offset,d[8].byte_length);
-    std::vector<const MemoryEntry*> tombstones;
-    for (const auto& entry:m_memories) if (entry.second->tombstoned) tombstones.push_back(entry.second.get());
-    if (tombstones.size() > 2) return false;
-    d[10].file_offset=1280; d[10].byte_length=tombstones.size()*sizeof(TombstoneRecord);
+    d[10].file_offset=tombstoneOffset; d[10].byte_length=tombstones.size()*sizeof(TombstoneRecord);
     d[10].record_count=static_cast<std::uint32_t>(tombstones.size()); d[10].record_stride=sizeof(TombstoneRecord);
     auto* tombs=reinterpret_cast<TombstoneRecord*>(image.data()+d[10].file_offset);
     for(std::size_t ti=0;ti<tombstones.size();++ti){
@@ -952,9 +954,9 @@ bool AgenticMemorySystem::persistRamfV3(const std::filesystem::path& path) const
         tombs[ti].deleted_generation=tombstones[ti]->generation;
     }
     d[10].section_crc64=rawr::genesis::RamfCrc64Xz(image.data()+d[10].file_offset,d[10].byte_length);
-    d[11].file_offset=1344; d[11].byte_length=sizeof(PayloadRecord);
+    d[11].file_offset=payloadRecordOffset; d[11].byte_length=sizeof(PayloadRecord);
     d[11].record_count=1; d[11].record_stride=sizeof(PayloadRecord);
-    auto* pr=reinterpret_cast<PayloadRecord*>(image.data()+1344);
+    auto* pr=reinterpret_cast<PayloadRecord*>(image.data()+payloadRecordOffset);
     pr->payload_id=1; pr->byte_offset=payloadOffset; pr->byte_length=payload.size();
     if (rawr::genesis::Genesis_RamfSha256Native(reinterpret_cast<const std::byte*>(payload.data()), payload.size(),
                                                  reinterpret_cast<std::byte*>(&pr->sha256_lo)) != 0) return false;
