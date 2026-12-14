@@ -5,7 +5,9 @@ PUBLIC Genesis_RamfValidateDirectoryNative
 ; RCX=image, RDX=length -> EAX=RamfDirectoryStatus.
 Genesis_RamfValidateDirectoryNative PROC FRAME
     push r12
+    push r13
     .pushreg r12
+    .pushreg r13
     .endprolog
     test rcx,rcx
     jz nv_null
@@ -58,6 +60,7 @@ nv_sections:
     mov rdx,QWORD PTR [r11+rax+10h]
     mov r9d,DWORD PTR [r11+rax+18h]
     mov eax,DWORD PTR [r11+rax+1Ch]
+    mov r13d,eax
     test rdx,rdx
     jnz nv_nonempty
     test r9d,r9d
@@ -71,9 +74,56 @@ nv_nonempty:
     jz nv_invalid_geometry
     test eax,eax
     jz nv_invalid_geometry
-    imul r9,rax
+    imul r9,r13
     cmp r9,rdx
     jne nv_invalid_geometry
+    mov rax,r8
+    imul rax,30h
+    add rax,40h
+    mov ecx,DWORD PTR [r11+rax]
+    cmp ecx,1
+    je nv_width32
+    cmp ecx,3
+    je nv_width24
+    cmp ecx,4
+    je nv_width64
+    cmp ecx,6
+    je nv_width16
+    cmp ecx,7
+    je nv_width48
+    cmp ecx,8
+    je nv_width64
+    cmp ecx,9
+    je nv_width48
+    cmp ecx,10
+    je nv_width48
+    cmp ecx,11
+    je nv_width48
+    cmp ecx,12
+    jne nv_width_done
+    cmp r13d,56
+    jne nv_invalid_geometry
+    jmp nv_width_done
+nv_width32: cmp r13d,32
+    jne nv_invalid_geometry
+    jmp nv_width_done
+nv_width24: cmp r13d,24
+    jne nv_invalid_geometry
+    jmp nv_width_done
+nv_width64: cmp r13d,64
+    jne nv_invalid_geometry
+    jmp nv_width_done
+nv_width16: cmp r13d,16
+    jne nv_invalid_geometry
+    jmp nv_width_done
+nv_width48: cmp r13d,48
+    jne nv_invalid_geometry
+nv_width_done:
+    mov rax,r8
+    imul rax,30h
+    add rax,40h
+    mov rcx,QWORD PTR [r11+rax+8]
+    mov rdx,QWORD PTR [r11+rax+10h]
     test rcx,3Fh
     jnz nv_invalid_alignment
     cmp rcx,QWORD PTR [r11+2Ch]
@@ -125,36 +175,47 @@ nv_next_outer:
     inc r8d
     jmp nv_outer
 nv_ok:                 mov eax,0
+    pop r13
     pop r12
     ret
 nv_null:               mov eax,1
+    pop r13
     pop r12
     ret
 nv_truncated:          mov eax,2
+    pop r13
     pop r12
     ret
 nv_bad_header:         mov eax,3
+    pop r13
     pop r12
     ret
 nv_invalid_directory:  mov eax,4
+    pop r13
     pop r12
     ret
 nv_invalid_identifier: mov eax,5
+    pop r13
     pop r12
     ret
 nv_duplicate:          mov eax,6
+    pop r13
     pop r12
     ret
 nv_invalid_geometry:   mov eax,7
+    pop r13
     pop r12
     ret
 nv_invalid_alignment:  mov eax,8
+    pop r13
     pop r12
     ret
 nv_out_of_bounds:      mov eax,9
+    pop r13
     pop r12
     ret
 nv_overlap:            mov eax,10
+    pop r13
     pop r12
     ret
 Genesis_RamfValidateDirectoryNative ENDP

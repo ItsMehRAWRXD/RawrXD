@@ -69,6 +69,12 @@ RamfDirectoryStatus Genesis_RamfValidateDirectory(const std::byte* image,
     if (count == 0 || stride == 0 ||
         std::uint64_t(count) * stride != bytes)
       return RamfDirectoryStatus::invalid_geometry;
+    const std::uint32_t fixed_stride =
+        id == 1 ? 32 : id == 3 ? 24 : id == 4 ? 64 : id == 6 ? 16 :
+        id == 7 ? 48 : id == 8 ? 64 : id == 9 ? 48 : id == 10 ? 48 :
+        id == 11 ? 48 : id == 12 ? 56 : 0;
+    if (fixed_stride != 0 && stride != fixed_stride)
+      return RamfDirectoryStatus::invalid_geometry;
     std::uint64_t end = 0;
     if (!add_ok(start, bytes, end) || end > declared)
       return RamfDirectoryStatus::out_of_bounds;
