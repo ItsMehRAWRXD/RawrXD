@@ -21,6 +21,18 @@ int main(int argc,char**argv){
         } else return 22;
         std::cout<<"RAMF_V3_READER=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "scope-v3"){
+        AgenticMemorySystem writer;
+        writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"access color blue",{{"scope","conversation-A"}});
+        writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"access color red",{{"scope","conversation-B"}});
+        if(!writer.persistRamfV3(argv[2])) return 25;
+        AgenticMemorySystem reader;
+        if(!reader.restoreRamfV3(argv[2])) return 26;
+        if(reader.searchMemoriesInScope("access color","conversation-A").size()!=1 ||
+           reader.searchMemoriesInScope("red","conversation-A").size()!=0 ||
+           reader.searchMemoriesInScope("access color","conversation-B").size()!=1) return 27;
+        std::cout<<"RAMF_V3_SCOPE_ISOLATION=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "campaign-v3"){
         const std::filesystem::path path=argv[2];
         AgenticMemorySystem source;

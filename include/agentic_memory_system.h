@@ -100,6 +100,7 @@ public:
     std::vector<MemoryEntry*> getMemoriesByType(MemoryType type);
     std::vector<MemoryEntry*> getMemoriesByTag(const std::string& tag);
     std::vector<MemoryEntry*> searchMemories(const std::string& query, int limit = 10);
+    std::vector<MemoryEntry*> searchMemoriesInScope(const std::string& query, const std::string& scope, int limit = 10);
     std::vector<MemoryEntry*> getRelevantMemories(const std::string& context, int limit = 5);
     
     // ===== EXPERIENCE MANAGEMENT =====

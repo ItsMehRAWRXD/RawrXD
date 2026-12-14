@@ -120,6 +120,7 @@ std::string AgenticMemorySystem::storeMemory(
     memory->type = type;
     memory->content = content;
     memory->metadata = metadata;
+    memory->scopeId = metadata.value("scope", std::string("global"));
     memory->timestamp = std::chrono::system_clock::now();
     memory->relevanceScore = 1.0f;
     memory->accessCount = 0;
@@ -215,6 +216,18 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
         results.resize(limit);
     }
 
+    return results;
+}
+
+std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemoriesInScope(
+    const std::string& query, const std::string& scope, int limit)
+{
+    std::vector<MemoryEntry*> results;
+    for (auto& pair : m_memories)
+        if (!pair.second->tombstoned && pair.second->scopeId == scope && containsCI(pair.second->content, query))
+            results.push_back(pair.second.get());
+    std::sort(results.begin(), results.end(), [](MemoryEntry* a, MemoryEntry* b){ return a->relevanceScore > b->relevanceScore; });
+    if (limit > 0 && static_cast<int>(results.size()) > limit) results.resize(limit);
     return results;
 }
 
@@ -738,6 +751,10 @@ bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
     }
     const auto* pr=reinterpret_cast<const rawr::genesis::ramf_v3::PayloadRecord*>(image.data()+d[11].file_offset);
     std::string payload(reinterpret_cast<const char*>(image.data()+pr->byte_offset),static_cast<std::size_t>(pr->byte_length));
+    auto scopeHash=[](const std::string& value) { std::uint64_t h=1469598103934665603ull; for(unsigned char c:value){h^=c;h*=1099511628211ull;} return h; };
+    const auto document=json::parse(payload,nullptr,false);
+    if(document.is_discarded() || !document.is_array()) return false;
+    for(const auto& item:document){ const auto scope=item.value("scopeId",std::string("global")); if(scopeIds.find(scopeHash(scope))==scopeIds.end()) return false; }
     AgenticMemorySystem candidate; if(!candidate.importMemories(payload))return false;
     m_memories=std::move(candidate.m_memories); m_totalStored=candidate.m_totalStored;
     return true;
