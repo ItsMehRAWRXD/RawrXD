@@ -125,6 +125,51 @@ int main(void) {
     CHECK(rc == 0, 15);
     TRACE("ramf_forward succeeded");
 
+    // Differentially verify every prototype token against the published
+    // embedding/weight contract, including the 64-bit token ABI.
+    static const float embeddings[16][4] = {
+        {1,0,0,0},{0,1,0,0},{0,0,1,0},{0,0,0,1},
+        {.5f,.5f,0,0},{.5f,0,.5f,0},{.5f,0,0,.5f},
+        {0,.5f,.5f,0},{0,.5f,0,.5f},{0,0,.5f,.5f},
+        {.25f,.25f,.25f,.25f},{.75f,.25f,.25f,.25f},
+        {.25f,.75f,.25f,.25f},{.25f,.25f,.75f,.25f},
+        {.25f,.25f,.25f,.75f},{.9f,.1f,.1f,.1f}
+    };
+    static const float weights[4][4] = {
+        {.5f,.1f,0,0},{.1f,.5f,.1f,0},
+        {0,.1f,.5f,.1f},{0,0,.1f,.5f}
+    };
+    static const float bias[4] = {.01f,.01f,.01f,.01f};
+    for (int token = 0; token < 16; ++token) {
+        ramf_token_t one_token[1] = { token };
+        float actual[4] = {0,0,0,0};
+        ramf_token_t predicted = -1;
+        CHECK(api.forward(NULL, one_token, 1, &predicted, actual) == 0, 150 + token);
+        int expected_argmax = 0;
+        for (int j = 0; j < 4; ++j) {
+            float expected_value = bias[j];
+            for (int i = 0; i < 4; ++i) expected_value += embeddings[token][i] * weights[i][j];
+            float delta = actual[j] - expected_value;
+            CHECK(delta < 0.0001f && delta > -0.0001f, 170 + token);
+            if (actual[j] > actual[expected_argmax]) expected_argmax = j;
+        }
+        if (predicted != expected_argmax) {
+            fprintf(stderr, "[FAIL] token=%d predicted=%lld expected=%d logits=[%.6f %.6f %.6f %.6f]\n",
+                    token, (long long)predicted, expected_argmax,
+                    actual[0], actual[1], actual[2], actual[3]);
+            return 190 + token;
+        }
+    }
+    TRACE("ramf_forward 16-token differential parity succeeded");
+    ramf_token_t multi_tokens[2] = {0, 5};
+    ramf_token_t multi_out = -1;
+    float multi_logits[4] = {0, 0, 0, 0};
+    CHECK(api.forward(NULL, multi_tokens, 2, &multi_out, multi_logits) == 0, 210);
+    CHECK(multi_out == 0, 211);
+    CHECK(multi_logits[0] > 0.259f && multi_logits[0] < 0.261f, 212);
+    ramf_token_t invalid_token[1] = {16};
+    CHECK(api.forward(NULL, invalid_token, 1, &multi_out, multi_logits) == -1, 213);
+
     // ramf_token: sampling from logits
     ramf_token_t sampled = 0;
     TRACE("Calling ramf_token(NULL, logits, &sampled)");

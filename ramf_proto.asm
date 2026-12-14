@@ -213,6 +213,10 @@ ramf_init ENDP
 ; Returns: RAX = 0 success
 ; ============================================================================
 ramf_forward PROC FRAME
+    push    r12
+    .pushreg r12
+    push    r13
+    .pushreg r13
     push    rbx
     .pushreg rbx
     push    rsi
@@ -226,7 +230,7 @@ ramf_forward PROC FRAME
     mov     rbx, rdx            ; rbx = tokens
     mov     rsi, r8             ; rsi = n_tokens
     mov     rdi, r9             ; rdi = out_token
-    mov     rax, [rsp + 96]     ; rax = out_logits pointer (5th arg: entry_RSP+40 = current_RSP+96)
+    mov     rax, [rsp + 112]    ; rax = out_logits pointer after five saved registers/frame bytes
 
     ; Validate
     test    rbx, rbx
@@ -240,14 +244,15 @@ ramf_forward PROC FRAME
     jz      fwd_fail
 
     ; Take last token as input
-    mov     ecx, [rbx + rsi*4 - 4]   ; last token (int32)
+    mov     rcx, [rbx + rsi*8 - 8]   ; last token (int64)
     cmp     ecx, VOCAB_SIZE
-    jae     fwd_unk_token            ; unknown token -> use token 0
+    jae     fwd_fail                 ; reject unknown token identifiers
 
     ; Embedding lookup: emb_table + token*DIM*4
     mov     r8d, ecx                  ; token index (zero-extends into r8)
     shl     r8, 4                    ; * DIM(4) * 4(bytes) = *16
     lea     r9, [emb_table]          ; r9 = embedding base
+    add     r9, r8                   ; select the requested token embedding
 
     ; Compute y[j] = sum_i emb[i] * w[i][j] + b[j]
     ; Materialize section base addresses with RIP-relative LEA
@@ -264,7 +269,7 @@ compute_col:
     jge     col_done
     movss   xmm1, DWORD PTR [r9 + r11*4]      ; xmm1 = emb[i]
     mov     rax, r11
-    shl     rax, 4                   ; i*16
+    shl     rax, 2                   ; i*4
     add     rax, r10
     shl     rax, 2                   ; + j*4
     movss   xmm2, DWORD PTR [r12 + rax]        ; xmm2 = w[i][j]
@@ -275,7 +280,7 @@ compute_col:
 col_done:
     movss   xmm1, DWORD PTR [r13 + r10*4]      ; add bias b[j]
     addss   xmm0, xmm1
-    mov     rax, [rsp + 96]          ; reload out_logits pointer
+    mov     rax, [rsp + 112]         ; reload out_logits pointer
     movss   DWORD PTR [rax + r10*4], xmm0      ; store logits[j]
     inc     r10
     jmp     compute_row
@@ -299,14 +304,9 @@ no_new_max:
 max_done:
 
     ; Store output token (rcx = argmax index)
-    mov     [rdi], ecx
+    mov     [rdi], rcx
 
     xor     eax, eax                 ; success
-    jmp     fwd_done
-
-fwd_unk_token:
-    mov     dword ptr [rdi], 0       ; token 0
-    xor     eax, eax
     jmp     fwd_done
 
 fwd_fail:
@@ -317,6 +317,8 @@ fwd_done:
     pop     rdi
     pop     rsi
     pop     rbx
+    pop     r13
+    pop     r12
     ret
 ramf_forward ENDP
 
@@ -354,7 +356,7 @@ tok_next:
     inc     r11
     jmp     tok_loop
 tok_done:
-    mov     [rcx], r10d
+    mov     [rcx], r10
     xor     eax, eax
     jmp     tok_exit
 
