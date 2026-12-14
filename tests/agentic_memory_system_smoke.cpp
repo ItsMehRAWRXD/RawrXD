@@ -160,6 +160,14 @@ int main(int argc,char**argv){
         AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2]) || restored.getTotalMemories()!=250000 || restored.searchMemoriesInScope("high scale fact","high-scale").size()!=10) return 127;
         std::cout<<"GENESIS_DYNAMIC_CAPACITY_250000=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "capacity-500000-v3"){
+        AgenticMemorySystem source; std::vector<std::string> ids;
+        ids.reserve(500000); for(int i=0;i<500000;++i) ids.push_back(source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"ultra scale fact "+std::to_string(i),{{"scope","ultra-scale"}}));
+        for(int i=0;i<250000;++i) source.forgetMemory(ids[i]);
+        if(!source.persistRamfV3(argv[2])) return 128;
+        AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2]) || restored.getTotalMemories()!=500000 || restored.searchMemoriesInScope("ultra scale fact","ultra-scale").size()!=10) return 129;
+        std::cout<<"GENESIS_DYNAMIC_CAPACITY_500000=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||
