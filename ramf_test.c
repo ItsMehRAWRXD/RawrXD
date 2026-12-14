@@ -95,6 +95,16 @@ int main(void) {
     CHECK(learn(learned, (int32_t)strlen(learned)) == 2, 122);
     const char state_path[] = "F:\\rawrxd\\ramf_build\\genesis_state.ramf";
     CHECK(save(state_path) == 1, 124);
+    FILE* corrupted = fopen(state_path, "r+b");
+    CHECK(corrupted != NULL, 125);
+    CHECK(fseek(corrupted, 24 + 100, SEEK_SET) == 0, 126);
+    int saved_byte = fgetc(corrupted);
+    CHECK(saved_byte != EOF, 127);
+    CHECK(fseek(corrupted, -1, SEEK_CUR) == 0, 128);
+    fputc(saved_byte ^ 0x5A, corrupted);
+    fclose(corrupted);
+    CHECK(load(state_path) == 0, 129);
+    CHECK(save(state_path) == 1, 130);
     TRACE("ramf_get_api returned 0");
 
     fprintf(stderr, "[INFO] version=%d vocab=%d dim=%d quant=%d knowledge_bytes=%lld reap_bytes=%lld\n",

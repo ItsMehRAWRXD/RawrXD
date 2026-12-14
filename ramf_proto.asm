@@ -88,6 +88,7 @@ q_known   DB      'Genesis knowledge retrieved.'
 q_known_len EQU $ - q_known
 q_unknown DB      'Genesis knowledge unavailable.'
 q_unknown_len EQU $ - q_unknown
+crc64_poly QWORD 42F0E1EBA9EA3693h
 
 ; Token embedding table: VOCAB_SIZE x DIM (tiny, deterministic)
 align 16
@@ -201,6 +202,34 @@ learn_fail:
     ret
 ramf_learn ENDP
 
+ramf_crc64 PROC FRAME
+    .endprolog
+    xor     r8, r8
+    xor     r9, r9
+crc_byte:
+    cmp     r9, rdx
+    jae     crc_done
+    movzx   eax, BYTE PTR [rcx+r9]
+    shl     rax, 56
+    xor     r8, rax
+    mov     r10d, 8
+crc_bit:
+    mov     rax, r8
+    shr     rax, 63
+    shl     r8, 1
+    test    eax, eax
+    jz      crc_next
+    xor     r8, crc64_poly
+crc_next:
+    dec     r10d
+    jnz     crc_bit
+    inc     r9
+    jmp     crc_byte
+crc_done:
+    mov     rax, r8
+    ret
+ramf_crc64 ENDP
+
 ; Persist/restore the authoritative Genesis arena.
 ramf_save PROC FRAME
     push    rbx
@@ -224,9 +253,13 @@ ramf_save PROC FRAME
     mov     dword ptr [rsp+44h], 314E4547h
     mov     dword ptr [rsp+48h], 1
     mov     dword ptr [rsp+4Ch], 67648
+    lea     rcx, g_GenesisState
+    mov     edx, 67648
+    call    ramf_crc64
+    mov     [rsp+50h], rax
     mov     rcx, rbx
     lea     rdx, [rsp+40h]
-    mov     r8d, 16
+    mov     r8d, 24
     lea     r9, [rsp+18h]
     mov     qword ptr [rsp+20h], 0
     call    WriteFile
@@ -279,7 +312,7 @@ ramf_load PROC FRAME
     mov     rbx, rax
     mov     rcx, rbx
     lea     rdx, [rsp+40h]
-    mov     r8d, 16
+    mov     r8d, 24
     lea     r9, [rsp+18h]
     mov     qword ptr [rsp+20h], 0
     call    ReadFile
@@ -305,6 +338,11 @@ ramf_load PROC FRAME
     call    CloseHandle
     cmp     qword ptr [rsp+10h], 0
     je      load_fail
+    lea     rcx, g_GenesisState
+    mov     edx, 67648
+    call    ramf_crc64
+    cmp     rax, qword ptr [rsp+50h]
+    jne     load_fail
     mov     g_GenesisReady, 1
     mov     eax, 1
     jmp     load_done
