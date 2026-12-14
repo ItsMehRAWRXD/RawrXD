@@ -22,3 +22,20 @@ COMPILE_EXIT=0
 This is an ABI-definition checkpoint, not runtime certification. MASM
 declarations, native image validation, legacy v2 rejection, GCM1 migration and
 independent writer/reader execution remain open.
+
+## Geometry correction
+
+The initial draft's fixed payload offset was corrected before runtime use. With
+the default twelve-section directory:
+
+```text
+directory_offset = 64
+descriptor_size = 48
+section_count = 12
+payload_alignment = 64
+first_payload_offset = align_up(64 + 12*48, 64) = 640
+```
+
+Scope payload references are 64-bit payload IDs, matching the other v3
+records. Compile-time verification now also asserts the computed offset and
+all record sizes.

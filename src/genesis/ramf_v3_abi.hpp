@@ -11,7 +11,15 @@ inline constexpr std::uint16_t version = 3;
 inline constexpr std::uint16_t base_section_count = 6;
 inline constexpr std::uint32_t directory_offset = 64;
 inline constexpr std::uint32_t descriptor_size = 48;
-inline constexpr std::uint32_t first_payload_offset = 64;
+inline constexpr std::uint32_t payload_alignment = 64;
+inline constexpr std::uint16_t default_section_count = 12;
+constexpr std::uint64_t align_up(std::uint64_t value, std::uint64_t alignment) {
+  return alignment && value <= UINT64_MAX - (alignment - 1)
+      ? (value + alignment - 1) / alignment * alignment : 0;
+}
+inline constexpr std::uint64_t first_payload_offset = align_up(
+    directory_offset + std::uint64_t(default_section_count) * descriptor_size,
+    payload_alignment);
 
 enum : std::uint32_t {
   scope = 7, memory = 8, generation = 9, association = 10,
@@ -48,11 +56,10 @@ struct SectionDescriptor {
 struct ScopeRecord {
   std::uint64_t scope_id;
   std::uint64_t project_id;
-  std::uint32_t conversation_payload;
-  std::uint32_t project_payload;
+  std::uint64_t conversation_payload;
+  std::uint64_t project_payload;
   std::uint64_t generation;
   std::uint64_t reserved0;
-  std::uint64_t reserved1;
 };
 
 struct MemoryRecord {
