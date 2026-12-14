@@ -19,6 +19,7 @@ int main(int argc,char**argv){
         const std::string cpp="int add(int a,int b) { return a+b; }\nint boot() { add(1,2); return 0; }\n";
         const std::string masm="Genesis_Boot PROC\n call Genesis_Init\n ret\nGenesis_Boot ENDP\n";
         if(source.learnSourceSymbols(cpp,"C++","relations")!=2 || source.learnSourceRelationships(cpp,"C++","relations")!=1 ||
+           source.learnSourceSymbols("Genesis_Init PROC\n ret\nGenesis_Init ENDP\n","MASM","relations")!=1 || source.learnSourceSymbols(masm,"MASM","relations")!=1 ||
            source.learnSourceRelationships(masm,"MASM","relations")!=1 || source.searchMemoriesInScope("C++ call boot -> add","relations").size()!=1 ||
            source.searchMemoriesInScope("MASM call Genesis_Boot -> Genesis_Init","relations").size()!=1 || !source.persistRamfV3(argv[2])) return 84;
         AgenticMemorySystem restored;
@@ -49,7 +50,7 @@ int main(int argc,char**argv){
     if(argc > 2 && std::string(argv[1]) == "cycle-v3"){
         AgenticMemorySystem source;
         const std::string cpp="int alpha() { beta(); return 0; }\nint beta() { alpha(); return 0; }\n";
-        if(source.learnSourceRelationships(cpp,"C++","cycle")!=2 || !source.persistRamfV3(argv[2])) return 94;
+        if(source.learnSourceSymbols(cpp,"C++","cycle")!=2 || source.learnSourceRelationships(cpp,"C++","cycle")!=2 || !source.persistRamfV3(argv[2])) return 94;
         AgenticMemorySystem restored;
         if(!restored.restoreRamfV3(argv[2])) return 95;
         const auto reachable=restored.findReachableSourceSymbols("alpha","cycle",8);
@@ -59,13 +60,21 @@ int main(int argc,char**argv){
     if(argc > 2 && std::string(argv[1]) == "depth-v3"){
         AgenticMemorySystem source;
         const std::string cpp="int alpha() { beta(); return 0; }\nint beta() { gamma(); return 0; }\nint gamma() { return 0; }\n";
-        if(source.learnSourceRelationships(cpp,"C++","depth")!=2 || !source.persistRamfV3(argv[2])) return 97;
+        if(source.learnSourceSymbols(cpp,"C++","depth")!=3 || source.learnSourceRelationships(cpp,"C++","depth")!=2 || !source.persistRamfV3(argv[2])) return 97;
         AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2])) return 98;
         const auto direct=restored.findReachableSourceSymbols("alpha","depth",1);
         const auto transitive=restored.findReachableSourceSymbols("alpha","depth",2);
         if(direct.size()!=1 || direct[0]!="beta" || transitive.size()!=2) return 99;
         if(restored.explainSourcePath("alpha","gamma","depth",2)!="alpha -> beta -> gamma" || restored.explainSourcePath("alpha","gamma","depth",1)!="I don't have enough source evidence to determine that.") return 100;
         std::cout<<"GENESIS_DEPTH_BOUNDED_REASONING=PASS\n"; return 0;
+    }
+    if(argc > 2 && std::string(argv[1]) == "invalid-graph-v3"){
+        AgenticMemorySystem source;
+        source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"dangling edge",{{"scope","invalid"},{"language","C++"},{"relation","calls"},{"caller","missing"},{"callee","also_missing"}});
+        if(!source.persistRamfV3(argv[2])) return 104;
+        AgenticMemorySystem live; live.storeMemory(AgenticMemorySystem::MemoryType::Working,"preserved live state",json::object());
+        if(live.restoreRamfV3(argv[2]) || live.searchMemories("preserved live state").size()!=1) return 105;
+        std::cout<<"GENESIS_DANGLING_GRAPH_REJECTION=PASS\n"; return 0;
     }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;

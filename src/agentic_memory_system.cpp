@@ -1022,6 +1022,9 @@ bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
         if(it==memoryRefs.end() || !it->second.second || it->second.first!=tombs[i].scope_id) return false;
     }
     AgenticMemorySystem candidate; if(!candidate.importMemories(payload))return false;
+    std::unordered_set<std::string> candidateScopes;
+    for (const auto& item : candidate.m_memories) candidateScopes.insert(item.second->scopeId);
+    for (const auto& scope : candidateScopes) if (!candidate.validateSourceGraph(scope)) return false;
     m_memories=std::move(candidate.m_memories); m_totalStored=candidate.m_totalStored;
     return true;
 }
