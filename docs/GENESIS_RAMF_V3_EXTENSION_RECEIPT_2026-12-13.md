@@ -39,3 +39,8 @@ first_payload_offset = align_up(64 + 12*48, 64) = 640
 Scope payload references are 64-bit payload IDs, matching the other v3
 records. Compile-time verification now also asserts the computed offset and
 all record sizes.
+
+The matching MASM declaration file is now
+`src/asm/rgie/ramf_v3.inc`; it contains native `.ERRNZ` size guards and the
+same field order. `ml64.exe` was not available in this environment, so native
+assembly and runtime image generation remain unverified.
