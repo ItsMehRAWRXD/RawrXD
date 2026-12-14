@@ -1,0 +1,31 @@
+Native IDE CPU-safe closure receipt
+Date: 2026-12-14
+
+Source change
+  CMake now owns reap_weight_eight.obj through rawrxd_reap_weight_native,
+  removing direct generated-object ownership from root consumers.
+
+Whole-tree audit
+  Direct MASM producer declarations found: 4 total.
+  Shared root producer: 1, centralized.
+  Isolated target-local producers: 3, each has a distinct output directory.
+  Additional direct object consumers outside the root CMake file: 0 found.
+
+Incremental Release build evidence
+  rawrxd_reap_weight_native: built
+  deep2_dualgpu_forward: built
+  deep2_dual_q5k_gpu_stress: built
+  Additional targets produced during incremental graph build.
+
+CPU-safe CTest execution
+  Selected tests: 10
+  Passed: 10
+  Failed: 0
+  Exit code: 0
+  Tests: reap_tensor_bounds_test, DapService_test, CallStackIntegration_test,
+    config_core_test, deep2_direct_vulkan_linkage_contract,
+    deep2_linkage_registration_audit, deep2_snap_test, snap_process_guard_test,
+    flight_recorder_smoke_test, agent_esp_test.
+
+Boundary
+  This receipt does not claim full 127-test CTest certification or GPU parity.
