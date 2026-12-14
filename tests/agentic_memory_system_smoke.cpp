@@ -53,6 +53,16 @@ int main(int argc,char**argv){
         if(reachable.size()!=1 || reachable[0]!="beta") return 96;
         std::cout<<"GENESIS_CYCLE_SAFE_TRAVERSAL=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "depth-v3"){
+        AgenticMemorySystem source;
+        const std::string cpp="int alpha() { beta(); return 0; }\nint beta() { gamma(); return 0; }\nint gamma() { return 0; }\n";
+        if(source.learnSourceRelationships(cpp,"C++","depth")!=2 || !source.persistRamfV3(argv[2])) return 97;
+        AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2])) return 98;
+        const auto direct=restored.findReachableSourceSymbols("alpha","depth",1);
+        const auto transitive=restored.findReachableSourceSymbols("alpha","depth",2);
+        if(direct.size()!=1 || direct[0]!="beta" || transitive.size()!=2) return 99;
+        std::cout<<"GENESIS_DEPTH_BOUNDED_REASONING=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||
