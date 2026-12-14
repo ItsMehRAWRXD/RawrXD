@@ -657,6 +657,7 @@ bool AgenticMemorySystem::persistRamfV3(const std::filesystem::path& path) const
     using namespace rawr::genesis::ramf_v3;
     const std::string payload = exportMemories();
     const std::size_t payloadOffset = 1472;
+    if (m_memories.size() > 12) return false;
     const std::size_t total = payloadOffset + payload.size();
     std::vector<std::byte> image((total + 63u) & ~std::size_t(63u));
     auto* h = reinterpret_cast<Header*>(image.data());
@@ -668,6 +669,19 @@ bool AgenticMemorySystem::persistRamfV3(const std::filesystem::path& path) const
     for (std::uint32_t i=0;i<default_section_count;++i) {
         d[i].id=i+1; d[i].file_offset=640+i*64; d[i].byte_length=0;
     }
+    auto idHash=[](const std::string& value) { std::uint64_t h=1469598103934665603ull; for(unsigned char c:value){h^=c;h*=1099511628211ull;} return h; };
+    d[8].file_offset=768; d[8].byte_length=m_memories.size()*sizeof(GenerationRecord);
+    d[8].record_count=static_cast<std::uint32_t>(m_memories.size()); d[8].record_stride=sizeof(GenerationRecord);
+    auto* generations=reinterpret_cast<GenerationRecord*>(image.data()+d[8].file_offset);
+    std::size_t gi=0;
+    for(const auto& entry:m_memories){
+        generations[gi].memory_id=idHash(entry.second->id);
+        generations[gi].generation=entry.second->generation;
+        generations[gi].previous_generation=entry.second->generation ? entry.second->generation-1 : 0;
+        generations[gi].supersedes_memory_id=entry.second->supersedesId.empty()?0:idHash(entry.second->supersedesId);
+        ++gi;
+    }
+    d[8].section_crc64=RamfCrc64Xz(image.data()+d[8].file_offset,d[8].byte_length);
     d[11].file_offset=1344; d[11].byte_length=sizeof(PayloadRecord);
     d[11].record_count=1; d[11].record_stride=sizeof(PayloadRecord);
     auto* pr=reinterpret_cast<PayloadRecord*>(image.data()+1344);
@@ -704,6 +718,12 @@ bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
     if (!bytes.empty()) std::memcpy(image.data(), bytes.data(), bytes.size());
     if(rawr::genesis::VerifyRamfV3(image.data(),image.size()) != rawr::genesis::RamfIntegrityStatus::ok)return false;
     const auto* d=reinterpret_cast<const rawr::genesis::ramf_v3::SectionDescriptor*>(image.data()+64);
+    const auto* generations=reinterpret_cast<const rawr::genesis::ramf_v3::GenerationRecord*>(image.data()+d[8].file_offset);
+    std::unordered_set<std::uint64_t> generationIds;
+    for(std::uint32_t i=0;i<d[8].record_count;++i){
+        if(generations[i].generation==0 || !generationIds.insert(generations[i].memory_id).second) return false;
+        if(generations[i].previous_generation + 1 != generations[i].generation) return false;
+    }
     const auto* pr=reinterpret_cast<const rawr::genesis::ramf_v3::PayloadRecord*>(image.data()+d[11].file_offset);
     std::string payload(reinterpret_cast<const char*>(image.data()+pr->byte_offset),static_cast<std::size_t>(pr->byte_length));
     AgenticMemorySystem candidate; if(!candidate.importMemories(payload))return false;
