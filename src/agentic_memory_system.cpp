@@ -60,6 +60,8 @@ std::vector<std::string> indexTokens(const std::string& text) {
     if (!token.empty()) tokens.push_back(token);
     return tokens;
 }
+void addPosting(std::vector<std::string>& postings, const std::string& id) { postings.push_back(id); }
+void removePosting(std::vector<std::string>& postings, const std::string& id) { const auto it=std::lower_bound(postings.begin(), postings.end(), id); if(it!=postings.end() && *it==id) postings.erase(it); }
 
 // Simple FNV-1a 64-bit hash (replaces QCryptographicHash::Sha256 for content hashing)
 std::string hashString(const std::string& content) {
@@ -172,7 +174,7 @@ std::string AgenticMemorySystem::storeMemory(
     memory->isPinned = false;
 
     m_memories[memoryId] = std::move(memory);
-    for (const auto& token : indexTokens(content)) { m_keywordIndex[token].insert(memoryId); m_scopeKeywordIndex[m_memories[memoryId]->scopeId][token].insert(memoryId); }
+    for (const auto& token : indexTokens(content)) { addPosting(m_keywordIndex[token], memoryId); addPosting(m_scopeKeywordIndex[m_memories[memoryId]->scopeId][token], memoryId); }
     m_totalStored++;
 
     return memoryId;
@@ -182,9 +184,9 @@ void AgenticMemorySystem::updateMemory(const std::string& memoryId, const std::s
 {
     auto it = m_memories.find(memoryId);
     if (it != m_memories.end()) {
-        for (const auto& token : indexTokens(it->second->content)) { auto gi=m_keywordIndex.find(token); if(gi!=m_keywordIndex.end()) { gi->second.erase(memoryId); if(gi->second.empty()) m_keywordIndex.erase(gi); } auto& scoped=m_scopeKeywordIndex[it->second->scopeId]; auto si=scoped.find(token); if(si!=scoped.end()) { si->second.erase(memoryId); if(si->second.empty()) scoped.erase(si); } }
+        for (const auto& token : indexTokens(it->second->content)) { auto gi=m_keywordIndex.find(token); if(gi!=m_keywordIndex.end()) { removePosting(gi->second, memoryId); if(gi->second.empty()) m_keywordIndex.erase(gi); } auto& scoped=m_scopeKeywordIndex[it->second->scopeId]; auto si=scoped.find(token); if(si!=scoped.end()) { removePosting(si->second, memoryId); if(si->second.empty()) scoped.erase(si); } }
         it->second->content = content;
-        for (const auto& token : indexTokens(content)) { m_keywordIndex[token].insert(memoryId); m_scopeKeywordIndex[it->second->scopeId][token].insert(memoryId); }
+        for (const auto& token : indexTokens(content)) { addPosting(m_keywordIndex[token], memoryId); addPosting(m_scopeKeywordIndex[it->second->scopeId][token], memoryId); }
     }
 }
 
@@ -381,10 +383,11 @@ void AgenticMemorySystem::rebuildDerivedIndexes()
     m_scopeKeywordIndex.clear();
     m_supersededIds.clear();
     for (const auto& item : m_memories) {
-        for (const auto& token : indexTokens(item.second->content)) m_keywordIndex[token].insert(item.first);
-        for (const auto& token : indexTokens(item.second->content)) m_scopeKeywordIndex[item.second->scopeId][token].insert(item.first);
+        for (const auto& token : indexTokens(item.second->content)) { addPosting(m_keywordIndex[token], item.first); addPosting(m_scopeKeywordIndex[item.second->scopeId][token], item.first); }
         if (!item.second->supersedesId.empty()) m_supersededIds.insert(item.second->supersedesId);
     }
+    for (auto& item : m_keywordIndex) { std::sort(item.second.begin(), item.second.end()); item.second.erase(std::unique(item.second.begin(), item.second.end()), item.second.end()); }
+    for (auto& scope : m_scopeKeywordIndex) for (auto& item : scope.second) { std::sort(item.second.begin(), item.second.end()); item.second.erase(std::unique(item.second.begin(), item.second.end()), item.second.end()); }
 }
 
 std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::getMemoriesByType(
