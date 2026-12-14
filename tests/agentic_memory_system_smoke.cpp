@@ -184,6 +184,20 @@ int main(int argc,char**argv){
         AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2]) || restored.getTotalMemories()!=2000000 || restored.searchMemoriesInScope("two million scale fact","two-million-scale").size()!=10) return 133;
         std::cout<<"GENESIS_DYNAMIC_CAPACITY_2000000=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "multiscope-capacity-v3"){
+        AgenticMemorySystem source; std::vector<std::string> ids; ids.reserve(100000);
+        const std::array<const char*,4> scopes{"conversation-a","conversation-b","conversation-c","conversation-d"};
+        for(int i=0;i<100000;++i){ const auto scope=scopes[static_cast<size_t>(i)%scopes.size()]; ids.push_back(source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"multiscope fact "+std::to_string(i),{{"scope",scope}})); }
+        for(int i=0;i<40000;i+=4) source.forgetMemory(ids[static_cast<size_t>(i)]);
+        if(!source.persistRamfV3(argv[2])) return 134;
+        AgenticMemorySystem restored;
+        if(!restored.restoreRamfV3(argv[2]) || restored.getTotalMemories()!=100000) return 135;
+        for(const auto scope:scopes){
+            if(restored.searchMemoriesInScope("multiscope fact",scope).size()!=10) return 136;
+        }
+        if(restored.searchMemoriesInScope("multiscope fact 1","conversation-b").empty() || !restored.searchMemoriesInScope("multiscope fact 1","conversation-a").empty()) return 137;
+        std::cout<<"GENESIS_MULTISCOPE_CAPACITY_100000=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||
