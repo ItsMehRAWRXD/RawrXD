@@ -5,8 +5,8 @@ PUBLIC Genesis_RamfValidateDirectoryNative
 ; RCX=image, RDX=length -> EAX=RamfDirectoryStatus.
 Genesis_RamfValidateDirectoryNative PROC FRAME
     push r12
-    push r13
     .pushreg r12
+    push r13
     .pushreg r13
     .endprolog
     test rcx,rcx
