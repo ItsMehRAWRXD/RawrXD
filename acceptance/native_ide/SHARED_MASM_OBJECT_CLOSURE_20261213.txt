@@ -1,0 +1,27 @@
+Shared MASM object build-graph closure receipt
+Date: 2026-12-13
+Source revision before receipt: 32abea4c1c4db52c5866ebd473edf8e2dd8c36c1
+
+Correction
+  Added rawrxd_reap_weight_native as the single static-library producer for
+  strata_reap_obj/reap_weight_eight.obj. Root targets that directly listed the
+  generated object are rewired to link the producer library.
+
+Verification
+  CMake configure: PASS
+  Shared object exists: PASS
+  deep2_dualgpu_forward Release build: PASS
+  deep2_dual_q5k_gpu_stress Release build: PASS
+  Concurrent custom-build collision reproduced after correction: NOT OBSERVED
+
+SHA-256
+  rawrxd_reap_weight_native.lib:
+    6AD3B9D9E8A709A01C3783CAA937B8803E7C86D462D64F080E374B53AA6F18C4
+  deep2_dualgpu_forward.exe:
+    97204D48DEA020ED9FB31E20228AEB1A438EFCD1AC946B304261822F0A2C3F6A
+  deep2_dual_q5k_gpu_stress.exe:
+    F744680F2BE41FB1D7992653C08CEBCD00A03CC93E02D31DE8A0A26C099A41ED
+
+Scope limitation
+  This receipt proves the shared-object dependency correction and two targeted
+  Release builds. It does not claim full executable inventory or full CTest.

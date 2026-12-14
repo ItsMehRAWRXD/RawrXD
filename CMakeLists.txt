@@ -1085,6 +1085,11 @@ set(_strata_reap_obj "${CMAKE_BINARY_DIR}/strata_reap_obj/reap_weight_eight.obj"
 if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_ASM_MASM_COMPILER)
     add_custom_command(OUTPUT ${_strata_reap_obj} COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/strata_reap_obj" COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /Cx /W3 /Zi /Fo${_strata_reap_obj} ${CMAKE_SOURCE_DIR}/src/deep2/reap_weight_eight.asm DEPENDS ${CMAKE_SOURCE_DIR}/src/deep2/reap_weight_eight.asm VERBATIM)
     set_source_files_properties(${_strata_reap_obj} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+    # Produce the shared projection object exactly once.  Listing the same
+    # generated .obj in many executables causes Visual Studio generators to
+    # emit competing custom-build rules for one output under parallel builds.
+    add_library(rawrxd_reap_weight_native STATIC ${_strata_reap_obj})
+    set_target_properties(rawrxd_reap_weight_native PROPERTIES LINKER_LANGUAGE CXX)
 endif()
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_parity_trace.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
@@ -8678,5 +8683,31 @@ if(TARGET RawrXD-Win32IDE-Native)
             target_link_libraries(deep2_engine_lib PUBLIC Vulkan::Vulkan rawr_b282_b291_closure)
         endif()
     endif()
+endif()
+
+# Replace direct shared-object source ownership with the single authoritative
+# producer above.  This runs after root-directory targets are declared, so all
+# consumers—including targets added by later feature blocks—are covered.
+if(TARGET rawrxd_reap_weight_native)
+    get_property(_rawrxd_root_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(_rawrxd_target IN LISTS _rawrxd_root_targets)
+        if(_rawrxd_target STREQUAL "rawrxd_reap_weight_native")
+            continue()
+        endif()
+        get_target_property(_rawrxd_sources ${_rawrxd_target} SOURCES)
+        if(_rawrxd_sources)
+            set(_rawrxd_had_reap_weight FALSE)
+            foreach(_rawrxd_source IN LISTS _rawrxd_sources)
+                if(_rawrxd_source MATCHES "reap_weight_eight\\.obj")
+                    set(_rawrxd_had_reap_weight TRUE)
+                    list(REMOVE_ITEM _rawrxd_sources "${_rawrxd_source}")
+                endif()
+            endforeach()
+            if(_rawrxd_had_reap_weight)
+                set_property(TARGET ${_rawrxd_target} PROPERTY SOURCES "${_rawrxd_sources}")
+                target_link_libraries(${_rawrxd_target} PRIVATE rawrxd_reap_weight_native)
+            endif()
+        endif()
+    endforeach()
 endif()
 
