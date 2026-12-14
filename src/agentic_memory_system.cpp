@@ -200,7 +200,7 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
     std::vector<MemoryEntry*> results;
 
     for (auto& pair : m_memories) {
-        if (containsCI(pair.second->content, query)) {
+        if (!pair.second->tombstoned && containsCI(pair.second->content, query)) {
             results.push_back(pair.second.get());
         }
     }
@@ -517,7 +517,11 @@ void AgenticMemorySystem::pruneOldMemories(int ageInDays)
 
 void AgenticMemorySystem::forgetMemory(const std::string& memoryId)
 {
-    deleteMemory(memoryId);
+    auto it = m_memories.find(memoryId);
+    if (it != m_memories.end()) {
+        it->second->tombstoned = true;
+        it->second->generation++;
+    }
 }
 
 float AgenticMemorySystem::getMemoryDecayFactor(const MemoryEntry& entry) const

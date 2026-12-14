@@ -46,8 +46,12 @@ int main(int argc,char**argv){
             const auto found=restarted.searchMemories("campaign fact");
             if(found.size()!=1 || found[0]->id!=id || found[0]->tags!="campaign" || !found[0]->isPinned || found[0]->accessCount!=11) return 36;
         }
+        source.forgetMemory(id);
+        if(!source.persistRamfV3(path)) return 39;
+        AgenticMemorySystem forgotten;
+        if(!forgotten.restoreRamfV3(path) || !forgotten.searchMemories("campaign fact").empty()) return 40;
         std::filesystem::remove(bad);
-        std::cout<<"RAMF_V3_ROLLBACK=PASS\nRAMF_V3_RESTART_CYCLES=100\n"; return 0;
+        std::cout<<"RAMF_V3_ROLLBACK=PASS\nRAMF_V3_RESTART_CYCLES=100\nRAMF_V3_TOMBSTONE=PASS\n"; return 0;
     }
     if(argc > 2 && std::string(argv[1]) == "write"){
         AgenticMemorySystem writer;
