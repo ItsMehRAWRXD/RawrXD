@@ -76,6 +76,12 @@ int main(int argc,char**argv){
         if(live.restoreRamfV3(argv[2]) || live.searchMemories("preserved live state").size()!=1) return 105;
         std::cout<<"GENESIS_DANGLING_GRAPH_REJECTION=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "dedup-v3"){
+        AgenticMemorySystem source; const std::string cpp="int add(int a,int b) { return a+b; }\n";
+        if(source.learnSourceSymbols(cpp,"C++","dedup")!=1 || source.learnSourceSymbols(cpp,"C++","dedup")!=0 || source.searchMemoriesInScope("C++ symbol add","dedup").size()!=1 || !source.persistRamfV3(argv[2])) return 106;
+        AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2]) || restored.searchMemoriesInScope("C++ symbol add","dedup").size()!=1) return 107;
+        std::cout<<"GENESIS_SOURCE_DEDUPLICATION=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||

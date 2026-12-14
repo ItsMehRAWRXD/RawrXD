@@ -201,8 +201,9 @@ std::size_t AgenticMemorySystem::learnSourceSymbols(const std::string& source, c
     const std::regex masm(R"((?:^|\n)\s*([A-Za-z_]\w*)\s+PROC(?:\s|$))", std::regex::icase);
     const auto& pattern = (language == "MASM" || language == "masm") ? masm : cpp;
     std::size_t count=0; for (std::sregex_iterator it(source.begin(), source.end(), pattern), end; it!=end; ++it) {
-        json metadata{{"scope",scope},{"language",language},{"symbol",(*it)[1].str()},{"source_hash",rawr::genesis::RamfSha256(reinterpret_cast<const std::byte*>(source.data()),source.size())}};
-        storeMemory(MemoryType::Semantic, language + " symbol " + (*it)[1].str(), metadata); ++count;
+        const auto symbol=(*it)[1].str(); bool exists=false;
+        for (const auto& item:m_memories) if (!item.second->tombstoned && item.second->scopeId==scope && item.second->metadata.value("language",std::string{})==language && item.second->metadata.value("symbol",std::string{})==symbol) { exists=true; break; }
+        if (!exists) { json metadata{{"scope",scope},{"language",language},{"symbol",symbol},{"source_hash",rawr::genesis::RamfSha256(reinterpret_cast<const std::byte*>(source.data()),source.size())}}; storeMemory(MemoryType::Semantic, language + " symbol " + symbol, metadata); ++count; }
     }
     return count;
 }
