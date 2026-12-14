@@ -6212,6 +6212,20 @@ endif()
 #   - SelfRepairLoop (autonomous compile/test/diagnose/repair/rollback)
 # No Qt dependency. Uses WinHTTP on Windows for HTTP transport.
 #
+if(MSVC AND RAWRXD_BUILD_TESTS)
+    set(_genesis_crc64_agent_obj "${CMAKE_CURRENT_BINARY_DIR}/genesis_ramf_crc64_agent.obj")
+    set(_genesis_sha256_agent_obj "${CMAKE_CURRENT_BINARY_DIR}/genesis_ramf_sha256_agent.obj")
+    set(_genesis_crc64_stream_agent_obj "${CMAKE_CURRENT_BINARY_DIR}/genesis_ramf_crc64_stream_agent.obj")
+    add_custom_command(OUTPUT "${_genesis_crc64_agent_obj}"
+        COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /Fo"${_genesis_crc64_agent_obj}" "${CMAKE_SOURCE_DIR}/src/asm/rgie/ramf_crc64_native.asm"
+        DEPENDS "${CMAKE_SOURCE_DIR}/src/asm/rgie/ramf_crc64_native.asm")
+    add_custom_command(OUTPUT "${_genesis_sha256_agent_obj}"
+        COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /Fo"${_genesis_sha256_agent_obj}" "${CMAKE_SOURCE_DIR}/src/asm/rgie/ramf_sha256_native.asm"
+        DEPENDS "${CMAKE_SOURCE_DIR}/src/asm/rgie/ramf_sha256_native.asm")
+    add_custom_command(OUTPUT "${_genesis_crc64_stream_agent_obj}"
+        COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /Fo"${_genesis_crc64_stream_agent_obj}" "${CMAKE_SOURCE_DIR}/src/asm/rgie/ramf_crc64_stream_native.asm"
+        DEPENDS "${CMAKE_SOURCE_DIR}/src/asm/rgie/ramf_crc64_stream_native.asm")
+endif()
 add_library(rawrxd_agentic_backend STATIC
     src/agentic_memory_system.cpp
     src/agentic/BackendModifiers.cpp
@@ -6233,12 +6247,22 @@ if(BUILD_TESTING)
     add_executable(agentic_memory_system_smoke tests/agentic_memory_system_smoke.cpp)
     target_include_directories(agentic_memory_system_smoke PRIVATE "${CMAKE_SOURCE_DIR}/include")
     target_sources(agentic_memory_system_smoke PRIVATE src/agentic_memory_system.cpp)
+    target_sources(agentic_memory_system_smoke PRIVATE
+        src/genesis/ramf_integrity.cpp
+        src/genesis/ramf_integrity_binding.cpp
+        src/genesis/ramf_v3_transaction.cpp
+        src/security/audit_log.cpp
+        "${_genesis_crc64_agent_obj}" "${_genesis_sha256_agent_obj}" "${_genesis_crc64_stream_agent_obj}")
     target_compile_features(agentic_memory_system_smoke PRIVATE cxx_std_17)
     add_test(NAME agentic_memory_system_smoke COMMAND agentic_memory_system_smoke)
     add_test(NAME agentic_memory_system_writer COMMAND agentic_memory_system_smoke write "${CMAKE_CURRENT_BINARY_DIR}/independent_process.ramf")
     add_test(NAME agentic_memory_system_reader COMMAND agentic_memory_system_smoke read "${CMAKE_CURRENT_BINARY_DIR}/independent_process.ramf")
+    add_test(NAME agentic_memory_system_v3_writer COMMAND agentic_memory_system_smoke write-v3 "${CMAKE_CURRENT_BINARY_DIR}/independent_process_v3.ramf")
+    add_test(NAME agentic_memory_system_v3_reader COMMAND agentic_memory_system_smoke read-v3 "${CMAKE_CURRENT_BINARY_DIR}/independent_process_v3.ramf")
     set_tests_properties(agentic_memory_system_writer PROPERTIES FIXTURES_SETUP agentic_memory_ramf)
     set_tests_properties(agentic_memory_system_reader PROPERTIES FIXTURES_REQUIRED agentic_memory_ramf)
+    set_tests_properties(agentic_memory_system_v3_writer PROPERTIES FIXTURES_SETUP agentic_memory_v3_ramf)
+    set_tests_properties(agentic_memory_system_v3_reader PROPERTIES FIXTURES_REQUIRED agentic_memory_v3_ramf)
 endif()
 target_include_directories(rawrxd_agentic_backend PUBLIC
     ${CMAKE_SOURCE_DIR}/src

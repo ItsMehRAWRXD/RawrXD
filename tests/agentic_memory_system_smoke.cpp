@@ -3,6 +3,20 @@
 #include <fstream>
 #include <iostream>
 int main(int argc,char**argv){
+    if(argc > 2 && std::string(argv[1]) == "write-v3"){
+        AgenticMemorySystem writer;
+        writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"native v3 independent fact",{{"project","RawrXD"}});
+        if(!writer.persistRamfV3(argv[2]))return 20;
+        std::cout<<"RAMF_V3_WRITER=PASS\n"; return 0;
+    }
+    if(argc > 2 && std::string(argv[1]) == "read-v3"){
+        AgenticMemorySystem reader;
+        reader.storeMemory(AgenticMemorySystem::MemoryType::Working,"preexisting live state",{});
+        if(reader.restoreRamfV3(argv[2])) {
+            if(reader.searchMemories("native v3 independent").size()!=1)return 21;
+        } else return 22;
+        std::cout<<"RAMF_V3_READER=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "write"){
         AgenticMemorySystem writer;
         writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"independent process fact",{{"project","RawrXD"}});

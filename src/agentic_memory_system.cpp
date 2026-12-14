@@ -1,5 +1,10 @@
 // AgenticMemorySystem Implementation (Core Functions)
 #include "agentic_memory_system.h"
+#include "genesis/ramf_v3_abi.hpp"
+#include "genesis/ramf_integrity.hpp"
+#include "genesis/ramf_integrity_binding.hpp"
+#include "genesis/ramf_sha256_native.hpp"
+#include "genesis/ramf_crc64_stream_native.hpp"
 #include <iostream>
 #include <algorithm>
 #include <cmath>
@@ -8,6 +13,8 @@
 #include <iomanip>
 #include <cctype>
 #include <fstream>
+#include <array>
+#include <cstring>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -628,6 +635,65 @@ bool AgenticMemorySystem::restoreRamf(const std::filesystem::path& path)
     if (magic != "RAMF1") return false;
     std::string payload((std::istreambuf_iterator<char>(in)), {});
     return !payload.empty() && importMemories(payload);
+}
+
+bool AgenticMemorySystem::persistRamfV3(const std::filesystem::path& path) const
+{
+    using namespace rawr::genesis::ramf_v3;
+    const std::string payload = exportMemories();
+    const std::size_t payloadOffset = 1472;
+    const std::size_t total = payloadOffset + payload.size();
+    std::vector<std::byte> image((total + 63u) & ~std::size_t(63u));
+    auto* h = reinterpret_cast<Header*>(image.data());
+    h->magic=magic; h->version=version; h->header_size=sizeof(Header);
+    h->descriptor_size=sizeof(SectionDescriptor); h->section_count=default_section_count;
+    h->directory_offset=directory_offset; h->total_file_size=image.size();
+    h->first_payload_offset=first_payload_offset;
+    auto* d=reinterpret_cast<SectionDescriptor*>(image.data()+directory_offset);
+    for (std::uint32_t i=0;i<default_section_count;++i) {
+        d[i].id=i+1; d[i].file_offset=640+i*64; d[i].byte_length=0;
+    }
+    d[11].file_offset=1344; d[11].byte_length=sizeof(PayloadRecord);
+    d[11].record_count=1; d[11].record_stride=sizeof(PayloadRecord);
+    auto* pr=reinterpret_cast<PayloadRecord*>(image.data()+1344);
+    pr->payload_id=1; pr->byte_offset=payloadOffset; pr->byte_length=payload.size();
+    if (rawr::genesis::Genesis_RamfSha256Native(reinterpret_cast<const std::byte*>(payload.data()), payload.size(),
+                                                 reinterpret_cast<std::byte*>(&pr->sha256_lo)) != 0) return false;
+    d[11].section_crc64=rawr::genesis::RamfCrc64Xz(image.data()+d[11].file_offset,d[11].byte_length);
+    std::memcpy(image.data()+payloadOffset,payload.data(),payload.size());
+    rawr::genesis::Crc64StreamContext crc{}; std::array<std::byte,8> zero{};
+    if (rawr::genesis::Genesis_RamfCrc64StreamInit(&crc) ||
+        rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc,image.data(),36) ||
+        rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc,zero.data(),8) ||
+        rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc,image.data()+44,image.size()-44)) return false;
+    h->file_crc64=rawr::genesis::Genesis_RamfCrc64StreamFinal(&crc);
+    const auto temporary=path.string()+".tmp";
+    { std::ofstream out(temporary,std::ios::binary|std::ios::trunc); if(!out)return false; out.write(reinterpret_cast<const char*>(image.data()), image.size()); out.flush(); if(!out)return false; }
+#ifdef _WIN32
+    const auto source=std::filesystem::path(temporary).wstring();
+    const auto target=path.wstring();
+    if(!MoveFileExW(source.c_str(),target.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) {
+        std::error_code ec; std::filesystem::remove(temporary,ec); return false;
+    }
+    return true;
+#else
+    std::error_code ec; std::filesystem::rename(temporary,path,ec); return !ec;
+#endif
+}
+
+bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
+{
+    std::ifstream in(path,std::ios::binary); if(!in)return false;
+    std::vector<char> bytes((std::istreambuf_iterator<char>(in)),{});
+    std::vector<std::byte> image(bytes.size());
+    if (!bytes.empty()) std::memcpy(image.data(), bytes.data(), bytes.size());
+    if(rawr::genesis::VerifyRamfV3(image.data(),image.size()) != rawr::genesis::RamfIntegrityStatus::ok)return false;
+    const auto* d=reinterpret_cast<const rawr::genesis::ramf_v3::SectionDescriptor*>(image.data()+64);
+    const auto* pr=reinterpret_cast<const rawr::genesis::ramf_v3::PayloadRecord*>(image.data()+d[11].file_offset);
+    std::string payload(reinterpret_cast<const char*>(image.data()+pr->byte_offset),static_cast<std::size_t>(pr->byte_length));
+    AgenticMemorySystem candidate; if(!candidate.importMemories(payload))return false;
+    m_memories=std::move(candidate.m_memories); m_totalStored=candidate.m_totalStored;
+    return true;
 }
 
 bool AgenticMemorySystem::importMemories(const std::string& jsonData)

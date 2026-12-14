@@ -162,6 +162,8 @@ public:
     bool importExperiences(const std::string& jsonData);
     bool persistRamf(const std::filesystem::path& path) const;
     bool restoreRamf(const std::filesystem::path& path);
+    bool persistRamfV3(const std::filesystem::path& path) const;
+    bool restoreRamfV3(const std::filesystem::path& path);
     
     // ===== CONFIGURATION =====
     void setRetentionPolicy(int maxMemories);
