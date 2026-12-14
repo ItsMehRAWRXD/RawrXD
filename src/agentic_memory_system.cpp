@@ -594,6 +594,10 @@ std::string AgenticMemorySystem::exportMemories() const
         memObj["accessCount"] = pair.second->accessCount;
         memObj["tags"] = pair.second->tags;
         memObj["isPinned"] = pair.second->isPinned;
+        memObj["scopeId"] = pair.second->scopeId.empty() ? "global" : pair.second->scopeId;
+        memObj["generation"] = pair.second->generation;
+        memObj["supersedesId"] = pair.second->supersedesId;
+        memObj["tombstoned"] = pair.second->tombstoned;
         
         auto t = std::chrono::system_clock::to_time_t(pair.second->timestamp);
         std::stringstream ss;
@@ -714,6 +718,7 @@ bool AgenticMemorySystem::importMemories(const std::string& jsonData)
     if (doc.is_discarded() || !doc.is_array()) return false;
 
     std::unordered_set<std::string> ids;
+    std::vector<std::pair<std::string,std::string>> supersessions;
     for (const auto& item : doc) {
         const auto requestedId = item.value("id", std::string{});
         if (!requestedId.empty() && !ids.insert(requestedId).second) return false;
@@ -731,6 +736,12 @@ bool AgenticMemorySystem::importMemories(const std::string& jsonData)
         restored->accessCount = item.value("accessCount", restored->accessCount);
         restored->tags = item.value("tags", restored->tags);
         restored->isPinned = item.value("isPinned", restored->isPinned);
+        restored->scopeId = item.value("scopeId", std::string("global"));
+        restored->generation = item.value("generation", std::uint64_t(1));
+        restored->supersedesId = item.value("supersedesId", std::string{});
+        restored->tombstoned = item.value("tombstoned", false);
+        if (restored->scopeId.empty() || restored->generation == 0) return false;
+        if (!restored->supersedesId.empty()) supersessions.emplace_back(restored->id, restored->supersedesId);
         const auto stamp = item.value("timestamp", std::string{});
         if (!stamp.empty()) {
             std::tm tm{}; std::istringstream ts(stamp);
@@ -747,6 +758,17 @@ bool AgenticMemorySystem::importMemories(const std::string& jsonData)
             auto node = m_memories.extract(id);
             node.key() = restored->id;
             m_memories.insert(std::move(node));
+        }
+    }
+
+    for (const auto& edge : supersessions) {
+        if (ids.find(edge.second) == ids.end() || edge.first == edge.second) return false;
+        auto it = edge.second;
+        for (std::size_t hops = 0; hops <= supersessions.size(); ++hops) {
+            if (it == edge.first) return false;
+            auto next = std::find_if(supersessions.begin(), supersessions.end(), [&](const auto& candidate){ return candidate.first == it; });
+            if (next == supersessions.end()) break;
+            it = next->second;
         }
     }
 

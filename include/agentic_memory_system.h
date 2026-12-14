@@ -50,6 +50,10 @@ public:
         int accessCount;
         std::string tags;
         bool isPinned;
+        std::string scopeId;
+        std::uint64_t generation = 1;
+        std::string supersedesId;
+        bool tombstoned = false;
     };
 
     struct Experience {
