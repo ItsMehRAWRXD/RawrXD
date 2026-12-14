@@ -14,6 +14,7 @@ OPTION DOTNAME
 
 EXTERN GenesisInit:PROC
 EXTERN GenesisObserve:PROC
+EXTERN GenesisDictLookup:PROC
 
 ; ----------------------------------------------------------------------------
 ; RAMF format version
@@ -78,6 +79,10 @@ align 16
 b_vec     REAL4 0.010000, 0.010000, 0.010000, 0.010000
 q_str     DB      'RAMF native inference response.'
 q_str_len EQU     $ - q_str
+q_known   DB      'Genesis knowledge retrieved.'
+q_known_len EQU $ - q_known
+q_unknown DB      'Genesis knowledge unavailable.'
+q_unknown_len EQU $ - q_unknown
 
 ; Token embedding table: VOCAB_SIZE x DIM (tiny, deterministic)
 align 16
@@ -149,6 +154,10 @@ DllMain PROC FRAME
     call    GenesisInit
     test    rax, rax
     jz      dll_fail
+    lea     rdx, seed_text
+    mov     r8d, 39
+    lea     rcx, g_GenesisState
+    call    GenesisObserve
     mov     g_GenesisReady, 1
 dll_ready:
     mov     eax, 1
@@ -410,6 +419,7 @@ ramf_query PROC FRAME
     jz      q_fail
     mov     [rsp], r8
     mov     [rsp+8], rdx
+    mov     [rsp+16], r9
 
     test    r9d, r9d
     jle     q_fail
@@ -426,6 +436,7 @@ q_len:
     inc     r10d
     jmp     q_len
 q_ingest:
+    mov     QWORD PTR [rsp+24], r10
     test    r10d, r10d
     jz      q_copy_start
     cmp     g_GenesisReady, 1
@@ -433,15 +444,27 @@ q_ingest:
     cld
     lea     rcx, g_GenesisState
     mov     rdx, QWORD PTR [rsp+8]
-    mov     r8, r10
+    mov     r8, QWORD PTR [rsp+24]
     call    GenesisObserve
 
 q_copy_start:
 
-    lea     rsi, q_str
+    lea     rcx, g_GenesisState
+    mov     rdx, QWORD PTR [rsp+8]
+    mov     r8, QWORD PTR [rsp+24]
+    call    GenesisDictLookup
+    lea     rsi, q_unknown
+    mov     ecx, q_unknown_len
+    test    rax, rax
+    js      q_select_done
+    lea     rsi, q_known
+    mov     ecx, q_known_len
+q_select_done:
     mov     rdi, [rsp]
-    mov     ecx, q_str_len
-    mov     eax, q_str_len + 1
+    mov     eax, ecx
+    inc     eax
+    cmp     DWORD PTR [rsp+16], eax
+    jb      q_fail
     cld
     rep     movsb
     mov     BYTE PTR [rdi], 0

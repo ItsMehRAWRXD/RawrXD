@@ -181,7 +181,7 @@ int main(void) {
 
     // ramf_query
     char out[128] = {0};
-    const char expected[] = "RAMF native inference response.";
+    const char expected[] = "Genesis knowledge unavailable.";
     ramf_query_fn direct_query = (ramf_query_fn)GetProcAddress(hMod, "ramf_query");
     CHECK(direct_query != NULL, 170);
     char direct_out[128] = {0};
@@ -197,6 +197,13 @@ int main(void) {
     CHECK(rc == (int)sizeof(expected), 17);
     CHECK(memcmp(out, expected, sizeof(expected)) == 0, 18);
     TRACE("ramf_query succeeded");
+
+    char known_out[128] = {0};
+    const char known_expected[] = "Genesis knowledge retrieved.";
+    rc = api.query(NULL, "Genesis", known_out, 128);
+    CHECK(rc == (int)sizeof(known_expected), 19);
+    CHECK(memcmp(known_out, known_expected, sizeof(known_expected)) == 0, 20);
+    TRACE("Genesis dictionary retrieval succeeded");
 
     api.free(NULL);
     TRACE("ramf_free called");
