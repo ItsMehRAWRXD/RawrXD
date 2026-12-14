@@ -1,0 +1,14 @@
+RawrXD CLI V2 executable build receipt
+Date: 2026-12-14
+Source revision: 18ef929f3a
+Evidence branch revision: 2ae8356c10
+Configuration: Release x64
+Target: RawrXD-CLI-V2
+Executable: rawr.exe
+Size bytes: 53872640
+SHA-256: C608ABC2D226CE6AFF56132F622B39A60CEBE81A8586CBDDFD0EAE4B99C93FD4
+Build exit code: 0
+CLI smoke: native help/usage output
+CLI smoke exit code: 0
+Build environment: isolated short-path checkout; primary worktree preserved.
+Scope: executable build and CLI smoke only; model inference, GPU certification and full CTest remain open.
