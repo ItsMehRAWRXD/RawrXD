@@ -44,3 +44,16 @@ projection path and reproduce parity at `Q_PRE_ROPE_0` before claiming a fix.
 
 The comparator now rejects negative, NaN, infinite, or empty tolerances and
 persists an `INPUT_REJECTED` JSON receipt for malformed or ambiguous input.
+
+## QK04–QK06 descriptor audit
+
+The dependency-free GGUF audit matched both layer-0 projection descriptors:
+
+- Q: dimensions `[1152, 1024]`, type `2`, absolute offset `337332576`
+- K: dimensions `[1152, 256]`, type `2`, absolute offset `336654176`
+- GGUF data start: `15785312`
+- Reference and reconstructed SHA-256: `ADBD048B1738782BC13819C08C3A14F7FBE9633B13E84D04DE96B57E106C6E08`
+
+Descriptor identity is therefore not the demonstrated cause of the Q/K
+projection divergence. Weight-byte/dequantization and projection arithmetic
+remain open for the next milestone.
