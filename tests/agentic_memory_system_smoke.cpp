@@ -222,6 +222,16 @@ int main(int argc,char**argv){
         return 143;
 #endif
     }
+    if(argc > 2 && std::string(argv[1]) == "storage-telemetry-v3"){
+        AgenticMemorySystem source; std::vector<std::string> ids; ids.reserve(100000);
+        for(int i=0;i<100000;++i) ids.push_back(source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"storage fact "+std::to_string(i),{{"scope","storage"}}));
+        for(int i=0;i<50000;++i) source.forgetMemory(ids[static_cast<size_t>(i)]);
+        if(!source.persistRamfV3(argv[2])) return 144;
+        const auto bytes=std::filesystem::file_size(argv[2]);
+        AgenticMemorySystem restored;
+        if(!restored.restoreRamfV3(argv[2]) || restored.getTotalMemories()!=100000 || bytes==0) return 145;
+        std::cout<<"GENESIS_STORAGE_TELEMETRY=PASS\nRAMF_IMAGE_BYTES="<<bytes<<"\nBYTES_PER_RECORD="<<(static_cast<double>(bytes)/100000.0)<<"\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||
