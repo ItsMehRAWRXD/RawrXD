@@ -114,7 +114,9 @@ public:
     std::vector<MemoryEntry*> getMemoriesByType(MemoryType type);
     std::vector<MemoryEntry*> getMemoriesByTag(const std::string& tag);
     std::vector<MemoryEntry*> searchMemories(const std::string& query, int limit = 10);
+    std::vector<MemoryEntry*> searchMemoriesExhaustive(const std::string& query, int limit = 10) const;
     std::vector<MemoryEntry*> searchMemoriesInScope(const std::string& query, const std::string& scope, int limit = 10);
+    std::vector<MemoryEntry*> searchMemoriesInScopeExhaustive(const std::string& query, const std::string& scope, int limit = 10) const;
     std::vector<MemoryEntry*> searchMemoriesInProject(const std::string& query, const std::string& scope, const std::string& project, int limit = 10);
     bool learnStatement(const std::string& statement, const std::string& scope = "global");
     std::string answerQuestion(const std::string& question, const std::string& scope = "global") const;

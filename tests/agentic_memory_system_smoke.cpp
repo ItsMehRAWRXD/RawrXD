@@ -281,6 +281,26 @@ int main(int argc,char**argv){
         if(!restored.searchMemoriesInScope("needle associative retrieval","indexed").empty()) return 157;
         std::cout<<"GENESIS_INDEXED_RETRIEVAL=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "retrieval-parity-v3"){
+        AgenticMemorySystem source;
+        const auto oldId=source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"parity blue fact",{{"scope","parity-a"}});
+        source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"parity red fact",{{"scope","parity-b"}});
+        const auto replacement=source.supersedeMemory(oldId,"parity green correction");
+        if(replacement.empty()) return 158;
+        source.forgetMemory(source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"parity forgotten fact",{{"scope","parity-a"}}));
+        for(const auto& query : {std::string("parity"),std::string("green correction"),std::string("absent-token")}) {
+            const auto indexed=source.searchMemories(query,0), exhaustive=source.searchMemoriesExhaustive(query,0);
+            if(indexed.size()!=exhaustive.size()) return 159;
+            std::unordered_set<std::string> ids; for(const auto* entry:indexed) ids.insert(entry->id);
+            for(const auto* entry:exhaustive) if(!ids.count(entry->id)) return 160;
+        }
+        const auto scoped=source.searchMemoriesInScope("parity","parity-a",0), scopedExhaustive=source.searchMemoriesInScopeExhaustive("parity","parity-a",0);
+        if(scoped.size()!=scopedExhaustive.size()) return 161;
+        if(!source.persistRamfV3(argv[2])) return 162;
+        AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2])) return 163;
+        if(restored.searchMemories("parity",0).size()!=restored.searchMemoriesExhaustive("parity",0).size()) return 164;
+        std::cout<<"GENESIS_RETRIEVAL_PARITY=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||

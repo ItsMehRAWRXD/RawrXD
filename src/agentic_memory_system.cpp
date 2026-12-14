@@ -467,6 +467,26 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
     return results;
 }
 
+std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemoriesExhaustive(const std::string& query, int limit) const
+{
+    std::vector<MemoryEntry*> results;
+    for (const auto& pair : m_memories)
+        if (!pair.second->tombstoned && !m_supersededIds.count(pair.second->id) && containsCI(pair.second->content, query)) results.push_back(pair.second.get());
+    std::sort(results.begin(), results.end(), [](MemoryEntry* a, MemoryEntry* b){ return a->relevanceScore > b->relevanceScore; });
+    if (limit > 0 && static_cast<int>(results.size()) > limit) results.resize(limit);
+    return results;
+}
+
+std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemoriesInScopeExhaustive(const std::string& query, const std::string& scope, int limit) const
+{
+    std::vector<MemoryEntry*> results;
+    for (const auto& pair : m_memories)
+        if (!pair.second->tombstoned && !m_supersededIds.count(pair.second->id) && pair.second->scopeId == scope && containsCI(pair.second->content, query)) results.push_back(pair.second.get());
+    std::sort(results.begin(), results.end(), [](MemoryEntry* a, MemoryEntry* b){ return a->relevanceScore > b->relevanceScore; });
+    if (limit > 0 && static_cast<int>(results.size()) > limit) results.resize(limit);
+    return results;
+}
+
 std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemoriesInProject(
     const std::string& query, const std::string& scope, const std::string& project, int limit)
 {
