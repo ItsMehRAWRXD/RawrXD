@@ -21,5 +21,10 @@ processing and the complete three-test integrity set pass:
 - `genesis_ramf_sha256_native`: PASS.
 - `genesis_ramf_integrity_binding`: PASS.
 
-FG006 remains OPEN for the truncation/substitution matrix, transactional
-rollback, payload-record corruption coverage, and independent cold restart.
+The binding harness now also exercises all 1,472 byte positions in the
+canonical image, every truncation length from zero through the final byte, and
+an overflowing declared file size. All malformed variants are rejected while
+the unmodified image remains accepted.
+
+FG006 remains OPEN for transactional rollback, payload-record corruption
+coverage with recomputed outer CRC, and independent cold restart.
