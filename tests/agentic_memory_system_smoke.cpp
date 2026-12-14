@@ -307,6 +307,16 @@ int main(int argc,char**argv){
         if(restored.searchMemories("parity",0).size()!=restored.searchMemoriesExhaustive("parity",0).size()) return 164;
         std::cout<<"GENESIS_RETRIEVAL_PARITY=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "ramf-index-rebuild-v3"){
+        AgenticMemorySystem source; std::vector<std::string> ids;
+        for(int i=0;i<2000;++i) ids.push_back(source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"rebuild fact "+std::to_string(i),{{"scope",i%2?"rebuild-b":"rebuild-a"}}));
+        if(!source.persistRamfV3(argv[2])) return 168;
+        source = AgenticMemorySystem{};
+        if(!source.restoreRamfV3(argv[2])) return 169;
+        const auto a=source.searchMemoriesInScope("rebuild fact 100","rebuild-a",0), b=source.searchMemoriesInScope("rebuild fact 101","rebuild-b",0);
+        if(a.size()!=1 || b.size()!=1 || a.front()->id!=ids[100] || b.front()->id!=ids[101]) return 170;
+        std::cout<<"GENESIS_RAMF_INDEX_REBUILD=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||
