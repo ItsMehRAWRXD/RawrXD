@@ -240,6 +240,19 @@ std::size_t AgenticMemorySystem::learnSourceRelationships(const std::string& sou
     return count;
 }
 
+bool AgenticMemorySystem::verifySourceProvenance(const std::string& source, const std::string& scope, const std::string& language) const
+{
+    const auto digest = rawr::genesis::RamfSha256(reinterpret_cast<const std::byte*>(source.data()), source.size());
+    bool found=false;
+    for (const auto& item : m_memories) {
+        const auto& entry=*item.second;
+        if (entry.tombstoned || entry.scopeId!=scope || entry.metadata.value("language",std::string{})!=language) continue;
+        if (entry.metadata.value("source_hash",std::string{}) != digest) return false;
+        found=true;
+    }
+    return found;
+}
+
 // ===== MEMORY RETRIEVAL =====
 
 AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::string& memoryId)

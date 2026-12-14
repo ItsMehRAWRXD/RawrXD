@@ -97,6 +97,7 @@ public:
     bool reinforceMemory(const std::string& memoryId, float gain = 0.1f);
     std::size_t learnSourceSymbols(const std::string& source, const std::string& language, const std::string& scope = "global");
     std::size_t learnSourceRelationships(const std::string& source, const std::string& language, const std::string& scope = "global");
+    bool verifySourceProvenance(const std::string& source, const std::string& scope, const std::string& language) const;
     
     // ===== MEMORY RETRIEVAL =====
     MemoryEntry* getMemory(const std::string& memoryId);

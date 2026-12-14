@@ -24,6 +24,7 @@ int main(int argc,char**argv){
         AgenticMemorySystem restored;
         if(!restored.restoreRamfV3(argv[2]) || restored.searchMemoriesInScope("C++ call boot -> add","relations").size()!=1 ||
            restored.searchMemoriesInScope("MASM call Genesis_Boot -> Genesis_Init","relations").size()!=1) return 85;
+        if(!restored.verifySourceProvenance(cpp,"relations","C++") || restored.verifySourceProvenance(cpp+"\n","relations","C++")) return 87;
         std::cout<<"GENESIS_SOURCE_RELATIONSHIP_LEARNING=PASS\n"; return 0;
     }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
