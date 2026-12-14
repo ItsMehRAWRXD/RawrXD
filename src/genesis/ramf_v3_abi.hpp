@@ -113,11 +113,23 @@ struct PayloadRecord {
 #pragma pack(pop)
 
 static_assert(sizeof(Header) == 64);
+static_assert(offsetof(Header, directory_offset) == 20);
+static_assert(offsetof(Header, total_file_size) == 28);
+static_assert(offsetof(Header, file_crc64) == 36);
+static_assert(offsetof(Header, first_payload_offset) == 44);
+static_assert(offsetof(Header, reserved0) == 52);
+static_assert(offsetof(Header, reserved1) == 60);
 static_assert(sizeof(SectionDescriptor) == 48);
+static_assert(offsetof(SectionDescriptor, file_offset) == 8);
+static_assert(offsetof(SectionDescriptor, byte_length) == 16);
+static_assert(offsetof(SectionDescriptor, section_crc64) == 32);
 static_assert(sizeof(ScopeRecord) == 48);
+static_assert(offsetof(ScopeRecord, conversation_payload) == 16);
 static_assert(sizeof(MemoryRecord) == 64);
+static_assert(offsetof(MemoryRecord, generation) == 40);
 static_assert(sizeof(GenerationRecord) == 48);
 static_assert(sizeof(AssociationRecord) == 48);
 static_assert(sizeof(TombstoneRecord) == 48);
 static_assert(sizeof(PayloadRecord) == 56);
+static_assert(offsetof(PayloadRecord, sha256_lo) == 24);
 }

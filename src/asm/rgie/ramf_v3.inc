@@ -20,7 +20,7 @@ RAMF_V3_SEC_PAYLOAD        EQU 12
 ; file_crc64 is CRC-64/XZ over the complete image with this field zeroed.
 ; section_crc64 covers the exact section byte range, before padding.
 ; payload SHA-256 bytes are stored in canonical digest order.
-RAMF_V3_HDR STRUCT 8
+RAMF_V3_HDR STRUCT 1
     magic                   DD ?
     version                 DW ?
     flags                   DW ?
@@ -35,7 +35,7 @@ RAMF_V3_HDR STRUCT 8
     reserved1               DD ?
 RAMF_V3_HDR ENDS
 
-RAMF_V3_DESC STRUCT 8
+RAMF_V3_DESC STRUCT 1
     sec_id                  DD ?
     sec_flags               DD ?
     file_offset             DQ ?
@@ -46,7 +46,7 @@ RAMF_V3_DESC STRUCT 8
     reserved0               DQ ?
 RAMF_V3_DESC ENDS
 
-RAMF_V3_SCOPE STRUCT 8
+RAMF_V3_SCOPE STRUCT 1
     scope_id                DQ ?
     project_id              DQ ?
     conversation_payload   DQ ?
@@ -55,7 +55,7 @@ RAMF_V3_SCOPE STRUCT 8
     reserved0               DQ ?
 RAMF_V3_SCOPE ENDS
 
-RAMF_V3_MEMORY STRUCT 8
+RAMF_V3_MEMORY STRUCT 1
     memory_id               DQ ?
     scope_id                DQ ?
     question_payload        DQ ?
@@ -66,7 +66,7 @@ RAMF_V3_MEMORY STRUCT 8
     flags                   DQ ?
 RAMF_V3_MEMORY ENDS
 
-RAMF_V3_GENERATION STRUCT 8
+RAMF_V3_GENERATION STRUCT 1
     memory_id               DQ ?
     generation              DQ ?
     previous_generation     DQ ?
@@ -75,7 +75,7 @@ RAMF_V3_GENERATION STRUCT 8
     reserved0               DQ ?
 RAMF_V3_GENERATION ENDS
 
-RAMF_V3_ASSOCIATION STRUCT 8
+RAMF_V3_ASSOCIATION STRUCT 1
     scope_id                DQ ?
     memory_id               DQ ?
     keyword_payload         DQ ?
@@ -85,7 +85,7 @@ RAMF_V3_ASSOCIATION STRUCT 8
     reserved1               DQ ?
 RAMF_V3_ASSOCIATION ENDS
 
-RAMF_V3_TOMBSTONE STRUCT 8
+RAMF_V3_TOMBSTONE STRUCT 1
     memory_id               DQ ?
     scope_id                DQ ?
     deleted_generation      DQ ?
@@ -94,7 +94,7 @@ RAMF_V3_TOMBSTONE STRUCT 8
     reserved0               DQ ?
 RAMF_V3_TOMBSTONE ENDS
 
-RAMF_V3_PAYLOAD STRUCT 8
+RAMF_V3_PAYLOAD STRUCT 1
     payload_id              DQ ?
     byte_offset             DQ ?
     byte_length             DQ ?
@@ -106,6 +106,12 @@ RAMF_V3_PAYLOAD ENDS
 
 ; MASM's .ERRNZ checks are the native counterpart of the C++ static_asserts.
 .ERRNZ SIZEOF RAMF_V3_HDR - 64
+.ERRNZ RAMF_V3_HDR.directory_offset - 20
+.ERRNZ RAMF_V3_HDR.total_file_size - 28
+.ERRNZ RAMF_V3_HDR.file_crc64 - 36
+.ERRNZ RAMF_V3_HDR.first_payload_offset - 44
+.ERRNZ RAMF_V3_HDR.reserved0 - 52
+.ERRNZ RAMF_V3_HDR.reserved1 - 60
 .ERRNZ SIZEOF RAMF_V3_DESC - 48
 .ERRNZ SIZEOF RAMF_V3_SCOPE - 48
 .ERRNZ SIZEOF RAMF_V3_MEMORY - 64

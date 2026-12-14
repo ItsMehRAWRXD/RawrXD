@@ -44,3 +44,9 @@ The matching MASM declaration file is now
 `src/asm/rgie/ramf_v3.inc`; it contains native `.ERRNZ` size guards and the
 same field order. `ml64.exe` was not available in this environment, so native
 assembly and runtime image generation remain unverified.
+
+The declarations now use `STRUCT 1` to match the packed C++ wire ABI. Header
+offset guards cover directory, size, checksum, payload and reserved fields;
+the C++ view has corresponding `offsetof` assertions. C++ layout verification
+returned exit 0. `ml64.exe`, `link.exe` and `cl.exe` were not found, so no
+native assembly result is claimed.
