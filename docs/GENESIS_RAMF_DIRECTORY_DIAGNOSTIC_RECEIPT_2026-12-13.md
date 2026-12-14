@@ -51,3 +51,16 @@ RUNTIME_EXIT=0
 ```
 
 D10–D15 remain open.
+
+## Counter and zero-ID correction
+
+The D07 counter initialization now occurs at the `dg_walk` entry label, with
+a separate loop label. D08 and D09 explicitly reject identifier zero before
+range/bitset checks. The existing D01–D09 native matrix was rerun:
+
+```text
+ML64/CL/LINK_EXIT=0
+RUNTIME_EXIT=0
+```
+
+D10–D15 remain open and still require nonempty section fixtures.

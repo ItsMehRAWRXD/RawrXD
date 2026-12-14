@@ -49,6 +49,8 @@ dg_unique:
     imul rax,48
     add rax,40h
     mov ecx,DWORD PTR [r9+rax]
+    test ecx,ecx
+    jz dg_bad
     cmp ecx,12
     ja dg_bad
     bts r10d,ecx
@@ -65,6 +67,8 @@ dg_inventory_loop:
     imul rax,48
     add rax,40h
     mov ecx,DWORD PTR [r9+rax]
+    test ecx,ecx
+    jz dg_bad
     cmp ecx,12
     ja dg_bad
     bts r10d,ecx
@@ -74,8 +78,9 @@ dg_inventory_done:
     cmp r10d,1FFEh
     jne dg_bad
     jmp dg_ok
-    xor r10d,r10d
 dg_walk:
+    xor r10d,r10d
+dg_walk_loop:
     cmp r10d,12
     jae dg_ok
     mov rax,r10
@@ -87,7 +92,7 @@ dg_walk:
     cmp r9d,eax
     jne dg_bad
     inc r10d
-    jmp dg_walk
+    jmp dg_walk_loop
 dg_single:
     mov rax,QWORD PTR [rcx+48h]
     mov r9,QWORD PTR [rcx+50h]
