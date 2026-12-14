@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <vector>
 int main(int argc,char**argv){
     if(argc > 2 && std::string(argv[1]) == "write-v3"){
         AgenticMemorySystem writer;
@@ -19,6 +20,28 @@ int main(int argc,char**argv){
                found[0]->tags!="native,v3" || !found[0]->isPinned || found[0]->accessCount!=7) return 21;
         } else return 22;
         std::cout<<"RAMF_V3_READER=PASS\n"; return 0;
+    }
+    if(argc > 2 && std::string(argv[1]) == "campaign-v3"){
+        const std::filesystem::path path=argv[2];
+        AgenticMemorySystem source;
+        const auto id=source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"campaign fact",{{"campaign",true}});
+        auto* fact=source.getMemory(id); fact->tags="campaign"; fact->isPinned=true; fact->accessCount=11; fact->relevanceScore=0.875f;
+        if(!source.persistRamfV3(path)) return 30;
+        std::ifstream in(path,std::ios::binary); std::vector<char> bytes((std::istreambuf_iterator<char>(in)),{}); in.close();
+        if(bytes.size()<1480) return 31;
+        bytes[1472] ^= 1;
+        const auto bad=path.string()+".bad"; std::ofstream out(bad,std::ios::binary); out.write(bytes.data(),bytes.size()); out.close();
+        if(source.restoreRamfV3(bad) || source.getMemory(id)==nullptr || source.searchMemories("campaign fact").size()!=1) return 32;
+        if(!source.restoreRamfV3(path) || source.searchMemories("campaign fact").size()!=1) return 33;
+        for(int cycle=0;cycle<100;++cycle){
+            if(!source.persistRamfV3(path)) return 34;
+            AgenticMemorySystem restarted;
+            if(!restarted.restoreRamfV3(path)) return 35;
+            const auto found=restarted.searchMemories("campaign fact");
+            if(found.size()!=1 || found[0]->id!=id || found[0]->tags!="campaign" || !found[0]->isPinned || found[0]->accessCount!=11) return 36;
+        }
+        std::filesystem::remove(bad);
+        std::cout<<"RAMF_V3_ROLLBACK=PASS\nRAMF_V3_RESTART_CYCLES=100\n"; return 0;
     }
     if(argc > 2 && std::string(argv[1]) == "write"){
         AgenticMemorySystem writer;
