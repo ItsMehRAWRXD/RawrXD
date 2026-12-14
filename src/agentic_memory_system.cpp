@@ -212,6 +212,8 @@ std::size_t AgenticMemorySystem::learnSourceRelationships(const std::string& sou
     if (source.empty() || language.empty() || scope.empty()) return 0;
     const std::regex cpp(R"((?:^|\n)\s*(?:[A-Za-z_][\w:<>,*&\s]*\s+)?([A-Za-z_]\w*)\s*\([^;\n]*\)\s*\{([^}]*)\})");
     const std::regex call(R"(\b([A-Za-z_]\w*)\s*\()", std::regex::icase);
+    const std::regex masmProc(R"(\b([A-Za-z_]\w*)\s+PROC\b([\s\S]*?)\b([A-Za-z_]\w*)\s+ENDP\b)", std::regex::icase);
+    const std::regex masmCall(R"(\bcall\s+([A-Za-z_]\w*)\b)", std::regex::icase);
     std::size_t count=0;
     for (std::sregex_iterator it(source.begin(), source.end(), cpp), end; it!=end; ++it) {
         const auto caller=(*it)[1].str(); const auto body=(*it)[2].str();
@@ -221,6 +223,18 @@ std::size_t AgenticMemorySystem::learnSourceRelationships(const std::string& sou
             storeMemory(MemoryType::Semantic, language + " call " + caller + " -> " + callee,
                         json{{"scope",scope},{"language",language},{"relation","calls"},{"caller",caller},{"callee",callee},{"source_hash",hashString(source)}});
             ++count;
+        }
+    }
+    if (language == "MASM" || language == "masm") {
+        count=0;
+        for (std::sregex_iterator it(source.begin(), source.end(), masmProc), end; it!=end; ++it) {
+            const auto caller=(*it)[1].str(); const auto body=(*it)[2].str();
+            for (std::sregex_iterator c(body.begin(), body.end(), masmCall), ce; c!=ce; ++c) {
+                const auto callee=(*c)[1].str();
+                storeMemory(MemoryType::Semantic, language + " call " + caller + " -> " + callee,
+                            json{{"scope",scope},{"language",language},{"relation","calls"},{"caller",caller},{"callee",callee},{"source_hash",hashString(source)}});
+                ++count;
+            }
         }
     }
     return count;
