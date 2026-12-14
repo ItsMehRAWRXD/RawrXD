@@ -6312,6 +6312,22 @@ if(MSVC AND RAWRXD_BUILD_TESTS)
     target_sources(genesis_ramf_integrity PRIVATE "${_genesis_crc64_obj}")
     target_include_directories(genesis_ramf_integrity PRIVATE src)
     add_test(NAME genesis_ramf_integrity COMMAND genesis_ramf_integrity)
+    set(_genesis_sha256_obj
+        "${CMAKE_CURRENT_BINARY_DIR}/genesis_ramf_sha256_native.obj")
+    add_custom_command(OUTPUT "${_genesis_sha256_obj}"
+        COMMAND "${CMAKE_ASM_MASM_COMPILER}" /nologo /c
+                "/Fo${_genesis_sha256_obj}"
+                "${CMAKE_SOURCE_DIR}/src/asm/rgie/ramf_sha256_native.asm"
+        DEPENDS "${CMAKE_SOURCE_DIR}/src/asm/rgie/ramf_sha256_native.asm"
+        VERBATIM)
+    add_executable(genesis_ramf_sha256_native_test
+        src/genesis/ramf_integrity.cpp
+        src/security/audit_log.cpp
+        src/asm/rgie/ramf_sha256_native_test.cpp
+        "${_genesis_sha256_obj}")
+    target_include_directories(genesis_ramf_sha256_native_test PRIVATE src)
+    add_test(NAME genesis_ramf_sha256_native
+        COMMAND genesis_ramf_sha256_native_test)
 endif()
 if(TARGET RawrXD-Win32IDE-Native-Ext)
     target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE rawrxd_agentic_backend)
