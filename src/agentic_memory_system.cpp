@@ -1160,7 +1160,12 @@ bool AgenticMemorySystem::readRamfV3Section(const std::filesystem::path& path, s
 
 bool AgenticMemorySystem::readRamfV3Page(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t pageIndex, std::array<std::byte, 4096>& out, std::size_t& validBytes)
 {
-    validBytes=0; if(pageIndex>UINT64_MAX/4096) return false; std::vector<std::byte> page; const auto offset=pageIndex*std::uint64_t(4096); if(!readRamfV3Section(path,sectionId,offset,4096,page) && page.empty()) return false; validBytes=page.size(); std::copy(page.begin(),page.end(),out.begin()); return true;
+    validBytes=0; out.fill(std::byte{}); if(pageIndex>UINT64_MAX/4096) return false; const auto offset=pageIndex*std::uint64_t(4096);
+    std::ifstream in(path,std::ios::binary); if(!in) return false; rawr::genesis::ramf_v3::Header h{}; in.read(reinterpret_cast<char*>(&h),sizeof(h)); if(!in || h.magic!=rawr::genesis::ramf_v3::magic || h.version!=rawr::genesis::ramf_v3::version || h.descriptor_size!=sizeof(rawr::genesis::ramf_v3::SectionDescriptor)) return false;
+    const auto fileSize=std::filesystem::file_size(path); if(h.total_file_size!=fileSize || h.directory_offset>fileSize || h.section_count==0 || h.section_count>(fileSize-h.directory_offset)/h.descriptor_size) return false;
+    in.seekg(static_cast<std::streamoff>(h.directory_offset),std::ios::beg); std::vector<rawr::genesis::ramf_v3::SectionDescriptor> dirs(h.section_count); in.read(reinterpret_cast<char*>(dirs.data()),static_cast<std::streamsize>(dirs.size()*sizeof(dirs[0]))); if(!in) return false;
+    const auto it=std::find_if(dirs.begin(),dirs.end(),[&](const auto& d){return d.id==sectionId;}); if(it==dirs.end() || offset>=it->byte_length) return false; const auto remaining=it->byte_length-offset; const auto request=static_cast<std::size_t>(std::min<std::uint64_t>(remaining,4096));
+    if(it->file_offset>fileSize || it->byte_length>fileSize-it->file_offset || offset>fileSize-it->file_offset) return false; in.seekg(static_cast<std::streamoff>(it->file_offset+offset),std::ios::beg); if(request) in.read(reinterpret_cast<char*>(out.data()),static_cast<std::streamsize>(request)); if(!in) return false; validBytes=request; return true;
 }
 
 bool AgenticMemorySystem::acquireRamfV3PageLease(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t pageIndex, RamfPageLease& lease)

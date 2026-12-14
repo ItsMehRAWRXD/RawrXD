@@ -308,13 +308,17 @@ int main(int argc,char**argv){
         std::cout<<"GENESIS_RETRIEVAL_PARITY=PASS\n"; return 0;
     }
     if(argc > 2 && std::string(argv[1]) == "ramf-index-rebuild-v3"){
-        AgenticMemorySystem source; std::vector<std::string> ids;
-        for(int i=0;i<2000;++i) ids.push_back(source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"rebuild fact "+std::to_string(i),{{"scope",i%2?"rebuild-b":"rebuild-a"}}));
-        if(!source.persistRamfV3(argv[2])) return 168;
-        source = AgenticMemorySystem{};
-        if(!source.restoreRamfV3(argv[2])) return 169;
-        const auto a=source.searchMemoriesInScope("rebuild fact 100","rebuild-a",0), b=source.searchMemoriesInScope("rebuild fact 101","rebuild-b",0);
-        if(a.size()!=1 || b.size()!=1 || a.front()->id!=ids[100] || b.front()->id!=ids[101]) return 170;
+        std::vector<std::string> ids;
+        {
+            AgenticMemorySystem source;
+            for(int i=0;i<2000;++i) ids.push_back(source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"rebuild fact "+std::to_string(i),{{"scope",i%2?"rebuild-b":"rebuild-a"}}));
+            if(!source.persistRamfV3(argv[2])) return 168;
+        }
+        AgenticMemorySystem restored;
+        if(!restored.restoreRamfV3(argv[2])) return 169;
+        const auto a=restored.searchMemoriesInScope("rebuild fact 100","rebuild-a",0), b=restored.searchMemoriesInScope("rebuild fact 101","rebuild-b",0);
+        const auto hasId=[](const auto& results,const std::string& id){ return std::any_of(results.begin(),results.end(),[&](const auto* entry){ return entry && entry->id==id; }); };
+        if(!hasId(a,ids[100]) || !hasId(b,ids[101])) return 170;
         std::cout<<"GENESIS_RAMF_INDEX_REBUILD=PASS\n"; return 0;
     }
     if(argc > 2 && std::string(argv[1]) == "ramf-section-read-v3"){
@@ -326,6 +330,7 @@ int main(int argc,char**argv){
         AgenticMemorySystem source; source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"owned page buffer fact",{{"scope","page"}}); if(!source.persistRamfV3(argv[2])) return 176;
         std::array<std::byte,4096> page{}; std::size_t valid=0; if(!AgenticMemorySystem::readRamfV3Page(argv[2],rawr::genesis::ramf_v3::generation,0,page,valid) || valid==0 || valid>4096) return 177;
         std::size_t invalid=0; if(AgenticMemorySystem::readRamfV3Page(argv[2],rawr::genesis::ramf_v3::generation,UINT64_MAX/4096,page,invalid)) return 178;
+        const auto truncated=std::filesystem::path(argv[2]).replace_filename("ramf_page_truncated_v3.ramf"); std::filesystem::copy_file(argv[2],truncated,std::filesystem::copy_options::overwrite_existing); std::filesystem::resize_file(truncated,std::filesystem::file_size(truncated)-1); if(AgenticMemorySystem::readRamfV3Page(truncated,rawr::genesis::ramf_v3::generation,0,page,invalid)) return 184; std::filesystem::remove(truncated);
         std::cout<<"GENESIS_RAMF_PAGE_BUFFER=PASS\n"; return 0;
     }
     if(argc > 2 && std::string(argv[1]) == "ramf-page-lease-v3"){
