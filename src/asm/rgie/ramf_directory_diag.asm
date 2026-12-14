@@ -32,7 +32,24 @@ dg_stage4:
     jmp dg_ok
 dg_stage5:
     cmp r8d,5
+    je dg_single
+    cmp r8d,6
     jne dg_bad
+    xor r10d,r10d
+dg_walk:
+    cmp r10d,12
+    jae dg_ok
+    mov rax,r10
+    imul rax,48
+    add rax,40h
+    mov r9d,DWORD PTR [rcx+rax]
+    mov eax,r10d
+    inc eax
+    cmp r9d,eax
+    jne dg_bad
+    inc r10d
+    jmp dg_walk
+dg_single:
     mov rax,QWORD PTR [rcx+48h]
     mov r9,QWORD PTR [rcx+50h]
     add r9,rax

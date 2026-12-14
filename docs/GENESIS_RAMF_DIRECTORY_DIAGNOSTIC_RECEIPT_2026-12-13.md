@@ -25,3 +25,16 @@ RUNTIME_EXIT=0
 The diagnostic uses a valid 12-section-shaped v3 image and executes each stage
 in order. D07–D15 remain open; in particular, no sequential traversal or
 pairwise overlap implementation is included in this checkpoint.
+
+## D07 sequential traversal
+
+The fixture now populates all twelve descriptor IDs. The native diagnostic
+walks each 48-byte descriptor boundary and verifies the expected sequential
+IDs without dereferencing payload data.
+
+```text
+ML64/CL/LINK_EXIT=0
+RUNTIME_EXIT=0
+```
+
+D08–D15 remain open.
