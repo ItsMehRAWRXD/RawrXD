@@ -88,6 +88,14 @@ int main(int argc,char**argv){
         AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2]) || restored.getTotalMemories()!=20 || restored.searchMemoriesInScope("capacity fact","capacity").size()!=10) return 109;
         std::cout<<"GENESIS_DYNAMIC_RAMF_CAPACITY=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "tombstone-capacity-v3"){
+        AgenticMemorySystem source; std::vector<std::string> ids;
+        for(int i=0;i<20;++i) ids.push_back(source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"forgettable fact "+std::to_string(i),{{"scope","forget-capacity"}}));
+        for(int i=0;i<10;++i) source.forgetMemory(ids[i]);
+        if(!source.persistRamfV3(argv[2])) return 110;
+        AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2]) || restored.getTotalMemories()!=20 || restored.searchMemoriesInScope("forgettable fact","forget-capacity").size()!=10) return 111;
+        std::cout<<"GENESIS_DYNAMIC_TOMBSTONE_CAPACITY=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||
