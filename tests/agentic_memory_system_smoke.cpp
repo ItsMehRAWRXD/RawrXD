@@ -79,6 +79,17 @@ int main(int argc,char**argv){
         if(!restored.restoreRamfV3(argv[2]) || restored.searchMemoriesInScope("stable learned","compact").size()!=1 || restored.searchMemoriesInScope("stable learned","compact")[0]->accessCount!=5) return 79;
         std::cout<<"GENESIS_BOUNDED_COMPACTION=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "source-v3"){
+        AgenticMemorySystem source;
+        const std::string cpp="int add(int a, int b) { return a+b; }\nvoid boot() { }\n";
+        const std::string masm="Genesis_Init PROC\n ret\nGenesis_Init ENDP\n";
+        if(source.learnSourceSymbols(cpp,"C++","source")!=2 || source.learnSourceSymbols(masm,"MASM","source")!=1 ||
+           source.searchMemoriesInScope("C++ symbol add","source").size()!=1 || !source.persistRamfV3(argv[2])) return 80;
+        AgenticMemorySystem restored;
+        if(!restored.restoreRamfV3(argv[2]) || restored.searchMemoriesInScope("C++ symbol add","source").size()!=1 ||
+           restored.searchMemoriesInScope("MASM symbol Genesis_Init","source").size()!=1) return 81;
+        std::cout<<"GENESIS_SOURCE_SYMBOL_LEARNING=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "write-v3"){
         AgenticMemorySystem writer;
         const auto id=writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"native v3 independent fact",{{"project","RawrXD"}});

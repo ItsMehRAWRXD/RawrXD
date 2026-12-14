@@ -194,6 +194,19 @@ bool AgenticMemorySystem::reinforceMemory(const std::string& memoryId, float gai
     return true;
 }
 
+std::size_t AgenticMemorySystem::learnSourceSymbols(const std::string& source, const std::string& language, const std::string& scope)
+{
+    if (source.empty() || language.empty() || scope.empty()) return 0;
+    const std::regex cpp(R"((?:^|\n)\s*(?:[A-Za-z_][\w:<>,*&\s]*\s+)?([A-Za-z_]\w*)\s*\([^;\n]*\)\s*\{)");
+    const std::regex masm(R"((?:^|\n)\s*([A-Za-z_]\w*)\s+PROC(?:\s|$))", std::regex::icase);
+    const auto& pattern = (language == "MASM" || language == "masm") ? masm : cpp;
+    std::size_t count=0; for (std::sregex_iterator it(source.begin(), source.end(), pattern), end; it!=end; ++it) {
+        json metadata{{"scope",scope},{"language",language},{"symbol",(*it)[1].str()},{"source_hash",hashString(source)}};
+        storeMemory(MemoryType::Semantic, language + " symbol " + (*it)[1].str(), metadata); ++count;
+    }
+    return count;
+}
+
 // ===== MEMORY RETRIEVAL =====
 
 AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::string& memoryId)
