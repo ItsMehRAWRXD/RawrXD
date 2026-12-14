@@ -670,6 +670,14 @@ bool AgenticMemorySystem::persistRamfV3(const std::filesystem::path& path) const
         d[i].id=i+1; d[i].file_offset=640+i*64; d[i].byte_length=0;
     }
     auto idHash=[](const std::string& value) { std::uint64_t h=1469598103934665603ull; for(unsigned char c:value){h^=c;h*=1099511628211ull;} return h; };
+    std::unordered_set<std::string> scopeNames;
+    for (const auto& entry : m_memories) scopeNames.insert(entry.second->scopeId.empty()?"global":entry.second->scopeId);
+    if (scopeNames.size() > 12) return false;
+    d[6].file_offset=640; d[6].byte_length=scopeNames.size()*sizeof(ScopeRecord);
+    d[6].record_count=static_cast<std::uint32_t>(scopeNames.size()); d[6].record_stride=sizeof(ScopeRecord);
+    auto* scopes=reinterpret_cast<ScopeRecord*>(image.data()+d[6].file_offset);
+    std::size_t si=0; for(const auto& name:scopeNames){scopes[si].scope_id=idHash(name); scopes[si].project_id=0; ++si;}
+    d[6].section_crc64=RamfCrc64Xz(image.data()+d[6].file_offset,d[6].byte_length);
     d[8].file_offset=768; d[8].byte_length=m_memories.size()*sizeof(GenerationRecord);
     d[8].record_count=static_cast<std::uint32_t>(m_memories.size()); d[8].record_stride=sizeof(GenerationRecord);
     auto* generations=reinterpret_cast<GenerationRecord*>(image.data()+d[8].file_offset);
@@ -718,6 +726,10 @@ bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
     if (!bytes.empty()) std::memcpy(image.data(), bytes.data(), bytes.size());
     if(rawr::genesis::VerifyRamfV3(image.data(),image.size()) != rawr::genesis::RamfIntegrityStatus::ok)return false;
     const auto* d=reinterpret_cast<const rawr::genesis::ramf_v3::SectionDescriptor*>(image.data()+64);
+    const auto* scopes=reinterpret_cast<const rawr::genesis::ramf_v3::ScopeRecord*>(image.data()+d[6].file_offset);
+    std::unordered_set<std::uint64_t> scopeIds;
+    for(std::uint32_t i=0;i<d[6].record_count;++i)
+        if(scopes[i].scope_id==0 || !scopeIds.insert(scopes[i].scope_id).second) return false;
     const auto* generations=reinterpret_cast<const rawr::genesis::ramf_v3::GenerationRecord*>(image.data()+d[8].file_offset);
     std::unordered_set<std::uint64_t> generationIds;
     for(std::uint32_t i=0;i<d[8].record_count;++i){
