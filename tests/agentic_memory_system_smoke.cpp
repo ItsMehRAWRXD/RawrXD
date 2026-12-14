@@ -27,6 +27,17 @@ int main(int argc,char**argv){
         if(!restored.verifySourceProvenance(cpp,"relations","C++") || restored.verifySourceProvenance(cpp+"\n","relations","C++")) return 87;
         std::cout<<"GENESIS_SOURCE_RELATIONSHIP_LEARNING=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "corpus-v3"){
+        AgenticMemorySystem source;
+        const std::vector<std::pair<std::string,std::string>> files={
+            {"int add(int a,int b) { return a+b; }\n","C++"},
+            {"Genesis_Boot PROC\n call Genesis_Init\n ret\nGenesis_Boot ENDP\n","MASM"}};
+        if(source.learnSourceCorpus(files,"corpus")!=3 || !source.persistRamfV3(argv[2])) return 88;
+        AgenticMemorySystem restored;
+        if(!restored.restoreRamfV3(argv[2]) || restored.searchMemoriesInScope("C++ symbol add","corpus").size()!=1 ||
+           restored.searchMemoriesInScope("MASM call Genesis_Boot -> Genesis_Init","corpus").size()!=1) return 89;
+        std::cout<<"GENESIS_MULTI_FILE_CORPUS=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||

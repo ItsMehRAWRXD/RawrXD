@@ -253,6 +253,16 @@ bool AgenticMemorySystem::verifySourceProvenance(const std::string& source, cons
     return found;
 }
 
+std::size_t AgenticMemorySystem::learnSourceCorpus(const std::vector<std::pair<std::string, std::string>>& files, const std::string& scope)
+{
+    std::size_t learned=0;
+    for (const auto& file : files) {
+        learned += learnSourceSymbols(file.first, file.second, scope);
+        learned += learnSourceRelationships(file.first, file.second, scope);
+    }
+    return learned;
+}
+
 // ===== MEMORY RETRIEVAL =====
 
 AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::string& memoryId)
