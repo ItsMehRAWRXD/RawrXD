@@ -112,6 +112,7 @@ int main(int argc,char**argv){
         AgenticMemorySystem restored;
         if(!restored.restoreRamfV3(argv[2]) || restored.searchMemoriesInScope("C++ symbol add","source").size()!=1 ||
            restored.searchMemoriesInScope("MASM symbol Genesis_Init","source").size()!=1) return 81;
+        if(restored.searchMemoriesInScope("C++ symbol add","source")[0]->metadata.value("source_hash",std::string{}).size()!=64) return 86;
         std::cout<<"GENESIS_SOURCE_SYMBOL_LEARNING=PASS\n"; return 0;
     }
     if(argc > 2 && std::string(argv[1]) == "write-v3"){

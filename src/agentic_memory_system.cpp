@@ -201,7 +201,7 @@ std::size_t AgenticMemorySystem::learnSourceSymbols(const std::string& source, c
     const std::regex masm(R"((?:^|\n)\s*([A-Za-z_]\w*)\s+PROC(?:\s|$))", std::regex::icase);
     const auto& pattern = (language == "MASM" || language == "masm") ? masm : cpp;
     std::size_t count=0; for (std::sregex_iterator it(source.begin(), source.end(), pattern), end; it!=end; ++it) {
-        json metadata{{"scope",scope},{"language",language},{"symbol",(*it)[1].str()},{"source_hash",hashString(source)}};
+        json metadata{{"scope",scope},{"language",language},{"symbol",(*it)[1].str()},{"source_hash",rawr::genesis::RamfSha256(reinterpret_cast<const std::byte*>(source.data()),source.size())}};
         storeMemory(MemoryType::Semantic, language + " symbol " + (*it)[1].str(), metadata); ++count;
     }
     return count;
@@ -221,7 +221,7 @@ std::size_t AgenticMemorySystem::learnSourceRelationships(const std::string& sou
             const auto callee=(*c)[1].str();
             if (callee==caller || callee=="if" || callee=="for" || callee=="while" || callee=="return") continue;
             storeMemory(MemoryType::Semantic, language + " call " + caller + " -> " + callee,
-                        json{{"scope",scope},{"language",language},{"relation","calls"},{"caller",caller},{"callee",callee},{"source_hash",hashString(source)}});
+                        json{{"scope",scope},{"language",language},{"relation","calls"},{"caller",caller},{"callee",callee},{"source_hash",rawr::genesis::RamfSha256(reinterpret_cast<const std::byte*>(source.data()),source.size())}});
             ++count;
         }
     }
@@ -232,7 +232,7 @@ std::size_t AgenticMemorySystem::learnSourceRelationships(const std::string& sou
             for (std::sregex_iterator c(body.begin(), body.end(), masmCall), ce; c!=ce; ++c) {
                 const auto callee=(*c)[1].str();
                 storeMemory(MemoryType::Semantic, language + " call " + caller + " -> " + callee,
-                            json{{"scope",scope},{"language",language},{"relation","calls"},{"caller",caller},{"callee",callee},{"source_hash",hashString(source)}});
+                            json{{"scope",scope},{"language",language},{"relation","calls"},{"caller",caller},{"callee",callee},{"source_hash",rawr::genesis::RamfSha256(reinterpret_cast<const std::byte*>(source.data()),source.size())}});
                 ++count;
             }
         }
