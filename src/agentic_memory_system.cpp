@@ -999,15 +999,13 @@ bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
 {
     std::ifstream in(path,std::ios::binary); if(!in)return false;
     std::error_code fileError; const auto fileSize=std::filesystem::file_size(path,fileError); if(fileError || fileSize==0)return false;
-    std::vector<char> bytes(fileSize); constexpr std::size_t chunkSize=1u<<20;
+    std::vector<std::byte> image(fileSize); constexpr std::size_t chunkSize=1u<<20;
     for(std::size_t offset=0; offset<fileSize;){
         const auto chunk=std::min(chunkSize,fileSize-offset);
-        in.read(bytes.data()+offset,static_cast<std::streamsize>(chunk));
+        in.read(reinterpret_cast<char*>(image.data()+offset),static_cast<std::streamsize>(chunk));
         if(!in || static_cast<std::size_t>(in.gcount())!=chunk)return false;
         offset+=chunk;
     }
-    std::vector<std::byte> image(bytes.size());
-    if (!bytes.empty()) std::memcpy(image.data(), bytes.data(), bytes.size());
     if(rawr::genesis::VerifyRamfV3(image.data(),image.size()) != rawr::genesis::RamfIntegrityStatus::ok)return false;
     const auto* d=reinterpret_cast<const rawr::genesis::ramf_v3::SectionDescriptor*>(image.data()+64);
     const auto* scopes=reinterpret_cast<const rawr::genesis::ramf_v3::ScopeRecord*>(image.data()+d[6].file_offset);
