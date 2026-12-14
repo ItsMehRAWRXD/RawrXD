@@ -172,7 +172,7 @@ std::string AgenticMemorySystem::storeMemory(
     memory->isPinned = false;
 
     m_memories[memoryId] = std::move(memory);
-    for (const auto& token : indexTokens(content)) m_keywordIndex[token].insert(memoryId);
+    for (const auto& token : indexTokens(content)) { m_keywordIndex[token].insert(memoryId); m_scopeKeywordIndex[m_memories[memoryId]->scopeId][token].insert(memoryId); }
     m_totalStored++;
 
     return memoryId;
@@ -182,8 +182,9 @@ void AgenticMemorySystem::updateMemory(const std::string& memoryId, const std::s
 {
     auto it = m_memories.find(memoryId);
     if (it != m_memories.end()) {
+        for (const auto& token : indexTokens(it->second->content)) { auto gi=m_keywordIndex.find(token); if(gi!=m_keywordIndex.end()) { gi->second.erase(memoryId); if(gi->second.empty()) m_keywordIndex.erase(gi); } auto& scoped=m_scopeKeywordIndex[it->second->scopeId]; auto si=scoped.find(token); if(si!=scoped.end()) { si->second.erase(memoryId); if(si->second.empty()) scoped.erase(si); } }
         it->second->content = content;
-        for (const auto& token : indexTokens(content)) m_keywordIndex[token].insert(memoryId);
+        for (const auto& token : indexTokens(content)) { m_keywordIndex[token].insert(memoryId); m_scopeKeywordIndex[it->second->scopeId][token].insert(memoryId); }
     }
 }
 
@@ -377,9 +378,11 @@ AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::stri
 void AgenticMemorySystem::rebuildDerivedIndexes()
 {
     m_keywordIndex.clear();
+    m_scopeKeywordIndex.clear();
     m_supersededIds.clear();
     for (const auto& item : m_memories) {
         for (const auto& token : indexTokens(item.second->content)) m_keywordIndex[token].insert(item.first);
+        for (const auto& token : indexTokens(item.second->content)) m_scopeKeywordIndex[item.second->scopeId][token].insert(item.first);
         if (!item.second->supersedesId.empty()) m_supersededIds.insert(item.second->supersedesId);
     }
 }
@@ -419,7 +422,8 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
     std::vector<MemoryEntry*> results;
 
     std::unordered_set<std::string> candidates;
-    for (const auto& token : indexTokens(query)) { const auto it=m_keywordIndex.find(token); if(it!=m_keywordIndex.end()) candidates.insert(it->second.begin(),it->second.end()); }
+    const auto scopeIt = m_scopeKeywordIndex.find(scope);
+    if (scopeIt != m_scopeKeywordIndex.end()) for (const auto& token : indexTokens(query)) { const auto it=scopeIt->second.find(token); if(it!=scopeIt->second.end()) candidates.insert(it->second.begin(),it->second.end()); }
     const auto consider = [&](const std::string& id) {
         const auto it = m_memories.find(id);
         if (it == m_memories.end()) return;

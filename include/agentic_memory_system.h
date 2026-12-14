@@ -216,6 +216,7 @@ private:
     // Memory stores
     std::unordered_map<std::string, std::unique_ptr<MemoryEntry>> m_memories;
     std::unordered_map<std::string, std::unordered_set<std::string>> m_keywordIndex;
+        std::unordered_map<std::string, std::unordered_map<std::string, std::unordered_set<std::string>>> m_scopeKeywordIndex;
         std::unordered_set<std::string> m_supersededIds;
         void rebuildDerivedIndexes();
     std::unordered_map<std::string, std::unique_ptr<Experience>> m_experiences;
