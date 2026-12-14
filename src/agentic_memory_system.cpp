@@ -200,8 +200,10 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
 {
     std::vector<MemoryEntry*> results;
 
+    std::unordered_set<std::string> superseded;
+    for (const auto& pair : m_memories) if (!pair.second->supersedesId.empty()) superseded.insert(pair.second->supersedesId);
     for (auto& pair : m_memories) {
-        if (!pair.second->tombstoned && containsCI(pair.second->content, query)) {
+        if (!pair.second->tombstoned && superseded.find(pair.second->id)==superseded.end() && containsCI(pair.second->content, query)) {
             results.push_back(pair.second.get());
         }
     }
@@ -223,8 +225,10 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
     const std::string& query, const std::string& scope, int limit)
 {
     std::vector<MemoryEntry*> results;
+    std::unordered_set<std::string> superseded;
+    for (const auto& pair : m_memories) if (!pair.second->supersedesId.empty()) superseded.insert(pair.second->supersedesId);
     for (auto& pair : m_memories)
-        if (!pair.second->tombstoned && pair.second->scopeId == scope && containsCI(pair.second->content, query))
+        if (!pair.second->tombstoned && superseded.find(pair.second->id)==superseded.end() && pair.second->scopeId == scope && containsCI(pair.second->content, query))
             results.push_back(pair.second.get());
     std::sort(results.begin(), results.end(), [](MemoryEntry* a, MemoryEntry* b){ return a->relevanceScore > b->relevanceScore; });
     if (limit > 0 && static_cast<int>(results.size()) > limit) results.resize(limit);
@@ -772,6 +776,7 @@ bool AgenticMemorySystem::importMemories(const std::string& jsonData)
 
     std::unordered_set<std::string> ids;
     std::vector<std::pair<std::string,std::string>> supersessions;
+    std::unordered_map<std::string,std::string> recordScopes;
     for (const auto& item : doc) {
         const auto requestedId = item.value("id", std::string{});
         if (!requestedId.empty() && !ids.insert(requestedId).second) return false;
@@ -795,6 +800,7 @@ bool AgenticMemorySystem::importMemories(const std::string& jsonData)
         restored->tombstoned = item.value("tombstoned", false);
         if (restored->scopeId.empty() || restored->generation == 0) return false;
         if (!restored->supersedesId.empty()) supersessions.emplace_back(restored->id, restored->supersedesId);
+        recordScopes[restored->id]=restored->scopeId;
         const auto stamp = item.value("timestamp", std::string{});
         if (!stamp.empty()) {
             std::tm tm{}; std::istringstream ts(stamp);
@@ -815,7 +821,7 @@ bool AgenticMemorySystem::importMemories(const std::string& jsonData)
     }
 
     for (const auto& edge : supersessions) {
-        if (ids.find(edge.second) == ids.end() || edge.first == edge.second) return false;
+        if (ids.find(edge.second) == ids.end() || edge.first == edge.second || recordScopes[edge.first] != recordScopes[edge.second]) return false;
         auto it = edge.second;
         for (std::size_t hops = 0; hops <= supersessions.size(); ++hops) {
             if (it == edge.first) return false;
