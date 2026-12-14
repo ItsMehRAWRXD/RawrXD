@@ -285,6 +285,17 @@ std::vector<std::string> AgenticMemorySystem::findSourceCallers(const std::strin
     return callers;
 }
 
+std::vector<std::string> AgenticMemorySystem::findSourceCallees(const std::string& caller, const std::string& scope) const
+{
+    std::vector<std::string> callees;
+    for (const auto& item : m_memories) {
+        const auto& entry=*item.second;
+        if (entry.tombstoned || entry.scopeId!=scope || entry.metadata.value("relation",std::string{})!="calls") continue;
+        if (entry.metadata.value("caller",std::string{})==caller) callees.push_back(entry.metadata.value("callee",std::string{}));
+    }
+    return callees;
+}
+
 // ===== MEMORY RETRIEVAL =====
 
 AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::string& memoryId)

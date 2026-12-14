@@ -101,6 +101,7 @@ public:
     std::size_t learnSourceCorpus(const std::vector<std::pair<std::string, std::string>>& files, const std::string& scope = "global");
     std::string explainSourceRelationship(const std::string& caller, const std::string& callee, const std::string& scope) const;
     std::vector<std::string> findSourceCallers(const std::string& callee, const std::string& scope) const;
+    std::vector<std::string> findSourceCallees(const std::string& caller, const std::string& scope) const;
     
     // ===== MEMORY RETRIEVAL =====
     MemoryEntry* getMemory(const std::string& memoryId);
