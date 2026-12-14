@@ -296,6 +296,10 @@ int main(int argc,char**argv){
         }
         const auto scoped=source.searchMemoriesInScope("parity","parity-a",0), scopedExhaustive=source.searchMemoriesInScopeExhaustive("parity","parity-a",0);
         if(scoped.size()!=scopedExhaustive.size()) return 161;
+        const auto global=source.searchMemories("parity",0), scopeB=source.searchMemoriesInScope("parity","parity-b",0);
+        if(global.size()!=2 || scoped.size()!=1 || scopeB.size()!=1 || global[0]->scopeId==global[1]->scopeId) return 165;
+        source.updateMemory(replacement,"parity yellow updated");
+        if(!source.searchMemories("yellow updated",0).size() || !source.searchMemories("green correction",0).empty()) return 166;
         if(!source.persistRamfV3(argv[2])) return 162;
         AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2])) return 163;
         if(restored.searchMemories("parity",0).size()!=restored.searchMemoriesExhaustive("parity",0).size()) return 164;
