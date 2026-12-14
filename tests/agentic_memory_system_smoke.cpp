@@ -14,6 +14,15 @@ int main(int argc,char**argv){
            writer.learnSourceSymbols("Genesis_Init PROC\n ret\nGenesis_Init ENDP\n","MASM","cold-source") != 1 || !writer.persistRamfV3(argv[2])) return 82;
         std::cout<<"GENESIS_SOURCE_WRITER=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "relationship-v3"){
+        AgenticMemorySystem source;
+        const std::string cpp="int add(int a,int b) { return a+b; }\nint boot() { add(1,2); return 0; }\n";
+        if(source.learnSourceSymbols(cpp,"C++","relations")!=2 || source.learnSourceRelationships(cpp,"C++","relations")!=1 ||
+           source.searchMemoriesInScope("C++ call boot -> add","relations").size()!=1 || !source.persistRamfV3(argv[2])) return 84;
+        AgenticMemorySystem restored;
+        if(!restored.restoreRamfV3(argv[2]) || restored.searchMemoriesInScope("C++ call boot -> add","relations").size()!=1) return 85;
+        std::cout<<"GENESIS_SOURCE_RELATIONSHIP_LEARNING=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||

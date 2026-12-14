@@ -207,6 +207,25 @@ std::size_t AgenticMemorySystem::learnSourceSymbols(const std::string& source, c
     return count;
 }
 
+std::size_t AgenticMemorySystem::learnSourceRelationships(const std::string& source, const std::string& language, const std::string& scope)
+{
+    if (source.empty() || language.empty() || scope.empty()) return 0;
+    const std::regex cpp(R"((?:^|\n)\s*(?:[A-Za-z_][\w:<>,*&\s]*\s+)?([A-Za-z_]\w*)\s*\([^;\n]*\)\s*\{([^}]*)\})");
+    const std::regex call(R"(\b([A-Za-z_]\w*)\s*\()", std::regex::icase);
+    std::size_t count=0;
+    for (std::sregex_iterator it(source.begin(), source.end(), cpp), end; it!=end; ++it) {
+        const auto caller=(*it)[1].str(); const auto body=(*it)[2].str();
+        for (std::sregex_iterator c(body.begin(), body.end(), call), ce; c!=ce; ++c) {
+            const auto callee=(*c)[1].str();
+            if (callee==caller || callee=="if" || callee=="for" || callee=="while" || callee=="return") continue;
+            storeMemory(MemoryType::Semantic, language + " call " + caller + " -> " + callee,
+                        json{{"scope",scope},{"language",language},{"relation","calls"},{"caller",caller},{"callee",callee},{"source_hash",hashString(source)}});
+            ++count;
+        }
+    }
+    return count;
+}
+
 // ===== MEMORY RETRIEVAL =====
 
 AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::string& memoryId)
