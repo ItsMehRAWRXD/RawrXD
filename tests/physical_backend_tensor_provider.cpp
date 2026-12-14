@@ -41,6 +41,15 @@ int main(int argc, char** argv) {
                "physical backend read succeeds")) return 1;
     if (!check(actual == expected, "physical read matches canonical decode")) return 1;
 
+    RawrXD::Deep2::PhysicalBackendTensorProvider provider(backend);
+    RawrXD::Deep2::TensorLocation location{0, 0, 64};
+    std::vector<uint8_t> provided(64);
+    if (!check(provider.read(location, 0, provided.data(), provided.size()),
+               "production tensor provider delegates to physical backend")) return 1;
+    if (!check(provided == expected, "provider bytes match canonical decode")) return 1;
+    if (!check(!provider.read(location, 63, provided.data(), 2),
+               "provider rejects tensor-relative overflow")) return 1;
+
     // A single-package backend has one logical shard. Foreign shard IDs must
     // fail closed rather than aliasing shard zero.
     if (!check(!backend.Read(1, 0, actual.size(), actual.data()),

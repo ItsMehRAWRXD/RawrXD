@@ -22,6 +22,7 @@
 #include <string>
 #include <vector>
 #include <limits>
+#include "../vwa/VwaPhysical.hpp"
 
 namespace RawrXD {
 namespace Deep2 {
@@ -277,6 +278,45 @@ private:
     }
 
     std::vector<std::string> paths_;
+    TensorProviderCaps caps_{};
+};
+
+// PhysicalBackendTensorProvider — production bridge from the canonical VWA
+// physical backend to the ModelGenie provider contract.  The backend remains
+// the owner of package decoding and physical residency; this adapter only
+// translates a tensor-relative range into the backend's logical address space.
+class PhysicalBackendTensorProvider final : public TensorProvider {
+public:
+    explicit PhysicalBackendTensorProvider(::Deep2::vwa::IPhysicalBackend& backend)
+        : backend_(backend) {
+        caps_.positionalRead = true;
+        caps_.zeroCopyLease = false;
+        caps_.concurrentReaders = true;
+        caps_.boundedScratch = true;
+    }
+
+    bool read(const TensorLocation& location, uint64_t relativeOffset,
+              void* destination, size_t bytes) noexcept override {
+        if (!destination || bytes == 0 || relativeOffset > location.bytes ||
+            static_cast<uint64_t>(bytes) > location.bytes - relativeOffset)
+            return false;
+        uint64_t absolute = 0;
+        if (!rangeAdd(location.offset, relativeOffset, absolute)) return false;
+        uint64_t end = 0;
+        if (!rangeAdd(absolute, static_cast<uint64_t>(bytes), end)) return false;
+        return backend_.Read(location.shard, absolute,
+                             static_cast<uint64_t>(bytes), destination);
+    }
+
+    uint64_t size(const TensorLocation& location) const noexcept override {
+        return location.bytes;
+    }
+
+    const TensorProviderCaps& caps() const noexcept override { return caps_; }
+    const char* name() const noexcept override { return "physical-backend"; }
+
+private:
+    ::Deep2::vwa::IPhysicalBackend& backend_;
     TensorProviderCaps caps_{};
 };
 
