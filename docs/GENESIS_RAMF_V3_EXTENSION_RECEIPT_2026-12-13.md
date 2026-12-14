@@ -42,11 +42,32 @@ all record sizes.
 
 The matching MASM declaration file is now
 `src/asm/rgie/ramf_v3.inc`; it contains native `.ERRNZ` size guards and the
-same field order. `ml64.exe` was not available in this environment, so native
-assembly and runtime image generation remain unverified.
+same field order. Native assembly was initially unavailable on `PATH`; the
+toolchain was subsequently recovered through Visual Studio discovery.
 
 The declarations now use `STRUCT 1` to match the packed C++ wire ABI. Header
 offset guards cover directory, size, checksum, payload and reserved fields;
 the C++ view has corresponding `offsetof` assertions. C++ layout verification
 returned exit 0. `ml64.exe`, `link.exe` and `cl.exe` were not found, so no
 native assembly result is claimed.
+
+## Native assembler recovery
+
+Visual Studio Build Tools were found through `vswhere`:
+
+```text
+C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools
+MSVC 14.44.35207
+```
+
+After initializing `vcvars64.bat`, the real MASM layout probe assembled
+successfully:
+
+```text
+ml64.exe /nologo /c /Fo ramf-v3-layout-probe.obj ramf_v3_layout_probe.asm
+ML64_EXIT=0
+OBJECT_SIZE=456 bytes
+```
+
+This closes native declaration assembly/layout acceptance only. It does not
+yet certify a RAMF v3 image writer, reader or production runtime.
