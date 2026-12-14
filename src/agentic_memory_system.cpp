@@ -274,6 +274,17 @@ std::string AgenticMemorySystem::explainSourceRelationship(const std::string& ca
     return "I don't have enough source evidence to determine that.";
 }
 
+std::vector<std::string> AgenticMemorySystem::findSourceCallers(const std::string& callee, const std::string& scope) const
+{
+    std::vector<std::string> callers;
+    for (const auto& item : m_memories) {
+        const auto& entry=*item.second;
+        if (entry.tombstoned || entry.scopeId!=scope || entry.metadata.value("relation",std::string{})!="calls") continue;
+        if (entry.metadata.value("callee",std::string{})==callee) callers.push_back(entry.metadata.value("caller",std::string{}));
+    }
+    return callers;
+}
+
 // ===== MEMORY RETRIEVAL =====
 
 AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::string& memoryId)
