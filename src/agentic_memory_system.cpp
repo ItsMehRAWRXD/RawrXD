@@ -1165,7 +1165,7 @@ bool AgenticMemorySystem::readRamfV3Page(const std::filesystem::path& path, std:
 
 bool AgenticMemorySystem::acquireRamfV3PageLease(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t pageIndex, RamfPageLease& lease)
 {
-    auto bytes=std::make_shared<std::array<std::byte,4096>>(); std::size_t valid=0; if(!readRamfV3Page(path,sectionId,pageIndex,*bytes,valid)) { lease={}; return false; } lease.bytes=std::move(bytes); lease.validBytes=valid; return true;
+    auto bytes=std::make_shared<std::array<std::byte,4096>>(); std::size_t valid=0; if(!readRamfV3Page(path,sectionId,pageIndex,*bytes,valid) || valid==0) { lease={}; return false; } std::shared_ptr<const std::array<std::byte,4096>> immutable=std::move(bytes); lease.bytes=std::move(immutable); lease.validBytes=valid; return true;
 }
 
 bool AgenticMemorySystem::importMemories(const std::string& jsonData)

@@ -16,7 +16,7 @@
 using json = nlohmann::json;
 
 struct RamfPageLease {
-    std::shared_ptr<std::array<std::byte, 4096>> bytes;
+    std::shared_ptr<const std::array<std::byte, 4096>> bytes;
     std::size_t validBytes = 0;
     bool valid() const { return bytes != nullptr; }
     std::size_t useCount() const { return bytes ? bytes.use_count() : 0; }

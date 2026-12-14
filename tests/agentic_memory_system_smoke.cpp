@@ -332,7 +332,7 @@ int main(int argc,char**argv){
         AgenticMemorySystem source; source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"leased page fact",{{"scope","lease"}}); if(!source.persistRamfV3(argv[2])) return 179;
         RamfPageLease first; if(!AgenticMemorySystem::acquireRamfV3PageLease(argv[2],rawr::genesis::ramf_v3::generation,0,first) || !first.valid() || first.useCount()!=1) return 180;
         { auto second=first; if(second.useCount()!=2 || second.validBytes!=first.validBytes) return 181; }
-        if(first.useCount()!=1) return 182; first={}; std::cout<<"GENESIS_RAMF_PAGE_LEASE=PASS\n"; return 0;
+        if(first.useCount()!=1) return 182; first={}; RamfPageLease rejected; if(AgenticMemorySystem::acquireRamfV3PageLease(argv[2],rawr::genesis::ramf_v3::generation,UINT64_MAX/4096,rejected) || rejected.valid()) return 183; std::cout<<"GENESIS_RAMF_PAGE_LEASE=PASS\n"; return 0;
     }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
