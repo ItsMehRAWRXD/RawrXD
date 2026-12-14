@@ -66,6 +66,19 @@ RUNTIME_EXIT=0
 
 D11–D15 remain open.
 
+## D11–D12 alignment and first overlap
+
+The diagnostic now checks all twelve descriptor offsets for 64-byte alignment
+and compares two nonempty half-open ranges. The harness rejects a deliberately
+misaligned second section and accepts the deliberate overlap classification.
+
+```text
+ML64/CL/LINK_EXIT=0
+RUNTIME_EXIT=0
+```
+
+D13–D15 remain open.
+
 ## Counter and zero-ID correction
 
 The D07 counter initialization now occurs at the `dg_walk` entry label, with

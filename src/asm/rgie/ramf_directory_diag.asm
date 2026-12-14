@@ -41,7 +41,39 @@ dg_stage5:
     cmp r8d,8
     je dg_unique_entry
     cmp r8d,9
+    je dg_geometry_entry
+    cmp r8d,10
+    je dg_alignment_stage
+    cmp r8d,11
+    je dg_overlap_stage
     jne dg_bad
+dg_alignment_stage:
+    xor r10d,r10d
+dg_alignment_loop:
+    cmp r10d,12
+    jae dg_ok
+    mov rax,r10
+    imul rax,48
+    add rax,40h
+    test QWORD PTR [r9+rax+8],3Fh
+    jnz dg_bad
+    inc r10d
+    jmp dg_alignment_loop
+dg_overlap_stage:
+    mov rax,QWORD PTR [rcx+48h]
+    mov r10,QWORD PTR [rcx+50h]
+    add r10,rax
+    jc dg_bad
+    mov r11,QWORD PTR [rcx+78h]
+    mov r12,QWORD PTR [rcx+80h]
+    add r12,r11
+    jc dg_bad
+    cmp rax,r12
+    jae dg_bad
+    cmp r11,r10
+    jae dg_bad
+    jmp dg_ok
+dg_geometry_entry:
     xor r10d,r10d
 dg_geometry:
     cmp r10d,12
