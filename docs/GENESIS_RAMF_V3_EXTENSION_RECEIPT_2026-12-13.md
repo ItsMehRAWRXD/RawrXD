@@ -106,3 +106,21 @@ RUNTIME_EXIT=0
 The runtime harness covered valid v2 and v3 images, truncation, bad magic,
 null input and an unsupported version. Header, directory and payload
 validation remain separate milestones.
+
+## V306 header validation
+
+`ramf_validate.asm` now validates the common 64-byte header before any live
+state mutation. It performs version-specific v2/v3 checks for magic, minimum
+image size, section geometry, total size and 64-byte payload alignment, with
+explicit error results for malformed input.
+
+Native acceptance:
+
+```text
+ML64/CL/LINK_EXIT=0
+RUNTIME_EXIT=0
+```
+
+The harness covered valid v2 and v3 headers, truncation, bad magic,
+unsupported version, invalid section count and misaligned v3 payload origin.
+Directory overlap and per-section integrity remain open.
