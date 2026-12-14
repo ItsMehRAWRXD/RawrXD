@@ -1,0 +1,34 @@
+Native IDE CPU-safe executable completion receipt
+Date: 2026-12-14
+Source/build baseline: 17318bfadeabf5faedba0e036783d6803597639f
+
+Release target compilation: 10/10 PASS
+CTest execution: 10/10 PASS, EXIT 0, 1.44 seconds
+
+Targets
+  reap_streaming_budget_regression
+  reap_writer_budget_regression
+  rawr-reap-scalar-q4-layout-test
+  rawr-reap-scalar-rmsnorm-test
+  rawr-reap-scalar-softmax-test
+  rawr-reap-scalar-silu-test
+  rawr-reap-scalar-attention-test
+  rawr-reap-scalar-fp16-test
+  tts_engine_test
+  stt_engine_test
+
+Executable SHA-256
+  CA0DF24AD174F1BEBDAAA165E0AFE3723C1FC2F9A4FC72FBA71855AB9E250206 reap_streaming_budget_regression.exe
+  D3272093CD7F50DFF53CE0FE05752D90241B80F8A725F8BCF3CA5CA9A842AA64 reap_writer_budget_regression.exe
+  E07B496112686869A0DDE963E5E85E7B4CCA45286F8A0FDEB0AC55568B469464 rawr-reap-scalar-q4-layout-test.exe
+  0F5FAF4C8D04D1658699873F339129C974453A8EE7B71073CD1915A280960A11 rawr-reap-scalar-rmsnorm-test.exe
+  0473D64B0F294ECFC23BA8780A5F0E093043F2533EA9D562048962738A8F42D2 rawr-reap-scalar-softmax-test.exe
+  4D2A7523E4FA7C62892B2F0EA4A09A15EC39CAE152879C80FAE1788995DD8A2A rawr-reap-scalar-silu-test.exe
+  7AF32B2E7D5C01448E84BFA432E92F7C462EFFEB4262039D195F79C780FFE63D rawr-reap-scalar-attention-test.exe
+  659A631F9B56F0988EFB9AFD98701994C653E51922A57340A854059EC0BEE1EB rawr-reap-scalar-fp16-test.exe
+  A0B5686F26CA5F4E84E5DE5CC3CB680913FCB29E04DFE46B3232D71175440056 tts_engine_test.exe
+  4F6A703C5AAA9C09DA5EEFD577ECF64E386AE390E7F2F776AE7B0D30C6AA6D98 stt_engine_test.exe
+
+Boundary
+  This batch certifies only the listed CPU-safe targets. Full CTest, GPU
+  execution, and integrated production certification remain open.
