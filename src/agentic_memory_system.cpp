@@ -973,7 +973,16 @@ bool AgenticMemorySystem::persistRamfV3(const std::filesystem::path& path) const
         rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc,image.data()+44,image.size()-44)) return false;
     h->file_crc64=rawr::genesis::Genesis_RamfCrc64StreamFinal(&crc);
     const auto temporary=path.string()+".tmp";
-    { std::ofstream out(temporary,std::ios::binary|std::ios::trunc); if(!out)return false; out.write(reinterpret_cast<const char*>(image.data()), image.size()); out.flush(); if(!out)return false; }
+    { std::ofstream out(temporary,std::ios::binary|std::ios::trunc); if(!out)return false;
+      constexpr std::size_t chunkSize=1u<<20;
+      for(std::size_t offset=0; offset<image.size();){
+          const auto remaining=image.size()-offset;
+          const auto chunk=std::min(chunkSize,remaining);
+          out.write(reinterpret_cast<const char*>(image.data()+offset),static_cast<std::streamsize>(chunk));
+          if(!out)return false;
+          offset+=chunk;
+      }
+      out.flush(); if(!out)return false; }
 #ifdef _WIN32
     const auto source=std::filesystem::path(temporary).wstring();
     const auto target=path.wstring();
