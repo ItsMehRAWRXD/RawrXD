@@ -315,6 +315,16 @@ std::vector<std::string> AgenticMemorySystem::findReachableSourceSymbols(const s
     return result;
 }
 
+std::string AgenticMemorySystem::explainSourcePath(const std::string& caller, const std::string& callee, const std::string& scope, int maxDepth) const
+{
+    if (caller.empty() || callee.empty() || maxDepth <= 0) return "I don't have enough source evidence to determine that.";
+    std::unordered_map<std::string,std::vector<std::string>> edges;
+    for (const auto& item : m_memories) { const auto& e=*item.second; if (!e.tombstoned && e.scopeId==scope && e.metadata.value("relation",std::string{})=="calls") edges[e.metadata.value("caller",std::string{})].push_back(e.metadata.value("callee",std::string{})); }
+    std::deque<std::vector<std::string>> paths; paths.push_back({caller});
+    while (!paths.empty()) { auto path=paths.front(); paths.pop_front(); if (path.back()==callee) { std::string out=path.front(); for (std::size_t i=1;i<path.size();++i) out += " -> " + path[i]; return out; } if (static_cast<int>(path.size())-1>=maxDepth) continue; for (const auto& next:edges[path.back()]) if (std::find(path.begin(),path.end(),next)==path.end()) { auto extended=path; extended.push_back(next); paths.push_back(std::move(extended)); } }
+    return "I don't have enough source evidence to determine that.";
+}
+
 // ===== MEMORY RETRIEVAL =====
 
 AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::string& memoryId)

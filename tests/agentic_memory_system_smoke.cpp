@@ -61,6 +61,7 @@ int main(int argc,char**argv){
         const auto direct=restored.findReachableSourceSymbols("alpha","depth",1);
         const auto transitive=restored.findReachableSourceSymbols("alpha","depth",2);
         if(direct.size()!=1 || direct[0]!="beta" || transitive.size()!=2) return 99;
+        if(restored.explainSourcePath("alpha","gamma","depth",2)!="alpha -> beta -> gamma" || restored.explainSourcePath("alpha","gamma","depth",1)!="I don't have enough source evidence to determine that.") return 100;
         std::cout<<"GENESIS_DEPTH_BOUNDED_REASONING=PASS\n"; return 0;
     }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
