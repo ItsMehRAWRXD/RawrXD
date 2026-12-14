@@ -203,6 +203,8 @@ public:
     static bool readRamfV3Section(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t offset, std::size_t length, std::vector<std::byte>& out);
     static bool readRamfV3Page(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t pageIndex, std::array<std::byte, 4096>& out, std::size_t& validBytes);
     static bool acquireRamfV3PageLease(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t pageIndex, RamfPageLease& lease);
+    static void setRamfV3PageCacheBudget(std::size_t bytes);
+    static std::size_t ramfV3ResidentPageBytes();
     
     // ===== CONFIGURATION =====
     void setRetentionPolicy(int maxMemories);

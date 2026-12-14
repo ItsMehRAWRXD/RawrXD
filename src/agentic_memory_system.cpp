@@ -16,6 +16,7 @@
 #include <array>
 #include <cstring>
 #include <atomic>
+#include <mutex>
 #include <unordered_set>
 #include <regex>
 #ifdef _WIN32
@@ -28,6 +29,16 @@ namespace {
 std::atomic<int> g_ramf_v3_failure_after{-1};
 std::atomic<std::size_t> g_ramf_v3_max_image_bytes{0};
 std::atomic<std::size_t> g_ramf_v3_max_resident_bytes{0};
+std::mutex g_ramf_page_registry_mutex;
+std::unordered_map<std::string, std::weak_ptr<const std::array<std::byte, 4096>>> g_ramf_page_registry;
+std::size_t g_ramf_page_registry_bytes = 0;
+std::size_t g_ramf_page_registry_budget = 0;
+
+std::string ramfPageKey(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t pageIndex) {
+    std::error_code ec;
+    const auto canonical = std::filesystem::weakly_canonical(path, ec);
+    return (ec ? path.lexically_normal() : canonical).string() + ":" + std::to_string(sectionId) + ":" + std::to_string(pageIndex);
+}
 
 // Simple UUID v4 generator
 std::string generateUuid() {
@@ -1170,7 +1181,45 @@ bool AgenticMemorySystem::readRamfV3Page(const std::filesystem::path& path, std:
 
 bool AgenticMemorySystem::acquireRamfV3PageLease(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t pageIndex, RamfPageLease& lease)
 {
-    auto bytes=std::make_shared<std::array<std::byte,4096>>(); std::size_t valid=0; if(!readRamfV3Page(path,sectionId,pageIndex,*bytes,valid) || valid==0) { lease={}; return false; } std::shared_ptr<const std::array<std::byte,4096>> immutable=std::move(bytes); lease.bytes=std::move(immutable); lease.validBytes=valid; return true;
+    lease = {};
+    const auto key = ramfPageKey(path, sectionId, pageIndex);
+    std::lock_guard lock(g_ramf_page_registry_mutex);
+    if (const auto it = g_ramf_page_registry.find(key); it != g_ramf_page_registry.end()) {
+        if (auto cached = it->second.lock()) {
+            lease.bytes = std::move(cached);
+            std::array<std::byte, 4096> probe{}; std::size_t valid = 0;
+            if (!readRamfV3Page(path, sectionId, pageIndex, probe, valid) || valid == 0) { lease = {}; return false; }
+            lease.validBytes = valid;
+            return true;
+        }
+        g_ramf_page_registry.erase(it);
+    }
+    if (g_ramf_page_registry_budget != 0 && g_ramf_page_registry_bytes + 4096 > g_ramf_page_registry_budget) return false;
+    auto mutableBytes = std::unique_ptr<std::array<std::byte, 4096>>(new std::array<std::byte, 4096>);
+    std::size_t valid = 0;
+    if (!readRamfV3Page(path, sectionId, pageIndex, *mutableBytes, valid) || valid == 0) return false;
+    auto* raw = mutableBytes.release();
+    const std::shared_ptr<const std::array<std::byte, 4096>> immutable(raw, [](const auto* p) {
+        { std::lock_guard guard(g_ramf_page_registry_mutex); if (g_ramf_page_registry_bytes >= 4096) g_ramf_page_registry_bytes -= 4096; }
+        delete p;
+    });
+    g_ramf_page_registry_bytes += 4096;
+    g_ramf_page_registry[key] = immutable;
+    lease.bytes = immutable;
+    lease.validBytes = valid;
+    return true;
+}
+
+void AgenticMemorySystem::setRamfV3PageCacheBudget(std::size_t bytes)
+{
+    std::lock_guard lock(g_ramf_page_registry_mutex);
+    g_ramf_page_registry_budget = bytes;
+}
+
+std::size_t AgenticMemorySystem::ramfV3ResidentPageBytes()
+{
+    std::lock_guard lock(g_ramf_page_registry_mutex);
+    return g_ramf_page_registry_bytes;
 }
 
 bool AgenticMemorySystem::importMemories(const std::string& jsonData)
