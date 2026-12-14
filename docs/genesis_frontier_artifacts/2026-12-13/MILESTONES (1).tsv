@@ -1,0 +1,36 @@
+ID	Provisional capability (original titles unverified)	Candidate status	Evidence / remaining work
+FG076	Explicit calculation request	Reference tested	Calc ID and operands; production request ABI open
+FG077	User approval boundary	Reference tested	Denied request preserves budget; identity/authentication open
+FG078	Operation allowlist	Reference tested	Four arithmetic operations only
+FG079	Operation input validation	Reference tested	Invalid opcode and zero ID reject
+FG080	Execution resource accounting	Native kernel tested	Genesis_FgCharge; production global accounting open
+FG081	Checked internal execution	Inherited native tested	Genesis_FgCheckedOp; only arithmetic
+FG082	Failure and overflow handling	Reference tested	No value published on overflow
+FG083	Duplicate request rejection	Reference tested	Session-local IDs; durable replay protection open
+FG084	Bounded request history	Reference tested	256 IDs; session only
+FG085	Structured execution receipts	Reference tested	Status/result/remaining budget; provenance binding open
+FG086	External integration contract	Open	No external tool dispatch implemented; review separately
+FG087	Bounded learning input	Reference tested	32 integer tokens, 4096 maximum batch
+FG088	Streaming corpus learning	Partial	Explicit batches; tokenizer and cross-batch context open
+FG089	Incremental association learning	Reference tested	32x32 transition counts
+FG090	Overflow-safe reinforcement	Native kernel tested	Genesis_FgSatAdd32
+FG091	Deterministic prediction	Reference tested	Highest count; first index wins
+FG092	Unknown-context abstention	Reference tested	No evidence yields no prediction
+FG093	Learning generation tracking	Reference tested	Overflow rejects update
+FG094	Forgetting and recency	Reference tested	Explicit halving; not selective physical erasure
+FG095	Concept drift adaptation	Fixture tested	Prediction changes with new observations; real corpus open
+FG096	Learned-state checkpoint	Reference tested	FG41 fixed-size standalone format; RAMF binding open
+FG097	Transactional state restore	Reference tested	Invalid size/header preserves live state; no checksum yet
+FG098	Held-out evaluation	Fixture tested	4 transitions; independent real evaluation open
+FG099	Untrained control	Fixture tested	4 abstentions; not a general benchmark
+FG100	Continual learning regression	Partial	Controlled fixture only; long-horizon evaluation open
+FG101	Strategy score validation	Reference tested	Invalid count/cost filters; duplicate ID rejects
+FG102	Deterministic strategy comparison	Reference tested	Exact bounded rational comparison
+FG103	Budget-aware strategy ranking	Reference tested	Cost cap and tie-break; no automatic execution
+FG104	Compute-size admission	Reference tested	Checked count times unit budget
+FG105	SIMD reduction	Native kernel tested	SSE2 PSADBW sum; no speedup claim
+FG106	Quantized vector dot product	Native kernel tested	Signed int16 with int64 accumulation
+FG107	Sparse bitset intersection	Native kernel tested	Portable set-bit count
+FG108	Native feature dispatch	Open	Baseline x64/SSE2 only; CPUID routing open
+FG109	Parallel/GPU acceleration	Open	No GPU or concurrent execution tested
+FG110	Integrated native acceleration certification	Open	ML64/RawrXD integration and actual throughput open

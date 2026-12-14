@@ -1,0 +1,36 @@
+ID	Provisional capability	Candidate status	Remaining work
+FG146	Bounded clip representation	REFERENCE_TESTED	Native port and production frame ABI
+FG147	Lossless frame deltas	NATIVE_TESTED	ML64 and authoritative integration; XOR is not compression
+FG148	Temporal squared error	NATIVE_TESTED	ML64 and authoritative integration
+FG149	Changed-pixel-channel counting	NATIVE_TESTED	ML64 and integrate motion descriptors
+FG150	Frame accumulation	NATIVE_TESTED	ML64 and vector optimization
+FG151	Learned frame mean	NATIVE_TESTED	ML64 and production integration
+FG152	Temporal interpolation	REFERENCE_TESTED	Inherited native blend; phase-only resampling
+FG153	Labeled sequence ingestion	REFERENCE_TESTED	Real video corpus ingestion and native port
+FG154	Learned motion recognition	FIXTURE_TESTED	Independent real-world motion evaluation
+FG155	Learned clip synthesis	FIXTURE_TESTED	Aligned class-average sequence only
+FG156	Unknown and ambiguous motion rejection	FIXTURE_TESTED	Calibrate on diverse unseen datasets
+FG157	Text-conditioned video generation	OPEN	General language-to-motion grounding
+FG158	Image-to-video generation	OPEN	Learn dynamics rather than averaging aligned clips
+FG159	Video stream export	REFERENCE_TESTED	Uncompressed monochrome Y4M; native writer and color codecs
+FG160	Independent video decoder verification	LOCAL_EVIDENCE	Five 4x4 frames checked; production formats open
+FG161	Persistent clip serialization	REFERENCE_TESTED	Canonical RAMF integration
+FG162	Exact lossless clip recovery	REFERENCE_TESTED	Canonical RAMF integration and large real corpus
+FG163	Clip and checkpoint integrity	REFERENCE_TESTED	CRC64/XZ reference; bind authoritative native integrity and SHA-256
+FG164	Bounded learned-sequence store	REFERENCE_TESTED	Native memory ownership and aggregate peak accounting
+FG165	Transactional checkpoint restore	REFERENCE_TESTED	Native port and durable file transaction
+FG166	Corruption and truncation rejection	REFERENCE_TESTED	Production adversarial corpus and native port
+FG167	Logical selective forgetting	REFERENCE_TESTED	Physical erasure, backups and canonical RAMF tombstones
+FG168	Independent process recovery	LOCAL_EVIDENCE	Fixture cold restart only; production engine absent
+FG169	Atomic durable checkpoint replacement	OPEN	Native Win32 atomic writer and crash-injection tests
+FG170	Unified multimodal RAMF schema	OPEN	Reconcile all earlier batch formats and authoritative ABI
+FG171	Source and receipt hash inventory	LOCAL_EVIDENCE	Unsigned local inventory; externally anchored source identity open
+FG172	Evidence verification and tamper rejection	LOCAL_EVIDENCE	Independent signed provenance and trusted build records
+FG173	Held-out generalization	FIXTURE_TESTED	Real unseen dataset and preregistered thresholds
+FG174	Untrained control comparison	FIXTURE_TESTED	Four controlled motion observations; independent evaluation open
+FG175	Dependency-free complete native runtime	OPEN	Replace reference C++ host and audit imports
+FG176	Physical GPU certification	OPEN	R9700 and RX 7800 XT execution with zero fallback
+FG177	Authoritative integrated CTest	OPEN	Full RawrXD repository Windows build and tests
+FG178	Production end-to-end performance	OPEN	Actual integrated workload measurements
+FG179	Fail-closed release disposition	LOCAL_EVIDENCE	Local audit never promotes; authoritative gate evaluator open
+FG180	Final frontier certification	OPEN	All original gates reconciled and independently verified

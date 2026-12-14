@@ -1,0 +1,46 @@
+Internal ctest changing into directory: /mnt/data/genesis_fg111_fg145/build-san
+UpdateCTestConfiguration  from :/mnt/data/genesis_fg111_fg145/build-san/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/mnt/data/genesis_fg111_fg145/build-san/DartConfiguration.tcl
+Test project /mnt/data/genesis_fg111_fg145/build-san
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: FG5_native
+
+1: Test command: /mnt/data/genesis_fg111_fg145/build-san/fg5_test "native"
+1: Working Directory: /mnt/data/genesis_fg111_fg145/build-san
+1: Test timeout computed to be: 10000000
+1: NATIVE_DIFFERENTIAL=5000/5000; 1000 trials x 5 kernels; boundary tests PASS
+1/4 Test #1: FG5_native .......................   Passed    0.24 sec
+test 2
+    Start 2: FG5_formats
+
+2: Test command: /mnt/data/genesis_fg111_fg145/build-san/fg5_test "formats"
+2: Working Directory: /mnt/data/genesis_fg111_fg145/build-san
+2: Test timeout computed to be: 10000000
+2: PPM and PCM16 roundtrip/decode and truncated input rejection PASS
+2/4 Test #2: FG5_formats ......................   Passed    0.03 sec
+test 3
+    Start 3: FG5_perception
+
+3: Test command: /mnt/data/genesis_fg111_fg145/build-san/fg5_test "perception"
+3: Working Directory: /mnt/data/genesis_fg111_fg145/build-san
+3: Test timeout computed to be: 10000000
+3: Image feature, edges, resize, blend and audio feature PASS
+3/4 Test #3: FG5_perception ...................   Passed    0.05 sec
+test 4
+    Start 4: FG5_learning
+
+4: Test command: /mnt/data/genesis_fg111_fg145/build-san/fg5_test "learning"
+4: Working Directory: /mnt/data/genesis_fg111_fg145/build-san
+4: Test timeout computed to be: 10000000
+4: HELDOUT_COLOR_FIXTURE=4/4; untrained abstention; class mean synthesis; conflict and capacity rejection PASS
+4/4 Test #4: FG5_learning .....................   Passed    0.06 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Total Test time (real) =   0.40 sec

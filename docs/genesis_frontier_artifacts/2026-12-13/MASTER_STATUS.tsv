@@ -1,0 +1,7 @@
+Batch	Range	Prior delivery status	Certification status
+1	FG001-FG005	Foundation; FG004 previously reported sealed	FG005 authoritative seal pending
+2	FG006-FG040	Standalone persistence and reasoning candidate reported delivered	No new formal certification claimed
+3	FG041-FG075	Standalone math and source intelligence candidate delivered	No new formal certification claimed
+4	FG076-FG110	Standalone execution and acceleration candidate; provisional mapping	No new formal certification claimed
+5	FG111-FG145	Standalone multimedia candidate; provisional mapping	No new formal certification claimed
+6	FG146-FG180	Standalone clip learner and evidence candidate; provisional mapping	No new formal certification claimed

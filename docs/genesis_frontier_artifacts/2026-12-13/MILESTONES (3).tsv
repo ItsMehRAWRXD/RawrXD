@@ -1,0 +1,36 @@
+ID	Provisional capability	Candidate status	Remaining work
+FG111	Vulkan compute integration	OPEN	Bind authoritative device and queue ownership
+FG112	GPU device discovery	OPEN	Enumerate and validate actual adapters
+FG113	GPU buffer ownership	OPEN	Integrate Beaconism leases and bounded allocations
+FG114	Compute dispatch admission	SHADER_CANDIDATE	Host bounds and descriptor validation; dispatch actual GPU
+FG115	GPU image luminance	SHADER_CANDIDATE	Compile and execute; compare exact native output
+FG116	GPU image blending	SHADER_CANDIDATE	Compile and execute; compare exact native output
+FG117	GPU audio energy kernel	SHADER_CANDIDATE	Compile and execute; bounded 64-bit reduction
+FG118	Fence and synchronization lifecycle	OPEN	Use existing bounded wait and quarantine ownership
+FG119	CPU/GPU differential parity	OPEN	Actual hardware execution on both target GPUs
+FG120	GPU performance certification	OPEN	Measure throughput and latency without fallback
+FG121	Bounded raster ingestion	REFERENCE_TESTED	Native port; broader format support
+FG122	Image format validation	REFERENCE_TESTED	Strict P6 subset only; extend format support
+FG123	Native RGB luminance	NATIVE_TESTED	ML64 and authoritative integration
+FG124	Image normalization and resize	REFERENCE_TESTED	Nearest neighbor only; native port
+FG125	Visual histograms	NATIVE_TESTED	ML64 and authoritative integration
+FG126	Visual distance primitives	NATIVE_TESTED	ML64 and authoritative integration
+FG127	Edge extraction	REFERENCE_TESTED	Forward gradient baseline; native port
+FG128	Visual feature extraction	REFERENCE_TESTED	4x4 RGB descriptor; learned features open
+FG129	Image feature matching	REFERENCE_TESTED	L1 descriptor baseline; native port
+FG130	Visual concept association	FIXTURE_TESTED	Labeled exemplars only; real corpus evaluation
+FG131	Visual retrieval and abstention	FIXTURE_TESTED	Nearest exemplar and tie rejection; semantic retrieval open
+FG132	Bounded visual memory	REFERENCE_TESTED	64 entries in memory; RAMF persistence open
+FG133	Audio format validation	REFERENCE_TESTED	Canonical mono PCM16 WAV only; native port
+FG134	PCM energy measurement	NATIVE_TESTED	ML64 and authoritative integration
+FG135	Audio temporal features	REFERENCE_TESTED	Zero-crossing and sample count; spectral analysis open
+FG136	Audio semantic recognition	OPEN	Train and evaluate speech/audio recognition
+FG137	Cross-modal feature fusion	OPEN	Learn shared representation; test genuine paired data
+FG138	Text-associated visual concepts	FIXTURE_TESTED	Explicit labels only; natural language grounding open
+FG139	Image compositing	NATIVE_TESTED	ML64 and authoritative integration
+FG140	Learned visual synthesis	FIXTURE_TESTED	Class-average image only; general generation open
+FG141	Deterministic raster output	REFERENCE_TESTED	P6 encode and round trip; native port
+FG142	Text-to-image generation	OPEN	General learned generative model and evaluation
+FG143	Multimodal persistent checkpoint	OPEN	Integrate RAMF integrity and transactions
+FG144	Held-out visual learning evaluation	FIXTURE_TESTED	4 color examples; independent real dataset open
+FG145	Integrated multimodal certification	OPEN	Production build, corpus, GPU and native acceptance

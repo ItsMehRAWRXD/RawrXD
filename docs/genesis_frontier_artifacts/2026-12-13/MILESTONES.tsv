@@ -1,0 +1,36 @@
+ID	Capability	Candidate status	Evidence / remaining work
+FG041	Mathematical symbolic reasoning	Native arithmetic + tested reference	Checked int64 expression AST; algebraic simplification and general symbolic proofs open
+FG042	Constraint satisfaction	Reference tested	Finite integer domain enumeration; general solver and native port open
+FG043	Counterexample search	Reference tested	Bounded witness enumeration; proof system open
+FG044	Confidence/uncertainty calibration	Partial reference	Brier score only; learned calibration and uncertainty estimates open
+FG045	Evidence-grounded response synthesis	Reference tested	Exact evidence matching and cited rendering; semantic entailment open
+FG046	Sparse tensors	Partial reference	Sparse vector dot with bounds; multidimensional tensor ops open
+FG047	Embedding learning	Reference baseline	Normalized learned bigram counts; trainable dense embedding open
+FG048	Recurrent processing	Native state update + reference activation	Scalar decay and tanh; learned recurrence and native tanh open
+FG049	State-space processing	Reference tested	Stable diagonal recurrence; learned parameters and general state-space matrices open
+FG050	Hierarchical concept learning	Open	Path parent helper only; learned abstraction hierarchy not implemented
+FG051	Associative neural memory	Reference baseline	Cosine retrieval over supplied vectors; learned associative state open
+FG052	Sparse routing	Native argmax + reference top-k	Stable top-k scores; learned expert dispatch open
+FG053	Autodiff	Reference tested	Scalar reverse-mode tape for add/subtract/multiply; tensor differentiation open
+FG054	Optimizer kernels	Native SGD	Caller-owned vector SGD; optimizer state and other algorithms open
+FG055	Self-supervised objectives	Reference baseline	Smoothed next-token likelihood; general training loop open
+FG056	Corpus ingestion	Reference tested	Bounded streaming ASCII tokenizer; production corpus and RAMF ingestion open
+FG057	Learned decoder	Reference baseline	Learned bigram argmax and abstention; compositional decoder open
+FG058	Checkpoint persistence	Reference baseline	Deterministic standalone FGC1 stream roundtrip; atomic RAMF integration and cold restart open
+FG059	Ablation	Reference fixture tested	Learned versus empty count model on held-out sequence; broad corpus controls open
+FG060	Held-out generalization	Partial reference	Separate sequence fixture only; unseen-domain generalization not certified
+FG061	Streaming repository ingestion	Partial reference	Bounded explicit file ingestion; full repository traversal open
+FG062	Tokenization	Reference tested	Restricted ASCII source tokenizer; production MASM/C++ lexers open
+FG063	Syntax trees	Reference tested	Restricted arithmetic-expression/function AST; general language ASTs open
+FG064	Symbol resolution	Reference tested	Parameters and global function lookup; general language scopes open
+FG065	Dependency graphs	Reference tested	Explicit module imports and topological ordering; actual build graph open
+FG066	Control-flow	Open	Restricted expression language has no branches/loops; CFG construction open
+FG067	Data-flow	Partial reference	Expression variable-use sets; reaching definitions and interprocedural analysis open
+FG068	Type reasoning	Partial reference	Checked fixed signed int64 semantics; type inference and rich types open
+FG069	Call graphs	Open	No function call grammar; call graph not implemented
+FG070	Semantic indexing	Reference baseline	Module/function index; meaning-based source retrieval open
+FG071	Incremental updates	Reference tested	Transactional module replacement and dependency validation; persistent index open
+FG072	Explanations	Reference baseline	Deterministic expression and variable-use explanation; broad code explanation open
+FG073	Code synthesis	Reference baseline	AST-to-source emission only; intent-to-new-code synthesis open
+FG074	Verified edits	Reference tested	In-memory transactional replacement with supplied examples; production edit verification open
+FG075	Unseen-repository certification	Open	Controlled source fixture only; real unseen repository not tested

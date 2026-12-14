@@ -1,0 +1,6 @@
+#version 450
+layout(local_size_x=64) in;
+layout(set=0,binding=0,std430) readonly buffer A {int pcm[];};
+layout(set=0,binding=1,std430) writeonly buffer Out {uint squares[];};
+layout(push_constant) uniform Params {uint n;} p;
+void main(){uint i=gl_GlobalInvocationID.x;if(i>=p.n)return;int v=pcm[i];squares[i]=uint(v*v);}

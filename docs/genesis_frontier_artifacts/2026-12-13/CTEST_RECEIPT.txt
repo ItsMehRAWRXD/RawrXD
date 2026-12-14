@@ -1,0 +1,46 @@
+Internal ctest changing into directory: /mnt/data/genesis_fg041_fg075/build
+UpdateCTestConfiguration  from :/mnt/data/genesis_fg041_fg075/build/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/mnt/data/genesis_fg041_fg075/build/DartConfiguration.tcl
+Test project /mnt/data/genesis_fg041_fg075/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: FG_native
+
+1: Test command: /mnt/data/genesis_fg041_fg075/build/fg_test "native"
+1: Working Directory: /mnt/data/genesis_fg041_fg075/build
+1: Test timeout computed to be: 10000000
+1: 1000/1000 independent arithmetic/vector differential trials; six invalid ops preserved output
+1/4 Test #1: FG_native ........................   Passed    0.01 sec
+test 2
+    Start 2: FG_reason
+
+2: Test command: /mnt/data/genesis_fg041_fg075/build/fg_test "reason"
+2: Working Directory: /mnt/data/genesis_fg041_fg075/build
+2: Test timeout computed to be: 10000000
+2: checked math, finite CSP, counterexample, budget, calibration score and evidence rejection
+2/4 Test #2: FG_reason ........................   Passed    0.01 sec
+test 3
+    Start 3: FG_learn
+
+3: Test command: /mnt/data/genesis_fg041_fg075/build/fg_test "learn"
+3: Working Directory: /mnt/data/genesis_fg041_fg075/build
+3: Test timeout computed to be: 10000000
+3: bounded learned transitions, independent held-out sequence, ablation 1 vs 0 (controlled fixture only)
+3/4 Test #3: FG_learn .........................   Passed    0.01 sec
+test 4
+    Start 4: FG_source
+
+4: Test command: /mnt/data/genesis_fg041_fg075/build/fg_test "source"
+4: Working Directory: /mnt/data/genesis_fg041_fg075/build
+4: Test timeout computed to be: 10000000
+4: restricted language AST, symbol resolution, module DAG and transactional verified edits; no general repo certification
+4/4 Test #4: FG_source ........................   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Total Test time (real) =   0.04 sec

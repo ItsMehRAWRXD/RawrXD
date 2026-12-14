@@ -1,0 +1,47 @@
+Internal ctest changing into directory: /mnt/data/genesis_fg076_fg110/build
+UpdateCTestConfiguration  from :/mnt/data/genesis_fg076_fg110/build/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/mnt/data/genesis_fg076_fg110/build/DartConfiguration.tcl
+Test project /mnt/data/genesis_fg076_fg110/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: FG4_native
+
+1: Test command: /mnt/data/genesis_fg076_fg110/build/fg4_test "native"
+1: Working Directory: /mnt/data/genesis_fg076_fg110/build
+1: Test timeout computed to be: 10000000
+1: NATIVE_RANDOM_TRIALS=1000 NATIVE_RANDOM_COMPARISONS=5000 EDGE_CASES=5
+1/4 Test #1: FG4_native .......................   Passed    0.02 sec
+test 2
+    Start 2: FG4_execution
+
+2: Test command: /mnt/data/genesis_fg076_fg110/build/fg4_test "execution"
+2: Working Directory: /mnt/data/genesis_fg076_fg110/build
+2: Test timeout computed to be: 10000000
+2: APPROVAL_OPCODE_REPLAY_BUDGET_OVERFLOW_CAPACITY=PASS
+2/4 Test #2: FG4_execution ....................   Passed    0.00 sec
+test 3
+    Start 3: FG4_learning
+
+3: Test command: /mnt/data/genesis_fg076_fg110/build/fg4_test "learning"
+3: Working Directory: /mnt/data/genesis_fg076_fg110/build
+3: Test timeout computed to be: 10000000
+3: CONTROLLED_HELD_OUT_TRAINED=4/4 UNTRAINED=0/4 UNTRAINED_ABSTAIN=4
+3: DRIFT_ADAPTATION=PASS STRUCTURAL_RESTORE_ROLLBACK=PASS
+3/4 Test #3: FG4_learning .....................   Passed    0.00 sec
+test 4
+    Start 4: FG4_adaptation
+
+4: Test command: /mnt/data/genesis_fg076_fg110/build/fg4_test "adaptation"
+4: Working Directory: /mnt/data/genesis_fg076_fg110/build
+4: Test timeout computed to be: 10000000
+4: DETERMINISTIC_STRATEGY_RANKING=PASS WORK_BUDGET=PASS
+4/4 Test #4: FG4_adaptation ...................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Total Test time (real) =   0.03 sec
