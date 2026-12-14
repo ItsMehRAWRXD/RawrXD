@@ -60,8 +60,8 @@ std::vector<std::string> indexTokens(const std::string& text) {
     if (!token.empty()) tokens.push_back(token);
     return tokens;
 }
-void addPosting(std::vector<std::string>& postings, const std::string& id) { postings.push_back(id); }
-void removePosting(std::vector<std::string>& postings, const std::string& id) { postings.erase(std::remove(postings.begin(), postings.end(), id), postings.end()); }
+void addPosting(std::vector<std::uint32_t>& postings, std::uint32_t handle) { postings.push_back(handle); }
+void removePosting(std::vector<std::uint32_t>& postings, std::uint32_t handle) { postings.erase(std::remove(postings.begin(), postings.end(), handle), postings.end()); }
 
 // Simple FNV-1a 64-bit hash (replaces QCryptographicHash::Sha256 for content hashing)
 std::string hashString(const std::string& content) {
@@ -174,7 +174,8 @@ std::string AgenticMemorySystem::storeMemory(
     memory->isPinned = false;
 
     m_memories[memoryId] = std::move(memory);
-    for (const auto& token : indexTokens(content)) { addPosting(m_keywordIndex[token], memoryId); addPosting(m_scopeKeywordIndex[m_memories[memoryId]->scopeId][token], memoryId); }
+    const auto handle=static_cast<std::uint32_t>(m_handleToId.size()); m_idToHandle[memoryId]=handle; m_handleToId.push_back(memoryId);
+    for (const auto& token : indexTokens(content)) { addPosting(m_keywordIndex[token], handle); addPosting(m_scopeKeywordIndex[m_memories[memoryId]->scopeId][token], handle); }
     m_totalStored++;
 
     return memoryId;
@@ -184,9 +185,9 @@ void AgenticMemorySystem::updateMemory(const std::string& memoryId, const std::s
 {
     auto it = m_memories.find(memoryId);
     if (it != m_memories.end()) {
-        for (const auto& token : indexTokens(it->second->content)) { auto gi=m_keywordIndex.find(token); if(gi!=m_keywordIndex.end()) { removePosting(gi->second, memoryId); if(gi->second.empty()) m_keywordIndex.erase(gi); } auto& scoped=m_scopeKeywordIndex[it->second->scopeId]; auto si=scoped.find(token); if(si!=scoped.end()) { removePosting(si->second, memoryId); if(si->second.empty()) scoped.erase(si); } }
+        const auto handle=m_idToHandle[memoryId]; for (const auto& token : indexTokens(it->second->content)) { auto gi=m_keywordIndex.find(token); if(gi!=m_keywordIndex.end()) { removePosting(gi->second, handle); if(gi->second.empty()) m_keywordIndex.erase(gi); } auto& scoped=m_scopeKeywordIndex[it->second->scopeId]; auto si=scoped.find(token); if(si!=scoped.end()) { removePosting(si->second, handle); if(si->second.empty()) scoped.erase(si); } }
         it->second->content = content;
-        for (const auto& token : indexTokens(content)) { addPosting(m_keywordIndex[token], memoryId); addPosting(m_scopeKeywordIndex[it->second->scopeId][token], memoryId); }
+        for (const auto& token : indexTokens(content)) { addPosting(m_keywordIndex[token], handle); addPosting(m_scopeKeywordIndex[it->second->scopeId][token], handle); }
     }
 }
 
@@ -381,9 +382,12 @@ void AgenticMemorySystem::rebuildDerivedIndexes()
 {
     m_keywordIndex.clear();
     m_scopeKeywordIndex.clear();
+    m_idToHandle.clear(); m_handleToId.clear();
     m_supersededIds.clear();
+    std::vector<std::string> ordered; for(const auto& item:m_memories) ordered.push_back(item.first); std::sort(ordered.begin(), ordered.end());
+    for(const auto& id:ordered) { m_idToHandle[id]=static_cast<std::uint32_t>(m_handleToId.size()); m_handleToId.push_back(id); }
     for (const auto& item : m_memories) {
-        for (const auto& token : indexTokens(item.second->content)) { addPosting(m_keywordIndex[token], item.first); addPosting(m_scopeKeywordIndex[item.second->scopeId][token], item.first); }
+        const auto handle=m_idToHandle[item.first]; for (const auto& token : indexTokens(item.second->content)) { addPosting(m_keywordIndex[token], handle); addPosting(m_scopeKeywordIndex[item.second->scopeId][token], handle); }
         if (!item.second->supersedesId.empty()) m_supersededIds.insert(item.second->supersedesId);
     }
     for (auto& item : m_keywordIndex) { std::sort(item.second.begin(), item.second.end()); item.second.erase(std::unique(item.second.begin(), item.second.end()), item.second.end()); }
@@ -424,18 +428,19 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
 {
     std::vector<MemoryEntry*> results;
 
-    std::unordered_set<std::string> candidates;
+    std::unordered_set<std::uint32_t> candidates;
     for (const auto& token : indexTokens(query)) { const auto it=m_keywordIndex.find(token); if(it!=m_keywordIndex.end()) candidates.insert(it->second.begin(),it->second.end()); }
-    const auto consider = [&](const std::string& id) {
+    const auto consider = [&](std::uint32_t handle) {
+        if(handle>=m_handleToId.size()) return; const auto& id=m_handleToId[handle];
         const auto it = m_memories.find(id);
         if (it == m_memories.end()) return;
         auto* entry = it->second.get();
         if (!entry->tombstoned && !m_supersededIds.count(entry->id) && containsCI(entry->content, query)) results.push_back(entry);
     };
     if (candidates.empty()) {
-        for (const auto& pair : m_memories) consider(pair.first);
+        for (const auto& pair : m_memories) consider(m_idToHandle.at(pair.first));
     } else {
-        for (const auto& id : candidates) consider(id);
+    for (const auto handle : candidates) consider(handle);
     }
 
     // Sort by relevance score
@@ -456,19 +461,20 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
     const std::string& query, const std::string& scope, int limit)
 {
     std::vector<MemoryEntry*> results;
-    std::unordered_set<std::string> candidates;
+    std::unordered_set<std::uint32_t> candidates;
     const auto scopeIt = m_scopeKeywordIndex.find(scope);
     if (scopeIt != m_scopeKeywordIndex.end()) for (const auto& token : indexTokens(query)) { const auto it=scopeIt->second.find(token); if(it!=scopeIt->second.end()) candidates.insert(it->second.begin(),it->second.end()); }
-    const auto consider = [&](const std::string& id) {
+    const auto consider = [&](std::uint32_t handle) {
+        if(handle>=m_handleToId.size()) return; const auto& id=m_handleToId[handle];
         const auto it = m_memories.find(id);
         if (it == m_memories.end()) return;
         auto* entry = it->second.get();
         if (!entry->tombstoned && !m_supersededIds.count(entry->id) && entry->scopeId == scope && containsCI(entry->content, query)) results.push_back(entry);
     };
     if (candidates.empty()) {
-        for (const auto& pair : m_memories) consider(pair.first);
+        for (const auto& pair : m_memories) consider(m_idToHandle.at(pair.first));
     } else {
-        for (const auto& id : candidates) consider(id);
+        for (const auto handle : candidates) consider(handle);
     }
     std::sort(results.begin(), results.end(), [](MemoryEntry* a, MemoryEntry* b){ if (a->relevanceScore != b->relevanceScore) return a->relevanceScore > b->relevanceScore; return a->id < b->id; });
     if (limit > 0 && static_cast<int>(results.size()) > limit) results.resize(limit);
