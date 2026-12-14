@@ -68,6 +68,17 @@ int main(int argc,char**argv){
         if(found.size()!=1 || found[0]->accessCount!=3 || found[0]->relevanceScore < 0.99f) return 77;
         std::cout<<"GENESIS_REINFORCEMENT_PERSISTENCE=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "compact-v3"){
+        AgenticMemorySystem source;
+        const auto first=source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"stable learned fact",{{"scope","compact"}});
+        const auto second=source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"stable learned fact",{{"scope","compact"}});
+        source.getMemory(first)->accessCount=2; source.getMemory(second)->accessCount=3;
+        source.consolidateMemories();
+        if(source.searchMemoriesInScope("stable learned","compact").size()!=1 || !source.persistRamfV3(argv[2])) return 78;
+        AgenticMemorySystem restored;
+        if(!restored.restoreRamfV3(argv[2]) || restored.searchMemoriesInScope("stable learned","compact").size()!=1 || restored.searchMemoriesInScope("stable learned","compact")[0]->accessCount!=5) return 79;
+        std::cout<<"GENESIS_BOUNDED_COMPACTION=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "write-v3"){
         AgenticMemorySystem writer;
         const auto id=writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"native v3 independent fact",{{"project","RawrXD"}});

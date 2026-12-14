@@ -565,6 +565,19 @@ std::vector<std::string> AgenticMemorySystem::getRankedStrategies(const std::str
 void AgenticMemorySystem::consolidateMemories()
 {
     updateMemoryDecay();
+    std::unordered_map<std::string, std::string> canonical;
+    for (auto it = m_memories.begin(); it != m_memories.end(); ) {
+        auto& entry = *it->second;
+        if (entry.tombstoned || !entry.supersedesId.empty()) { ++it; continue; }
+        const auto key = entry.scopeId + "\n" + std::to_string(static_cast<int>(entry.type)) + "\n" + entry.content;
+        auto found = canonical.find(key);
+        if (found == canonical.end()) { canonical.emplace(key, entry.id); ++it; continue; }
+        auto keep = m_memories.find(found->second);
+        keep->second->accessCount += entry.accessCount;
+        keep->second->relevanceScore = std::max(keep->second->relevanceScore, entry.relevanceScore);
+        keep->second->isPinned = keep->second->isPinned || entry.isPinned;
+        it = m_memories.erase(it);
+    }
 }
 
 void AgenticMemorySystem::pruneOldMemories(int ageInDays)
