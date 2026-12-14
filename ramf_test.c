@@ -105,6 +105,13 @@ int main(void) {
     fclose(corrupted);
     CHECK(load(state_path) == 0, 129);
     CHECK(save(state_path) == 1, 130);
+    // R09.01: CRC-64/ECMA-182 independent known-answer vectors (ISO 3309)
+    typedef uint64_t (*ramf_crc64_fn)(const void* data, int64_t len);
+    ramf_crc64_fn crc64 = (ramf_crc64_fn)GetProcAddress(hMod, "ramf_crc64");
+    CHECK(crc64 != NULL, 131);
+    CHECK(crc64("", 0) == 0x0000000000000000ULL, 132);
+    CHECK(crc64("123456789", 9) == 0x6C40DF5F0B497347ULL, 133);
+    CHECK(crc64("Genesis", 7) == 0xB45FA9B61935C828ULL, 134);
     TRACE("ramf_get_api returned 0");
 
     fprintf(stderr, "[INFO] version=%d vocab=%d dim=%d quant=%d knowledge_bytes=%lld reap_bytes=%lld\n",

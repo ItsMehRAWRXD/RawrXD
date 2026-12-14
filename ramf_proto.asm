@@ -204,8 +204,8 @@ ramf_learn ENDP
 
 ramf_crc64 PROC FRAME
     .endprolog
-    xor     r8, r8
-    xor     r9, r9
+    xor     r8, r8            ; CRC-64/ECMA-182 init = 0x0000000000000000
+    xor     r9, r9            ; byte index = 0
 crc_byte:
     cmp     r9, rdx
     jae     crc_done
@@ -226,7 +226,7 @@ crc_next:
     inc     r9
     jmp     crc_byte
 crc_done:
-    mov     rax, r8
+    mov     rax, r8           ; CRC-64/ECMA-182 final XOR = 0x0000000000000000 (none)
     ret
 ramf_crc64 ENDP
 
