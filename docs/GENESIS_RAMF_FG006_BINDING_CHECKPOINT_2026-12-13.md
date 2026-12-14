@@ -26,5 +26,8 @@ canonical image, every truncation length from zero through the final byte, and
 an overflowing declared file size. All malformed variants are rejected while
 the unmodified image remains accepted.
 
-FG006 remains OPEN for transactional rollback, payload-record corruption
-coverage with recomputed outer CRC, and independent cold restart.
+The fixture also contains a real payload record and native SHA-256 digest. The
+digest is mutated, then the section CRC and outer CRC are recomputed; the
+verifier still rejects the image specifically as a payload-digest mismatch.
+
+FG006 remains OPEN for transactional rollback and independent cold restart.
