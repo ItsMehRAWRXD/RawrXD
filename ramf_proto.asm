@@ -12,6 +12,9 @@
 OPTION CASEMAP:NONE
 OPTION DOTNAME
 
+EXTERN GenesisInit:PROC
+EXTERN GenesisObserve:PROC
+
 ; ----------------------------------------------------------------------------
 ; RAMF format version
 ; ----------------------------------------------------------------------------
@@ -120,6 +123,13 @@ exports_count   DD      7
 
 .exports ENDS
 
+DATA SEGMENT
+align 16
+g_GenesisState DB 67648 DUP(0)
+g_GenesisReady DD 0
+seed_text DB 'Genesis RAMF native knowledge retrieval',0
+DATA ENDS
+
 .code
 
 ; ============================================================================
@@ -132,7 +142,20 @@ DllMain PROC FRAME
     .allocstack 32
     .endprolog
 
+    cmp     edx, 1
+    jne     dll_ready
+    cld
+    lea     rcx, g_GenesisState
+    call    GenesisInit
+    test    rax, rax
+    jz      dll_fail
+    mov     g_GenesisReady, 1
+dll_ready:
     mov     eax, 1
+    jmp     dll_done
+dll_fail:
+    xor     eax, eax
+dll_done:
     add     rsp, 32
     pop     rbx
     ret
@@ -385,6 +408,8 @@ ramf_query PROC FRAME
     jz      q_fail
     test    r8, r8
     jz      q_fail
+    mov     [rsp], r8
+    mov     [rsp+8], rdx
 
     test    r9d, r9d
     jle     q_fail
@@ -393,7 +418,7 @@ ramf_query PROC FRAME
     jb      q_fail
 
     lea     rsi, q_str
-    mov     rdi, r8
+    mov     rdi, [rsp]
     mov     ecx, q_str_len
     mov     eax, q_str_len + 1
     cld
