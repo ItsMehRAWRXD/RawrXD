@@ -43,6 +43,16 @@ int main(int argc,char**argv){
         if(restored.findReachableSourceSymbols("Genesis_Boot","corpus",1).size()!=1 || !restored.findReachableSourceSymbols("missing","corpus",2).empty()) return 93;
         std::cout<<"GENESIS_MULTI_FILE_CORPUS=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "cycle-v3"){
+        AgenticMemorySystem source;
+        const std::string cpp="int alpha() { beta(); return 0; }\nint beta() { alpha(); return 0; }\n";
+        if(source.learnSourceRelationships(cpp,"C++","cycle")!=2 || !source.persistRamfV3(argv[2])) return 94;
+        AgenticMemorySystem restored;
+        if(!restored.restoreRamfV3(argv[2])) return 95;
+        const auto reachable=restored.findReachableSourceSymbols("alpha","cycle",8);
+        if(reachable.size()!=1 || reachable[0]!="beta") return 96;
+        std::cout<<"GENESIS_CYCLE_SAFE_TRAVERSAL=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||
