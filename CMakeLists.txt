@@ -6328,6 +6328,17 @@ if(MSVC AND RAWRXD_BUILD_TESTS)
     target_include_directories(genesis_ramf_sha256_native_test PRIVATE src)
     add_test(NAME genesis_ramf_sha256_native
         COMMAND genesis_ramf_sha256_native_test)
+
+    add_executable(genesis_ramf_integrity_binding_test
+        src/genesis/ramf_integrity.cpp
+        src/genesis/ramf_integrity_binding.cpp
+        src/security/audit_log.cpp
+        src/asm/rgie/ramf_integrity_binding_test.cpp)
+    target_sources(genesis_ramf_integrity_binding_test PRIVATE
+        "${_genesis_crc64_obj}" "${_genesis_sha256_obj}")
+    target_include_directories(genesis_ramf_integrity_binding_test PRIVATE src)
+    add_test(NAME genesis_ramf_integrity_binding
+        COMMAND genesis_ramf_integrity_binding_test)
 endif()
 if(TARGET RawrXD-Win32IDE-Native-Ext)
     target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE rawrxd_agentic_backend)
