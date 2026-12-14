@@ -325,6 +325,13 @@ std::string AgenticMemorySystem::explainSourcePath(const std::string& caller, co
     return "I don't have enough source evidence to determine that.";
 }
 
+std::string AgenticMemorySystem::exportSourceGraph(const std::string& scope) const
+{
+    std::vector<std::string> edges;
+    for (const auto& item : m_memories) { const auto& e=*item.second; if (!e.tombstoned && e.scopeId==scope && e.metadata.value("relation",std::string{})=="calls") edges.push_back(e.metadata.value("language",std::string{})+":"+e.metadata.value("caller",std::string{})+"->"+e.metadata.value("callee",std::string{})); }
+    std::sort(edges.begin(),edges.end()); std::string out; for (const auto& edge:edges) { if (!out.empty()) out += "\n"; out += edge; } return out;
+}
+
 // ===== MEMORY RETRIEVAL =====
 
 AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::string& memoryId)
