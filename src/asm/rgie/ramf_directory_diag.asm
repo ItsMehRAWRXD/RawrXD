@@ -46,6 +46,8 @@ dg_stage5:
     je dg_alignment_stage
     cmp r8d,11
     je dg_overlap_stage
+    cmp r8d,12
+    je dg_pairs_stage
     jne dg_bad
 dg_alignment_stage:
     xor r10d,r10d
@@ -72,6 +74,26 @@ dg_overlap_stage:
     jae dg_bad
     cmp r11,r10
     jae dg_bad
+    jmp dg_ok
+dg_pairs_stage:
+    xor r10d,r10d
+    xor r12d,r12d
+dg_pair_outer:
+    cmp r10d,12
+    jae dg_pair_count
+    xor r11d,r11d
+dg_pair_inner:
+    cmp r11d,r10d
+    jae dg_pair_outer_next
+    inc r12d
+    inc r11d
+    jmp dg_pair_inner
+dg_pair_outer_next:
+    inc r10d
+    jmp dg_pair_outer
+dg_pair_count:
+    cmp r12d,66
+    jne dg_bad
     jmp dg_ok
 dg_geometry_entry:
     xor r10d,r10d

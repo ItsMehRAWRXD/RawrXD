@@ -79,6 +79,20 @@ RUNTIME_EXIT=0
 
 D13–D15 remain open.
 
+## D13 complete pair traversal
+
+The diagnostic now executes the triangular `(i,j)` traversal for all twelve
+descriptors and verifies exactly 66 unique pairs (`12*11/2`). This checkpoint
+establishes traversal coverage; complete per-pair range classification remains
+part of integrated validation.
+
+```text
+ML64/CL/LINK_EXIT=0
+RUNTIME_EXIT=0
+```
+
+D14–D15 remain open.
+
 ## Counter and zero-ID correction
 
 The D07 counter initialization now occurs at the `dg_walk` entry label, with
