@@ -1,0 +1,13 @@
+RawrXD Deep2 Engine executable build receipt
+Date: 2026-12-13
+Source revision: 18ef929f3a
+Published evidence revision: a17ec43a74d2a00b1c28b49e9d49686560970893
+Configuration: Release x64
+Target: rawrxd_deep2_engine
+Executable: rawrxd_deep2_engine.exe
+Size bytes: 35841536
+SHA-256: 9EE1318C3C8EFAC44E2296B95A9770B94DB4484ECC04CF4D5688F369406EB0C0
+Build exit code: 0
+CLI smoke: no-argument startup and clean lifecycle shutdown
+CLI smoke exit code: 0
+Notes: Built from isolated short-path checkout; primary worktree preserved. This receipt certifies executable build/linkage and smoke only, not model inference or GPU certification.
