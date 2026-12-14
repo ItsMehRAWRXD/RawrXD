@@ -4379,15 +4379,24 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         // system rather than the physical compressed package size.
         uint64_t reapSelfLogicalExtent = 0;
         if (!ggufPath.empty() && ggufPath.size() >= 7 &&
-            ggufPath.substr(ggufPath.size() - 7) == ".reapsc" &&
-            physicalBackendOwner_ != nullptr)
+            ggufPath.substr(ggufPath.size() - 7) == ".reapsc")
         {
-            if (auto* pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend*>(physicalBackendOwner_.get()))
-            {
-                reapSelfLogicalExtent = pkg->reader().logicalExtent();
+            if (physicalBackendOwner_ != nullptr) {
+                if (auto* pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend*>(physicalBackendOwner_.get())) {
+                    reapSelfLogicalExtent = pkg->reader().logicalExtent();
+                }
+            } else {
+                // Fallback: open the package directly to read its logical extent.
+                // This happens when the physical backend is bound after tensor
+                // registration (registration precedes full backend setup).
+                Deep2::ReapSelf::PackageReader tmpReader;
+                std::string tmpError;
+                if (tmpReader.open(ggufPath, tmpError)) {
+                    reapSelfLogicalExtent = tmpReader.logicalExtent();
+                    tmpReader.close();
+                }
             }
         }
-
         for (size_t layerIdx = 0; layerIdx < modelWeights.layers.size(); ++layerIdx)
         {
             const auto& lw = modelWeights.layers[layerIdx];
