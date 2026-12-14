@@ -322,6 +322,12 @@ int main(int argc,char**argv){
         std::vector<std::byte> bytes; if(!AgenticMemorySystem::readRamfV3Section(argv[2],rawr::genesis::ramf_v3::generation,0,sizeof(rawr::genesis::ramf_v3::GenerationRecord),bytes) || bytes.size()!=sizeof(rawr::genesis::ramf_v3::GenerationRecord)) return 175;
         std::cout<<"GENESIS_RAMF_DIRECT_SECTION_READ=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "ramf-page-read-v3"){
+        AgenticMemorySystem source; source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"owned page buffer fact",{{"scope","page"}}); if(!source.persistRamfV3(argv[2])) return 176;
+        std::array<std::byte,4096> page{}; std::size_t valid=0; if(!AgenticMemorySystem::readRamfV3Page(argv[2],rawr::genesis::ramf_v3::generation,0,page,valid) || valid==0 || valid>4096) return 177;
+        std::size_t invalid=0; if(AgenticMemorySystem::readRamfV3Page(argv[2],rawr::genesis::ramf_v3::generation,UINT64_MAX/4096,page,invalid)) return 178;
+        std::cout<<"GENESIS_RAMF_PAGE_BUFFER=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||
