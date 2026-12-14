@@ -417,6 +417,27 @@ ramf_query PROC FRAME
     cmp     r9d, q_str_len + 1
     jb      q_fail
 
+    xor     r10d, r10d
+q_len:
+    cmp     r10d, 256
+    jae     q_ingest
+    cmp     BYTE PTR [rdx + r10], 0
+    je      q_ingest
+    inc     r10d
+    jmp     q_len
+q_ingest:
+    test    r10d, r10d
+    jz      q_copy_start
+    cmp     g_GenesisReady, 1
+    jne     q_copy_start
+    cld
+    lea     rcx, g_GenesisState
+    mov     rdx, QWORD PTR [rsp+8]
+    mov     r8, r10
+    call    GenesisObserve
+
+q_copy_start:
+
     lea     rsi, q_str
     mov     rdi, [rsp]
     mov     ecx, q_str_len
