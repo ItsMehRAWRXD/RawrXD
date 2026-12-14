@@ -9,13 +9,14 @@ required.
 | --- | --- |
 | Fresh CMake configure | exit `0` |
 | Native compilation/link | exit `0` |
-| CRC64/XZ `123456789` vector | PASS (`995DC9BBDF1939FA`) |
+| C++ CRC64/XZ `123456789` vector | PASS (`995DC9BBDF1939FA`) |
+| Independent MASM CRC64/XZ vector | PASS (`995DC9BBDF1939FA`) |
 | SHA-256 `abc` vector | PASS |
 | CRC corruption detection | PASS |
 | Authoritative CTest | `1/1 PASS` |
 | CTest runtime | `0.02 s` |
 | Executable size | `29696` bytes |
-| Executable SHA-256 | `8963B7E7CF720A55E09D9BA53F28182158BB734873297B43CD93DADF52B8B4BA` |
+| Executable SHA-256 | `D5CEA7293E29AE2266528FEE6081E5CE6D488FACDDEB49B5659CCFF106946AEB` |
 
 Build directory:
 `E:\reap-convergence-build\v308`
