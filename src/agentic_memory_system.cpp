@@ -185,6 +185,15 @@ void AgenticMemorySystem::pinMemory(const std::string& memoryId, bool pinned)
     }
 }
 
+bool AgenticMemorySystem::reinforceMemory(const std::string& memoryId, float gain)
+{
+    auto it = m_memories.find(memoryId);
+    if (it == m_memories.end() || it->second->tombstoned || gain < 0.0f) return false;
+    it->second->accessCount++;
+    it->second->relevanceScore = std::min(1.0f, it->second->relevanceScore + gain);
+    return true;
+}
+
 // ===== MEMORY RETRIEVAL =====
 
 AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::string& memoryId)

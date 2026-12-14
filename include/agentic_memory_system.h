@@ -94,6 +94,7 @@ public:
     void updateMemory(const std::string& memoryId, const std::string& content);
     void deleteMemory(const std::string& memoryId);
     void pinMemory(const std::string& memoryId, bool pinned);
+    bool reinforceMemory(const std::string& memoryId, float gain = 0.1f);
     
     // ===== MEMORY RETRIEVAL =====
     MemoryEntry* getMemory(const std::string& memoryId);

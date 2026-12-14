@@ -56,6 +56,18 @@ int main(int argc,char**argv){
            !restored.searchMemoriesInProject("private","conversation-A","beta").empty() || !restored.searchMemoriesInProject("private","conversation-B","alpha").empty()) return 73;
         std::cout<<"GENESIS_PROJECT_ISOLATION=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "reinforce-v3"){
+        AgenticMemorySystem source;
+        const auto id=source.storeMemory(AgenticMemorySystem::MemoryType::Procedural,"measured winning strategy",{{"scope","strategy"}});
+        if(!source.reinforceMemory(id,0.2f) || !source.reinforceMemory(id,0.2f)) return 74;
+        const auto* reinforced=source.getMemory(id);
+        if(!reinforced || reinforced->accessCount!=3 || reinforced->relevanceScore < 0.99f) return 74;
+        if(!source.persistRamfV3(argv[2])) return 75;
+        AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2])) return 76;
+        const auto found=restored.searchMemoriesInScope("winning strategy","strategy");
+        if(found.size()!=1 || found[0]->accessCount!=3 || found[0]->relevanceScore < 0.99f) return 77;
+        std::cout<<"GENESIS_REINFORCEMENT_PERSISTENCE=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "write-v3"){
         AgenticMemorySystem writer;
         const auto id=writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"native v3 independent fact",{{"project","RawrXD"}});
