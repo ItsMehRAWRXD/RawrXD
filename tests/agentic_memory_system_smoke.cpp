@@ -256,6 +256,19 @@ int main(int argc,char**argv){
         AgenticMemorySystem::setRamfV3MaxImageBytes(0);
         std::cout<<"GENESIS_RAMF_IMAGE_BUDGET=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "resident-budget-v3"){
+#ifdef _WIN32
+        AgenticMemorySystem source; source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"resident budget fixture",{{"scope","resident-budget"}});
+        if(!source.persistRamfV3(argv[2])) return 151;
+        const auto size=std::filesystem::file_size(argv[2]); AgenticMemorySystem::setRamfV3MaxResidentBytes(size);
+        AgenticMemorySystem rejected; if(rejected.restoreRamfV3(argv[2])) return 152;
+        AgenticMemorySystem::setRamfV3MaxResidentBytes(0); AgenticMemorySystem accepted;
+        if(!accepted.restoreRamfV3(argv[2])) return 153;
+        std::cout<<"GENESIS_RAMF_RESIDENT_BUDGET=PASS\n"; return 0;
+#else
+        return 154;
+#endif
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||

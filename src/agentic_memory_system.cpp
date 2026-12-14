@@ -21,11 +21,13 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <psapi.h>
 #endif
 
 namespace {
 std::atomic<int> g_ramf_v3_failure_after{-1};
 std::atomic<std::size_t> g_ramf_v3_max_image_bytes{0};
+std::atomic<std::size_t> g_ramf_v3_max_resident_bytes{0};
 
 // Simple UUID v4 generator
 std::string generateUuid() {
@@ -1001,6 +1003,12 @@ bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
     std::ifstream in(path,std::ios::binary); if(!in)return false;
     std::error_code fileError; const auto fileSize=std::filesystem::file_size(path,fileError); const auto maxImageBytes=g_ramf_v3_max_image_bytes.load(std::memory_order_acquire);
     if(fileError || fileSize==0 || (maxImageBytes!=0 && fileSize>maxImageBytes))return false;
+    const auto maxResidentBytes=g_ramf_v3_max_resident_bytes.load(std::memory_order_acquire);
+#ifdef _WIN32
+    if(maxResidentBytes!=0){ PROCESS_MEMORY_COUNTERS counters{}; if(!GetProcessMemoryInfo(GetCurrentProcess(),&counters,sizeof(counters))) return false; const auto workingSet=static_cast<std::size_t>(counters.WorkingSetSize); if(workingSet>maxResidentBytes || fileSize>maxResidentBytes-workingSet) return false; }
+#else
+    if(maxResidentBytes!=0) return false;
+#endif
     std::vector<std::byte> image(fileSize); constexpr std::size_t chunkSize=1u<<20;
     for(std::size_t offset=0; offset<fileSize;){
         const auto chunk=std::min(chunkSize,fileSize-offset);
@@ -1058,6 +1066,11 @@ void AgenticMemorySystem::setRamfV3FailureAfter(int records)
 void AgenticMemorySystem::setRamfV3MaxImageBytes(std::size_t bytes)
 {
     g_ramf_v3_max_image_bytes.store(bytes, std::memory_order_release);
+}
+
+void AgenticMemorySystem::setRamfV3MaxResidentBytes(std::size_t bytes)
+{
+    g_ramf_v3_max_resident_bytes.store(bytes, std::memory_order_release);
 }
 
 bool AgenticMemorySystem::importMemories(const std::string& jsonData)

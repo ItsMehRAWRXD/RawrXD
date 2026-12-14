@@ -6245,6 +6245,9 @@ add_library(rawrxd_agentic_backend STATIC
 
 if(BUILD_TESTING)
     add_executable(agentic_memory_system_smoke tests/agentic_memory_system_smoke.cpp)
+    if(WIN32)
+        target_link_libraries(agentic_memory_system_smoke PRIVATE psapi)
+    endif()
     target_include_directories(agentic_memory_system_smoke PRIVATE "${CMAKE_SOURCE_DIR}/include")
     target_sources(agentic_memory_system_smoke PRIVATE src/agentic_memory_system.cpp)
     target_sources(agentic_memory_system_smoke PRIVATE
@@ -6299,6 +6302,7 @@ if(BUILD_TESTING)
     add_test(NAME agentic_memory_system_v3_capacity_telemetry COMMAND agentic_memory_system_smoke capacity-telemetry-v3 "${CMAKE_CURRENT_BINARY_DIR}/capacity_telemetry_v3.ramf")
     add_test(NAME agentic_memory_system_v3_storage_telemetry COMMAND agentic_memory_system_smoke storage-telemetry-v3 "${CMAKE_CURRENT_BINARY_DIR}/storage_telemetry_v3.ramf")
     add_test(NAME agentic_memory_system_v3_image_budget COMMAND agentic_memory_system_smoke image-budget-v3 "${CMAKE_CURRENT_BINARY_DIR}/image_budget_v3.ramf")
+    add_test(NAME agentic_memory_system_v3_resident_budget COMMAND agentic_memory_system_smoke resident-budget-v3 "${CMAKE_CURRENT_BINARY_DIR}/resident_budget_v3.ramf")
     if(WIN32)
         target_link_libraries(agentic_memory_system_smoke PRIVATE psapi)
     endif()
