@@ -123,7 +123,7 @@ static std::optional<fs::path> secured_path(fs::path root,std::string rel,bool c
  if(fs::exists(full)&&!inside(root,fs::canonical(full)))return{};return full;
  }catch(...){return{};}
 }
-static bool ignored(fs::path p){for(auto&part:p){auto s=lower(part.string());if(s==".git"||s=="build_cmake"||s==".vs"||s=="models"||s=="ollamamodels"||s=="node_modules"||s=="__pycache__")return true;}return false;}
+static bool ignored(fs::path p){for(const auto& part:p){auto s=lower(part.string());if(s==".git"||s=="build_cmake"||s==".vs"||s=="models"||s=="ollamamodels"||s=="node_modules"||s=="__pycache__")return true;}return false;}
 static bool protected_mutation(fs::path p){
  if(ignored(p))return true;
  auto e=lower(p.extension().string());

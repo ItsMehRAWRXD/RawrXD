@@ -35,7 +35,7 @@ if(RAWRXD_ENABLE_HARDENING)
     )
     target_compile_definitions(rawr_run PRIVATE RAWRXD_HARDENING=1)
     message(STATUS "rawr_run: MSVC security hardening enabled")
-  elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT WIN32)
     target_compile_options(rawr_run PRIVATE
       -fstack-protector-strong -fstack-clash-protection
       -fcf-protection=full -D_FORTIFY_SOURCE=2 -fPIE
@@ -111,7 +111,7 @@ if(RAWRXD_BUILD_FUZZ)
       target_link_options(rawr_fuzz_parsers PRIVATE
         /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA /guard:cf /guard:ehcont
       )
-    elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT WIN32)
       target_compile_options(rawr_fuzz_parsers PRIVATE
         -fstack-protector-strong -fstack-clash-protection -fPIE
         -Wall -Wextra -Wpedantic
@@ -150,6 +150,6 @@ endif()
 # Actual multi-process conversational-memory acceptance through the shipped runner.
 add_test(NAME rawr_genesis_memory_lifecycle COMMAND ${CMAKE_COMMAND}
   -DRAWR=$<TARGET_FILE:rawr_run>
-  -DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/genesis-memory-acceptance
+  -DTEST_ROOT=$ENV{TEMP}/rawrxd-genesis-memory-acceptance
   -P ${CMAKE_CURRENT_SOURCE_DIR}/genesis_memory_lifecycle.cmake)
 set_tests_properties(rawr_genesis_memory_lifecycle PROPERTIES TIMEOUT 120)

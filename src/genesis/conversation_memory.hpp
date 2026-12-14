@@ -154,7 +154,7 @@ inline void atomic_write(const fs::path& path,const std::string& data){
     fs::path tmp=path;tmp+=".tmp";
 #ifdef _WIN32
     HANDLE f=CreateFileW(tmp.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
-    require(f!=INVALID_HANDLE_VALUE,"cannot create memory temporary file");
+    if(f==INVALID_HANDLE_VALUE)throw std::runtime_error("cannot create memory temporary file (win32="+std::to_string(GetLastError())+", path="+path.string()+")");
     DWORD n=0;bool ok=WriteFile(f,data.data(),DWORD(data.size()),&n,nullptr)&&size_t(n)==data.size()&&FlushFileBuffers(f);
     if(!CloseHandle(f))ok=false;
     if(ok)ok=MoveFileExW(tmp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
