@@ -152,6 +152,7 @@ public:
     void consolidateMemories();
     void pruneOldMemories(int ageInDays = 30);
     void forgetMemory(const std::string& memoryId);
+    std::string supersedeMemory(const std::string& memoryId, const std::string& replacement);
     float getMemoryDecayFactor(const MemoryEntry& entry) const;
     
     // ===== STATISTICAL ANALYSIS =====

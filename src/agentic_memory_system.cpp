@@ -570,6 +570,25 @@ void AgenticMemorySystem::forgetMemory(const std::string& memoryId)
     }
 }
 
+std::string AgenticMemorySystem::supersedeMemory(const std::string& memoryId, const std::string& replacement)
+{
+    auto it = m_memories.find(memoryId);
+    if (it == m_memories.end() || it->second->tombstoned || replacement.empty()) return {};
+    const auto& prior = *it->second;
+    json metadata = prior.metadata;
+    metadata["scope"] = prior.scopeId;
+    const auto id = storeMemory(prior.type, replacement, metadata);
+    auto* next = getMemory(id);
+    if (!next) return {};
+    next->scopeId = prior.scopeId;
+    next->generation = prior.generation + 1;
+    next->supersedesId = prior.id;
+    next->tags = prior.tags;
+    next->isPinned = prior.isPinned;
+    next->relevanceScore = prior.relevanceScore;
+    return id;
+}
+
 float AgenticMemorySystem::getMemoryDecayFactor(const MemoryEntry& entry) const
 {
     auto now = std::chrono::system_clock::now();

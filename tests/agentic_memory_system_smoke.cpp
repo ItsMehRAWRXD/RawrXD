@@ -20,6 +20,19 @@ int main(int argc,char**argv){
         if(restored.answerQuestion("What would happen if I heated a zorb?","reasoning") != "I don't have enough information to determine that.") return 64;
         std::cout<<"GENESIS_LEARNED_REASONING=PASS\nGENESIS_COLD_RESTART_REASONING=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "adaptive-v3"){
+        AgenticMemorySystem source;
+        const auto oldId=source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"favorite color is blue",{{"scope","adaptive"}});
+        const auto newId=source.supersedeMemory(oldId,"favorite color is red");
+        if(newId.empty() || source.searchMemoriesInScope("blue","adaptive").size()!=0 ||
+           source.searchMemoriesInScope("red","adaptive").size()!=1) return 65;
+        source.forgetMemory(newId);
+        if(!source.searchMemoriesInScope("red","adaptive").empty() || !source.persistRamfV3(argv[2])) return 66;
+        AgenticMemorySystem restored;
+        if(!restored.restoreRamfV3(argv[2]) || !restored.searchMemoriesInScope("blue","adaptive").empty() ||
+           !restored.searchMemoriesInScope("red","adaptive").empty()) return 67;
+        std::cout<<"GENESIS_ADAPTIVE_CORRECTION=PASS\nGENESIS_PERSISTENT_FORGETTING=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "write-v3"){
         AgenticMemorySystem writer;
         const auto id=writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"native v3 independent fact",{{"project","RawrXD"}});
