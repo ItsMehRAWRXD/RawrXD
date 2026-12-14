@@ -6298,6 +6298,12 @@ if(MSVC AND RAWRXD_BUILD_TESTS)
     target_include_directories(genesis_ramf_directory_admission PRIVATE src)
     add_test(NAME genesis_ramf_directory_admission
         COMMAND genesis_ramf_directory_admission)
+    add_executable(genesis_ramf_integrity
+        src/genesis/ramf_integrity.cpp
+        src/security/audit_log.cpp
+        src/asm/rgie/ramf_integrity_test.cpp)
+    target_include_directories(genesis_ramf_integrity PRIVATE src)
+    add_test(NAME genesis_ramf_integrity COMMAND genesis_ramf_integrity)
 endif()
 if(TARGET RawrXD-Win32IDE-Native-Ext)
     target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE rawrxd_agentic_backend)
