@@ -6280,6 +6280,25 @@ if(TARGET RawrXD-Win32IDE-Native)
     target_compile_definitions(RawrXD-Win32IDE-Native PRIVATE RAWRXD_HAS_AGENT_SESSION=1)
     message(STATUS "RawrXD-Win32IDE-Native: POST-link rawrxd_agentic_backend")
 endif()
+
+if(MSVC AND RAWRXD_BUILD_TESTS)
+    set(_genesis_ramf_native_obj
+        "${CMAKE_CURRENT_BINARY_DIR}/genesis_ramf_directory_validate_native.obj")
+    add_custom_command(
+        OUTPUT "${_genesis_ramf_native_obj}"
+        COMMAND "${CMAKE_ASM_MASM_COMPILER}" /nologo /c
+                "/Fo${_genesis_ramf_native_obj}"
+                "${CMAKE_SOURCE_DIR}/src/asm/rgie/ramf_directory_validate_native.asm"
+        DEPENDS "${CMAKE_SOURCE_DIR}/src/asm/rgie/ramf_directory_validate_native.asm"
+        COMMENT "Assembling native Genesis RAMF validator")
+    add_executable(genesis_ramf_directory_admission
+        src/genesis/ramf_directory_validate.cpp
+        src/asm/rgie/ramf_directory_validate_test.cpp
+        "${_genesis_ramf_native_obj}")
+    target_include_directories(genesis_ramf_directory_admission PRIVATE src)
+    add_test(NAME genesis_ramf_directory_admission
+        COMMAND genesis_ramf_directory_admission)
+endif()
 if(TARGET RawrXD-Win32IDE-Native-Ext)
     target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE rawrxd_agentic_backend)
     target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE RAWRXD_HAS_AGENT_SESSION=1)

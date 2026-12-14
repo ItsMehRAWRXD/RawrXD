@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.14) # for add_link_options and implicit target directories.
-project("ggml" C CXX ASM)
+if(MSVC)
+    # MSVC builds use the C/C++ CPU backend; requesting generic ASM here
+    # selects CMake's unsupported MASM-independent rule and leaves
+    # CMAKE_ASM_COMPILE_OBJECT unset. Native MASM sources elsewhere in RawrXD
+    # remain enabled through ASM_MASM.
+    project("ggml" C CXX)
+else()
+    project("ggml" C CXX ASM)
+endif()
 
 ### GGML Version
 set(GGML_VERSION_MAJOR 0)
