@@ -6881,6 +6881,16 @@ if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_tensor_metadata_validate.
     set_target_properties(reap_tensor_metadata_validate PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
 endif()
+if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_entropy_decode.cpp")
+    add_executable(reap_entropy_decode src/reap/reap_entropy_decode.cpp)
+    target_include_directories(reap_entropy_decode PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_compile_features(reap_entropy_decode PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(reap_entropy_decode PRIVATE /EHsc)
+    endif()
+    set_target_properties(reap_entropy_decode PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
+endif()
 
 # Gap 7+10: AgentEditHistory undo byte restore + AgentSession/TaskLedger disk RT.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/agentic/agent_ledger_undo_smoke.cpp")
