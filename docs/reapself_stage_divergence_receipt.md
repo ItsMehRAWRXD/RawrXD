@@ -13,6 +13,9 @@ the result identifies a correctness defect and does not certify parity.
 - Generation: one token, greedy, temperature 0, top-p 1, top-k 1
 - Comparator: `tools/compare_stage_dumps.ps1`
 - Tolerance: `1e-5`
+- Run identity: `QK03-2026-12-14`
+- Reference executable SHA-256: `5302560C3B3C2A5E413C3A96EE97AD650A561973D023D8019209FA203E84E997`
+- Candidate executable SHA-256: `5302560C3B3C2A5E413C3A96EE97AD650A561973D023D8019209FA203E84E997`
 
 ## Result
 
@@ -38,3 +41,6 @@ causal boundary by this receipt.
 `DIVERGENCE_FOUND` — correctness remains open. No token-count milestone is
 promoted by this receipt. The next implementation must inspect the Q/K
 projection path and reproduce parity at `Q_PRE_ROPE_0` before claiming a fix.
+
+The comparator now rejects negative, NaN, infinite, or empty tolerances and
+persists an `INPUT_REJECTED` JSON receipt for malformed or ambiguous input.

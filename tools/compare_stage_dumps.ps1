@@ -4,10 +4,39 @@ param(
     [Parameter(Mandatory=$true)][string]$ReceiptPath,
     [Parameter(Mandatory=$true)][string]$ReferenceExecutable,
     [Parameter(Mandatory=$true)][string]$CandidateExecutable,
+    [Parameter(Mandatory=$true)][string]$ReferenceModel,
+    [Parameter(Mandatory=$true)][string]$CandidateModel,
+    [Parameter(Mandatory=$true)][string]$Prompt,
+    [Parameter(Mandatory=$true)][string]$RunId,
     [double]$Tolerance = 1.0e-5
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Write-FailureReceipt([string]$message) {
+    $failure = [ordered]@{
+        receipt = 'REAPSELF_STAGE_DIVERGENCE'
+        verdict = 'INPUT_REJECTED'
+        fail_closed = $true
+        error = $message
+        run_id = $RunId
+        prompt = $Prompt
+        tolerance = $Tolerance
+        reference_model = $ReferenceModel
+        candidate_model = $CandidateModel
+    }
+    $parent = Split-Path -Parent $ReceiptPath
+    if ($parent) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+    $failure | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReceiptPath -Encoding UTF8
+}
+
+try {
+if ($Tolerance -lt 0 -or [double]::IsNaN($Tolerance) -or [double]::IsInfinity($Tolerance)) {
+    throw "Tolerance must be finite and non-negative: $Tolerance"
+}
+if ([string]::IsNullOrWhiteSpace($RunId) -or [string]::IsNullOrWhiteSpace($Prompt)) {
+    throw 'RunId and Prompt must be non-empty'
+}
 
 function Get-StageFile([string]$dir, [string]$stage) {
     $files = @(Get-ChildItem -LiteralPath $dir -Filter "deep2_${stage}_*.bin" | Sort-Object Name)
@@ -65,3 +94,9 @@ $results | Format-Table -AutoSize | Out-String | Write-Host
 Write-Output "FIRST_DIVERGENT_STAGE=$($receipt.first_divergent_stage)"
 Write-Output "RECEIPT=$ReceiptPath"
 if ($first) { exit 1 } else { exit 0 }
+}
+catch {
+    Write-FailureReceipt $_.Exception.Message
+    Write-Error $_
+    exit 2
+}
