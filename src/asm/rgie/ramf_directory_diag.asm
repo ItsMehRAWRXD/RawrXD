@@ -9,6 +9,7 @@ Genesis_RamfDirectoryDiag PROC
     jb dg_bad
     cmp DWORD PTR [rcx],464D4152h
     jne dg_bad
+    mov r9,rcx
     cmp r8d,0
     je dg_ok
     cmp r8d,1
@@ -34,7 +35,45 @@ dg_stage5:
     cmp r8d,5
     je dg_single
     cmp r8d,6
+    je dg_walk
+    cmp r8d,7
+    je dg_inventory
+    cmp r8d,8
     jne dg_bad
+    xor r10d,r10d
+    xor r11d,r11d
+dg_unique:
+    cmp r11d,12
+    jae dg_ok
+    mov rax,r11
+    imul rax,48
+    add rax,40h
+    mov ecx,DWORD PTR [r9+rax]
+    cmp ecx,12
+    ja dg_bad
+    bts r10d,ecx
+    jc dg_bad
+    inc r11d
+    jmp dg_unique
+dg_inventory:
+    xor r10d,r10d
+    xor r11d,r11d
+dg_inventory_loop:
+    cmp r11d,12
+    jae dg_inventory_done
+    mov rax,r11
+    imul rax,48
+    add rax,40h
+    mov ecx,DWORD PTR [r9+rax]
+    cmp ecx,12
+    ja dg_bad
+    bts r10d,ecx
+    inc r11d
+    jmp dg_inventory_loop
+dg_inventory_done:
+    cmp r10d,1FFEh
+    jne dg_bad
+    jmp dg_ok
     xor r10d,r10d
 dg_walk:
     cmp r10d,12

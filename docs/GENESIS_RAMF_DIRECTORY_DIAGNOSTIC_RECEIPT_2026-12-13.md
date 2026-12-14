@@ -38,3 +38,16 @@ RUNTIME_EXIT=0
 ```
 
 D08–D15 remain open.
+
+## D08–D09 identifier validation
+
+The native diagnostic now verifies the complete section inventory (IDs 1–12)
+and uses a bounded bitset to reject duplicate identifiers. The harness runs a
+complete valid fixture and then mutates one descriptor to create a duplicate.
+
+```text
+ML64/CL/LINK_EXIT=0
+RUNTIME_EXIT=0
+```
+
+D10–D15 remain open.
