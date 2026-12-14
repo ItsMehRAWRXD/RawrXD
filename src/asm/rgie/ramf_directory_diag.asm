@@ -3,6 +3,7 @@ OPTION CASEMAP:NONE
 PUBLIC Genesis_RamfDirectoryDiag
 ; RCX=image, RDX=length, R8D=stage. EAX=0 success, nonzero stage error.
 Genesis_RamfDirectoryDiag PROC
+    push r12
     test rcx,rcx
     jz dg_bad
     cmp rdx,64
@@ -70,26 +71,52 @@ dg_overlap_stage:
     mov r12,QWORD PTR [rcx+80h]
     add r12,r11
     jc dg_bad
+    ; A valid directory must classify disjoint ranges as acceptable.
     cmp rax,r12
-    jae dg_bad
+    jae dg_ok
     cmp r11,r10
-    jae dg_bad
-    jmp dg_ok
+    jae dg_ok
+    jmp dg_bad
 dg_pairs_stage:
-    xor r10d,r10d
+    ; Use only volatile registers.  The Win64 nonvolatile register set is
+    ; intentionally untouched by this diagnostic entry point.
+    mov r11,rcx
+    xor r8d,r8d
     xor r12d,r12d
 dg_pair_outer:
-    cmp r10d,12
+    cmp r8d,12
     jae dg_pair_count
-    xor r11d,r11d
+    xor r9d,r9d
 dg_pair_inner:
-    cmp r11d,r10d
+    cmp r9d,r8d
     jae dg_pair_outer_next
+    mov rax,r8
+    imul rax,48
+    add rax,40h
+    mov rcx,QWORD PTR [r11+rax+8]
+    mov rdx,QWORD PTR [r11+rax+10h]
+    add rdx,rcx
+    jc dg_bad
+    mov rax,r9
+    imul rax,48
+    add rax,40h
+    mov r10,QWORD PTR [r11+rax+8]
+    mov rax,QWORD PTR [r11+rax+10h]
+    add rax,r10
+    jc dg_bad
+    ; [first,last) ranges overlap iff first < other_end and
+    ; other_start < first_end.  Empty ranges were rejected by D10.
+    cmp rcx,rax
+    jae dg_pair_next
+    cmp r10,rdx
+    jb dg_bad
+dg_pair_next:
+    ; Count every unique pair, including the non-overlap path.
     inc r12d
-    inc r11d
+    inc r9d
     jmp dg_pair_inner
 dg_pair_outer_next:
-    inc r10d
+    inc r8d
     jmp dg_pair_outer
 dg_pair_count:
     cmp r12d,66
@@ -181,9 +208,11 @@ dg_single:
     ja dg_bad
 dg_ok:
     xor eax,eax
+    pop r12
     ret
 dg_bad:
     mov eax,1
+    pop r12
     ret
 Genesis_RamfDirectoryDiag ENDP
 END
