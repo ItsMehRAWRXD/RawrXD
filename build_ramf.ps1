@@ -61,8 +61,8 @@ $AsmArgs = @(
     "/nologo",
     "/W3",
     "/Zi",
-    "/Fo`"$OutObj`"",
-    "`"$AsmFile`""
+    "/Fo$OutObj",
+    $AsmFile
 )
 
 $result = & $ML64 $AsmArgs 2>&1
@@ -80,8 +80,8 @@ $AsmArgs2 = @(
     "/nologo",
     "/W3",
     "/Zi",
-    "/Fo`"$OutObj2`"",
-    "`"$AsmFile2`""
+    "/Fo$OutObj2",
+    $AsmFile2
 )
 
 $result = & $ML64 $AsmArgs2 2>&1
@@ -99,8 +99,8 @@ $AsmArgs3 = @(
     "/nologo",
     "/W3",
     "/Zi",
-    "/Fo`"$OutObj3`"",
-    "`"$AsmFile3`""
+    "/Fo$OutObj3",
+    $AsmFile3
 )
 
 $result = & $ML64 $AsmArgs3 2>&1
@@ -118,8 +118,8 @@ $AsmArgs4 = @(
     "/nologo",
     "/W3",
     "/Zi",
-    "/Fo`"$OutObj4`"",
-    "`"$AsmFile4`""
+    "/Fo$OutObj4",
+    $AsmFile4
 )
 
 $result = & $ML64 $AsmArgs4 2>&1
@@ -140,7 +140,7 @@ $LinkArgs = @(
     "/LARGEADDRESSAWARE:NO",
     "/OPT:REF",
     "/OPT:ICF",
-    "/OUT:`"$OutDll`"",
+    "/OUT:$OutDll",
     "/EXPORT:DllMain",
     "/EXPORT:ramf_init",
     "/EXPORT:ramf_forward",
