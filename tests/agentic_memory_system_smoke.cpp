@@ -8,6 +8,18 @@
 #include "../src/genesis/ramf_integrity.hpp"
 #include "../src/genesis/ramf_crc64_stream_native.hpp"
 int main(int argc,char**argv){
+    if(argc > 2 && std::string(argv[1]) == "source-writer-v3"){
+        AgenticMemorySystem writer;
+        if(writer.learnSourceSymbols("int add(int a,int b) { return a+b; }\n","C++","cold-source") != 1 ||
+           writer.learnSourceSymbols("Genesis_Init PROC\n ret\nGenesis_Init ENDP\n","MASM","cold-source") != 1 || !writer.persistRamfV3(argv[2])) return 82;
+        std::cout<<"GENESIS_SOURCE_WRITER=PASS\n"; return 0;
+    }
+    if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
+        AgenticMemorySystem reader;
+        if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||
+           reader.searchMemoriesInScope("MASM symbol Genesis_Init","cold-source").size()!=1) return 83;
+        std::cout<<"GENESIS_SOURCE_COLD_RESTART=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "reasoning-v3"){
         AgenticMemorySystem learner;
         if(!learner.learnStatement("A dax is a type of mineral.","reasoning") ||
