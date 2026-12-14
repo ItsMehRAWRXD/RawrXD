@@ -39,7 +39,30 @@ dg_stage5:
     cmp r8d,7
     je dg_inventory
     cmp r8d,8
+    je dg_unique_entry
+    cmp r8d,9
     jne dg_bad
+    xor r10d,r10d
+dg_geometry:
+    cmp r10d,12
+    jae dg_ok
+    mov rax,r10
+    imul rax,48
+    add rax,40h
+    mov r11d,DWORD PTR [r9+rax+18h]
+    mov r12d,DWORD PTR [r9+rax+1Ch]
+    test r11d,r11d
+    jz dg_bad
+    test r12d,r12d
+    jz dg_bad
+    mov ecx,r11d
+    imul ecx,r12d
+    jo dg_bad
+    cmp QWORD PTR [r9+rax+10h],rcx
+    jne dg_bad
+    inc r10d
+    jmp dg_geometry
+dg_unique_entry:
     xor r10d,r10d
     xor r11d,r11d
 dg_unique:

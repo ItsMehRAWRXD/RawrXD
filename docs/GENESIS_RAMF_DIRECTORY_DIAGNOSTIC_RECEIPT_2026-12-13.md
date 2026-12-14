@@ -52,6 +52,20 @@ RUNTIME_EXIT=0
 
 D10–D15 remain open.
 
+## D10 record geometry
+
+The fixture now contains nonempty sections with one record and one-byte
+stride. Native geometry validation checks nonzero count/stride and exact
+`count * stride == byte_length` consistency. A fixture-offset transcription
+error was corrected (`0x18`, not decimal `18`, for record count).
+
+```text
+ML64/CL/LINK_EXIT=0
+RUNTIME_EXIT=0
+```
+
+D11–D15 remain open.
+
 ## Counter and zero-ID correction
 
 The D07 counter initialization now occurs at the `dg_walk` entry label, with
