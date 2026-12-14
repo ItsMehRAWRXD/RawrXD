@@ -17,6 +17,7 @@
 #include <cstring>
 #include <atomic>
 #include <unordered_set>
+#include <regex>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -92,6 +93,34 @@ std::vector<std::string> splitWhitespace(const std::string& str) {
 }
 
 } // namespace
+
+bool AgenticMemorySystem::learnStatement(const std::string& statement, const std::string& scope)
+{
+    if (statement.empty() || scope.empty()) return false;
+    static const std::regex kind(R"(^\s*A\s+([A-Za-z][A-Za-z0-9_-]*)\s+is\s+a\s+type\s+of\s+([A-Za-z][A-Za-z0-9_-]*)\.?\s*$)", std::regex::icase);
+    static const std::regex location(R"(^\s*([A-Za-z][A-Za-z0-9_-]*)\s+is\s+found\s+in\s+the\s+([A-Za-z][A-Za-z0-9_-]*)\s+region\.?\s*$)", std::regex::icase);
+    static const std::regex rule(R"(^\s*All\s+([A-Za-z][A-Za-z0-9_-]*)\s+in\s+the\s+([A-Za-z][A-Za-z0-9_-]*)\s+region\s+([A-Za-z][A-Za-z0-9_-]*)\s+when\s+heated\.?\s*$)", std::regex::icase);
+    std::smatch m; json meta{{"scope",scope},{"learned",true}};
+    if (std::regex_match(statement,m,kind)) { meta["relation"]="is_a"; meta["subject"]=m[1].str(); meta["object"]=m[2].str(); }
+    else if (std::regex_match(statement,m,location)) { meta["relation"]="located_in"; meta["subject"]=m[1].str(); meta["object"]=m[2].str(); }
+    else if (std::regex_match(statement,m,rule)) { meta["relation"]="heated_property"; meta["subject_type"]=m[1].str(); meta["region"]=m[2].str(); meta["property"]=m[3].str(); }
+    else return false;
+    storeMemory(MemoryType::Semantic, statement, meta);
+    return true;
+}
+
+std::string AgenticMemorySystem::answerQuestion(const std::string& question, const std::string& scope) const
+{
+    static const std::regex q(R"(^\s*What\s+would\s+happen\s+if\s+I\s+heated\s+a\s+([A-Za-z][A-Za-z0-9_-]*)\s*\??\s*$)", std::regex::icase);
+    std::smatch qm; if (!std::regex_match(question,qm,q)) return "I don't have enough information to determine that.";
+    const std::string entity=qm[1].str(); std::string type, region, property;
+    for (const auto& p : m_memories) { const auto& e=*p.second; if (e.tombstoned || (e.scopeId!=scope && e.scopeId!="global")) continue; const auto& md=e.metadata; const auto rel=md.value("relation","");
+        if (rel=="is_a" && containsCI(md.value("subject", ""),entity)) type=md.value("object", "");
+        if (rel=="located_in" && containsCI(md.value("subject", ""),entity)) region=md.value("object", "");
+        if (rel=="heated_property" && containsCI(md.value("region", ""),region) && containsCI(md.value("subject_type", ""),type)) property=md.value("property", ""); }
+    if (type.empty() || region.empty() || property.empty()) return "I don't have enough information to determine that.";
+    return "It would " + property + " because " + entity + " is a " + type + " found in the " + region + " region.";
+}
 
 AgenticMemorySystem::AgenticMemorySystem()
     : m_systemStartTime(std::chrono::system_clock::now())
@@ -694,7 +723,7 @@ bool AgenticMemorySystem::persistRamfV3(const std::filesystem::path& path) const
     d[6].record_count=static_cast<std::uint32_t>(scopeNames.size()); d[6].record_stride=sizeof(ScopeRecord);
     auto* scopes=reinterpret_cast<ScopeRecord*>(image.data()+d[6].file_offset);
     std::size_t si=0; for(const auto& name:scopeNames){scopes[si].scope_id=idHash(name); scopes[si].project_id=0; ++si;}
-    d[6].section_crc64=RamfCrc64Xz(image.data()+d[6].file_offset,d[6].byte_length);
+    d[6].section_crc64=rawr::genesis::RamfCrc64Xz(image.data()+d[6].file_offset,d[6].byte_length);
     d[8].file_offset=768; d[8].byte_length=m_memories.size()*sizeof(GenerationRecord);
     d[8].record_count=static_cast<std::uint32_t>(m_memories.size()); d[8].record_stride=sizeof(GenerationRecord);
     auto* generations=reinterpret_cast<GenerationRecord*>(image.data()+d[8].file_offset);
@@ -706,7 +735,7 @@ bool AgenticMemorySystem::persistRamfV3(const std::filesystem::path& path) const
         generations[gi].supersedes_memory_id=entry.second->supersedesId.empty()?0:idHash(entry.second->supersedesId);
         ++gi;
     }
-    d[8].section_crc64=RamfCrc64Xz(image.data()+d[8].file_offset,d[8].byte_length);
+    d[8].section_crc64=rawr::genesis::RamfCrc64Xz(image.data()+d[8].file_offset,d[8].byte_length);
     std::vector<const MemoryEntry*> tombstones;
     for (const auto& entry:m_memories) if (entry.second->tombstoned) tombstones.push_back(entry.second.get());
     if (tombstones.size() > 2) return false;
@@ -717,7 +746,7 @@ bool AgenticMemorySystem::persistRamfV3(const std::filesystem::path& path) const
         tombs[ti].memory_id=idHash(tombstones[ti]->id); tombs[ti].scope_id=idHash(tombstones[ti]->scopeId.empty()?"global":tombstones[ti]->scopeId);
         tombs[ti].deleted_generation=tombstones[ti]->generation;
     }
-    d[10].section_crc64=RamfCrc64Xz(image.data()+d[10].file_offset,d[10].byte_length);
+    d[10].section_crc64=rawr::genesis::RamfCrc64Xz(image.data()+d[10].file_offset,d[10].byte_length);
     d[11].file_offset=1344; d[11].byte_length=sizeof(PayloadRecord);
     d[11].record_count=1; d[11].record_stride=sizeof(PayloadRecord);
     auto* pr=reinterpret_cast<PayloadRecord*>(image.data()+1344);

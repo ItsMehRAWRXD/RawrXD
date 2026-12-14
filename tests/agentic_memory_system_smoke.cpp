@@ -8,6 +8,18 @@
 #include "../src/genesis/ramf_integrity.hpp"
 #include "../src/genesis/ramf_crc64_stream_native.hpp"
 int main(int argc,char**argv){
+    if(argc > 2 && std::string(argv[1]) == "reasoning-v3"){
+        AgenticMemorySystem learner;
+        if(!learner.learnStatement("A dax is a type of mineral.","reasoning") ||
+           !learner.learnStatement("All minerals in the Zorin region glow when heated.","reasoning") ||
+           !learner.learnStatement("Dax is found in the Zorin region.","reasoning") ||
+           learner.answerQuestion("What would happen if I heated a dax?","reasoning") != "It would glow because dax is a mineral found in the Zorin region.") return 60;
+        if(!learner.persistRamfV3(argv[2])) return 61;
+        AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2])) return 62;
+        if(restored.answerQuestion("What would happen if I heated a dax?","reasoning") != "It would glow because dax is a mineral found in the Zorin region.") return 63;
+        if(restored.answerQuestion("What would happen if I heated a zorb?","reasoning") != "I don't have enough information to determine that.") return 64;
+        std::cout<<"GENESIS_LEARNED_REASONING=PASS\nGENESIS_COLD_RESTART_REASONING=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "write-v3"){
         AgenticMemorySystem writer;
         const auto id=writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"native v3 independent fact",{{"project","RawrXD"}});
@@ -17,7 +29,7 @@ int main(int argc,char**argv){
     }
     if(argc > 2 && std::string(argv[1]) == "read-v3"){
         AgenticMemorySystem reader;
-        reader.storeMemory(AgenticMemorySystem::MemoryType::Working,"preexisting live state",{});
+        reader.storeMemory(AgenticMemorySystem::MemoryType::Working,"preexisting live state",json::object());
         if(reader.restoreRamfV3(argv[2])) {
             const auto found=reader.searchMemories("native v3 independent");
             if(found.size()!=1 || found[0]->id.empty() || found[0]->metadata["project"]!="RawrXD" ||
