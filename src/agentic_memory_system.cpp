@@ -114,11 +114,13 @@ std::string AgenticMemorySystem::answerQuestion(const std::string& question, con
     static const std::regex q(R"(^\s*What\s+would\s+happen\s+if\s+I\s+heated\s+a\s+([A-Za-z][A-Za-z0-9_-]*)\s*\??\s*$)", std::regex::icase);
     static const std::regex q2(R"(^\s*What\s+color\s+would\s+a\s+heated\s+([A-Za-z][A-Za-z0-9_-]*)\s+emit\s*\??\s*$)", std::regex::icase);
     std::smatch qm; if (!std::regex_match(question,qm,q) && !std::regex_match(question,qm,q2)) return "I don't have enough information to determine that.";
-    const std::string entity=qm[1].str(); std::string type, region, property;
+    const std::string entity=qm[1].str(); std::string type, region, property; std::unordered_set<std::string> properties;
     for (const auto& p : m_memories) { const auto& e=*p.second; if (e.tombstoned || (e.scopeId!=scope && e.scopeId!="global")) continue; const auto& md=e.metadata; const auto rel=md.value("relation","");
         if (rel=="is_a" && containsCI(md.value("subject", ""),entity)) type=md.value("object", "");
         if (rel=="located_in" && containsCI(md.value("subject", ""),entity)) region=md.value("object", "");
-        if (rel=="heated_property" && containsCI(md.value("region", ""),region) && containsCI(md.value("subject_type", ""),type)) property=md.value("property", ""); }
+        if (rel=="heated_property" && containsCI(md.value("region", ""),region) && containsCI(md.value("subject_type", ""),type)) properties.insert(md.value("property", "")); }
+    if (properties.size()!=1) return "I don't have enough information to determine that.";
+    property=*properties.begin();
     if (type.empty() || region.empty() || property.empty()) return "I don't have enough information to determine that.";
     return "It would " + property + " because " + entity + " is a " + type + " found in the " + region + " region.";
 }

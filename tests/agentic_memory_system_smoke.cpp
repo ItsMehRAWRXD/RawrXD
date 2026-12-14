@@ -34,6 +34,17 @@ int main(int argc,char**argv){
            !restored.searchMemoriesInScope("red","adaptive").empty()) return 67;
         std::cout<<"GENESIS_ADAPTIVE_CORRECTION=PASS\nGENESIS_PERSISTENT_FORGETTING=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "contradiction-v3"){
+        AgenticMemorySystem source;
+        if(!source.learnStatement("A dax is a type of mineral.","contradiction") ||
+           !source.learnStatement("Dax is found in the Zorin region.","contradiction") ||
+           !source.learnStatement("All minerals in the Zorin region glow when heated.","contradiction") ||
+           !source.learnStatement("All minerals in the Zorin region freeze when heated.","contradiction") ||
+           source.answerQuestion("What would happen if I heated a dax?","contradiction") != "I don't have enough information to determine that.") return 69;
+        if(!source.persistRamfV3(argv[2])) return 70;
+        AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2]) || restored.answerQuestion("What would happen if I heated a dax?","contradiction") != "I don't have enough information to determine that.") return 71;
+        std::cout<<"GENESIS_CONTRADICTION_ABSTENTION=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "write-v3"){
         AgenticMemorySystem writer;
         const auto id=writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"native v3 independent fact",{{"project","RawrXD"}});
