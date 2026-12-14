@@ -71,3 +71,19 @@ OBJECT_SIZE=456 bytes
 
 This closes native declaration assembly/layout acceptance only. It does not
 yet certify a RAMF v3 image writer, reader or production runtime.
+
+## Field-offset completion
+
+The MASM declarations now guard representative offsets across every v3 record
+type, including directory ranges, scope payload IDs, memory generations,
+supersession IDs, association payloads, tombstone generations and payload
+digests. The corresponding C++ `offsetof` assertions remain enabled.
+
+```text
+CPP_LAYOUT_EXIT=0
+ML64_EXIT=0
+OBJECT_SIZE=460 bytes
+```
+
+This closes V304-R3. Serialization, validation and independent restoration are
+still open.
