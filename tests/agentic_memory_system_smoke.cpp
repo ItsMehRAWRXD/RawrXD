@@ -41,6 +41,7 @@ int main(int argc,char**argv){
         if(restored.findSourceCallers("Genesis_Init","corpus").size()!=1 || restored.findSourceCallers("missing","corpus").size()!=0) return 91;
         if(restored.findSourceCallees("Genesis_Boot","corpus").size()!=1 || restored.findSourceCallees("missing","corpus").size()!=0) return 92;
         if(restored.exportSourceGraph("corpus") != "MASM:Genesis_Boot->Genesis_Init") return 101;
+        if(restored.hashSourceGraph("corpus").size()!=64 || restored.hashSourceGraph("corpus") != source.hashSourceGraph("corpus")) return 102;
         if(restored.findReachableSourceSymbols("Genesis_Boot","corpus",1).size()!=1 || !restored.findReachableSourceSymbols("missing","corpus",2).empty()) return 93;
         std::cout<<"GENESIS_MULTI_FILE_CORPUS=PASS\n"; return 0;
     }

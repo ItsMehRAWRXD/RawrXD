@@ -332,6 +332,12 @@ std::string AgenticMemorySystem::exportSourceGraph(const std::string& scope) con
     std::sort(edges.begin(),edges.end()); std::string out; for (const auto& edge:edges) { if (!out.empty()) out += "\n"; out += edge; } return out;
 }
 
+std::string AgenticMemorySystem::hashSourceGraph(const std::string& scope) const
+{
+    const auto graph=exportSourceGraph(scope);
+    return rawr::genesis::RamfSha256(reinterpret_cast<const std::byte*>(graph.data()),graph.size());
+}
+
 // ===== MEMORY RETRIEVAL =====
 
 AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::string& memoryId)
