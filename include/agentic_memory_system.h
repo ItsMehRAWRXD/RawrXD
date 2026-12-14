@@ -192,6 +192,7 @@ public:
     static void setRamfV3FailureAfter(int records);
     static void setRamfV3MaxImageBytes(std::size_t bytes);
     static void setRamfV3MaxResidentBytes(std::size_t bytes);
+    static bool readRamfV3Section(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t offset, std::size_t length, std::vector<std::byte>& out);
     
     // ===== CONFIGURATION =====
     void setRetentionPolicy(int maxMemories);

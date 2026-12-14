@@ -317,6 +317,11 @@ int main(int argc,char**argv){
         if(a.size()!=1 || b.size()!=1 || a.front()->id!=ids[100] || b.front()->id!=ids[101]) return 170;
         std::cout<<"GENESIS_RAMF_INDEX_REBUILD=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "ramf-section-read-v3"){
+        AgenticMemorySystem source; source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"direct section addressable fact",{{"scope","page"}}); if(!source.persistRamfV3(argv[2])) return 174;
+        std::vector<std::byte> bytes; if(!AgenticMemorySystem::readRamfV3Section(argv[2],rawr::genesis::ramf_v3::generation,0,sizeof(rawr::genesis::ramf_v3::GenerationRecord),bytes) || bytes.size()!=sizeof(rawr::genesis::ramf_v3::GenerationRecord)) return 175;
+        std::cout<<"GENESIS_RAMF_DIRECT_SECTION_READ=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||

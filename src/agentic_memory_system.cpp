@@ -1147,6 +1147,17 @@ void AgenticMemorySystem::setRamfV3MaxResidentBytes(std::size_t bytes)
     g_ramf_v3_max_resident_bytes.store(bytes, std::memory_order_release);
 }
 
+bool AgenticMemorySystem::readRamfV3Section(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t offset, std::size_t length, std::vector<std::byte>& out)
+{
+    out.clear(); std::ifstream in(path, std::ios::binary); if(!in) return false;
+    rawr::genesis::ramf_v3::Header h{}; in.read(reinterpret_cast<char*>(&h), sizeof(h));
+    if(!in || h.magic!=rawr::genesis::ramf_v3::magic || h.version!=rawr::genesis::ramf_v3::version || h.header_size!=sizeof(h) || h.descriptor_size!=sizeof(rawr::genesis::ramf_v3::SectionDescriptor) || h.section_count==0 || h.section_count>1024) return false;
+    const auto fileSize=std::filesystem::file_size(path); if(h.total_file_size!=fileSize || h.directory_offset>fileSize || h.section_count> (fileSize-h.directory_offset)/h.descriptor_size) return false;
+    in.seekg(static_cast<std::streamoff>(h.directory_offset),std::ios::beg); std::vector<rawr::genesis::ramf_v3::SectionDescriptor> dirs(h.section_count); in.read(reinterpret_cast<char*>(dirs.data()),static_cast<std::streamsize>(dirs.size()*sizeof(dirs[0]))); if(!in) return false;
+    const auto it=std::find_if(dirs.begin(),dirs.end(),[&](const auto& d){return d.id==sectionId;}); if(it==dirs.end() || offset>it->byte_length || length>it->byte_length-offset || it->file_offset>fileSize || it->byte_length>fileSize-it->file_offset) return false;
+    out.resize(length); in.seekg(static_cast<std::streamoff>(it->file_offset+offset),std::ios::beg); if(length) in.read(reinterpret_cast<char*>(out.data()),static_cast<std::streamsize>(length)); return static_cast<bool>(in) || length==0;
+}
+
 bool AgenticMemorySystem::importMemories(const std::string& jsonData)
 {
     json doc = json::parse(jsonData, nullptr, false);
