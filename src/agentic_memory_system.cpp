@@ -407,15 +407,13 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
 {
     std::vector<MemoryEntry*> results;
 
-    std::unordered_set<std::string> superseded;
-    for (const auto& pair : m_memories) if (!pair.second->supersedesId.empty()) superseded.insert(pair.second->supersedesId);
     std::unordered_set<std::string> candidates;
     for (const auto& token : indexTokens(query)) { const auto it=m_keywordIndex.find(token); if(it!=m_keywordIndex.end()) candidates.insert(it->second.begin(),it->second.end()); }
     const auto consider = [&](const std::string& id) {
         const auto it = m_memories.find(id);
         if (it == m_memories.end()) return;
         auto* entry = it->second.get();
-        if (!entry->tombstoned && superseded.find(entry->id)==superseded.end() && containsCI(entry->content, query)) results.push_back(entry);
+        if (!entry->tombstoned && !m_supersededIds.count(entry->id) && containsCI(entry->content, query)) results.push_back(entry);
     };
     if (candidates.empty()) {
         for (const auto& pair : m_memories) consider(pair.first);
@@ -440,15 +438,13 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
     const std::string& query, const std::string& scope, int limit)
 {
     std::vector<MemoryEntry*> results;
-    std::unordered_set<std::string> superseded;
-    for (const auto& pair : m_memories) if (!pair.second->supersedesId.empty()) superseded.insert(pair.second->supersedesId);
     std::unordered_set<std::string> candidates;
     for (const auto& token : indexTokens(query)) { const auto it=m_keywordIndex.find(token); if(it!=m_keywordIndex.end()) candidates.insert(it->second.begin(),it->second.end()); }
     const auto consider = [&](const std::string& id) {
         const auto it = m_memories.find(id);
         if (it == m_memories.end()) return;
         auto* entry = it->second.get();
-        if (!entry->tombstoned && superseded.find(entry->id)==superseded.end() && entry->scopeId == scope && containsCI(entry->content, query)) results.push_back(entry);
+        if (!entry->tombstoned && !m_supersededIds.count(entry->id) && entry->scopeId == scope && containsCI(entry->content, query)) results.push_back(entry);
     };
     if (candidates.empty()) {
         for (const auto& pair : m_memories) consider(pair.first);
@@ -802,6 +798,7 @@ std::string AgenticMemorySystem::supersedeMemory(const std::string& memoryId, co
     next->scopeId = prior.scopeId;
     next->generation = prior.generation + 1;
     next->supersedesId = prior.id;
+    m_supersededIds.insert(prior.id);
     next->tags = prior.tags;
     next->isPinned = prior.isPinned;
     next->relevanceScore = prior.relevanceScore;
@@ -1084,7 +1081,7 @@ bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
     std::unordered_set<std::string> candidateScopes;
     for (const auto& item : candidate.m_memories) candidateScopes.insert(item.second->scopeId);
     for (const auto& scope : candidateScopes) if (!candidate.validateSourceGraph(scope)) return false;
-    m_memories=std::move(candidate.m_memories); m_keywordIndex.clear(); for(const auto& item:m_memories) for(const auto& token:indexTokens(item.second->content)) m_keywordIndex[token].insert(item.first); m_totalStored=candidate.m_totalStored;
+    m_memories=std::move(candidate.m_memories); m_keywordIndex.clear(); m_supersededIds.clear(); for(const auto& item:m_memories) { for(const auto& token:indexTokens(item.second->content)) m_keywordIndex[token].insert(item.first); if(!item.second->supersedesId.empty()) m_supersededIds.insert(item.second->supersedesId); } m_totalStored=candidate.m_totalStored;
     return true;
 }
 
@@ -1166,8 +1163,9 @@ bool AgenticMemorySystem::importMemories(const std::string& jsonData)
     }
 
     m_keywordIndex.clear();
+    m_supersededIds.clear();
     for (const auto& item : m_memories)
-        for (const auto& token : indexTokens(item.second->content)) m_keywordIndex[token].insert(item.first);
+    { for (const auto& token : indexTokens(item.second->content)) m_keywordIndex[token].insert(item.first); if(!item.second->supersedesId.empty()) m_supersededIds.insert(item.second->supersedesId); }
 
     return true;
 }
