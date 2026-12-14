@@ -13,6 +13,20 @@
 static std::size_t peakWorkingSetBytes(){ PROCESS_MEMORY_COUNTERS counters{}; if(!GetProcessMemoryInfo(GetCurrentProcess(),&counters,sizeof(counters))) return 0; return static_cast<std::size_t>(counters.PeakWorkingSetSize); }
 #endif
 int main(int argc,char**argv){
+    if(argc > 2 && std::string(argv[1]) == "large-process-writer-v3"){
+        AgenticMemorySystem writer; std::vector<std::string> ids; ids.reserve(100000);
+        for(int i=0;i<100000;++i) ids.push_back(writer.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"process fact "+std::to_string(i)+";",{{"scope","process-large"}}));
+        for(int i=0;i<50000;++i) writer.forgetMemory(ids[static_cast<size_t>(i)]);
+        if(!writer.persistRamfV3(argv[2])) return 149;
+        std::cout<<"GENESIS_LARGE_PROCESS_WRITER=PASS\n"; return 0;
+    }
+    if(argc > 2 && std::string(argv[1]) == "large-process-reader-v3"){
+        AgenticMemorySystem reader;
+        if(!reader.restoreRamfV3(argv[2]) || reader.getTotalMemories()!=100000 ||
+           !reader.searchMemoriesInScope("process fact 50000;","process-large").size() ||
+           !reader.searchMemoriesInScope("process fact 1;","process-large").empty()) return 150;
+        std::cout<<"GENESIS_LARGE_PROCESS_READER=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-writer-v3"){
         AgenticMemorySystem writer;
         if(writer.learnSourceSymbols("int add(int a,int b) { return a+b; }\n","C++","cold-source") != 1 ||
