@@ -104,6 +104,14 @@ int main(int argc,char**argv){
         AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2]) || restored.getTotalMemories()!=100 || restored.searchMemoriesInScope("stress fact","stress").size()!=10) return 113;
         std::cout<<"GENESIS_DYNAMIC_CAPACITY_STRESS=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "capacity-large-v3"){
+        AgenticMemorySystem source; std::vector<std::string> ids;
+        for(int i=0;i<1000;++i) ids.push_back(source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"large fact "+std::to_string(i),{{"scope","large"}}));
+        for(int i=0;i<500;++i) source.forgetMemory(ids[i]);
+        if(!source.persistRamfV3(argv[2])) return 114;
+        AgenticMemorySystem restored; if(!restored.restoreRamfV3(argv[2]) || restored.getTotalMemories()!=1000 || restored.searchMemoriesInScope("large fact","large").size()!=10) return 115;
+        std::cout<<"GENESIS_DYNAMIC_CAPACITY_1000=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;
         if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("C++ symbol add","cold-source").size()!=1 ||
