@@ -6332,6 +6332,7 @@ if(MSVC AND RAWRXD_BUILD_TESTS)
     add_executable(genesis_ramf_integrity_binding_test
         src/genesis/ramf_integrity.cpp
         src/genesis/ramf_integrity_binding.cpp
+        src/genesis/ramf_v3_transaction.cpp
         src/security/audit_log.cpp
         src/asm/rgie/ramf_integrity_binding_test.cpp)
     target_sources(genesis_ramf_integrity_binding_test PRIVATE

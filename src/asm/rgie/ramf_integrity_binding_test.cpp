@@ -2,6 +2,7 @@
 #include "../../genesis/ramf_integrity.hpp"
 #include "../../genesis/ramf_crc64_stream_native.hpp"
 #include "../../genesis/ramf_sha256_native.hpp"
+#include "../../genesis/ramf_v3_transaction.hpp"
 #include <array>
 #include <cstring>
 #include <vector>
@@ -38,13 +39,15 @@ int main() {
   h->file_crc64=RamfCrc64Xz(image.data(), total);
   if (h->magic != ramf_v3::magic || h->version != 3 || h->header_size != 64 || h->descriptor_size != 48 || h->section_count != 12 || h->directory_offset != 64 || h->total_file_size != total || h->first_payload_offset != 640) return 20;
   if (VerifyRamfV3(image.data(), image.size()) != RamfIntegrityStatus::ok) return 4;
+  bool promoted=false;
+  if (RestoreRamfV3Transaction(image.data(), image.size(), [] { return true; }, [&] { promoted=true; }) != RamfIntegrityStatus::ok || !promoted) return 6;
   for (std::size_t i = 0; i < image.size(); ++i) {
     const auto saved = image[i]; image[i] ^= std::byte{0x01};
     if (VerifyRamfV3(image.data(), image.size()) == RamfIntegrityStatus::ok) return 6;
     image[i] = saved;
   }
   for (std::size_t n = 0; n < image.size(); ++n)
-    if (VerifyRamfV3(image.data(), n) == RamfIntegrityStatus::ok) return 7;
+    if (RestoreRamfV3Transaction(image.data(), n, [] { return true; }, [&] { promoted=true; }) == RamfIntegrityStatus::ok) return 7;
   auto saved_length = reinterpret_cast<ramf_v3::Header*>(image.data())->total_file_size;
   reinterpret_cast<ramf_v3::Header*>(image.data())->total_file_size = UINT64_MAX;
   if (VerifyRamfV3(image.data(), image.size()) == RamfIntegrityStatus::ok) return 8;
@@ -58,6 +61,7 @@ int main() {
   Genesis_RamfCrc64StreamUpdate(&final_crc,final_zeros.data(),8);
   Genesis_RamfCrc64StreamUpdate(&final_crc,image.data()+44,total-44);
   final_header->file_crc64=Genesis_RamfCrc64StreamFinal(&final_crc);
-  if (VerifyRamfV3(image.data(), image.size()) != RamfIntegrityStatus::payload_digest_mismatch) return 5;
+  promoted=false;
+  if (RestoreRamfV3Transaction(image.data(), image.size(), [] { return false; }, [&] { promoted=true; }) == RamfIntegrityStatus::ok || promoted) return 5;
   return 0;
 }

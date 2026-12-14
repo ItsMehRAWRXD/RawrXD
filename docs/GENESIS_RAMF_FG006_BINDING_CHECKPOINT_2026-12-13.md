@@ -30,4 +30,9 @@ The fixture also contains a real payload record and native SHA-256 digest. The
 digest is mutated, then the section CRC and outer CRC are recomputed; the
 verifier still rejects the image specifically as a payload-digest mismatch.
 
+A validation-gated transaction helper is now exercised: promotion occurs only
+after successful integrity validation and candidate loading; rejected images
+never invoke promotion. This is an integration checkpoint, not yet production
+memory deserialization or cold-restart certification.
+
 FG006 remains OPEN for transactional rollback and independent cold restart.
