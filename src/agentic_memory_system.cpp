@@ -411,11 +411,16 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
     for (const auto& pair : m_memories) if (!pair.second->supersedesId.empty()) superseded.insert(pair.second->supersedesId);
     std::unordered_set<std::string> candidates;
     for (const auto& token : indexTokens(query)) { const auto it=m_keywordIndex.find(token); if(it!=m_keywordIndex.end()) candidates.insert(it->second.begin(),it->second.end()); }
-    for (auto& pair : m_memories) {
-        if (!candidates.empty() && !candidates.count(pair.first)) continue;
-        if (!pair.second->tombstoned && superseded.find(pair.second->id)==superseded.end() && containsCI(pair.second->content, query)) {
-            results.push_back(pair.second.get());
-        }
+    const auto consider = [&](const std::string& id) {
+        const auto it = m_memories.find(id);
+        if (it == m_memories.end()) return;
+        auto* entry = it->second.get();
+        if (!entry->tombstoned && superseded.find(entry->id)==superseded.end() && containsCI(entry->content, query)) results.push_back(entry);
+    };
+    if (candidates.empty()) {
+        for (const auto& pair : m_memories) consider(pair.first);
+    } else {
+        for (const auto& id : candidates) consider(id);
     }
 
     // Sort by relevance score
@@ -439,10 +444,16 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
     for (const auto& pair : m_memories) if (!pair.second->supersedesId.empty()) superseded.insert(pair.second->supersedesId);
     std::unordered_set<std::string> candidates;
     for (const auto& token : indexTokens(query)) { const auto it=m_keywordIndex.find(token); if(it!=m_keywordIndex.end()) candidates.insert(it->second.begin(),it->second.end()); }
-    for (auto& pair : m_memories){
-        if (!candidates.empty() && !candidates.count(pair.first)) continue;
-        if (!pair.second->tombstoned && superseded.find(pair.second->id)==superseded.end() && pair.second->scopeId == scope && containsCI(pair.second->content, query))
-            results.push_back(pair.second.get());
+    const auto consider = [&](const std::string& id) {
+        const auto it = m_memories.find(id);
+        if (it == m_memories.end()) return;
+        auto* entry = it->second.get();
+        if (!entry->tombstoned && superseded.find(entry->id)==superseded.end() && entry->scopeId == scope && containsCI(entry->content, query)) results.push_back(entry);
+    };
+    if (candidates.empty()) {
+        for (const auto& pair : m_memories) consider(pair.first);
+    } else {
+        for (const auto& id : candidates) consider(id);
     }
     std::sort(results.begin(), results.end(), [](MemoryEntry* a, MemoryEntry* b){ return a->relevanceScore > b->relevanceScore; });
     if (limit > 0 && static_cast<int>(results.size()) > limit) results.resize(limit);
