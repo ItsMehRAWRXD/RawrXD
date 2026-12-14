@@ -1,0 +1,24 @@
+# Genesis RAMF v3 extension contract
+
+Date: 2026-12-13 (America/New_York)
+
+RAMF v2 remains sealed and unchanged. This checkpoint defines a separately
+versioned RAMF v3 ABI for the conversation fields that v2 cannot represent:
+scope ownership, memory records, generations, associations, tombstones and
+lossless variable-length payloads.
+
+The contract is declared in `src/genesis/ramf_v3_abi.hpp` and includes packed,
+static-size-checked layouts for the header, section descriptors and all six
+extension record types. New section identifiers begin at 7, leaving the six
+v2 section identifiers untouched.
+
+Verification:
+
+```text
+clang++ -std=c++17 -x c++ -I. -fsyntax-only -
+COMPILE_EXIT=0
+```
+
+This is an ABI-definition checkpoint, not runtime certification. MASM
+declarations, native image validation, legacy v2 rejection, GCM1 migration and
+independent writer/reader execution remain open.
