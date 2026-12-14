@@ -438,7 +438,8 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
     // Sort by relevance score
     std::sort(results.begin(), results.end(),
               [](MemoryEntry* a, MemoryEntry* b) {
-                  return a->relevanceScore > b->relevanceScore;
+                  if (a->relevanceScore != b->relevanceScore) return a->relevanceScore > b->relevanceScore;
+                  return a->id < b->id;
               });
 
     if (limit > 0 && (int)results.size() > limit) {
@@ -466,7 +467,7 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
     } else {
         for (const auto& id : candidates) consider(id);
     }
-    std::sort(results.begin(), results.end(), [](MemoryEntry* a, MemoryEntry* b){ return a->relevanceScore > b->relevanceScore; });
+    std::sort(results.begin(), results.end(), [](MemoryEntry* a, MemoryEntry* b){ if (a->relevanceScore != b->relevanceScore) return a->relevanceScore > b->relevanceScore; return a->id < b->id; });
     if (limit > 0 && static_cast<int>(results.size()) > limit) results.resize(limit);
     return results;
 }
@@ -476,7 +477,7 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
     std::vector<MemoryEntry*> results;
     for (const auto& pair : m_memories)
         if (!pair.second->tombstoned && !m_supersededIds.count(pair.second->id) && containsCI(pair.second->content, query)) results.push_back(pair.second.get());
-    std::sort(results.begin(), results.end(), [](MemoryEntry* a, MemoryEntry* b){ return a->relevanceScore > b->relevanceScore; });
+    std::sort(results.begin(), results.end(), [](MemoryEntry* a, MemoryEntry* b){ if (a->relevanceScore != b->relevanceScore) return a->relevanceScore > b->relevanceScore; return a->id < b->id; });
     if (limit > 0 && static_cast<int>(results.size()) > limit) results.resize(limit);
     return results;
 }
@@ -486,7 +487,7 @@ std::vector<AgenticMemorySystem::MemoryEntry*> AgenticMemorySystem::searchMemori
     std::vector<MemoryEntry*> results;
     for (const auto& pair : m_memories)
         if (!pair.second->tombstoned && !m_supersededIds.count(pair.second->id) && pair.second->scopeId == scope && containsCI(pair.second->content, query)) results.push_back(pair.second.get());
-    std::sort(results.begin(), results.end(), [](MemoryEntry* a, MemoryEntry* b){ return a->relevanceScore > b->relevanceScore; });
+    std::sort(results.begin(), results.end(), [](MemoryEntry* a, MemoryEntry* b){ if (a->relevanceScore != b->relevanceScore) return a->relevanceScore > b->relevanceScore; return a->id < b->id; });
     if (limit > 0 && static_cast<int>(results.size()) > limit) results.resize(limit);
     return results;
 }

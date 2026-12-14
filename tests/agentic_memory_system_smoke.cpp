@@ -298,6 +298,8 @@ int main(int argc,char**argv){
         if(scoped.size()!=scopedExhaustive.size()) return 161;
         const auto global=source.searchMemories("parity",0), scopeB=source.searchMemoriesInScope("parity","parity-b",0);
         if(global.size()!=2 || scoped.size()!=1 || scopeB.size()!=1 || global[0]->scopeId==global[1]->scopeId) return 165;
+        const auto topIndexed=source.searchMemories("parity",1), topExhaustive=source.searchMemoriesExhaustive("parity",1);
+        if(topIndexed.size()!=1 || topExhaustive.size()!=1 || topIndexed[0]->id!=topExhaustive[0]->id || topIndexed[0]->id!=source.searchMemories("parity",1)[0]->id) return 167;
         source.updateMemory(replacement,"parity yellow updated");
         if(!source.searchMemories("yellow updated",0).size() || !source.searchMemories("green correction",0).empty()) return 166;
         if(!source.persistRamfV3(argv[2])) return 162;
