@@ -11,6 +11,9 @@ enum class RamfDirectoryStatus : std::uint32_t {
 
 // Standalone production directory admission. The function is read-only and
 // performs all arithmetic in checked unsigned 64-bit form.
-RamfDirectoryStatus Genesis_RamfValidateDirectory(
+extern "C" RamfDirectoryStatus Genesis_RamfValidateDirectory(
+    const std::byte* image, std::size_t length);
+
+extern "C" std::uint32_t Genesis_RamfValidateDirectoryNative(
     const std::byte* image, std::size_t length);
 }
