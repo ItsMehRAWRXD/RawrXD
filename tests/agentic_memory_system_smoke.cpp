@@ -3,6 +3,10 @@
 #include <fstream>
 #include <iostream>
 #include <vector>
+#include <cstring>
+#include "../src/genesis/ramf_v3_abi.hpp"
+#include "../src/genesis/ramf_integrity.hpp"
+#include "../src/genesis/ramf_crc64_stream_native.hpp"
 int main(int argc,char**argv){
     if(argc > 2 && std::string(argv[1]) == "write-v3"){
         AgenticMemorySystem writer;
@@ -32,6 +36,24 @@ int main(int argc,char**argv){
            reader.searchMemoriesInScope("red","conversation-A").size()!=0 ||
            reader.searchMemoriesInScope("access color","conversation-B").size()!=1) return 27;
         std::cout<<"RAMF_V3_SCOPE_ISOLATION=PASS\n"; return 0;
+    }
+    if(argc > 2 && std::string(argv[1]) == "semantic-v3"){
+        AgenticMemorySystem source; const auto id=source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"semantic fact",{{"scope","semantic"}});
+        if(!source.persistRamfV3(argv[2])) return 41;
+        std::ifstream in(argv[2],std::ios::binary); std::vector<char> raw((std::istreambuf_iterator<char>(in)),{}); in.close();
+        std::vector<std::byte> image(raw.size()); if(!raw.empty()) std::memcpy(image.data(),raw.data(),raw.size());
+        auto* header=reinterpret_cast<rawr::genesis::ramf_v3::Header*>(image.data());
+        auto* descriptors=reinterpret_cast<rawr::genesis::ramf_v3::SectionDescriptor*>(image.data()+64);
+        auto* generation=reinterpret_cast<rawr::genesis::ramf_v3::GenerationRecord*>(image.data()+descriptors[8].file_offset);
+        generation->generation=0;
+        descriptors[8].section_crc64=rawr::genesis::RamfCrc64Xz(image.data()+descriptors[8].file_offset,descriptors[8].byte_length);
+        header->file_crc64=0; rawr::genesis::Crc64StreamContext crc{}; std::array<std::byte,8> zeros{};
+        rawr::genesis::Genesis_RamfCrc64StreamInit(&crc); rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc,image.data(),36);
+        rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc,zeros.data(),8); rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc,image.data()+44,image.size()-44);
+        header->file_crc64=rawr::genesis::Genesis_RamfCrc64StreamFinal(&crc);
+        const auto bad=std::string(argv[2])+".semantic-bad"; std::ofstream out(bad,std::ios::binary); out.write(reinterpret_cast<const char*>(image.data()),image.size()); out.close();
+        if(source.restoreRamfV3(bad) || source.searchMemoriesInScope("semantic fact","semantic").size()!=1) return 42;
+        std::filesystem::remove(bad); std::cout<<"RAMF_V3_SEMANTIC_REJECTION=PASS\n"; return 0;
     }
     if(argc > 2 && std::string(argv[1]) == "campaign-v3"){
         const std::filesystem::path path=argv[2];
