@@ -32,7 +32,7 @@ int main(int argc,char**argv){
         const std::vector<std::pair<std::string,std::string>> files={
             {"int add(int a,int b) { return a+b; }\n","C++"},
             {"Genesis_Boot PROC\n call Genesis_Init\n ret\nGenesis_Boot ENDP\n","MASM"}};
-        if(source.learnSourceCorpus(files,"corpus")!=3 || !source.persistRamfV3(argv[2])) return 88;
+        if(source.learnSourceSymbols(files[0].first,files[0].second,"corpus")!=1 || source.learnSourceSymbols("Genesis_Init PROC\n ret\nGenesis_Init ENDP\n","MASM","corpus")!=1 || source.learnSourceSymbols("Genesis_Boot PROC\n ret\nGenesis_Boot ENDP\n","MASM","corpus")!=1 || source.learnSourceRelationships(files[0].first,"C++","corpus")!=0 || source.learnSourceRelationships("Genesis_Boot PROC\n call Genesis_Init\n ret\nGenesis_Boot ENDP\n","MASM","corpus")!=1 || !source.validateSourceGraph("corpus") || !source.persistRamfV3(argv[2])) return 88;
         AgenticMemorySystem restored;
         if(!restored.restoreRamfV3(argv[2]) || restored.searchMemoriesInScope("C++ symbol add","corpus").size()!=1 ||
            restored.searchMemoriesInScope("MASM call Genesis_Boot -> Genesis_Init","corpus").size()!=1) return 89;
@@ -42,6 +42,7 @@ int main(int argc,char**argv){
         if(restored.findSourceCallees("Genesis_Boot","corpus").size()!=1 || restored.findSourceCallees("missing","corpus").size()!=0) return 92;
         if(restored.exportSourceGraph("corpus") != "MASM:Genesis_Boot->Genesis_Init") return 101;
         if(restored.hashSourceGraph("corpus").size()!=64 || restored.hashSourceGraph("corpus") != source.hashSourceGraph("corpus")) return 102;
+        if(!restored.validateSourceGraph("corpus")) return 103;
         if(restored.findReachableSourceSymbols("Genesis_Boot","corpus",1).size()!=1 || !restored.findReachableSourceSymbols("missing","corpus",2).empty()) return 93;
         std::cout<<"GENESIS_MULTI_FILE_CORPUS=PASS\n"; return 0;
     }

@@ -106,6 +106,7 @@ public:
     std::string explainSourcePath(const std::string& caller, const std::string& callee, const std::string& scope, int maxDepth) const;
     std::string exportSourceGraph(const std::string& scope) const;
     std::string hashSourceGraph(const std::string& scope) const;
+    bool validateSourceGraph(const std::string& scope) const;
     
     // ===== MEMORY RETRIEVAL =====
     MemoryEntry* getMemory(const std::string& memoryId);

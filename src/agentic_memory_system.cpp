@@ -338,6 +338,14 @@ std::string AgenticMemorySystem::hashSourceGraph(const std::string& scope) const
     return rawr::genesis::RamfSha256(reinterpret_cast<const std::byte*>(graph.data()),graph.size());
 }
 
+bool AgenticMemorySystem::validateSourceGraph(const std::string& scope) const
+{
+    std::unordered_set<std::string> symbols;
+    for (const auto& item : m_memories) { const auto& e=*item.second; if (!e.tombstoned && e.scopeId==scope && e.metadata.contains("symbol")) symbols.insert(e.metadata.value("language",std::string{})+":"+e.metadata.value("symbol",std::string{})); }
+    for (const auto& item : m_memories) { const auto& e=*item.second; if (e.tombstoned || e.scopeId!=scope || e.metadata.value("relation",std::string{})!="calls") continue; const auto lang=e.metadata.value("language",std::string{}); if (!symbols.count(lang+":"+e.metadata.value("caller",std::string{})) || !symbols.count(lang+":"+e.metadata.value("callee",std::string{}))) return false; }
+    return true;
+}
+
 // ===== MEMORY RETRIEVAL =====
 
 AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::string& memoryId)
