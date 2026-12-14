@@ -40,6 +40,7 @@ int main(int argc,char**argv){
            restored.explainSourceRelationship("Unknown","Genesis_Init","corpus") != "I don't have enough source evidence to determine that.") return 90;
         if(restored.findSourceCallers("Genesis_Init","corpus").size()!=1 || restored.findSourceCallers("missing","corpus").size()!=0) return 91;
         if(restored.findSourceCallees("Genesis_Boot","corpus").size()!=1 || restored.findSourceCallees("missing","corpus").size()!=0) return 92;
+        if(restored.findReachableSourceSymbols("Genesis_Boot","corpus",1).size()!=1 || !restored.findReachableSourceSymbols("missing","corpus",2).empty()) return 93;
         std::cout<<"GENESIS_MULTI_FILE_CORPUS=PASS\n"; return 0;
     }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){

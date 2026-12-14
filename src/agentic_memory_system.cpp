@@ -296,6 +296,25 @@ std::vector<std::string> AgenticMemorySystem::findSourceCallees(const std::strin
     return callees;
 }
 
+std::vector<std::string> AgenticMemorySystem::findReachableSourceSymbols(const std::string& caller, const std::string& scope, int maxDepth) const
+{
+    if (maxDepth <= 0) return {};
+    std::unordered_map<std::string,std::vector<std::string>> edges;
+    for (const auto& item : m_memories) {
+        const auto& entry=*item.second;
+        if (!entry.tombstoned && entry.scopeId==scope && entry.metadata.value("relation",std::string{})=="calls")
+            edges[entry.metadata.value("caller",std::string{})].push_back(entry.metadata.value("callee",std::string{}));
+    }
+    std::vector<std::string> result, frontier{caller}; std::unordered_set<std::string> seen{caller};
+    for (int depth=0; depth<maxDepth && !frontier.empty(); ++depth) {
+        std::vector<std::string> next;
+        for (const auto& node : frontier) for (const auto& callee : edges[node])
+            if (seen.insert(callee).second) { result.push_back(callee); next.push_back(callee); }
+        frontier.swap(next);
+    }
+    return result;
+}
+
 // ===== MEMORY RETRIEVAL =====
 
 AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::string& memoryId)
