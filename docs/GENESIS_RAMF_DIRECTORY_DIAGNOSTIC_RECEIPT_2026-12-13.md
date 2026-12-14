@@ -93,6 +93,21 @@ RUNTIME_EXIT=0
 
 D14–D15 remain open.
 
+## D14 malformed-directory matrix
+
+The native harness now exercises classified rejection for null/bad-magic input,
+zero identifiers, duplicate identifiers and misaligned section offsets, while
+retaining the valid and overlap cases. No exception or access violation is
+accepted.
+
+```text
+ML64/CL/LINK_EXIT=0
+RUNTIME_EXIT=0
+```
+
+D15 remains open for one integrated header-plus-directory admission entry
+point.
+
 ## Counter and zero-ID correction
 
 The D07 counter initialization now occurs at the `dg_walk` entry label, with
