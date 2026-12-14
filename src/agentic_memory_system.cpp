@@ -707,6 +707,17 @@ bool AgenticMemorySystem::persistRamfV3(const std::filesystem::path& path) const
         ++gi;
     }
     d[8].section_crc64=RamfCrc64Xz(image.data()+d[8].file_offset,d[8].byte_length);
+    std::vector<const MemoryEntry*> tombstones;
+    for (const auto& entry:m_memories) if (entry.second->tombstoned) tombstones.push_back(entry.second.get());
+    if (tombstones.size() > 2) return false;
+    d[10].file_offset=1280; d[10].byte_length=tombstones.size()*sizeof(TombstoneRecord);
+    d[10].record_count=static_cast<std::uint32_t>(tombstones.size()); d[10].record_stride=sizeof(TombstoneRecord);
+    auto* tombs=reinterpret_cast<TombstoneRecord*>(image.data()+d[10].file_offset);
+    for(std::size_t ti=0;ti<tombstones.size();++ti){
+        tombs[ti].memory_id=idHash(tombstones[ti]->id); tombs[ti].scope_id=idHash(tombstones[ti]->scopeId.empty()?"global":tombstones[ti]->scopeId);
+        tombs[ti].deleted_generation=tombstones[ti]->generation;
+    }
+    d[10].section_crc64=RamfCrc64Xz(image.data()+d[10].file_offset,d[10].byte_length);
     d[11].file_offset=1344; d[11].byte_length=sizeof(PayloadRecord);
     d[11].record_count=1; d[11].record_stride=sizeof(PayloadRecord);
     auto* pr=reinterpret_cast<PayloadRecord*>(image.data()+1344);
@@ -753,6 +764,9 @@ bool AgenticMemorySystem::restoreRamfV3(const std::filesystem::path& path)
         if(generations[i].generation==0 || !generationIds.insert(generations[i].memory_id).second) return false;
         if(generations[i].previous_generation + 1 != generations[i].generation) return false;
     }
+    const auto* tombs=reinterpret_cast<const rawr::genesis::ramf_v3::TombstoneRecord*>(image.data()+d[10].file_offset);
+    for(std::uint32_t i=0;i<d[10].record_count;++i)
+        if(tombs[i].memory_id==0 || tombs[i].scope_id==0 || tombs[i].deleted_generation==0) return false;
     const auto* pr=reinterpret_cast<const rawr::genesis::ramf_v3::PayloadRecord*>(image.data()+d[11].file_offset);
     std::string payload(reinterpret_cast<const char*>(image.data()+pr->byte_offset),static_cast<std::size_t>(pr->byte_length));
     auto scopeHash=[](const std::string& value) { std::uint64_t h=1469598103934665603ull; for(unsigned char c:value){h^=c;h*=1099511628211ull;} return h; };
