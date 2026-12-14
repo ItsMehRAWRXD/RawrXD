@@ -263,6 +263,17 @@ std::size_t AgenticMemorySystem::learnSourceCorpus(const std::vector<std::pair<s
     return learned;
 }
 
+std::string AgenticMemorySystem::explainSourceRelationship(const std::string& caller, const std::string& callee, const std::string& scope) const
+{
+    for (const auto& item : m_memories) {
+        const auto& entry=*item.second;
+        if (entry.tombstoned || entry.scopeId!=scope || entry.metadata.value("relation",std::string{})!="calls") continue;
+        if (entry.metadata.value("caller",std::string{})==caller && entry.metadata.value("callee",std::string{})==callee)
+            return entry.metadata.value("language",std::string{"source"}) + " procedure " + caller + " calls " + callee + ".";
+    }
+    return "I don't have enough source evidence to determine that.";
+}
+
 // ===== MEMORY RETRIEVAL =====
 
 AgenticMemorySystem::MemoryEntry* AgenticMemorySystem::getMemory(const std::string& memoryId)
