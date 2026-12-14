@@ -1163,6 +1163,11 @@ bool AgenticMemorySystem::readRamfV3Page(const std::filesystem::path& path, std:
     validBytes=0; if(pageIndex>UINT64_MAX/4096) return false; std::vector<std::byte> page; const auto offset=pageIndex*std::uint64_t(4096); if(!readRamfV3Section(path,sectionId,offset,4096,page) && page.empty()) return false; validBytes=page.size(); std::copy(page.begin(),page.end(),out.begin()); return true;
 }
 
+bool AgenticMemorySystem::acquireRamfV3PageLease(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t pageIndex, RamfPageLease& lease)
+{
+    auto bytes=std::make_shared<std::array<std::byte,4096>>(); std::size_t valid=0; if(!readRamfV3Page(path,sectionId,pageIndex,*bytes,valid)) { lease={}; return false; } lease.bytes=std::move(bytes); lease.validBytes=valid; return true;
+}
+
 bool AgenticMemorySystem::importMemories(const std::string& jsonData)
 {
     json doc = json::parse(jsonData, nullptr, false);

@@ -15,6 +15,13 @@
 
 using json = nlohmann::json;
 
+struct RamfPageLease {
+    std::shared_ptr<std::array<std::byte, 4096>> bytes;
+    std::size_t validBytes = 0;
+    bool valid() const { return bytes != nullptr; }
+    std::size_t useCount() const { return bytes ? bytes.use_count() : 0; }
+};
+
 /**
  * @class AgenticMemorySystem
  * @brief Persistent memory for agents with learning, recall, and pattern recognition
@@ -195,6 +202,7 @@ public:
     static void setRamfV3MaxResidentBytes(std::size_t bytes);
     static bool readRamfV3Section(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t offset, std::size_t length, std::vector<std::byte>& out);
     static bool readRamfV3Page(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t pageIndex, std::array<std::byte, 4096>& out, std::size_t& validBytes);
+    static bool acquireRamfV3PageLease(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t pageIndex, RamfPageLease& lease);
     
     // ===== CONFIGURATION =====
     void setRetentionPolicy(int maxMemories);
