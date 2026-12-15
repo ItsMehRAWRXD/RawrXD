@@ -117,7 +117,10 @@ int main(int argc, char** argv) {
 
     if (!ok && firstError.empty()) firstError = error;
 
-    bool gatePass = ok && failedCount == 0 && decodedCount == entropyRecordCount;
+    // Zero entropy records means there is nothing to decode — classify as
+    // not applicable rather than a pass.
+    bool gatePass = ok && entropyRecordCount > 0 && failedCount == 0 &&
+                    decodedCount == entropyRecordCount;
 
     std::ostringstream json;
     json << "{\n";

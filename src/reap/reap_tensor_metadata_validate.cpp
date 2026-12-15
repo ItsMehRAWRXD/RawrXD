@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -20,16 +21,28 @@ namespace fs = std::filesystem;
 
 using namespace Deep2::ReapSelf;
 
-static std::string sha256_file(const std::string& path) {
-    // Placeholder: real SHA-256 uses deep2/deep2_sha256.hpp. For metadata
-    // validation, file existence + size pairing is the gate criterion.
-    (void)path;
-    return "";
-}
-
-static std::string stem(const std::string& p) {
-    fs::path fp(p);
-    return fp.stem().string();
+static std::string jsonEscape(const std::string& s) {
+    std::ostringstream out;
+    for (char c : s) {
+        switch (c) {
+            case '"': out << "\\\""; break;
+            case '\\': out << "\\\\"; break;
+            case '\b': out << "\\b"; break;
+            case '\f': out << "\\f"; break;
+            case '\n': out << "\\n"; break;
+            case '\r': out << "\\r"; break;
+            case '\t': out << "\\t"; break;
+            default:
+                if (static_cast<unsigned char>(c) < 0x20) {
+                    out << "\\u" << std::hex << std::setw(4) << std::setfill('0')
+                        << static_cast<int>(static_cast<unsigned char>(c));
+                } else {
+                    out << c;
+                }
+                break;
+        }
+    }
+    return out.str();
 }
 
 int main(int argc, char** argv) {

@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <set>
@@ -225,9 +226,10 @@ int main(int argc, char** argv) {
             json << "      \"manifest_path\": \"" << jsonEscape(p.manifestPath) << "\",\n";
         if (!p.manifestPath.empty())
             json << "      \"manifest_size_bytes\": " << p.manifestSizeBytes << ",\n";
-        json << "      \"valid\": " << (p.valid ? "true" : "false") << "\n";
+        json << "      \"valid\": " << (p.valid ? "true" : "false");
         if (!p.error.empty())
-            json << "      \"error\": \"" << jsonEscape(p.error) << "\"\n";
+            json << ",\n      \"error\": \"" << jsonEscape(p.error) << "\"";
+        json << "\n";
         json << "    }";
         if (i + 1 < reapscPackages.size()) json << ",";
         json << "\n";
