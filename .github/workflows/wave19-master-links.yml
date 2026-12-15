@@ -1,0 +1,20 @@
+name: Wave 19 master-linked acceptance integrity
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/31_batch_465_target_ledger_20261207.md'
+      - 'docs/closure/batches_121_140_300_master_linked_checks_20261207.md'
+      - 'scripts/closure/validate_wave19_master_links.py'
+      - 'tests/closure_wave/test_wave19_master_links.py'
+      - '.github/workflows/wave19-master-links.yml'
+  workflow_dispatch:
+jobs:
+  wave19-crosswalk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify 300 exact, unique master links
+        run: python3 scripts/closure/validate_wave19_master_links.py --master docs/closure/31_batch_465_target_ledger_20261207.md --ledger docs/closure/batches_121_140_300_master_linked_checks_20261207.md
+      - name: Run negative controls
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave19_master_links.py -v
