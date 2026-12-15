@@ -29,10 +29,22 @@ Stage Execute(Idle&& idle, Begin&& begin, Record&& record,
               Submit&& submit, Discard&& discard) {
     if (!idle()) return Stage::Idle;
     if (!begin()) return Stage::Begin;
-    if (!record()) {
+    // Once begin succeeds the command has been acquired. The record callback
+    // may fail either by returning false or by throwing. In both cases the
+    // unsubmitted command must be discarded exactly once.
+    bool recorded = false;
+    try {
+        recorded = static_cast<bool>(record());
+    } catch (...) {
+        discard();
+        throw;
+    }
+    if (!recorded) {
         discard();
         return Stage::Record;
     }
+    // After submission begins, submit owns the command even on failure or
+    // exception. Retiring it here could free in-flight GPU resources.
     return submit() ? Stage::Complete : Stage::Submit;
 }
 
