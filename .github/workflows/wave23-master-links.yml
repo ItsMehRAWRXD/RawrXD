@@ -1,0 +1,23 @@
+name: Wave 23 exact B181-200 acceptance crosswalk
+on:
+  pull_request:
+    branches: [codex/reap-production-closure]
+    paths:
+      - docs/closure/31_batch_465_target_ledger_20261207.md
+      - docs/closure/batches_181_200_300_master_linked_checks_20261207.md
+      - scripts/closure/validate_wave23_master_links.py
+      - tests/closure_wave/test_wave23_master_links.py
+      - .github/workflows/wave23-master-links.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wave23-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify B181–200 exact canonical unique requirements
+        run: python3 scripts/closure/validate_wave23_master_links.py --master docs/closure/31_batch_465_target_ledger_20261207.md --ledger docs/closure/batches_181_200_300_master_linked_checks_20261207.md
+      - name: Run 15 fail-closed positive and negative source policy regressions
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave23_master_links.py -v
