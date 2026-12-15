@@ -9,6 +9,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 foreach(test_name IN ITEMS
     deep2_utf8_scalar_regression
+    deep2_tokenizer_audit_regression
     deep2_logits_audit_regression
     deep2_generation_state_regression
     deep2_adapter_identity_regression
