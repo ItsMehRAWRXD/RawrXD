@@ -1,0 +1,20 @@
+name: Wave27 465-target complement gate
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/batches_261_280_300_master_complement_20261207.md'
+      - 'docs/closure/31_batch_465_target_ledger_20261207.md'
+      - 'scripts/closure/validate_wave27_master_complement.py'
+      - 'tests/closure_wave/test_wave27_master_complement.py'
+      - '.github/workflows/wave27-master-complement.yml'
+  workflow_dispatch:
+jobs:
+  source-complement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify all 465 original IDs across B241–280
+        run: python3 scripts/closure/validate_wave27_master_complement.py --master docs/closure/31_batch_465_target_ledger_20261207.md --ledger docs/closure/batches_261_280_300_master_complement_20261207.md
+      - name: Run deliberate false-certification mutation controls
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave27_master_complement.py -v
