@@ -1202,13 +1202,30 @@ public:
         const uint64_t end = fileSize();
         if (end < 4) { error = "REAPSELF records missing"; close(); return false; }
         uint32_t recordCount32 = 0;
-        if (!seek(end - 4) || !read32(file_, recordCount32) ||
-            end < 4 + uint64_t(recordCount32) * 29ull) {
+        if (!seek(end - 4) || !read32(file_, recordCount32)) {
             error = "REAPSELF record directory invalid"; close(); return false;
         }
-        recordCount_ = recordCount32;
-        recordStart_ = end - 4 - recordCount_ * 29ull;
+
+        // Bounded directory geometry: validate extent before subtraction to
+        // avoid unsigned underflow on oversized or corrupted footer counts.
+        constexpr uint64_t footerBytes = 4;
+        constexpr uint64_t recordBytes = 29;
+
+        if (payloadStart_ > end) { error = "REAPSELF payload bounds invalid"; close(); return false; }
+
+        const uint64_t available = end - payloadStart_;
+        if (available < footerBytes) { error = "REAPSELF record directory invalid"; close(); return false; }
+
+        const uint64_t maxRecords = (available - footerBytes) / recordBytes;
+        if (uint64_t(recordCount32) > maxRecords) {
+            error = "REAPSELF record directory invalid"; close(); return false;
+        }
+
+        const uint64_t directoryBytes = uint64_t(recordCount32) * recordBytes;
+        recordStart_ = end - footerBytes - directoryBytes;
         if (recordStart_ < payloadStart_) { error = "REAPSELF payload bounds invalid"; close(); return false; }
+
+        recordCount_ = recordCount32;
         // Keep the compact record directory resident.  Range reads are issued
         // once per quantized tile; seeking through the on-disk directory for
         // every candidate record turns package-only inference into metadata-I/O
