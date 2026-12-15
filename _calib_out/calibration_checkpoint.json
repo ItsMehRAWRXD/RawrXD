@@ -1,0 +1,28 @@
+{
+  "schema": "RAWRXD_REAP_CALIBRATION_CHECKPOINT_001",
+  "model_path": "F:\\OllamaModels\\blobs\\sha256-e7b273f9636059a689e3ddcab3716e4f65abe0143ac978e46673ad0e52d09efb",
+  "model_sha256": "e7b273f9636059a689e3ddcab3716e4f65abe0143ac978e46673ad0e52d09efb",
+  "config_hash": "84b024dd19d500aa",
+  "num_layers": 24,
+  "num_experts": 32,
+  "top_k": 4,
+  "prompts": [
+    {
+      "prompt": "Write a Python function to add two numbers.",
+      "hash": "97e8b58ba4775019",
+      "completed_tokens": 576
+    },
+    {
+      "prompt": "Explain what a binary search tree is.",
+      "hash": "890a064df000a5c",
+      "completed_tokens": 552
+    },
+    {
+      "prompt": "List three benefits of unit tests.",
+      "hash": "59b9109ffbc1823",
+      "completed_tokens": 528
+    }
+  ],
+  "total_tokens": 1656,
+  "timestamp": 1795697257
+}

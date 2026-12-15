@@ -140,15 +140,24 @@ patch["parameterValue"] = 0.7;
 
 ### Build Targets
 
+> The Qt shell targets `RawrXD-QtShell`, `self_test_gate` and `quant_utils`
+> were removed from the root `CMakeLists.txt` in bc9825294 (2026-11-18); their
+> Qt sources are absent from this tree, so they are **historical** and are not
+> buildable here. The Qt notes elsewhere in this file describe that retired
+> shell. Current targets in the root `CMakeLists.txt`:
+
 ```bash
-# Main executable (Qt IDE + all hotpatchers)
-cmake --build . --config Release --target RawrXD-QtShell  # → build/bin/Release/RawrXD-QtShell.exe (1.49 MB)
+# Native Win32 IDE (slim, A4F lineage)
+cmake --build . --config Release --target RawrXD-Win32IDE-Native
 
-# Test gate (self-testing components)
-cmake --build . --config Release --target self_test_gate
+# Full-feature Native IDE with the JS extension host (configure with -DRAWRXD_NATIVE_IDE_EXT=ON)
+cmake --build . --config Release --target RawrXD-Win32IDE-Native-Ext
 
-# Quant utilities library
-cmake --build . --config Release --target quant_utils
+# Agentic backend library (Deep2 + Ollama, AgentSession owner)
+cmake --build . --config Release --target rawrxd_agentic_backend
+
+# Security hardening suite (configure with -DRAWRXD_BUILD_SECURITY_LIB=ON -DRAWRXD_BUILD_TESTS=ON)
+cmake --build . --config Release --target rawrxd_hardening_tests
 ```
 
 ### Build System Notes

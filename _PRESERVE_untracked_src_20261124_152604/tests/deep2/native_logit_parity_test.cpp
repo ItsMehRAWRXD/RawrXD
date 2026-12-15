@@ -1,0 +1,72 @@
+#include "NativeLogitCapture.hpp"
+#include "NativeLogitParity.hpp"
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <vector>
+
+using namespace RawrXD::Deep2::Parity;
+
+namespace {
+int failures = 0;
+void Check(bool condition, const char* message) {
+    if (!condition) {
+        std::cerr << "FAIL " << message << '\n';
+        ++failures;
+    }
+}
+}
+
+int main() {
+    const auto root = std::filesystem::temp_directory_path() / "rawrxd_native_logit_parity_test";
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    std::filesystem::create_directories(root, ec);
+    Check(!ec, "create temporary directory");
+
+    std::vector<float> reference{0.0f, 2.0f, -1.0f, 0.5f, 3.0f};
+    auto candidate = reference;
+    Thresholds exact;
+    exact.topK = 3;
+    exact.minTopKMatches = 3;
+    auto result = Compare(reference, candidate, exact);
+    Check(result.valid && result.passed, "exact vectors pass");
+    Check(result.referenceTop1 == 4 && result.candidateTop1 == 4, "top1 is deterministic");
+
+    candidate[0] += 1.0f;
+    result = Compare(reference, candidate, exact);
+    Check(result.valid && !result.passed, "different vectors fail strict thresholds");
+    Check(result.worstToken == 0, "worst token is reported");
+
+    const auto goodPath = root / "good.rxl";
+    CaptureWriter writer(goodPath, static_cast<std::uint32_t>(reference.size()), 1);
+    Check(writer.Append(0, 4, reference), "capture append");
+    Check(writer.Finish(), "capture finish");
+    CaptureReader reader(goodPath);
+    Check(reader.Ready() && reader.Vocabulary() == reference.size() && reader.Positions() == 1,
+          "capture reader geometry");
+    LogitFrame frame;
+    Check(reader.Next(frame) && frame.position == 0 && frame.inputToken == 4 &&
+              frame.values == reference,
+          "capture round trip");
+
+    const auto badPath = root / "truncated.rxl";
+    {
+        std::ifstream in(goodPath, std::ios::binary);
+        std::ofstream out(badPath, std::ios::binary);
+        out << in.rdbuf();
+    }
+    std::error_code resizeEc;
+    const auto size = std::filesystem::file_size(badPath, resizeEc);
+    Check(!resizeEc && size > 0, "truncated fixture size");
+    if (!resizeEc) std::filesystem::resize_file(badPath, size - 1, resizeEc);
+    CaptureReader truncated(badPath);
+    Check(!truncated.Ready(), "truncated capture is rejected");
+
+    std::filesystem::remove_all(root, ec);
+    if (failures != 0) return 1;
+    std::cout << "NATIVE_LOGIT_PARITY_TEST=PASS\n";
+    return 0;
+}

@@ -1,5 +1,14 @@
 cmake_minimum_required(VERSION 3.14) # for add_link_options and implicit target directories.
-project("ggml" C CXX ASM)
+# B282: ASM is enabled only where ggml has GNU-style assembly to build.
+# Under MSVC-family compilers (cl, clang-cl) on x64 ggml has no ASM sources,
+# and CMake 4.x (CMP0194) would otherwise pick cl.exe as the "ASM" compiler
+# inside this subproject; the parent project's .asm sources then resolve to
+# language ASM without CMAKE_ASM_COMPILE_OBJECT in their scope and generate
+# fails. The parent's MASM sources stay on ASM_MASM; nothing global changes.
+project("ggml" C CXX)
+if (NOT MSVC OR CMAKE_SYSTEM_PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$")
+    enable_language(ASM)
+endif()
 
 ### GGML Version
 set(GGML_VERSION_MAJOR 0)

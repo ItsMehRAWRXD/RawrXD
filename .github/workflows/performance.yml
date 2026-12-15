@@ -16,6 +16,10 @@ on:
       - agentic-ide-production
   workflow_dispatch:
 
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   # ============================================================
   # Performance Baseline Test
@@ -42,7 +46,7 @@ jobs:
                 -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Oi /Ot /Oy" `
                 -DENABLE_BENCHMARKING=ON `
                 -DRAWRXD_BUILD_BENCHMARKS=ON `
-                -DENABLE_VULKAN=OFF `
+                -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF `
                 -DGGML_VULKAN=OFF `
                 -A x64 `
                 ..
@@ -161,7 +165,7 @@ jobs:
           cmake -DCMAKE_BUILD_TYPE=Release `
                 -DENABLE_THREAD_SAFETY_TESTS=ON `
                 -DRAWRXD_BUILD_BENCHMARKS=ON `
-                -DENABLE_VULKAN=OFF `
+                -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF `
                 -DGGML_VULKAN=OFF `
                 -A x64 `
                 ..
@@ -193,7 +197,10 @@ jobs:
   # ============================================================
   code-coverage:
     runs-on: windows-latest
-    
+    permissions:
+      contents: read
+      pull-requests: write
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -216,7 +223,7 @@ jobs:
           cmake -DCMAKE_BUILD_TYPE=Release `
                 -DENABLE_COVERAGE=ON `
                 -DRAWRXD_BUILD_BENCHMARKS=ON `
-                -DENABLE_VULKAN=OFF `
+                -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF `
                 -DGGML_VULKAN=OFF `
                 -A x64 `
                 ..
@@ -288,7 +295,7 @@ jobs:
           cmake -DCMAKE_BUILD_TYPE=Release `
                 -DENABLE_ASAN=ON `
                 -DRAWRXD_BUILD_BENCHMARKS=ON `
-                -DENABLE_VULKAN=OFF `
+                -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF `
                 -DGGML_VULKAN=OFF `
                 -A x64 `
                 ..

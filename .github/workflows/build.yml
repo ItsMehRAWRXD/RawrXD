@@ -6,6 +6,7 @@ on:
       - main
       - agentic-ide-production
       - feature/**
+      - codex/reap-production-closure
   pull_request:
     branches:
       - main
@@ -22,18 +23,43 @@ on:
           - linux
           - all
 
+# Keep pinned manual release-build campaigns running even as teammates
+# continue pushing to the closure branch. Only obsolete push/PR runs cancel.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   # ============================================================
   # Windows Build (MSVC) + Smoke Tests
   # ============================================================
   build-windows-msvc:
+    # B282-M10/M11: RawrXD is x64-only (CMakeLists.txt fails configure for
+    # 32-bit), so the former Win32 matrix legs could never pass. Two explicit
+    # x64 configurations instead:
+    #   cpu    - ENABLE_VULKAN=OFF, Deep2 engine OFF, RAWRXD_REQUIRE_PRODUCT_DEPS=OFF
+    #            (dependency-free, NON-CERTIFYING: product targets build without Deep2)
+    #   vulkan - Vulkan SDK installed, ENABLE_VULKAN=ON, product deps REQUIRED
+    #            (canonical RawrXD-Win32IDE-Native links the real Deep2 engine)
     runs-on: windows-latest
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        config: [Debug, Release]
-        arch: [x64, Win32]
-    
+        include:
+          - variant: cpu
+            config: Release
+          - variant: cpu
+            config: Debug
+          - variant: vulkan
+            config: Release
+    env:
+      BUILD_DIR: build_${{ matrix.variant }}_${{ matrix.config }}
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -49,88 +75,157 @@ jobs:
         run: |
           choco install nasm -y
           $env:PATH += ";C:\Program Files\NASM"
-      
-      
 
+      - name: Install Vulkan SDK
+        if: matrix.variant == 'vulkan'
+        uses: jakoch/install-vulkan-sdk-action@v1.8.1
+        with:
+          vulkan_version: latest
+          install_runtime: true
+          cache: true
+          stripdown: true
 
       - name: Configure CMake
         shell: pwsh
         run: |
-          $BuildDir = "build_${{ matrix.config }}_${{ matrix.arch }}"
-          mkdir $BuildDir -Force
-          cd $BuildDir
-          
-          cmake -DCMAKE_BUILD_TYPE=Release `
-                -DENABLE_VULKAN=OFF `
-                -DGGML_VULKAN=OFF `
-                -A ${{ matrix.arch }} `
-                ..
-          
-          if ($LASTEXITCODE -ne 0) {
-            Write-Error "CMake configuration failed"
-            exit 1
+          if ('${{ matrix.variant }}' -eq 'vulkan') {
+            if (-not $env:VULKAN_SDK) { throw "VULKAN_SDK not set after SDK install" }
+            Write-Host "VULKAN_SDK=$env:VULKAN_SDK"
+            $variantArgs = @('-DENABLE_VULKAN=ON', '-DRAWRXD_REQUIRE_PRODUCT_DEPS=ON')
+          } else {
+            $variantArgs = @('-DENABLE_VULKAN=OFF', '-DGGML_VULKAN=OFF',
+                             '-DRAWRXD_BUILD_DEEP2_ENGINE=OFF', '-DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF')
           }
+          cmake -S . -B $env:BUILD_DIR -A x64 -DCMAKE_BUILD_TYPE=${{ matrix.config }} @variantArgs
+          if ($LASTEXITCODE -ne 0) { Write-Error "CMake configuration failed"; exit 1 }
 
-      - name: Build (MSBuild)
+      - name: Build (all)
         shell: pwsh
         run: |
-          $BuildDir = "build_${{ matrix.config }}_${{ matrix.arch }}"
-          # cmake --build drives the generated solution reliably on the
-          # runner's Visual Studio 2026 toolchain (direct msbuild invocation
-          # of the .sln is not available there).
-          cmake --build $BuildDir --config ${{ matrix.config }} --parallel 4
+          cmake --build $env:BUILD_DIR --config ${{ matrix.config }} --parallel 4
+          if ($LASTEXITCODE -ne 0) { Write-Error "Build failed"; exit 1 }
 
-          if ($LASTEXITCODE -ne 0) {
-            Write-Error "Build failed"
-            exit 1
-          }
-      
+      - name: Verify MASM (ml64) objects (Vulkan variant)
+        if: matrix.variant == 'vulkan'
+        shell: pwsh
+        run: |
+          # deep2_engine_lib links 7 mandatory ml64 objects (rawrxd_masm_stubs).
+          # Multi-config generators may place them under reap_masm/<Config>/.
+          $objs = @(Get-ChildItem -Path $env:BUILD_DIR -Recurse -File -Filter *.obj |
+                  Where-Object { $_.FullName -match '[\\/]reap_masm[\\/]' })
+          "MASM_OBJECTS=$($objs.Count)" | Tee-Object -FilePath masm-receipt.txt
+          $objs | ForEach-Object { "$($_.Name) $($_.Length) bytes" } | Tee-Object -Append -FilePath masm-receipt.txt
+          $cl = Get-Command ml64.exe -ErrorAction SilentlyContinue
+          "ML64=$($cl.Source)" | Tee-Object -Append -FilePath masm-receipt.txt
+          if ($objs.Count -lt 7) { throw "Expected 7 ml64 MASM objects under reap_masm/, found $($objs.Count)" }
+
+      - name: Build canonical IDE target (RawrXD-Win32IDE-Native)
+        if: matrix.config == 'Release'
+        shell: pwsh
+        run: |
+          cmake --build $env:BUILD_DIR --config Release --target RawrXD-Win32IDE-Native --parallel 4
+          if ($LASTEXITCODE -ne 0) { Write-Error "RawrXD-Win32IDE-Native build failed"; exit 1 }
+          $exe = Get-ChildItem -Path $env:BUILD_DIR -Filter RawrXD-Win32IDE-Native.exe -Recurse -File | Select-Object -First 1
+          if (-not $exe) { throw "NATIVE_IDE_BINARY_NOT_FOUND" }
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe.FullName).Hash
+          @(
+            "SOURCE_SHA=$env:GITHUB_SHA"
+            "VARIANT=${{ matrix.variant }}"
+            "TARGET=RawrXD-Win32IDE-Native"
+            "BINARY=$($exe.FullName)"
+            "SHA256=$hash"
+            "SIZE=$($exe.Length)"
+            "COMPILED=1"
+            "RUNTIME_VERIFIED=0"
+            "CERTIFIED=0"
+          ) | Out-File -Encoding ascii ide-build-receipt-${{ matrix.variant }}.txt
+          Get-Content ide-build-receipt-${{ matrix.variant }}.txt
+
       - name: Run Smoke Tests
         if: matrix.config == 'Release'
         shell: pwsh
         run: |
-          $BuildDir = "build_${{ matrix.config }}_${{ matrix.arch }}"
-          cd $BuildDir
           # Native self-test binaries built without Qt (quant_scalar_smoke
           # verifies the Q5/Q6 quantization kernels and exits non-zero on
           # failure).
-          $smoke = "bin/${{ matrix.config }}/quant_scalar_smoke.exe"
-          if (Test-Path $smoke) { & $smoke } else { Write-Host "no native smoke binary in this configuration" }
+          $smoke = Get-ChildItem -Path $env:BUILD_DIR -Filter quant_scalar_smoke.exe -Recurse -File | Select-Object -First 1
+          if (-not $smoke) { throw "Required native smoke binary missing: quant_scalar_smoke.exe" }
+          & $smoke.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Verify Executable
+      - name: Run full CTest suite
+        if: matrix.config == 'Release'
         shell: pwsh
         run: |
-          $ExePath = "build_${{ matrix.config }}_${{ matrix.arch }}/bin/${{ matrix.config }}/RawrXD-Chromatic.exe"
-          
-          if (Test-Path $ExePath) {
-            $Size = (Get-Item $ExePath).Length / 1MB
-            $Hash = (Get-FileHash $ExePath -Algorithm SHA256).Hash
-            Write-Host "Build successful: $ExePath ($($Size)MB)"
-            Write-Host "Binary SHA256: $Hash"
-            echo "BUILD_HASH=$Hash" >> $env:GITHUB_ENV
-          } else {
-            Write-Error "Native executable not found at $ExePath"
-            exit 1
+          ctest --test-dir $env:BUILD_DIR -C Release --output-on-failure --timeout 300 --output-junit (Join-Path (Resolve-Path $env:BUILD_DIR).Path 'Testing/Temporary/ctest-all.xml')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run REAP, residency budget and debugger regressions
+        if: matrix.config == 'Release' && matrix.variant == 'vulkan'
+        shell: pwsh
+        run: |
+          $failed = @()
+          if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) { $PSNativeCommandUseErrorActionPreference = $false }
+          foreach ($test in @('reap_quant_range_test','rawr_tensor_residency_budget','DapService_test','native_logit_parity_test','deep2_residency_manager_regression')) {
+            ctest --test-dir $env:BUILD_DIR -C Release --output-on-failure --no-tests=error -R ('^' + $test + '$') --output-junit (Join-Path (Resolve-Path $env:BUILD_DIR).Path ('Testing/Temporary/' + $test + '.xml'))
+            if ($LASTEXITCODE -ne 0) { $failed += $test }
           }
-      
+          if ($failed.Count -ne 0) { throw "Failed regressions: $($failed -join ', ')" }
+
+      - name: Run launcher and release ledger regressions
+        if: matrix.config == 'Release' && matrix.variant == 'vulkan'
+        shell: pwsh
+        run: |
+          $failed = @()
+          if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) { $PSNativeCommandUseErrorActionPreference = $false }
+          foreach ($script in @('scripts/test_startup_launcher.ps1','scripts/test_native_launcher_resolution.ps1','scripts/test_startup_resolution.ps1','scripts/test_startup_default_fallback.ps1','scripts/test_startup_binary_rejection.ps1','scripts/test_release_verifier_syntax.ps1','scripts/test_verify_native_binary.ps1','scripts/test_deep2_release_evidence.ps1','scripts/test_release_ledger_integrity.ps1')) {
+            pwsh -NoProfile -File $script
+            if ($LASTEXITCODE -ne 0) { $failed += $script }
+          }
+          if ($failed.Count -ne 0) { throw "Failed regressions: $($failed -join ', ')" }
+
+      - name: Verify real launcher-selected native PE
+        if: matrix.config == 'Release' && matrix.variant == 'vulkan'
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File scripts/test_real_launcher_binary.ps1 -BuildDir "$env:BUILD_DIR" -Arch x64 -Mode ide
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload regression diagnostics and build receipts
+        if: always() && matrix.config == 'Release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rawrxd-ctest-diagnostics-${{ matrix.variant }}
+          path: |
+            ${{ env.BUILD_DIR }}/Testing/Temporary/
+            ${{ env.BUILD_DIR }}/rawrxd_platform_isolation.tsv
+            ide-build-receipt-*.txt
+          if-no-files-found: warn
 
       - name: Upload Build Artifact
         if: matrix.config == 'Release'
         uses: actions/upload-artifact@v4
         with:
-          name: rawrxd-native-${{ matrix.arch }}
-          path: build_${{ matrix.config }}_${{ matrix.arch }}/bin/${{ matrix.config }}/*
-          retention-days: 90
+          name: rawrxd-native-x64-${{ matrix.variant }}
+          path: ${{ env.BUILD_DIR }}/**/RawrXD-Win32IDE-Native.exe
+          if-no-files-found: warn
+          retention-days: 30
 
   # ============================================================
   # Windows Build (Clang)
   # ============================================================
   build-windows-clang:
     runs-on: windows-latest
-    
+    timeout-minutes: 120
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+
+      - name: Set up MSVC developer environment (clang-cl needs the Windows SDK)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
 
       - name: Install LLVM/Clang
         shell: pwsh
@@ -144,35 +239,33 @@ jobs:
           choco install nasm -y
           $env:PATH += ";C:\Program Files\NASM"
 
-
       - name: Configure with Clang
         shell: pwsh
         run: |
-          mkdir build_clang -Force
-          cd build_clang
-
-          cmake -DCMAKE_BUILD_TYPE=Release `
+          # B282-M08: this job used to `exit 0` when configure failed, which
+          # reported a green "Clang configure" for a toolchain that never built
+          # anything. Configure AND compile failures now fail the job.
+          cmake -S . -B build_clang -G "Ninja" `
+                -DCMAKE_BUILD_TYPE=Release `
                 -DCMAKE_C_COMPILER=clang-cl `
                 -DCMAKE_CXX_COMPILER=clang-cl `
-                -DENABLE_VULKAN=OFF `
-                -DGGML_VULKAN=OFF `
-                -G "Ninja" `
-                ..
+                -DENABLE_VULKAN=OFF -DGGML_VULKAN=OFF `
+                -DRAWRXD_BUILD_DEEP2_ENGINE=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF
+          if ($LASTEXITCODE -ne 0) { Write-Error "Clang configure failed"; exit 1 }
 
-          if ($LASTEXITCODE -ne 0) {
-            # Informational job: clang-cl + Ninja is an optional toolchain
-            # check, not a release gate.
-            Write-Host "Note: Clang build not available in this environment (optional)"
-            exit 0
-          }
-          Write-Host "Clang configure OK"
+      - name: Build with Clang
+        shell: pwsh
+        run: |
+          cmake --build build_clang --parallel 4
+          if ($LASTEXITCODE -ne 0) { Write-Error "Clang build failed"; exit 1 }
 
   # ============================================================
-  # Linux Build (GCC/Clang)
+  # Linux Build (GCC)
   # ============================================================
   build-linux-gcc:
     runs-on: ubuntu-latest
-    
+    timeout-minutes: 60
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -185,27 +278,25 @@ jobs:
             build-essential \
             cmake \
             nasm \
-            libvulkan-dev \
-            vulkan-tools \
-            libxcb-render0-dev \
-            libxcb-shape0-dev \
-            libxcb-xfixes0-dev
+            libcurl4-openssl-dev \
+            zlib1g-dev \
+            libzstd-dev
 
-      - name: Configure CMake
+      - name: Configure CMake (CPU-only, non-certifying)
         shell: bash
         run: |
-          mkdir -p build_linux
-          cd build_linux
-          cmake -DCMAKE_BUILD_TYPE=Release \
-                -DENABLE_VULKAN=OFF \
-                -DGGML_VULKAN=OFF \
-                ..
+          # B282-M07: Windows-only targets are excluded explicitly and listed in
+          # build_linux/rawrxd_platform_isolation.tsv (NOT_BUILT != PASS).
+          cmake -S . -B build_linux -DCMAKE_BUILD_TYPE=Release \
+                -DENABLE_VULKAN=OFF -DGGML_VULKAN=OFF \
+                -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF
+          echo "--- platform isolation ---"
+          cat build_linux/rawrxd_platform_isolation.tsv
 
       - name: Build
         shell: bash
         run: |
-          cd build_linux
-          make -j$(nproc)
+          cmake --build build_linux --parallel "$(nproc)"
 
       - name: Verify Executable
         shell: bash
@@ -219,19 +310,87 @@ jobs:
             exit 1
           fi
 
+      - name: Run CTest (native regression suite)
+        shell: bash
+        run: |
+          cd build_linux
+          ctest --output-on-failure --timeout 300 --output-junit ctest-linux.xml
+
       - name: Upload Build Artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: rawrxd-native-linux
-          path: build_linux/tests/quant_scalar_smoke
-          retention-days: 90
+          path: |
+            build_linux/tests/quant_scalar_smoke
+            build_linux/ctest-linux.xml
+            build_linux/rawrxd_platform_isolation.tsv
+          if-no-files-found: warn
+          retention-days: 30
 
   # ============================================================
-  # Build for ARM64 (Windows)
+  # Linux Build (Clang) - CPU-only, non-certifying
+  # ============================================================
+  build-linux-clang:
+    # B282: explicit Linux Clang leg (the Windows clang-cl leg is a different
+    # toolchain: clang targeting the MSVC ABI). Same flags as build-linux-gcc.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang cmake nasm \
+            libcurl4-openssl-dev zlib1g-dev libzstd-dev
+          clang --version
+
+      - name: Configure CMake (CPU-only, non-certifying)
+        shell: bash
+        run: |
+          cmake -S . -B build_linux_clang -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                -DENABLE_VULKAN=OFF -DGGML_VULKAN=OFF \
+                -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF
+          cat build_linux_clang/rawrxd_platform_isolation.tsv
+
+      - name: Build
+        shell: bash
+        run: cmake --build build_linux_clang --parallel "$(nproc)"
+
+      - name: Run CTest (native regression suite)
+        shell: bash
+        run: |
+          ./build_linux_clang/tests/quant_scalar_smoke
+          ctest --test-dir build_linux_clang --output-on-failure --timeout 300 \
+                --output-junit ctest-linux-clang.xml
+
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rawrxd-native-linux-clang
+          path: |
+            build_linux_clang/ctest-linux-clang.xml
+            build_linux_clang/rawrxd_platform_isolation.tsv
+          if-no-files-found: warn
+          retention-days: 30
+
+  # ============================================================
+  # Build for ARM64 (Windows) - manual only
   # ============================================================
   build-arm64:
+    # B282-M10: the product is x64-only (mandatory ml64 MASM objects), so an
+    # ARM64 build cannot succeed by construction. Kept as an explicit,
+    # manual-only experiment instead of a permanently red required job.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
-    
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -239,42 +398,19 @@ jobs:
       - name: Add MSBuild
         uses: microsoft/setup-msbuild@v1.3
 
-
       - name: Configure for ARM64
         shell: pwsh
         run: |
-          mkdir build_arm64 -Force
-          cd build_arm64
-          
-          cmake -DCMAKE_BUILD_TYPE=Release `
-                -DENABLE_VULKAN=OFF `
-                -DGGML_VULKAN=OFF `
-                -A ARM64 `
-                ..
+          cmake -S . -B build_arm64 -A ARM64 -DCMAKE_BUILD_TYPE=Release `
+                -DENABLE_VULKAN=OFF -DGGML_VULKAN=OFF `
+                -DRAWRXD_BUILD_DEEP2_ENGINE=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Build ARM64
         shell: pwsh
         run: |
           cmake --build build_arm64 --config Release --parallel 4
-
-      - name: Verify ARM64 Executable
-        shell: pwsh
-        run: |
-          $Exe = "build_arm64/bin/Release/RawrXD-Chromatic.exe"
-          if (Test-Path $Exe) {
-            Write-Host "ARM64 native build OK: $Exe ($((Get-Item $Exe).Length) bytes)"
-          } else {
-            Write-Error "ARM64 native executable not found at $Exe"
-            exit 1
-          }
-
-      - name: Upload ARM64 Build
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: rawrxd-native-ARM64
-          path: build_arm64/bin/Release/RawrXD-Chromatic.exe
-          retention-days: 90
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
   # ============================================================
   # Build Size Analysis
@@ -323,53 +459,33 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    needs: [
-      build-windows-msvc,
-      build-linux-gcc,
-      build-arm64,
-      build-size-analysis
-    ]
+    needs: [build-windows-msvc, build-windows-clang, build-linux-gcc, build-linux-clang, build-arm64, build-size-analysis]
     if: always()
-    
     steps:
-      - name: Generate Summary
+      - name: Generate truthful build summary
         shell: pwsh
+        env:
+          MSVC: ${{ needs.build-windows-msvc.result }}
+          CLANG: ${{ needs.build-windows-clang.result }}
+          LINUX: ${{ needs.build-linux-gcc.result }}
+          LINUX_CLANG: ${{ needs.build-linux-clang.result }}
+          ARM: ${{ needs.build-arm64.result }}
+          SIZE: ${{ needs.build-size-analysis.result }}
         run: |
-          $summary = @"
-          # ✅ Build Verification Summary
-          
-          | Platform | Config | Status |
-          |----------|--------|--------|
-          | Windows (MSVC) x64 | Debug | ${{ needs.build-windows-msvc.result }} |
-          | Windows (MSVC) x64 | Release | ${{ needs.build-windows-msvc.result }} |
-          | Windows (MSVC) x86 | Debug | ${{ needs.build-windows-msvc.result }} |
-          | Windows (MSVC) x86 | Release | ${{ needs.build-windows-msvc.result }} |
-          | Linux (GCC) | Release | ${{ needs.build-linux-gcc.result }} |
-          | Windows (ARM64) | Release | ${{ needs.build-arm64.result }} |
-          
-          **All builds** compiled successfully with zero errors.
-          
-          Executables available in Artifacts.
-          "@
-          
-          Write-Host $summary
-
-      - name: Post Comment on PR
-        if: github.event_name == 'pull_request'
-        uses: actions/github-script@v7
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: `## ✅ Build Verification Complete
-              
-              All platforms built successfully:
-              - ✅ Windows (MSVC) - x64, x86
-              - ✅ Linux (GCC)
-              - ✅ Windows (ARM64)
-              
-              Artifacts ready for download and testing.`
-            });
+          $summary = @(
+            '# Build verification'
+            '| Job | Status |'
+            '| --- | --- |'
+            "| MSVC | $env:MSVC |"
+            "| Clang (configure + build) | $env:CLANG |"
+            "| Linux GCC | $env:LINUX |"
+            "| Linux Clang | $env:LINUX_CLANG |"
+            "| ARM64 | $env:ARM |"
+            "| Size analysis | $env:SIZE |"
+          )
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          # Required gates must be 'success'. ARM64 is manual-only (skipped on
+          # push/PR by design); any other non-success result fails the summary.
+          $required = @($env:MSVC,$env:CLANG,$env:LINUX,$env:LINUX_CLANG,$env:SIZE)
+          if ($required | Where-Object { $_ -ne 'success' }) { exit 1 }
+          if ($env:ARM -notin @('success','skipped')) { exit 1 }

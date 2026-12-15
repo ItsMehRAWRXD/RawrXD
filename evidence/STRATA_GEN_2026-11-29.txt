@@ -1,0 +1,4 @@
+gemma3_32=PASS (32 steps)
+gemma3_128=PASS (128 steps)
+gpu_calls=0 (CPU path)
+text=empty (decode not surfaced)

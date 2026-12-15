@@ -15,6 +15,10 @@ on:
       - agentic-ide-production
   workflow_dispatch:
 
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   # ============================================================
   # Static Code Analysis with Clang-Tidy
@@ -124,7 +128,7 @@ jobs:
           cd build_warnings
           cmake -DCMAKE_BUILD_TYPE=Release `
                 -DCMAKE_CXX_FLAGS="/W4 /WX" `
-                -DENABLE_VULKAN=OFF `
+                -DENABLE_VULKAN=OFF -DRAWRXD_REQUIRE_PRODUCT_DEPS=OFF `
                 -DGGML_VULKAN=OFF `
                 -A x64 `
                 ..

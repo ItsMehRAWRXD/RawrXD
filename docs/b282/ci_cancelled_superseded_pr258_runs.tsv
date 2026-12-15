@@ -1,0 +1,188 @@
+head_sha_prefix	run_id	http_status	workflow
+0481	47978448820	202	Build Verification & Multi-Platform
+0481	47978448811	202	Performance & Benchmark Tests
+0481	47978448819	202	Wave 15 master-linked 300-target inventory
+0481	47978448804	202	Deep2 KV and Q5_0 Native Regression
+0481	47978448860	202	Extension policy smoke (model-free)
+0481	47978448812	202	Security Suite
+e58a	47979644731	202	Sovereign Thermal CI
+e58a	47979644952	202	REAPSELF device lease source contracts
+e58a	47979644501	202	Automated Unit Tests & Component Tests
+e58a	47979644940	202	Production Hardening & Parity Gate
+e58a	47979644588	202	Native Win32 No-Dependency Build Gate
+e58a	47979644565	202	Local 30B backend certification
+e58a	47979644592	202	Deep2 Kimi GPU0 numerical parity offline checks
+e58a	47979644517	202	Extension policy gates
+e58a	47979644709	409	Security Suite
+e58a	47979644646	202	Portable Certification Preflight Tests
+e58a	47979644672	409	HexMag Swarm & IDE Build Test
+e58a	47979644972	202	Wave 14 inventory gate
+e58a	47979644877	409	Agentic Resilience (dependency-free)
+e58a	47979644702	409	Product Tests (Vulkan)
+e58a	47979644584	202	Wave 13 300-target inventory gate
+e58a	47979644825	202	Extension bridge fail-closed smoke
+e58a	47979644938	202	Validate Copilot Instructions
+e58a	47979645116	202	Wave 15 master-linked 300-target inventory
+e58a	47979644580	409	Closure wave native contract regression
+e58a	47979644746	202	HexMag Swarm & IDE Build Test
+e58a	47979644961	202	Wave 14 Deep2 stream and REAPSELF provenance contracts
+e58a	47979645030	202	Closure target evidence inventory
+e58a	47979645046	202	Extension Bridge Native Headless Acceptance
+e58a	47979644638	202	GUI smoke receipt integrity contracts
+e58a	47979644612	202	Performance & Benchmark Tests
+e58a	47979644861	202	fuzz-gate
+e58a	47979644898	202	Native launcher child-process contract
+e58a	47979644621	202	Original launcher GUI process contract (static)
+e58a	47979644630	202	Code Quality & Static Analysis
+e58a	47979645073	202	Closure branch conflict diagnostic tests
+e58a	47979644593	202	Headless extension policy gates
+e58a	47979644697	202	Portable Agent Registry Tests
+e58a	47979644541	202	Native Win32IDE Build Smoke (non-certifying)
+e58a	47979644772	202	Extension headless contract gates
+e58a	47979644558	202	Deep2 KV and Q5_0 Native Regression
+e58a	47979634462	202	PR #258
+e58a	47979618022	202	Extension policy gates
+e58a	47979618027	202	Native Win32 No-Dependency Build Gate
+e58a	47979618048	202	Deep2 KV and Q5_0 Native Regression
+e58a	47979618137	202	Headless extension acceptance
+e58a	47979618041	202	Native Win32IDE Build Smoke (non-certifying)
+e58a	47979618125	202	Extension headless contract gates
+e58a	47979618073	202	RawrXD Wiring Digest
+e58a	47979618044	202	Headless extension policy gates
+50f8	47979853718	202	Agentic Resilience (dependency-free)
+50f8	47979853897	202	Headless extension acceptance
+50f8	47979853906	202	Closure branch conflict diagnostic tests
+50f8	47979853948	202	Extension bridge fail-closed smoke
+50f8	47979853867	202	Code Quality & Static Analysis
+50f8	47979853647	202	HexMag Swarm & IDE Build Test
+50f8	47979853658	202	Wave 14 Deep2 stream and REAPSELF provenance contracts
+50f8	47979853653	202	Performance & Benchmark Tests
+50f8	47979853674	202	Native launcher child-process contract
+50f8	47979853807	202	Portable Certification Preflight Tests
+50f8	47979854037	202	Extension policy gates
+50f8	47979853726	202	fuzz-gate
+50f8	47979853961	409	Production Hardening & Parity Gate
+50f8	47979853922	202	GUI smoke receipt integrity contracts
+50f8	47979853863	202	Deep2 Kimi GPU0 numerical parity offline checks
+50f8	47979853722	202	Validate Copilot Instructions
+50f8	47979853611	202	Extension Bridge Native Headless Acceptance
+50f8	47979853667	202	Wave 15 master-linked 300-target inventory
+50f8	47979853777	202	Automated Unit Tests & Component Tests
+50f8	47979853650	202	Local 30B backend certification
+50f8	47979853798	202	Portable Agent Registry Tests
+50f8	47979853929	202	Extension headless contract gates
+50f8	47979853662	409	HexMag Swarm & IDE Build Test
+50f8	47979853665	202	Sovereign Thermal CI
+50f8	47979853783	202	REAPSELF device lease source contracts
+50f8	47979853721	409	Closure wave native contract regression
+50f8	47979853953	409	Product Tests (Vulkan)
+50f8	47979853652	409	Security Suite
+50f8	47979853841	202	Extension policy smoke (model-free)
+50f8	47979853875	202	Closure target evidence inventory
+50f8	47979853710	202	Native Win32 No-Dependency Build Gate
+50f8	47979853735	202	Deep2 KV and Q5_0 Native Regression
+50f8	47979845058	202	PR #258
+cb2a	47980228442	202	GUI smoke receipt integrity contracts
+cb2a	47980228182	202	Wave 15 master-linked 300-target inventory
+cb2a	47980228528	202	Original launcher GUI process contract (static)
+cb2a	47980228315	202	Wave 14 inventory gate
+cb2a	47980228480	202	Performance & Benchmark Tests
+cb2a	47980228459	202	Sovereign Thermal CI
+cb2a	47980228434	202	Deep2 KV and Q5_0 Native Regression
+cb2a	47980228568	202	REAPSELF device lease source contracts
+cb2a	47980228203	202	Extension policy gates
+cb2a	47980228249	202	Wave 13 300-target inventory gate
+cb2a	47980228425	202	Extension bridge fail-closed smoke
+cb2a	47980228483	202	Extension policy smoke (model-free)
+cb2a	47980228250	202	Wave 14 Deep2 stream and REAPSELF provenance contracts
+cb2a	47980228683	202	Headless extension policy gates
+cb2a	47980228306	202	Headless extension acceptance
+cb2a	47980228201	202	Portable Certification Preflight Tests
+cb2a	47980228185	202	fuzz-gate
+cb2a	47980228268	202	Code Quality & Static Analysis
+cb2a	47980228229	202	HexMag Swarm & IDE Build Test
+cb2a	47980228458	202	Automated Unit Tests & Component Tests
+cb2a	47980228468	202	Extension headless contract gates
+cb2a	47980228294	202	Extension Bridge Native Headless Acceptance
+cb2a	47980228365	202	Portable Agent Registry Tests
+cb2a	47980228335	202	Native launcher child-process contract
+cb2a	47980228395	202	Deep2 Kimi GPU0 numerical parity offline checks
+cb2a	47980228657	202	Validate Copilot Instructions
+cb2a	47980228545	202	Closure target evidence inventory
+8d85	47981727545	202	Headless extension policy gates
+8d85	47981727390	202	Original launcher GUI process contract (static)
+8d85	47981727482	202	Native launcher child-process contract
+8d85	47981727333	202	Wave 14 Deep2 stream and REAPSELF provenance contracts
+8d85	47981727596	202	Extension bridge fail-closed smoke
+8d85	47981727614	202	Closure branch conflict diagnostic tests
+8d85	47981727714	202	Deep2 Kimi GPU0 numerical parity offline checks
+8d85	47981727419	202	Code Quality & Static Analysis
+8d85	47981727701	202	Portable Certification Preflight Tests
+8d85	47981727423	202	Wave 14 inventory gate
+8d85	47981727345	202	Extension policy gates
+8d85	47981727618	202	Automated Unit Tests & Component Tests
+8d85	47981727548	202	Portable Agent Registry Tests
+8d85	47981727557	202	Extension headless contract gates
+8d85	47981727842	202	Performance & Benchmark Tests
+8d85	47981727483	202	Wave 15 master-linked 300-target inventory
+8d85	47981727422	202	Validate Copilot Instructions
+8d85	47981727638	202	Closure target evidence inventory
+8d85	47981727720	202	Extension policy smoke (model-free)
+8d85	47981727323	202	HexMag Swarm & IDE Build Test
+8d85	47981727398	202	fuzz-gate
+8d85	47981727434	202	Sovereign Thermal CI
+8d85	47981727447	202	Headless extension acceptance
+8d85	47981727542	202	Deep2 KV and Q5_0 Native Regression
+8d85	47981727641	202	REAPSELF device lease source contracts
+8d85	47981727570	202	GUI smoke receipt integrity contracts
+8d85	47981720692	202	PR #258
+600f	47981983275	202	fuzz-gate
+600f	47981983390	202	Extension headless contract gates
+600f	47981983260	202	Portable Agent Registry Tests
+600f	47981983382	202	Performance & Benchmark Tests
+600f	47981983414	202	GUI smoke receipt integrity contracts
+600f	47981983588	202	Extension bridge fail-closed smoke
+600f	47981983403	202	Deep2 KV and Q5_0 Native Regression
+600f	47981983457	202	Original launcher GUI process contract (static)
+600f	47981983293	202	Portable Certification Preflight Tests
+600f	47981983479	202	Headless extension acceptance
+600f	47981983477	202	HexMag Swarm & IDE Build Test
+600f	47981983483	202	Extension policy gates
+600f	47981983426	202	Extension Bridge Native Headless Acceptance
+600f	47981983338	202	Automated Unit Tests & Component Tests
+600f	47981983311	202	Headless extension policy gates
+600f	47981983456	202	Wave 14 Deep2 stream and REAPSELF provenance contracts
+600f	47981983363	202	Deep2 Kimi GPU0 numerical parity offline checks
+600f	47981983439	202	Validate Copilot Instructions
+600f	47981983288	202	Code Quality & Static Analysis
+600f	47981975709	202	PR #258
+600f	47981961749	202	RawrXD Wiring Digest
+d34c	47982938147	202	Headless extension policy gates
+d34c	47982938507	202	Original launcher GUI process contract (static)
+d34c	47982938309	202	HexMag Swarm & IDE Build Test
+d34c	47982938300	202	Extension policy gates
+d34c	47982938124	202	Deep2 KV and Q5_0 Native Regression
+d34c	47982938371	202	Validate Copilot Instructions
+d34c	47982938034	202	Extension bridge fail-closed smoke
+d34c	47982938143	202	Extension headless contract gates
+d34c	47982938255	202	Portable Certification Preflight Tests
+d34c	47982938198	202	Native Win32IDE Build Smoke (non-certifying)
+d34c	47982938279	202	REAPSELF device lease source contracts
+d34c	47982938182	202	Deep2 Kimi GPU0 numerical parity offline checks
+d34c	47982938281	202	Sovereign Thermal CI
+d34c	47982938159	202	Portable Agent Registry Tests
+d34c	47982938243	202	Native launcher child-process contract
+d34c	47982938514	202	Automated Unit Tests & Component Tests
+d34c	47982938258	202	Wave 14 Deep2 stream and REAPSELF provenance contracts
+d34c	47982938406	202	GUI smoke receipt integrity contracts
+d34c	47982938062	202	Local 30B backend certification
+d34c	47982938469	202	fuzz-gate
+d34c	47982938276	202	Closure branch conflict diagnostic tests
+d34c	47982938208	202	Wave 14 inventory gate
+d34c	47982938424	202	Headless extension acceptance
+d34c	47982938101	202	Performance & Benchmark Tests
+d34c	47982938559	202	Code Quality & Static Analysis
+d34c	47982932904	202	PR #258
+d34c	47982917826	202	Extension Bridge Native Headless Acceptance
+d34c	47982917459	202	Extension policy gates
+d34c	47982917513	202	Headless extension acceptance

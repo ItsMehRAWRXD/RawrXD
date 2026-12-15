@@ -148,7 +148,8 @@ struct WorkspaceEventData : EventData {
 
 // Event handler type
 using EventHandler = std::function<void(EventType, const EventData&)>;
-using TypedEventHandler<T> = std::function<void(const T&)>;
+template <typename T>
+using TypedEventHandler = std::function<void(const T&)>;
 
 // Event subscription token for unsubscribe
 class EventSubscription {

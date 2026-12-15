@@ -1,3 +1,22 @@
 [submodule "remove-refusals-with-transformers"]
     path = remove-refusals-with-transformers
     url = https://github.com/ItsMehRAWRXD/remove-refusals-with-transformers.git
+[submodule "3rdparty/colibri"]
+	path = 3rdparty/colibri
+	url = https://github.com/JustVugg/colibri.git
+[submodule "wp01_reference/llama.cpp"]
+	path = wp01_reference/llama.cpp
+	url = https://github.com/ggml-org/llama.cpp.git
+	update = none
+[submodule "deep2-reconciliation/upstream/llama.cpp"]
+	path = deep2-reconciliation/upstream/llama.cpp
+	url = https://github.com/ggml-org/llama.cpp.git
+	update = none
+[submodule "deep2-reconciliation/upstream/ollama"]
+	path = deep2-reconciliation/upstream/ollama
+	url = https://github.com/ollama/ollama.git
+	update = none
+[submodule "cert-6711ff6f2f"]
+	path = cert-6711ff6f2f
+	url = https://github.com/ItsMehRAWRXD/RawrXD.git
+	update = none

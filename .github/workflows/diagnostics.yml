@@ -18,6 +18,10 @@ on:
         type: string
         default: ''
 
+
+permissions:
+  contents: read
+
 jobs:
   # ============================================================
   # Environment Diagnostics

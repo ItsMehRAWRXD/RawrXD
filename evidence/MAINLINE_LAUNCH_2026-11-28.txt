@@ -1,0 +1,5 @@
+directory_launch=100/100 PASS
+hash_stable=True
+sha256=23B7D29A...
+binary=E4AFF7E798A6
+plain_gui_launch=100/100 PASS

@@ -1,0 +1,22 @@
+PASS hep-policy
+PASS hep-mock
+PASS eps-dev
+PASS eps-read
+PASS eps-edge
+PASS eps-extra
+FAIL epg :: FAIL 27_relative_main_allowed FAIL 41_leading_dot_allowed FAIL 44_default_main_allowed 
+FAIL epg-cmake :: /workspace/rawrxd-b282/repo/tests/extension_extract_policy_gates.cpp:1:10: fatal error: extension_extract_policy.hpp: No such file or directory gmake[2]: *** [CMakeFiles/rawrxd_extension_extract_policy_gates.dir/build.make:79: CMakeFiles/rawrxd_extension_extract_policy_gates.dir/workspace/rawrxd-b282/repo/tests/extension_extract_policy_gates.cpp.o] Error 1 gmake[1]: *** [CMakeFiles/Makefile2:157: CMakeFiles/rawrxd_extension_extract_policy_gates.dir/all] Error 2 
+PASS ebn-test_extension_host_bridge
+PASS ebn-test_js_extension_bridge
+FAIL ebn-test_command_registry_headless :: tools/../~dev/rawrxd/src/core/command_registry.cpp:3:10: fatal error: windows.h: No such file or directory 
+FAIL ebn-test_extension_central_integration :: tools/../~dev/rawrxd/src/core/command_registry.cpp:3:10: fatal error: windows.h: No such file or directory 
+PASS ebn-cli
+FAIL ebn-receipt :: central_registry: FAIL extension_integration: FAIL 
+FAIL reg :: 
+FAIL reg-dispatch :: ~dev/src/rawr_agent_dispatch.cpp:240:39: error: unused parameter ‘req’ [-Werror=unused-parameter] cc1plus: all warnings being treated as errors 
+PASS sim
+PASS cmdbridge
+PASS ehc-unit
+FAIL ehc-json ::       "detail": "Source-contract only: explicit unsupported error"       "detail": "Source-contract only: explicit unsupported error"       "detail": "Source-contract only: explicit unsupported error" 
+FAIL ebs ::     raise RuntimeError(f"FAIL: {label} invariant missing") RuntimeError: FAIL: unload callback invalidation invariant missing 
+PASS cert

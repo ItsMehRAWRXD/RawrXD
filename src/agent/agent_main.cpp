@@ -3,18 +3,12 @@
 #include "release_agent.hpp"
 #include "meta_learn.hpp"
 #include "self_test_gate.hpp"
-#include <QCoreApplication>
-#include <QCommandLineParser>
-#include <QDebug>
-#include <QJsonArray>
-#include <QJsonObject>
-#include <QJsonValue>
-#include <QProcess>
-#include <QStringList>
+#include "qt_block.h"
+#include "core/qt_elimination.h"
 #include <memory>
 
 int main(int argc, char *argv[]) {
-    QCoreApplication app(argc, argv);
+    NativeCoreApplication app(argc, argv);
     app.setApplicationName("RawrXD-Agent");
     app.setApplicationVersion("1.0.0");
     
@@ -83,8 +77,18 @@ int main(int argc, char *argv[]) {
             if (!target.isEmpty()) {
                 args << "--target" << target;
             }
-            int rc = QProcess::execute("cmake", args);
-            success = (rc == 0);
+            // Use NativeProcess (real CreateProcessW) instead of QProcess stub
+            std::vector<std::string> nativeArgs;
+            for (const auto& arg : args) {
+                nativeArgs.push_back(arg.toStdString());
+            }
+            NativeProcessResult procResult = NativeProcess::execute(
+                "cmake",
+                nativeArgs,
+                "",
+                120000
+            );
+            success = procResult.success;
         } else if (type == "hot_reload") {
             success = patch.hotReload();
         } else if (type == "bump_version") {

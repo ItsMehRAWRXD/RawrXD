@@ -5,8 +5,17 @@ class CodegenBot(Bot):
     name = "codegen-bot"
     version = "0.2.0"
 
+    PARSER_KEYWORDS = ("parser", "parse")
+    EDITOR_KEYWORDS = ("ide", "editor", "textpad", "text editor")
+
     def supports(self, event: Event) -> bool:
-        return event.kind == "llm.question"
+        # Claim only the questions run() can actually answer (see README
+        # "Triggers"); claiming every question made the engine wait on a bot
+        # that returns nothing.
+        if event.kind != "llm.question":
+            return False
+        question = event.payload.get("question", "").lower()
+        return any(k in question for k in self.PARSER_KEYWORDS + self.EDITOR_KEYWORDS)
 
     async def run(self, event: Event) -> List[Finding]:
         question = event.payload.get("question", "").lower()
@@ -16,14 +25,14 @@ class CodegenBot(Bot):
         generated_code = ""
         rationale = ""
 
-        if "parser" in question or "parse" in question:
+        if any(k in question for k in self.PARSER_KEYWORDS):
             rationale = f"Detected request for ASM Parser ({size})"
             if size == "large":
                 generated_code = self._generate_large_asm_parser()
             else:
                 generated_code = self._generate_small_asm_parser()
                 
-        elif any(k in question for k in ["ide", "editor", "textpad", "text editor"]):
+        elif any(k in question for k in self.EDITOR_KEYWORDS):
             rationale = f"Detected request for Text Editor ({size})"
             if size == "large":
                 generated_code = self._generate_large_text_editor()

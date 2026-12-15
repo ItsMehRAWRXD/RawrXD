@@ -1,0 +1,286 @@
+run_id	workflow_id	workflow	branch	event	created_at	head_sha	superseded_by_run_id
+47802755537	211770847	HexMag Swarm & IDE Build Test	codex/wave26-b241-260-crosswalk-20261207	pull_request	2026-12-07T10:42:11Z	033514015394d26c4561ef0ac8313f1bbef77751	47805727924
+47802786650	211770847	HexMag Swarm & IDE Build Test	codex/wave26-b241-260-crosswalk-20261207	pull_request	2026-12-07T10:42:24Z	793174584081244c67b85cfd3d3399e3a13800f6	47805727924
+47802755262	395022605	Local 30B backend certification	codex/wave26-b241-260-crosswalk-20261207	pull_request	2026-12-07T10:42:11Z	033514015394d26c4561ef0ac8313f1bbef77751	47805727864
+47802786531	395022605	Local 30B backend certification	codex/wave26-b241-260-crosswalk-20261207	pull_request	2026-12-07T10:42:24Z	793174584081244c67b85cfd3d3399e3a13800f6	47805727864
+47802755637	429685502	fuzz-gate	codex/wave26-b241-260-crosswalk-20261207	pull_request	2026-12-07T10:42:12Z	033514015394d26c4561ef0ac8313f1bbef77751	47805727988
+47802786557	429685502	fuzz-gate	codex/wave26-b241-260-crosswalk-20261207	pull_request	2026-12-07T10:42:24Z	793174584081244c67b85cfd3d3399e3a13800f6	47805727988
+47802755480	409074509	Headless extension policy gates	codex/wave26-b241-260-crosswalk-20261207	pull_request	2026-12-07T10:42:11Z	033514015394d26c4561ef0ac8313f1bbef77751	47805727940
+47802786339	409074509	Headless extension policy gates	codex/wave26-b241-260-crosswalk-20261207	pull_request	2026-12-07T10:42:24Z	793174584081244c67b85cfd3d3399e3a13800f6	47805727940
+47802786751	444009405	Wave 26 master links	codex/wave26-b241-260-crosswalk-20261207	pull_request	2026-12-07T10:42:24Z	793174584081244c67b85cfd3d3399e3a13800f6	47805727879
+47802714503	395868965	Native Win32 No-Dependency Build Gate	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:41:56Z	982955912943af658b04d86cf7e749880b24b9af	47805595457
+47802737412	395868965	Native Win32 No-Dependency Build Gate	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:42:05Z	af3bcea78d9784c4b313f16ec44cfc7cdfda8a9b	47805595457
+47802767305	395868965	Native Win32 No-Dependency Build Gate	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:42:16Z	e6db9927961a8e731a72207c0bf4d79105d5cc68	47805595457
+47805289302	395868965	Native Win32 No-Dependency Build Gate	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:57:43Z	13dfc44579d862f94f64f3a4cc025edd85ee1221	47805595457
+47805306385	395868965	Native Win32 No-Dependency Build Gate	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:57:50Z	7d4662d706f48ec352922fe44d62ff3f2f047303	47805595457
+47805342487	395868965	Native Win32 No-Dependency Build Gate	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:58:04Z	d8758996265d6f998f492bd10f003c94adae188f	47805595457
+47799954277	443991341	Beaconism elastic placement contract	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:25:14Z	99c0b0054f64a7df22c21169f89847e632237afd	47805595455
+47802714554	443991341	Beaconism elastic placement contract	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:41:56Z	982955912943af658b04d86cf7e749880b24b9af	47805595455
+47802737602	443991341	Beaconism elastic placement contract	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:42:05Z	af3bcea78d9784c4b313f16ec44cfc7cdfda8a9b	47805595455
+47802767213	443991341	Beaconism elastic placement contract	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:42:16Z	e6db9927961a8e731a72207c0bf4d79105d5cc68	47805595455
+47805289268	443991341	Beaconism elastic placement contract	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:57:43Z	13dfc44579d862f94f64f3a4cc025edd85ee1221	47805595455
+47805306345	443991341	Beaconism elastic placement contract	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:57:50Z	7d4662d706f48ec352922fe44d62ff3f2f047303	47805595455
+47805342541	443991341	Beaconism elastic placement contract	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:58:04Z	d8758996265d6f998f492bd10f003c94adae188f	47805595455
+47799954005	395022605	Local 30B backend certification	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:25:14Z	99c0b0054f64a7df22c21169f89847e632237afd	47805595380
+47802714511	395022605	Local 30B backend certification	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:41:56Z	982955912943af658b04d86cf7e749880b24b9af	47805595380
+47802737456	395022605	Local 30B backend certification	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:42:05Z	af3bcea78d9784c4b313f16ec44cfc7cdfda8a9b	47805595380
+47802767610	395022605	Local 30B backend certification	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:42:16Z	e6db9927961a8e731a72207c0bf4d79105d5cc68	47805595380
+47805289194	395022605	Local 30B backend certification	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:57:43Z	13dfc44579d862f94f64f3a4cc025edd85ee1221	47805595380
+47805306287	395022605	Local 30B backend certification	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:57:50Z	7d4662d706f48ec352922fe44d62ff3f2f047303	47805595380
+47805342574	395022605	Local 30B backend certification	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:58:04Z	d8758996265d6f998f492bd10f003c94adae188f	47805595380
+47799953977	409074509	Headless extension policy gates	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:25:14Z	99c0b0054f64a7df22c21169f89847e632237afd	47805595429
+47802714582	409074509	Headless extension policy gates	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:41:56Z	982955912943af658b04d86cf7e749880b24b9af	47805595429
+47802737404	409074509	Headless extension policy gates	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:42:05Z	af3bcea78d9784c4b313f16ec44cfc7cdfda8a9b	47805595429
+47802767341	409074509	Headless extension policy gates	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:42:16Z	e6db9927961a8e731a72207c0bf4d79105d5cc68	47805595429
+47805289113	409074509	Headless extension policy gates	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:57:43Z	13dfc44579d862f94f64f3a4cc025edd85ee1221	47805595429
+47805306373	409074509	Headless extension policy gates	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:57:50Z	7d4662d706f48ec352922fe44d62ff3f2f047303	47805595429
+47805342495	409074509	Headless extension policy gates	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:58:04Z	d8758996265d6f998f492bd10f003c94adae188f	47805595429
+47799953979	429685502	fuzz-gate	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:25:14Z	99c0b0054f64a7df22c21169f89847e632237afd	47805595532
+47802714589	429685502	fuzz-gate	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:41:56Z	982955912943af658b04d86cf7e749880b24b9af	47805595532
+47802737671	429685502	fuzz-gate	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:42:05Z	af3bcea78d9784c4b313f16ec44cfc7cdfda8a9b	47805595532
+47802767326	429685502	fuzz-gate	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:42:16Z	e6db9927961a8e731a72207c0bf4d79105d5cc68	47805595532
+47805289265	429685502	fuzz-gate	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:57:43Z	13dfc44579d862f94f64f3a4cc025edd85ee1221	47805595532
+47805306257	429685502	fuzz-gate	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:57:50Z	7d4662d706f48ec352922fe44d62ff3f2f047303	47805595532
+47805342466	429685502	fuzz-gate	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:58:04Z	d8758996265d6f998f492bd10f003c94adae188f	47805595532
+47799953959	228924090	Validate Copilot Instructions	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:25:14Z	99c0b0054f64a7df22c21169f89847e632237afd	47805595480
+47802714508	228924090	Validate Copilot Instructions	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:41:56Z	982955912943af658b04d86cf7e749880b24b9af	47805595480
+47802737434	228924090	Validate Copilot Instructions	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:42:05Z	af3bcea78d9784c4b313f16ec44cfc7cdfda8a9b	47805595480
+47802767195	228924090	Validate Copilot Instructions	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:42:16Z	e6db9927961a8e731a72207c0bf4d79105d5cc68	47805595480
+47805289245	228924090	Validate Copilot Instructions	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:57:43Z	13dfc44579d862f94f64f3a4cc025edd85ee1221	47805595480
+47805306230	228924090	Validate Copilot Instructions	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:57:50Z	7d4662d706f48ec352922fe44d62ff3f2f047303	47805595480
+47799954049	211770847	HexMag Swarm & IDE Build Test	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:25:14Z	99c0b0054f64a7df22c21169f89847e632237afd	47805595402
+47802714560	211770847	HexMag Swarm & IDE Build Test	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:41:56Z	982955912943af658b04d86cf7e749880b24b9af	47805595402
+47802737634	211770847	HexMag Swarm & IDE Build Test	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:42:05Z	af3bcea78d9784c4b313f16ec44cfc7cdfda8a9b	47805595402
+47802767387	211770847	HexMag Swarm & IDE Build Test	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:42:16Z	e6db9927961a8e731a72207c0bf4d79105d5cc68	47805595402
+47805289255	211770847	HexMag Swarm & IDE Build Test	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:57:43Z	13dfc44579d862f94f64f3a4cc025edd85ee1221	47805595402
+47805306394	211770847	HexMag Swarm & IDE Build Test	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:57:50Z	7d4662d706f48ec352922fe44d62ff3f2f047303	47805595402
+47805342519	211770847	HexMag Swarm & IDE Build Test	codex/elastic-placement-lease-guard-20261207	pull_request	2026-12-07T10:58:04Z	d8758996265d6f998f492bd10f003c94adae188f	47805595402
+47799805177	395868965	Native Win32 No-Dependency Build Gate	codex/elastic-placement-lease-guard-20261207	push	2026-12-07T10:24:22Z	aa0b9364701796d45c11fdc5e31d153b00ed3534	47805583904
+47802705277	395868965	Native Win32 No-Dependency Build Gate	codex/elastic-placement-lease-guard-20261207	push	2026-12-07T10:41:52Z	982955912943af658b04d86cf7e749880b24b9af	47805583904
+47805283376	395868965	Native Win32 No-Dependency Build Gate	codex/elastic-placement-lease-guard-20261207	push	2026-12-07T10:57:41Z	13dfc44579d862f94f64f3a4cc025edd85ee1221	47805583904
+47800487590	429685502	fuzz-gate	codex/wave25-b221-240-full-master-complement-20261207	pull_request	2026-12-07T10:28:25Z	672095de8f18cc310612a2438b9c89d45f2b3d88	47802776020
+47800487625	395022605	Local 30B backend certification	codex/wave25-b221-240-full-master-complement-20261207	pull_request	2026-12-07T10:28:25Z	672095de8f18cc310612a2438b9c89d45f2b3d88	47802776087
+47800487795	443995505	Wave25 B221-B240 canonical 465 master complement	codex/wave25-b221-240-full-master-complement-20261207	pull_request	2026-12-07T10:28:25Z	672095de8f18cc310612a2438b9c89d45f2b3d88	47802776241
+47800487578	409074509	Headless extension policy gates	codex/wave25-b221-240-full-master-complement-20261207	pull_request	2026-12-07T10:28:25Z	672095de8f18cc310612a2438b9c89d45f2b3d88	47802776060
+47802680211	395868965	Native Win32 No-Dependency Build Gate	codex/wave26-deep2-parity-independent-capture-20261207	push	2026-12-07T10:41:43Z	a2352f3c0b288c13eabae08f1a7c99f5abd1ff3d	47802688791
+47800686897	211770847	HexMag Swarm & IDE Build Test	codex/closure-wave24-deep2-hybrid-recurrent-seal-20261207	pull_request	2026-12-07T10:29:40Z	c08f080255b5a6f82ad4a3bbbe533d506371e8cd	47802653496
+47800686925	395022605	Local 30B backend certification	codex/closure-wave24-deep2-hybrid-recurrent-seal-20261207	pull_request	2026-12-07T10:29:40Z	c08f080255b5a6f82ad4a3bbbe533d506371e8cd	47802653657
+47800686850	409074509	Headless extension policy gates	codex/closure-wave24-deep2-hybrid-recurrent-seal-20261207	pull_request	2026-12-07T10:29:40Z	c08f080255b5a6f82ad4a3bbbe533d506371e8cd	47802653775
+47800686832	395868965	Native Win32 No-Dependency Build Gate	codex/closure-wave24-deep2-hybrid-recurrent-seal-20261207	pull_request	2026-12-07T10:29:40Z	c08f080255b5a6f82ad4a3bbbe533d506371e8cd	47802653604
+47800686839	228924090	Validate Copilot Instructions	codex/closure-wave24-deep2-hybrid-recurrent-seal-20261207	pull_request	2026-12-07T10:29:40Z	c08f080255b5a6f82ad4a3bbbe533d506371e8cd	47802653928
+47800686801	429685502	fuzz-gate	codex/closure-wave24-deep2-hybrid-recurrent-seal-20261207	pull_request	2026-12-07T10:29:40Z	c08f080255b5a6f82ad4a3bbbe533d506371e8cd	47802653474
+47800623307	395868965	Native Win32 No-Dependency Build Gate	codex/closure-wave24-deep2-hybrid-recurrent-seal-20261207	push	2026-12-07T10:29:15Z	2265cb5bb13d3a1d3d46bad4b638ab856761a730	47802643111
+47802628529	395868965	Native Win32 No-Dependency Build Gate	codex/wave26-parity-capture-source-b241-b260	push	2026-12-07T10:41:24Z	3ccd6bbd2e5535d0c537d7cd17f0d7c98804dd59	47802639392
+47793567495	443951239	Wave24 B201-B220 verified 465-target complement	codex/wave24-b201-220-complete-master-union-20261207	pull_request	2026-12-07T09:47:36Z	5085726f89b235bbaf629106cfd96aa8c7c5e88f	47800058513
+47793566982	429685502	fuzz-gate	codex/wave24-b201-220-complete-master-union-20261207	pull_request	2026-12-07T09:47:36Z	5085726f89b235bbaf629106cfd96aa8c7c5e88f	47800058577
+47793567009	395022605	Local 30B backend certification	codex/wave24-b201-220-complete-master-union-20261207	pull_request	2026-12-07T09:47:36Z	5085726f89b235bbaf629106cfd96aa8c7c5e88f	47800058474
+47793566969	409074509	Headless extension policy gates	codex/wave24-b201-220-complete-master-union-20261207	pull_request	2026-12-07T09:47:36Z	5085726f89b235bbaf629106cfd96aa8c7c5e88f	47800058407
+47793567053	211770847	HexMag Swarm & IDE Build Test	codex/wave24-b201-220-complete-master-union-20261207	pull_request	2026-12-07T09:47:36Z	5085726f89b235bbaf629106cfd96aa8c7c5e88f	47800058505
+47793560962	395868965	Native Win32 No-Dependency Build Gate	codex/wave23-beaconism-external-vram-closure	pull_request	2026-12-07T09:47:34Z	35302ce84f55b5cb8ddab97b148c190667f5b792	47799920254
+47793562047	443951214	Beaconism external VRAM budget contract	codex/wave23-beaconism-external-vram-closure	pull_request	2026-12-07T09:47:34Z	35302ce84f55b5cb8ddab97b148c190667f5b792	47799920350
+47793561346	443951051	Wave 23 B181-200 exact master links	codex/wave23-beaconism-external-vram-closure	pull_request	2026-12-07T09:47:34Z	35302ce84f55b5cb8ddab97b148c190667f5b792	47799920233
+47793561331	409074509	Headless extension policy gates	codex/wave23-beaconism-external-vram-closure	pull_request	2026-12-07T09:47:34Z	35302ce84f55b5cb8ddab97b148c190667f5b792	47799920342
+47793561003	429685502	fuzz-gate	codex/wave23-beaconism-external-vram-closure	pull_request	2026-12-07T09:47:34Z	35302ce84f55b5cb8ddab97b148c190667f5b792	47799920301
+47793561141	395022605	Local 30B backend certification	codex/wave23-beaconism-external-vram-closure	pull_request	2026-12-07T09:47:34Z	35302ce84f55b5cb8ddab97b148c190667f5b792	47799920346
+47790926949	443935631	Wave 19 exact master-linked closure inventory	codex/wave19-batches161-180-closure-20261207	pull_request	2026-12-07T09:32:02Z	a581d4cd28cd069c110c55c717ca55ec6da7ca58	47793398620
+47790926499	395022605	Local 30B backend certification	codex/wave19-batches161-180-closure-20261207	pull_request	2026-12-07T09:32:01Z	a581d4cd28cd069c110c55c717ca55ec6da7ca58	47793398536
+47790926698	211770847	HexMag Swarm & IDE Build Test	codex/wave19-batches161-180-closure-20261207	pull_request	2026-12-07T09:32:02Z	a581d4cd28cd069c110c55c717ca55ec6da7ca58	47793398581
+47790926507	409074509	Headless extension policy gates	codex/wave19-batches161-180-closure-20261207	pull_request	2026-12-07T09:32:01Z	a581d4cd28cd069c110c55c717ca55ec6da7ca58	47793398579
+47790847296	409074509	Headless extension policy gates	codex/beaconism-generation-contract-wave22	pull_request	2026-12-07T09:31:34Z	61d8a2768dcbcf5cc7d89f49dbb63bacc9b067c8	47793198621
+47790847269	211770847	HexMag Swarm & IDE Build Test	codex/beaconism-generation-contract-wave22	pull_request	2026-12-07T09:31:34Z	61d8a2768dcbcf5cc7d89f49dbb63bacc9b067c8	47793198681
+47790847524	443935208	Beaconism generation lease contract	codex/beaconism-generation-contract-wave22	pull_request	2026-12-07T09:31:34Z	61d8a2768dcbcf5cc7d89f49dbb63bacc9b067c8	47793198735
+47790847204	429685502	fuzz-gate	codex/beaconism-generation-contract-wave22	pull_request	2026-12-07T09:31:34Z	61d8a2768dcbcf5cc7d89f49dbb63bacc9b067c8	47793198712
+47790847328	395022605	Local 30B backend certification	codex/beaconism-generation-contract-wave22	pull_request	2026-12-07T09:31:34Z	61d8a2768dcbcf5cc7d89f49dbb63bacc9b067c8	47793198871
+47787223398	429685502	fuzz-gate	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:10:09Z	53c84319aa50a3205b31fdb454b2f7087268dc4c	47791724998
+47787429741	429685502	fuzz-gate	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:11:23Z	cc82068744e5afea65ecb4f8f7d9c9f00c746f38	47791724998
+47787502724	429685502	fuzz-gate	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:11:50Z	52e1a79e2bd9cf86fbe9d6ac866b6665b69173d3	47791724998
+47787790344	429685502	fuzz-gate	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:13:37Z	9b7fb804cf45940d9cc84d79259ff9724d61e694	47791724998
+47787223401	409074509	Headless extension policy gates	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:10:09Z	53c84319aa50a3205b31fdb454b2f7087268dc4c	47791725118
+47787429730	409074509	Headless extension policy gates	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:11:23Z	cc82068744e5afea65ecb4f8f7d9c9f00c746f38	47791725118
+47787502668	409074509	Headless extension policy gates	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:11:50Z	52e1a79e2bd9cf86fbe9d6ac866b6665b69173d3	47791725118
+47787790326	409074509	Headless extension policy gates	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:13:37Z	9b7fb804cf45940d9cc84d79259ff9724d61e694	47791725118
+47787223505	443914823	Source-bound release receipt negative controls	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:10:09Z	53c84319aa50a3205b31fdb454b2f7087268dc4c	47791724988
+47787429765	443914823	Source-bound release receipt negative controls	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:11:23Z	cc82068744e5afea65ecb4f8f7d9c9f00c746f38	47791724988
+47787502599	443914823	Source-bound release receipt negative controls	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:11:50Z	52e1a79e2bd9cf86fbe9d6ac866b6665b69173d3	47791724988
+47787790305	443914823	Source-bound release receipt negative controls	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:13:37Z	9b7fb804cf45940d9cc84d79259ff9724d61e694	47791724988
+47787429680	228934570	RawrXD Wiring Digest	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:11:23Z	cc82068744e5afea65ecb4f8f7d9c9f00c746f38	47791725470
+47787502618	228934570	RawrXD Wiring Digest	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:11:50Z	52e1a79e2bd9cf86fbe9d6ac866b6665b69173d3	47791725470
+47787790373	228934570	RawrXD Wiring Digest	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:13:37Z	9b7fb804cf45940d9cc84d79259ff9724d61e694	47791725470
+47787223212	211770847	HexMag Swarm & IDE Build Test	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:10:09Z	53c84319aa50a3205b31fdb454b2f7087268dc4c	47791725440
+47787429729	211770847	HexMag Swarm & IDE Build Test	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:11:23Z	cc82068744e5afea65ecb4f8f7d9c9f00c746f38	47791725440
+47787502631	211770847	HexMag Swarm & IDE Build Test	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:11:50Z	52e1a79e2bd9cf86fbe9d6ac866b6665b69173d3	47791725440
+47787790301	211770847	HexMag Swarm & IDE Build Test	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:13:37Z	9b7fb804cf45940d9cc84d79259ff9724d61e694	47791725440
+47787223287	395022605	Local 30B backend certification	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:10:09Z	53c84319aa50a3205b31fdb454b2f7087268dc4c	47791725287
+47787429686	395022605	Local 30B backend certification	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:11:23Z	cc82068744e5afea65ecb4f8f7d9c9f00c746f38	47791725287
+47787502590	395022605	Local 30B backend certification	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:11:50Z	52e1a79e2bd9cf86fbe9d6ac866b6665b69173d3	47791725287
+47787790295	395022605	Local 30B backend certification	codex/closure-wave21-release-receipt-source-20261207	pull_request	2026-12-07T09:13:37Z	9b7fb804cf45940d9cc84d79259ff9724d61e694	47791725287
+47787018813	228934570	RawrXD Wiring Digest	codex/closure-wave21-release-receipt-source-20261207	push	2026-12-07T09:08:55Z	d02cf295dc224ebb007ef585d19e7b309266a05a	47791708873
+47787781359	228934570	RawrXD Wiring Digest	codex/closure-wave21-release-receipt-source-20261207	push	2026-12-07T09:13:33Z	9b7fb804cf45940d9cc84d79259ff9724d61e694	47791708873
+47787116970	395022605	Local 30B backend certification	codex/wave18-batches141-160-master-linked-20261207	pull_request	2026-12-07T09:09:31Z	0111ecac1a6f5f7bff949c078d78d0962c06d016	47791010909
+47787116839	429685502	fuzz-gate	codex/wave18-batches141-160-master-linked-20261207	pull_request	2026-12-07T09:09:31Z	0111ecac1a6f5f7bff949c078d78d0962c06d016	47791010610
+47787116745	211770847	HexMag Swarm & IDE Build Test	codex/wave18-batches141-160-master-linked-20261207	pull_request	2026-12-07T09:09:31Z	0111ecac1a6f5f7bff949c078d78d0962c06d016	47791010642
+47787116731	409074509	Headless extension policy gates	codex/wave18-batches141-160-master-linked-20261207	pull_request	2026-12-07T09:09:31Z	0111ecac1a6f5f7bff949c078d78d0962c06d016	47791010501
+47787253380	228924090	Validate Copilot Instructions	codex/wave21-deep2-chat-template-eos-system-20261207	pull_request	2026-12-07T09:10:20Z	68fe0759df4e682e6a4299913d54aefbbf22ab55	47790895262
+47787253516	395022605	Local 30B backend certification	codex/wave21-deep2-chat-template-eos-system-20261207	pull_request	2026-12-07T09:10:20Z	68fe0759df4e682e6a4299913d54aefbbf22ab55	47790894908
+47787253419	211770847	HexMag Swarm & IDE Build Test	codex/wave21-deep2-chat-template-eos-system-20261207	pull_request	2026-12-07T09:10:20Z	68fe0759df4e682e6a4299913d54aefbbf22ab55	47790894887
+47787253582	409074509	Headless extension policy gates	codex/wave21-deep2-chat-template-eos-system-20261207	pull_request	2026-12-07T09:10:20Z	68fe0759df4e682e6a4299913d54aefbbf22ab55	47790894801
+47787253464	429685502	fuzz-gate	codex/wave21-deep2-chat-template-eos-system-20261207	pull_request	2026-12-07T09:10:20Z	68fe0759df4e682e6a4299913d54aefbbf22ab55	47790894720
+47787253837	443915189	Deep2 chat role retention and complete EOS sentinel truth	codex/wave21-deep2-chat-template-eos-system-20261207	pull_request	2026-12-07T09:10:20Z	68fe0759df4e682e6a4299913d54aefbbf22ab55	47790894793
+47779772909	409074509	Headless extension policy gates	codex/wave16-batches101-120-master-reconciled-20261207	pull_request	2026-12-07T08:22:37Z	9c568436c8dda0a251e6cb20f01bf20642a7e190	47787686731
+47780894191	409074509	Headless extension policy gates	codex/wave16-batches101-120-master-reconciled-20261207	pull_request	2026-12-07T08:29:56Z	990d33457ddb873952241c9559eb60d07349b90d	47787686731
+47779772920	429685502	fuzz-gate	codex/wave16-batches101-120-master-reconciled-20261207	pull_request	2026-12-07T08:22:37Z	9c568436c8dda0a251e6cb20f01bf20642a7e190	47787686740
+47780894358	429685502	fuzz-gate	codex/wave16-batches101-120-master-reconciled-20261207	pull_request	2026-12-07T08:29:56Z	990d33457ddb873952241c9559eb60d07349b90d	47787686740
+47779773261	443870504	Wave 16 master-linked acceptance integrity	codex/wave16-batches101-120-master-reconciled-20261207	pull_request	2026-12-07T08:22:37Z	9c568436c8dda0a251e6cb20f01bf20642a7e190	47787686875
+47780894246	443870504	Wave 16 master-linked acceptance integrity	codex/wave16-batches101-120-master-reconciled-20261207	pull_request	2026-12-07T08:29:56Z	990d33457ddb873952241c9559eb60d07349b90d	47787686875
+47779773035	211770847	HexMag Swarm & IDE Build Test	codex/wave16-batches101-120-master-reconciled-20261207	pull_request	2026-12-07T08:22:37Z	9c568436c8dda0a251e6cb20f01bf20642a7e190	47787686698
+47780894179	211770847	HexMag Swarm & IDE Build Test	codex/wave16-batches101-120-master-reconciled-20261207	pull_request	2026-12-07T08:29:56Z	990d33457ddb873952241c9559eb60d07349b90d	47787686698
+47779772885	395022605	Local 30B backend certification	codex/wave16-batches101-120-master-reconciled-20261207	pull_request	2026-12-07T08:22:37Z	9c568436c8dda0a251e6cb20f01bf20642a7e190	47787686715
+47780894186	395022605	Local 30B backend certification	codex/wave16-batches101-120-master-reconciled-20261207	pull_request	2026-12-07T08:29:56Z	990d33457ddb873952241c9559eb60d07349b90d	47787686715
+47780942020	443877145	Wave 16 Deep2 MoE routing truth contract	codex/wave16-moe-truthful-router-contract-20261207	pull_request	2026-12-07T08:30:14Z	c7a7244c6a9b83efcd5ec7a763f427545b5b3953	47787330409
+47780941876	211770847	HexMag Swarm & IDE Build Test	codex/wave16-moe-truthful-router-contract-20261207	pull_request	2026-12-07T08:30:13Z	c7a7244c6a9b83efcd5ec7a763f427545b5b3953	47787330263
+47780941778	228924090	Validate Copilot Instructions	codex/wave16-moe-truthful-router-contract-20261207	pull_request	2026-12-07T08:30:13Z	c7a7244c6a9b83efcd5ec7a763f427545b5b3953	47787330089
+47780941648	395868965	Native Win32 No-Dependency Build Gate	codex/wave16-moe-truthful-router-contract-20261207	pull_request	2026-12-07T08:30:13Z	c7a7244c6a9b83efcd5ec7a763f427545b5b3953	47787329892
+47780941727	409074509	Headless extension policy gates	codex/wave16-moe-truthful-router-contract-20261207	pull_request	2026-12-07T08:30:13Z	c7a7244c6a9b83efcd5ec7a763f427545b5b3953	47787329863
+47780941725	429685502	fuzz-gate	codex/wave16-moe-truthful-router-contract-20261207	pull_request	2026-12-07T08:30:13Z	c7a7244c6a9b83efcd5ec7a763f427545b5b3953	47787329873
+47780881778	395868965	Native Win32 No-Dependency Build Gate	codex/wave16-moe-truthful-router-contract-20261207	push	2026-12-07T08:29:51Z	49e9fb25ef643113a8bcdec95788cbc6c9621beb	47787035190
+47780889955	395868965	Native Win32 No-Dependency Build Gate	codex/wave16-moe-truthful-router-contract-20261207	push	2026-12-07T08:29:54Z	5deb5c855c68d0c84dd5e6dc31be899ddeee4153	47787035190
+47777887104	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:10:09Z	2f5557aaf653292fbe9cabf572e3d0bc28cb3f4f	47782499602
+47779126924	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:18:20Z	16d8a835fa67dbbed9d4f3496f7b4e2979b4fc90	47782499602
+47779133256	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:18:23Z	84c6a5013eee821cda6f064d44aa11ba4a1248bd	47782499602
+47779142922	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:18:27Z	2944a27dbe3dc074de027c0a1b0921ff921da714	47782499602
+47779149347	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:18:30Z	54f86e4389d3932297ea0db2dcf787005a77cfb8	47782499602
+47779254890	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:19:14Z	9d9af30fe78267ee8249d9d7c60b885640fd2d5d	47782499602
+47779266006	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:19:18Z	9509199ad29496fe2cba2770cb5920da7ff97540	47782499602
+47779296501	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:19:30Z	631c887a45a5cea2b84642ab889479721eec280a	47782499602
+47779367484	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:19:59Z	97b284da98115199b227157aefa42088a5db25fa	47782499602
+47779470199	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:20:38Z	0f7dbc7bcef9e34ce70c06fb5bac8b6f9dd09bfe	47782499602
+47779510096	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:20:54Z	eed2beec5a9089962163f5dc7ce961a6c7bd3a55	47782499602
+47779516165	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:20:57Z	70d016a29a326cfe62d1fb04331957c166a46875	47782499602
+47779578434	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:21:21Z	f39afd731b0fc4fa1bd429eb34553e534db4f5cf	47782499602
+47779614892	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:21:35Z	a0eaec3ecaacd2adebe1106f8e99dca27c9d4565	47782499602
+47779653619	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:21:50Z	6ca294c445da8dddbca3b6173966f601d23ffb90	47782499602
+47779744526	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:22:26Z	085f05692cb5c08a4559f73c6d53917d2c0f852b	47782499602
+47779751814	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:22:29Z	7a960b9d470675adfa8adf32874e2d82475fa395	47782499602
+47779772544	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:22:37Z	40cdc06db7ffe2a0f51bc95d53d6f175702ed14f	47782499602
+47779780007	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:22:40Z	5b0b3d45b6f29db7c58d2be3dff681f44789dc02	47782499602
+47779787562	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:22:43Z	151aa027f2d51abd5ad44dfcf26ae248e700e902	47782499602
+47779925651	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:23:36Z	4e1c9dfea9dad3c94974239fec4f1963174b1422	47782499602
+47779929670	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:23:37Z	f28f5b77ed610577c77438cb89be9a8f7ff2cafa	47782499602
+47779964484	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:23:51Z	b772eceac9e34b2421eea7927a5bd7bb0a9b51b1	47782499602
+47780010321	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:24:10Z	a5ba27ec3def29ebe96e5b19f7e55f3983bf4d53	47782499602
+47780173300	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:25:13Z	55b6e6d729939e387f2d56236b7b6da9a60b879e	47782499602
+47780899201	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:29:58Z	611a7f7efef029d2b213d54591b5d5fa8b78eb85	47782499602
+47781017912	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:30:40Z	56c481ba763adce29bc7b78ed698ff80b726eeaf	47782499602
+47781024331	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:30:42Z	886239c47323f16514ff4eb0fb6d30c12ad4315b	47782499602
+47781034117	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:30:45Z	3de26d18ffcd4e028530b3c408c81faebe933656	47782499602
+47781067240	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:30:57Z	c83660239f63cda0161f1cbd095957c3a6108cde	47782499602
+47781079889	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:31:02Z	403e7790bf80721acafc8516188d78b8c2f7808c	47782499602
+47781107667	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:31:12Z	e48b0e1c09afb030b3ef371031956f567882787e	47782499602
+47781204806	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:31:50Z	437b32ad5ab4e38f6dcd9655e5added035f30fc1	47782499602
+47781303195	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:32:29Z	eaa3defd3bbc12dc5102d05b5851ae0b87a6ed3d	47782499602
+47781454777	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:33:27Z	3b1ad7c11cbef2285a7552d036dd63764e6bfaf4	47782499602
+47781498073	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:33:44Z	1c1953f38077e9085049d3c525144a6a06ca2880	47782499602
+47781525131	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:33:55Z	b47e455185a78c4e9a2eb473ab2b58aeabcea1d8	47782499602
+47781668296	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:34:50Z	00cebc112e61c7fa55b2f862db48306e76fecd8c	47782499602
+47781696091	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:35:01Z	84ca61cca7a3c490f6a0ff4fa85c5aed0a902baf	47782499602
+47781724834	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:35:11Z	c5d40f1ad9467a91237ce87f4aa9d60d8add4530	47782499602
+47781773217	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:35:29Z	1e95af793f3e55a34a694fded03e92f30585ffb5	47782499602
+47781809061	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:35:43Z	58d005a357baada4ccf75fccaa89a059386ce501	47782499602
+47781966057	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:36:44Z	0fa076e4274913acae108318aaea9283362f7325	47782499602
+47782057825	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:37:20Z	b9760d920d5054c40d3c37f6c35e9ccc9e4a757e	47782499602
+47782089246	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:37:32Z	51c27bee130140f87421470e683964a834afcc31	47782499602
+47782288133	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:38:50Z	565b8aa5f83ec310445fc3502423c745b9938a34	47782499602
+47782319820	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:39:02Z	8b35344c6dcaa893ffca338e9d8b45ca8d935249	47782499602
+47782472228	443831286	Closure target evidence inventory	codex/reap-production-closure	push	2026-12-07T08:40:03Z	a8c9d11d6ea043a52bd4e63703b37085de157d0e	47782499602
+47779516464	228934570	RawrXD Wiring Digest	codex/reap-production-closure	push	2026-12-07T08:20:57Z	70d016a29a326cfe62d1fb04331957c166a46875	47782319829
+47777886968	395868965	Native Win32 No-Dependency Build Gate	codex/reap-production-closure	push	2026-12-07T08:10:09Z	2f5557aaf653292fbe9cabf572e3d0bc28cb3f4f	47781696165
+47779126888	395868965	Native Win32 No-Dependency Build Gate	codex/reap-production-closure	push	2026-12-07T08:18:20Z	16d8a835fa67dbbed9d4f3496f7b4e2979b4fc90	47781696165
+47779133284	395868965	Native Win32 No-Dependency Build Gate	codex/reap-production-closure	push	2026-12-07T08:18:23Z	84c6a5013eee821cda6f064d44aa11ba4a1248bd	47781696165
+47779143199	395868965	Native Win32 No-Dependency Build Gate	codex/reap-production-closure	push	2026-12-07T08:18:27Z	2944a27dbe3dc074de027c0a1b0921ff921da714	47781696165
+47779255238	395868965	Native Win32 No-Dependency Build Gate	codex/reap-production-closure	push	2026-12-07T08:19:14Z	9d9af30fe78267ee8249d9d7c60b885640fd2d5d	47781696165
+47779262772	395868965	Native Win32 No-Dependency Build Gate	codex/reap-production-closure	push	2026-12-07T08:19:17Z	9509199ad29496fe2cba2770cb5920da7ff97540	47781696165
+47779510129	395868965	Native Win32 No-Dependency Build Gate	codex/reap-production-closure	push	2026-12-07T08:20:54Z	eed2beec5a9089962163f5dc7ce961a6c7bd3a55	47781696165
+47779614884	395868965	Native Win32 No-Dependency Build Gate	codex/reap-production-closure	push	2026-12-07T08:21:35Z	a0eaec3ecaacd2adebe1106f8e99dca27c9d4565	47781696165
+47781079934	395868965	Native Win32 No-Dependency Build Gate	codex/reap-production-closure	push	2026-12-07T08:31:02Z	403e7790bf80721acafc8516188d78b8c2f7808c	47781696165
+47781454765	395868965	Native Win32 No-Dependency Build Gate	codex/reap-production-closure	push	2026-12-07T08:33:27Z	3b1ad7c11cbef2285a7552d036dd63764e6bfaf4	47781696165
+47781498084	395868965	Native Win32 No-Dependency Build Gate	codex/reap-production-closure	push	2026-12-07T08:33:44Z	1c1953f38077e9085049d3c525144a6a06ca2880	47781696165
+47781668291	395868965	Native Win32 No-Dependency Build Gate	codex/reap-production-closure	push	2026-12-07T08:34:50Z	00cebc112e61c7fa55b2f862db48306e76fecd8c	47781696165
+47781273422	211770847	HexMag Swarm & IDE Build Test	codex/closure-wave20-truthful-release-20261207	pull_request	2026-12-07T08:32:18Z	dca7ce560b8908cb8e4bf94703459102dc803a0f	47781590073
+47781273340	429685502	fuzz-gate	codex/closure-wave20-truthful-release-20261207	pull_request	2026-12-07T08:32:18Z	dca7ce560b8908cb8e4bf94703459102dc803a0f	47781590087
+47781273429	409074509	Headless extension policy gates	codex/closure-wave20-truthful-release-20261207	pull_request	2026-12-07T08:32:18Z	dca7ce560b8908cb8e4bf94703459102dc803a0f	47781590189
+47781273236	395022605	Local 30B backend certification	codex/closure-wave20-truthful-release-20261207	pull_request	2026-12-07T08:32:18Z	dca7ce560b8908cb8e4bf94703459102dc803a0f	47781590067
+47781273848	443879044	Release workflow truth and anti-promotion checks	codex/closure-wave20-truthful-release-20261207	pull_request	2026-12-07T08:32:18Z	dca7ce560b8908cb8e4bf94703459102dc803a0f	47781590082
+47781239804	395868965	Native Win32 No-Dependency Build Gate	codex/closure-wave20-truthful-release-20261207	push	2026-12-07T08:32:05Z	dca7ce560b8908cb8e4bf94703459102dc803a0f	47781580160
+47779958471	228924090	Validate Copilot Instructions	codex/reapself-device-lease-safety-extract-20261207	pull_request	2026-12-07T08:23:48Z	a50909ef651589dc882b3bc7c06a4273413e702b	47780674829
+47779958384	409074509	Headless extension policy gates	codex/reapself-device-lease-safety-extract-20261207	pull_request	2026-12-07T08:23:48Z	a50909ef651589dc882b3bc7c06a4273413e702b	47780674825
+47779958405	395022605	Local 30B backend certification	codex/reapself-device-lease-safety-extract-20261207	pull_request	2026-12-07T08:23:48Z	a50909ef651589dc882b3bc7c06a4273413e702b	47780674827
+47779958304	429685502	fuzz-gate	codex/reapself-device-lease-safety-extract-20261207	pull_request	2026-12-07T08:23:48Z	a50909ef651589dc882b3bc7c06a4273413e702b	47780674929
+47779958517	443871686	REAPSELF device lease source contracts	codex/reapself-device-lease-safety-extract-20261207	pull_request	2026-12-07T08:23:48Z	a50909ef651589dc882b3bc7c06a4273413e702b	47780674994
+47779958541	211770847	HexMag Swarm & IDE Build Test	codex/reapself-device-lease-safety-extract-20261207	pull_request	2026-12-07T08:23:48Z	a50909ef651589dc882b3bc7c06a4273413e702b	47780674930
+47779958436	395868965	Native Win32 No-Dependency Build Gate	codex/reapself-device-lease-safety-extract-20261207	pull_request	2026-12-07T08:23:48Z	a50909ef651589dc882b3bc7c06a4273413e702b	47780674895
+47779499712	228924090	Validate Copilot Instructions	codex/closure-wave16-editor-launcher-20261207	pull_request	2026-12-07T08:20:50Z	747850e67323735e14a63a254140f0ce18baeed6	47780623436
+47779499651	211770847	HexMag Swarm & IDE Build Test	codex/closure-wave16-editor-launcher-20261207	pull_request	2026-12-07T08:20:50Z	747850e67323735e14a63a254140f0ce18baeed6	47780623336
+47779499620	395868965	Native Win32 No-Dependency Build Gate	codex/closure-wave16-editor-launcher-20261207	pull_request	2026-12-07T08:20:50Z	747850e67323735e14a63a254140f0ce18baeed6	47780623437
+47779499656	408221758	Native Win32IDE Build Smoke (non-certifying)	codex/closure-wave16-editor-launcher-20261207	pull_request	2026-12-07T08:20:50Z	747850e67323735e14a63a254140f0ce18baeed6	47780623472
+47779499673	408072159	Portable Agent Registry Tests	codex/closure-wave16-editor-launcher-20261207	pull_request	2026-12-07T08:20:50Z	747850e67323735e14a63a254140f0ce18baeed6	47780623310
+47779499664	409074509	Headless extension policy gates	codex/closure-wave16-editor-launcher-20261207	pull_request	2026-12-07T08:20:50Z	747850e67323735e14a63a254140f0ce18baeed6	47780623268
+47779499636	429685502	fuzz-gate	codex/closure-wave16-editor-launcher-20261207	pull_request	2026-12-07T08:20:50Z	747850e67323735e14a63a254140f0ce18baeed6	47780623226
+47779414339	395868965	Native Win32 No-Dependency Build Gate	codex/closure-wave16-editor-launcher-20261207	push	2026-12-07T08:20:17Z	46903c5b708d1d613720c1ae3b71169618f2a99b	47780614408
+47779986677	211770847	HexMag Swarm & IDE Build Test	codex/closure-wave17-reapself-device-leases-20261207	pull_request	2026-12-07T08:24:00Z	194d9a5aa5a9a1de81010ef90bd52ab9531a2eaa	47780238629
+47779986879	409074509	Headless extension policy gates	codex/closure-wave17-reapself-device-leases-20261207	pull_request	2026-12-07T08:24:01Z	194d9a5aa5a9a1de81010ef90bd52ab9531a2eaa	47780238628
+47779986752	395868965	Native Win32 No-Dependency Build Gate	codex/closure-wave17-reapself-device-leases-20261207	pull_request	2026-12-07T08:24:01Z	194d9a5aa5a9a1de81010ef90bd52ab9531a2eaa	47780239045
+47779986981	395022605	Local 30B backend certification	codex/closure-wave17-reapself-device-leases-20261207	pull_request	2026-12-07T08:24:01Z	194d9a5aa5a9a1de81010ef90bd52ab9531a2eaa	47780238896
+47779986647	228924090	Validate Copilot Instructions	codex/closure-wave17-reapself-device-leases-20261207	pull_request	2026-12-07T08:24:00Z	194d9a5aa5a9a1de81010ef90bd52ab9531a2eaa	47780238633
+47779848995	395868965	Native Win32 No-Dependency Build Gate	codex/closure-wave17-reapself-device-leases-20261207	push	2026-12-07T08:23:07Z	60848014b42162407fb4d3095ed2f7a334788c58	47780228648
+47777925220	409074509	Headless extension policy gates	codex/wave13-batches41-60-verification-20261207	pull_request	2026-12-07T08:10:24Z	e31a2b335a0c7787b0a186aaa37ec6aa1eed63e5	47780054563
+47779414819	409074509	Headless extension policy gates	codex/wave13-batches41-60-verification-20261207	pull_request	2026-12-07T08:20:17Z	33530d443cc935e9e75476cb2cc27e9114df4d97	47780054563
+47777924648	395022605	Local 30B backend certification	codex/wave13-batches41-60-verification-20261207	pull_request	2026-12-07T08:10:24Z	e31a2b335a0c7787b0a186aaa37ec6aa1eed63e5	47780054578
+47779414818	395022605	Local 30B backend certification	codex/wave13-batches41-60-verification-20261207	pull_request	2026-12-07T08:20:17Z	33530d443cc935e9e75476cb2cc27e9114df4d97	47780054578
+47777924994	211770847	HexMag Swarm & IDE Build Test	codex/wave13-batches41-60-verification-20261207	pull_request	2026-12-07T08:10:24Z	e31a2b335a0c7787b0a186aaa37ec6aa1eed63e5	47780054559
+47779414606	211770847	HexMag Swarm & IDE Build Test	codex/wave13-batches41-60-verification-20261207	pull_request	2026-12-07T08:20:17Z	33530d443cc935e9e75476cb2cc27e9114df4d97	47780054559
+47777924820	443854786	Wave 13 300-target inventory gate	codex/wave13-batches41-60-verification-20261207	pull_request	2026-12-07T08:10:24Z	e31a2b335a0c7787b0a186aaa37ec6aa1eed63e5	47780054638
+47779414382	443854786	Wave 13 300-target inventory gate	codex/wave13-batches41-60-verification-20261207	pull_request	2026-12-07T08:20:17Z	33530d443cc935e9e75476cb2cc27e9114df4d97	47780054638
+47777924390	429685502	fuzz-gate	codex/wave13-batches41-60-verification-20261207	pull_request	2026-12-07T08:10:24Z	e31a2b335a0c7787b0a186aaa37ec6aa1eed63e5	47780054855
+47779415481	429685502	fuzz-gate	codex/wave13-batches41-60-verification-20261207	pull_request	2026-12-07T08:20:17Z	33530d443cc935e9e75476cb2cc27e9114df4d97	47780054855
+47779249614	408221758	Native Win32IDE Build Smoke (non-certifying)	codex/closure-wave15-elastic-beaconism-20261207	pull_request	2026-12-07T08:19:12Z	362c936b1f1cc51118c2afb2e8d2856f020f121a	47779955103
+47779249426	395868965	Native Win32 No-Dependency Build Gate	codex/closure-wave15-elastic-beaconism-20261207	pull_request	2026-12-07T08:19:12Z	362c936b1f1cc51118c2afb2e8d2856f020f121a	47779955048
+47779249138	228924090	Validate Copilot Instructions	codex/closure-wave15-elastic-beaconism-20261207	pull_request	2026-12-07T08:19:12Z	362c936b1f1cc51118c2afb2e8d2856f020f121a	47779955157
+47779249272	211770847	HexMag Swarm & IDE Build Test	codex/closure-wave15-elastic-beaconism-20261207	pull_request	2026-12-07T08:19:12Z	362c936b1f1cc51118c2afb2e8d2856f020f121a	47779954965
+47779249230	429685502	fuzz-gate	codex/closure-wave15-elastic-beaconism-20261207	pull_request	2026-12-07T08:19:12Z	362c936b1f1cc51118c2afb2e8d2856f020f121a	47779955123
+47779249542	409074509	Headless extension policy gates	codex/closure-wave15-elastic-beaconism-20261207	pull_request	2026-12-07T08:19:12Z	362c936b1f1cc51118c2afb2e8d2856f020f121a	47779955077
+47779249197	395022605	Local 30B backend certification	codex/closure-wave15-elastic-beaconism-20261207	pull_request	2026-12-07T08:19:12Z	362c936b1f1cc51118c2afb2e8d2856f020f121a	47779954963
+47779171802	395868965	Native Win32 No-Dependency Build Gate	codex/closure-wave15-elastic-beaconism-20261207	push	2026-12-07T08:18:39Z	37c6888437d148378592a1152efc544a0fc17c64	47779944861
+47779217414	395868965	Native Win32 No-Dependency Build Gate	codex/closure-wave15-elastic-beaconism-20261207	push	2026-12-07T08:18:58Z	362c936b1f1cc51118c2afb2e8d2856f020f121a	47779944861
+47779714805	395868965	Native Win32 No-Dependency Build Gate	codex/reapself-device-lease-safety-extract-20261207	push	2026-12-07T08:22:14Z	3a19cf3c5900948fa0851d44a3f34b7481098b56	47779804133
+47779362981	395868965	Native Win32 No-Dependency Build Gate	codex/wave15-resolved-provenance-b61-80-20261207	push	2026-12-07T08:19:57Z	c7ac8fd914e89afd51e330ab66e69f854217abaf	47779370730
+47779111456	395022605	Local 30B backend certification	codex/closure-wave13-multigpu-pr151-extraction-20261207	pull_request	2026-12-07T08:18:14Z	17d5e299e20ab8bc4859cbfd879c29c0f1ce9483	47779301259
+47779111367	211770847	HexMag Swarm & IDE Build Test	codex/closure-wave13-multigpu-pr151-extraction-20261207	pull_request	2026-12-07T08:18:14Z	17d5e299e20ab8bc4859cbfd879c29c0f1ce9483	47779301117
+47779111337	429685502	fuzz-gate	codex/closure-wave13-multigpu-pr151-extraction-20261207	pull_request	2026-12-07T08:18:14Z	17d5e299e20ab8bc4859cbfd879c29c0f1ce9483	47779301096
+47779111506	409074509	Headless extension policy gates	codex/closure-wave13-multigpu-pr151-extraction-20261207	pull_request	2026-12-07T08:18:14Z	17d5e299e20ab8bc4859cbfd879c29c0f1ce9483	47779301109
+47779102372	395868965	Native Win32 No-Dependency Build Gate	codex/closure-wave13-multigpu-pr151-extraction-20261207	push	2026-12-07T08:18:10Z	17d5e299e20ab8bc4859cbfd879c29c0f1ce9483	47779294310
+47779109915	395868965	Native Win32 No-Dependency Build Gate	codex/wave15-provenance-outofcore-b61-80-20261207	push	2026-12-07T08:18:13Z	35e52069c2d46a4ef065a33c3546da385ca1c6d6	47779142210
+47779119001	395868965	Native Win32 No-Dependency Build Gate	codex/wave15-provenance-outofcore-b61-80-20261207	push	2026-12-07T08:18:17Z	a00880fa46fd193fb025fa36b3e0d2b48f2dd166	47779142210
+47779133901	395868965	Native Win32 No-Dependency Build Gate	codex/wave15-provenance-outofcore-b61-80-20261207	push	2026-12-07T08:18:23Z	0c0c4bcbcafce3b06a244e4693defd40e635c0c9	47779142210
+47778075558	395868965	Native Win32 No-Dependency Build Gate	codex/wave14-deep2-stream-reap-provenance-only-20261207	push	2026-12-07T08:11:23Z	522b4ac7f6e834175957e6284aa6e9fcf33d0d25	47778080644
+47777731507	395022605	Local 30B backend certification	codex/original-launcher-real-gui-process-20261207	pull_request	2026-12-07T08:09:07Z	55b51639a621720332b6fd05185261a075a61343	47778025653
+47777760796	395022605	Local 30B backend certification	codex/original-launcher-real-gui-process-20261207	pull_request	2026-12-07T08:09:19Z	a2ccc4aee3fcc26f8db1442e3cfdfd904458dc37	47778025653
+47777731559	409074509	Headless extension policy gates	codex/original-launcher-real-gui-process-20261207	pull_request	2026-12-07T08:09:07Z	55b51639a621720332b6fd05185261a075a61343	47778025610
+47777761225	409074509	Headless extension policy gates	codex/original-launcher-real-gui-process-20261207	pull_request	2026-12-07T08:09:19Z	a2ccc4aee3fcc26f8db1442e3cfdfd904458dc37	47778025610
+47777731410	429685502	fuzz-gate	codex/original-launcher-real-gui-process-20261207	pull_request	2026-12-07T08:09:07Z	55b51639a621720332b6fd05185261a075a61343	47778025641
+47777760713	429685502	fuzz-gate	codex/original-launcher-real-gui-process-20261207	pull_request	2026-12-07T08:09:19Z	a2ccc4aee3fcc26f8db1442e3cfdfd904458dc37	47778025641
+47777731447	443853173	Original launcher GUI process contract (static)	codex/original-launcher-real-gui-process-20261207	pull_request	2026-12-07T08:09:07Z	55b51639a621720332b6fd05185261a075a61343	47778025648
+47777760775	443853173	Original launcher GUI process contract (static)	codex/original-launcher-real-gui-process-20261207	pull_request	2026-12-07T08:09:19Z	a2ccc4aee3fcc26f8db1442e3cfdfd904458dc37	47778025648
+47777731422	211770847	HexMag Swarm & IDE Build Test	codex/original-launcher-real-gui-process-20261207	pull_request	2026-12-07T08:09:07Z	55b51639a621720332b6fd05185261a075a61343	47778025687
+47777760734	211770847	HexMag Swarm & IDE Build Test	codex/original-launcher-real-gui-process-20261207	pull_request	2026-12-07T08:09:19Z	a2ccc4aee3fcc26f8db1442e3cfdfd904458dc37	47778025687
+47777721640	395868965	Native Win32 No-Dependency Build Gate	codex/original-launcher-real-gui-process-20261207	push	2026-12-07T08:09:03Z	55b51639a621720332b6fd05185261a075a61343	47778016197
+47777644671	409074509	Headless extension policy gates	codex/wave14-batches61-80-closure-20261207	pull_request	2026-12-07T08:08:31Z	de8feb8490ed3ed6dfc4bbf95b6f4e62d3cf5629	47777706410
+47777644658	211770847	HexMag Swarm & IDE Build Test	codex/wave14-batches61-80-closure-20261207	pull_request	2026-12-07T08:08:31Z	de8feb8490ed3ed6dfc4bbf95b6f4e62d3cf5629	47777706320
+47777644685	395022605	Local 30B backend certification	codex/wave14-batches61-80-closure-20261207	pull_request	2026-12-07T08:08:31Z	de8feb8490ed3ed6dfc4bbf95b6f4e62d3cf5629	47777706316
+47777644689	443858507	Wave 14 inventory gate	codex/wave14-batches61-80-closure-20261207	pull_request	2026-12-07T08:08:31Z	de8feb8490ed3ed6dfc4bbf95b6f4e62d3cf5629	47777706372
+47777644743	429685502	fuzz-gate	codex/wave14-batches61-80-closure-20261207	pull_request	2026-12-07T08:08:31Z	de8feb8490ed3ed6dfc4bbf95b6f4e62d3cf5629	47777706350
+47777675468	395868965	Native Win32 No-Dependency Build Gate	codex/wave14-tokenizer-launcher-ci-20261207	push	2026-12-07T08:08:43Z	1d10a282cf70c16bbc0e5222c14bdff016148e13	47777696413
+47777680321	395868965	Native Win32 No-Dependency Build Gate	codex/wave14-tokenizer-launcher-ci-20261207	push	2026-12-07T08:08:46Z	124e375a34897e230e3fff3a09d2e22b507a045d	47777696413
+47777688962	395868965	Native Win32 No-Dependency Build Gate	codex/wave14-tokenizer-launcher-ci-20261207	push	2026-12-07T08:08:49Z	457d786b7f65e1cfe2abd4fe014e332ec7d8f909	47777696413
+47777568360	395868965	Native Win32 No-Dependency Build Gate	codex/wave14-reconcile-deep2-tokenizer-stream-provenance-20261207	push	2026-12-07T08:07:59Z	1a90537703795b75ad7f054d2fcc3c451fe3d45e	47777582820
+47777571902	395868965	Native Win32 No-Dependency Build Gate	codex/wave14-reconcile-deep2-tokenizer-stream-provenance-20261207	push	2026-12-07T08:08:01Z	8fe2f7dd864aa3883c877c8c6eebfb0b7dfdf746	47777582820
+47777578094	395868965	Native Win32 No-Dependency Build Gate	codex/wave14-reconcile-deep2-tokenizer-stream-provenance-20261207	push	2026-12-07T08:08:03Z	38018b19fb1da8d79b2d5de670d084559222957c	47777582820

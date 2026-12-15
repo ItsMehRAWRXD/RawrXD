@@ -6,7 +6,13 @@ on:
   pull_request:
   workflow_dispatch:   # allows the "Run workflow" button
 
+# B282 CodeQL actions/missing-workflow-permissions: least-privilege GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
+  # Native build of the root project. The HexMag swarm is tested in the
+  # separate hexmag-swarm job below.
   build-and-test:
     runs-on: windows-latest
     env:
@@ -25,11 +31,46 @@ jobs:
           choco install nasm -y
           $env:PATH += ";C:\Program Files\NASM"
 
-      # RawrXD is dependency-free and native: this workflow builds the native
-      # root project (no Qt, no GPU SDK). Qt-dependent surfaces are excluded
-      # by the build system and reported, never silently skipped.
+      # The IDE links Deep2 (deep2_engine_lib -> rawrxd_gpu_compute -> Vulkan::Vulkan),
+      # so the Vulkan SDK headers/loader are a build dependency of the product.
+      # Same installer and options as build.yml / native-ide-build-smoke.yml.
+      - name: Install Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1.8.1
+        with:
+          vulkan_version: latest
+          install_runtime: true
+          cache: true
+          stripdown: true
+
+      - name: Verify Vulkan SDK (fail closed)
+        shell: pwsh
+        run: |
+          if (-not $env:VULKAN_SDK) { throw "VULKAN_SDK not set after SDK install" }
+          Write-Host "VULKAN_SDK=$env:VULKAN_SDK"
+
+      # This workflow builds the native root project (no Qt) with the Deep2
+      # Vulkan backend ON: ENABLE_VULKAN=OFF still compiled Deep2 translation
+      # units that include vulkan/vulkan.h (C1083). Qt-dependent surfaces are
+      # excluded by the build system and reported, never silently skipped.
       - name: Build native project
-        run: .\scripts\build.ps1 -Config Release -A x64 -DENABLE_VULKAN=OFF -DGGML_VULKAN=OFF
+        run: .\scripts\build.ps1 -Config Release -A x64 -DENABLE_VULKAN=ON -DRAWRXD_REQUIRE_PRODUCT_DEPS=ON -DGGML_VULKAN=ON
+
+  # HexMag swarm (Python service + its bots). It does not use the native
+  # build's output, so it runs as its own job instead of being skipped every
+  # time the native build fails: before this split the swarm steps had not
+  # executed since the root build started failing (~20-25 min, then "skipped").
+  hexmag-swarm:
+    runs-on: windows-latest
+    # Fail-closed safety net only; the job normally takes a few minutes. The
+    # readiness wait below is bounded on its own and checks the process.
+    timeout-minutes: 20
+    env:
+      # Windows console cp1252 cannot encode the smoke-test's unicode output
+      PYTHONIOENCODING: utf-8
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -40,25 +81,72 @@ jobs:
         working-directory: services
         run: pip install -r requirements.txt
 
+      # Workers, queue, dispatch, failure propagation, cancellation,
+      # deterministic shutdown (incl. CTRL_BREAK on the real entry point) and
+      # a sustained 10k-request multi-worker run. CPU only.
+      - name: HexMag engine tests (unittest)
+        working-directory: services/hexmag
+        run: python -m unittest discover -s tests -t . -v
+
+      - name: HexMag codegen direct (engine, no HTTP)
+        working-directory: services/hexmag
+        run: |
+          python test_codegen_direct.py small
+          if ($LASTEXITCODE -ne 0) { throw "codegen direct (small) failed" }
+          python test_codegen_direct.py large
+          if ($LASTEXITCODE -ne 0) { throw "codegen direct (large) failed" }
+
       # The swarm and its smoke test run in ONE step: the runner terminates
       # the process tree after each step, so a background service started in a
-      # previous step is already gone by the time the next step runs
-      # (connection refused errors).
+      # previous step is already gone by the time the next step runs.
       - name: HexMag swarm smoke test (/ask + /agent)
         working-directory: services
         shell: pwsh
         run: |
-          Start-Process python -ArgumentList @('hexmag\hexmag_engine.py', '--port', '8001') -NoNewWindow
+          $logDir = Join-Path $env:RUNNER_TEMP 'hexmag-logs'
+          New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+          $out = Join-Path $logDir 'hexmag.stdout.log'
+          $err = Join-Path $logDir 'hexmag.stderr.log'
+          $proc = Start-Process python -ArgumentList @('-u', 'hexmag\hexmag_engine.py', '--port', '8001') `
+                    -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
           try {
-            do {
+            # Bounded readiness wait (fail-closed): /health is 200 only when
+            # every worker is running and bots are loaded. Stops at once if
+            # the engine process dies instead of polling forever.
+            $ready = $false
+            $deadline = (Get-Date).AddSeconds(120)
+            while (-not $ready -and (Get-Date) -lt $deadline) {
+              if ($proc.HasExited) { throw "HexMag engine exited during startup (code $($proc.ExitCode))" }
               Start-Sleep -Seconds 1
-              $r = try { (Invoke-WebRequest http://localhost:8001/health -TimeoutSec 5 -ErrorAction Stop).StatusCode } catch { 0 }
-            } while ($r -ne 200)
-            Write-Host "Swarm healthy on :8001"
+              try {
+                $h = Invoke-WebRequest http://127.0.0.1:8001/health -TimeoutSec 5 -ErrorAction Stop
+                $ready = ($h.StatusCode -eq 200)
+              } catch { }
+            }
+            if (-not $ready) { throw "HexMag swarm not ready within 120s" }
+            Write-Host "Swarm healthy on :8001 -> $($h.Content)"
+            $env:HEXMAG_URL = 'http://127.0.0.1:8001'
             python test_smoke.py
             if ($LASTEXITCODE -ne 0) { throw "HexMag smoke tests failed" }
           } finally {
-            Get-Process python -ErrorAction SilentlyContinue |
-              Stop-Process -Force -ErrorAction SilentlyContinue
+            if (-not $proc.HasExited) {
+              taskkill /T /F /PID $proc.Id | Out-Host
+              $tk = $LASTEXITCODE
+              $proc.WaitForExit(10000) | Out-Null
+              if (-not $proc.HasExited) { Write-Host "::error::taskkill exit $tk; engine pid $($proc.Id) still alive" }
+              # The smoke verdict is enforced by the throws above; the
+              # cleanup's own exit code must not decide the step.
+              $global:LASTEXITCODE = 0
+            }
+            Write-Host "----- hexmag.stdout.log -----"; Get-Content $out -ErrorAction SilentlyContinue
+            Write-Host "----- hexmag.stderr.log -----"; Get-Content $err -ErrorAction SilentlyContinue
             Write-Host "Swarm cleanup done"
           }
+
+      - name: Upload HexMag engine logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hexmag-engine-logs
+          path: ${{ runner.temp }}/hexmag-logs
+          if-no-files-found: warn

@@ -1,0 +1,18 @@
+{
+  "schema": "RAWRXD_REAP_CALIBRATION_CHECKPOINT_001",
+  "model_path": "F:\\OllamaModels\\_rawrxd_ws6_links\\gpt-oss-120b.gguf",
+  "model_sha256": "6be6d66a3f546d8c19b130dc41dc24b2fc159f84ffbc76a0ee0676205083cf5a",
+  "config_hash": "2ffee5d6b780a5f6",
+  "num_layers": 36,
+  "num_experts": 128,
+  "top_k": 4,
+  "prompts": [
+    {
+      "prompt": "Deterministic REAP calibration probe.",
+      "hash": "6c5ce4507ef2175d",
+      "completed_tokens": 288
+    }
+  ],
+  "total_tokens": 288,
+  "timestamp": 1796093297
+}

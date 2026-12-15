@@ -16,6 +16,10 @@ on:
       - 'src/**/*.cpp'
       - 'CMakeLists.txt'
 
+
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
