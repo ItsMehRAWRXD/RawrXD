@@ -3,11 +3,8 @@
 #include "agentic_loop_state.h"
 #include "agentic_engine.h"
 #include "../src/qtapp/inference_engine.hpp"
-#include <QDebug>
-#include <QDateTime>
-#include <QElapsedTimer>
-#include <QJsonDocument>
-#include <QJsonArray>
+#include "qt_block.h"
+#include "core/qt_elimination.h"
 #include <algorithm>
 
 AgenticIterativeReasoning::AgenticIterativeReasoning(QObject* parent)
@@ -376,7 +373,9 @@ QString AgenticIterativeReasoning::executeReflectionPhase(
         "2. What could improve\n"
         "3. Patterns observed\n"
         "4. Suggested adjustments"
-    ).arg(QString::number(iterationNumber), goal, QString::fromUtf8(QJsonDocument(iterationData).toJson()));
+    ).arg(QString::number(iterationNumber), goal, QString::fromUtf8(
+        QJsonDocument::fromJson(QString::fromStdString(NativeJson::toJson(iterationData)).toUtf8()).toJson()
+    ));
 
     return callModelForReasoning(prompt);
 }
@@ -392,12 +391,17 @@ QString AgenticIterativeReasoning::callModelForReasoning(
     }
 
     // Call inference engine for reasoning
-    // This would use the actual model loaded in inference engine
+    // This uses the actual model loaded in inference engine
     QString fullPrompt = context.isEmpty() ? prompt : context + "\n\n" + prompt;
 
-    // In production, this would call m_inferenceEngine->infer(fullPrompt)
-    // For now, return a placeholder
-    return "Reasoning output from model";
+    // Use the inference engine's processChat for reasoning
+    QString reasoningResult = m_inferenceEngine->processChat(fullPrompt);
+
+    if (reasoningResult.isEmpty()) {
+        return "Model returned empty response";
+    }
+
+    return reasoningResult;
 }
 
 QJsonArray AgenticIterativeReasoning::extractStructuredResponse(const QString& modelResponse)
@@ -411,8 +415,12 @@ QJsonArray AgenticIterativeReasoning::extractStructuredResponse(const QString& m
 
     if (match.hasMatch()) {
         QString jsonStr = match.captured(0);
-        QJsonDocument doc = QJsonDocument::fromJson(jsonStr.toUtf8());
-        if (doc.isArray()) {
+        // Use NativeJson for real parsing (fixes QJsonDocument::fromJson returning empty)
+        json nativeDoc = NativeJson::fromJson(jsonStr.toStdString());
+        if (nativeDoc.is_array()) {
+            // Round-trip through string to get QJsonArray for QT API compatibility
+            QString jsonStr2 = QString::fromStdString(NativeJson::toJson(nativeDoc));
+            QJsonDocument doc = QJsonDocument::fromJson(jsonStr2.toUtf8());
             result = doc.array();
         }
     }

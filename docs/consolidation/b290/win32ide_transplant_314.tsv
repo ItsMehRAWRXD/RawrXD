@@ -1,0 +1,315 @@
+path	blob_sha1(889e2b249a)	bytes	in_v0_RawrXD-Win32IDE_target	mingw_w64_cxx20_syntax	flag
+src/win32app/Win32IDE_AIBackend.cpp	958f860aaded817d375863b412086dba670b8da7	8879	yes	ERROR:unknown	
+src/win32app/Win32IDE_AIFeatures.cpp	324062f0a1f1c0a557a9c18ff233a499f3e583cc	12347	no	MISSING_HEADER:resource.h	
+src/win32app/Win32IDE_AIFeatures.h	b9c8aab5ae1575c38ae9c607b40de7354ac99ffc	1299	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_AIFeatures_Real.cpp	f5c01d32317e8ca5ef81b9ba5a569ef8ccb18214	12351	no	MISSING_HEADER:resource.h	
+src/win32app/Win32IDE_AIReverseEngineering.cpp	44d01db05b01972060c86c95ecb72ea2b0116f0c	72501	yes	ERROR:unknown	
+src/win32app/Win32IDE_Accelerators.cpp	37d67613edd403d960381479a6ba35071fb9e094	6264	yes	MISSING_HEADER:resource.h	
+src/win32app/Win32IDE_ActionGraph.cpp	caca005e454858303c7668ccb319801aae13a9aa	4557	no	PASS	
+src/win32app/Win32IDE_ActionGraph.h	a888a07be41d41170bd7b24d1d8cc0b3b359adc7	140	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_AgentBridge.cpp	b0eb9669cdf16bf868b9ab4bd1cf2a5853adbe0c	21572	no	PASS	
+src/win32app/Win32IDE_AgentBridge.hpp	08d1fd5f0114bf7ce0c610435216af3daf04ecd9	7661	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_AgentBridge_Init.cpp	6c4a056a5ffafa2e3823f7bbd30ddb98a260c3db	6554	no	MISSING_HEADER:../include/RawrXD_FeatureRegistry.hpp	
+src/win32app/Win32IDE_AgentBridge_Init.hpp	8ae5e97c98bf56c7a7d4fb0138a1f8af92c9d421	2113	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_AgentCursorOverlay.cpp	73ea014b35dff7ac7d0e2a77bb56b3662ff18819	2117	no	PASS	
+src/win32app/Win32IDE_AgentEnhancements.cpp	f36327d4e06b75616cdc2c843aa7e8af73b6e521	24999	no	ERROR:unknown	
+src/win32app/Win32IDE_AgentEnhancements.h	c8923d969cc7ab6ec9184532251f17f8870c3afe	5744	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_AgentHUD.cpp	703b5ec6756ba5361cb6918a1926c46b427bba49	5835	no	MISSING_HEADER:../engine/global_runtime_orchestrator.h	
+src/win32app/Win32IDE_AgentHUD.h	2165b9ad1ecd3c4bd2fc2bb3ccecf39a4c35b46c	973	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_AgentOllamaClient.cpp	db6b137f32edd9a59e061b7c6da7960f5a83cf2e	2370	yes	ERROR:unknown	
+src/win32app/Win32IDE_AgentStreamingBridge.cpp	fe42c5cf459830a624ba3bcff0e87971d20c2008	2904	yes	ERROR:unknown	
+src/win32app/Win32IDE_AgenticComposerUX.cpp	17aa1b9ff9c1700fe1fae6266d7ba92a65c2f0f3	4416	yes	MISSING_HEADER:agentic/agentic_composer_ux.h	
+src/win32app/Win32IDE_AgenticFeatures.cpp	ce3a7a63a5e123fa1a2a79908fecd1a93f1dbed1	26291	no	MISSING_HEADER:resource.h	
+src/win32app/Win32IDE_AgenticIntegration.cpp	7f00806a2c4fe6cf0af0c613e8e1f85c59652f0e	10258	no	MISSING_HEADER:../win32ide/ExecModeToolbar.h	
+src/win32app/Win32IDE_AgenticIntegration.h	051a06dd2b13c2459ab9d69a7cc1416041964266	3018	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_AgenticPlanningPanel.cpp	cfd5131cac391f4cd0d885b2b456cacb49780835	21218	yes	MISSING_HEADER:../agentic/agentic_orchestrator_integration.hpp	
+src/win32app/Win32IDE_AgenticPlanningPanel.hpp	0047f7e75df4f41c6fbdd3c34fbfa548f1a90040	2687	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_AiEdit.cpp	7b09624cfbca24d58d6757921e51103c23f54d9d	11478	yes	ERROR:unknown	
+src/win32app/Win32IDE_AiEdit.h	b9b9976d501312ea8d289fbe2e1b57132620ad17	2112	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_ArchVerifier.cpp	871f1bc61b77b9fbc347f695fcb089b939bc9ac6	1329	no	PASS	
+src/win32app/Win32IDE_AsmSemantic.cpp	866552d6a8b7798be2cd57894f9ae5f2058b7f01	116920	yes	ERROR:unknown	
+src/win32app/Win32IDE_AutoSave.cpp	59e79f2c9db39afe49217fc56a99f12081f3d8e6	10919	yes	ERROR:unknown	
+src/win32app/Win32IDE_AutonomousAgent.h	9ba46715520b2e342f303173409c2e1acf63dd1f	4150	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_AutonomousCommunicator.cpp	4e7385a2f8a52087ace120ff952d84e77c64e73d	1398	yes	MISSING_HEADER:autonomous_communicator.hpp	
+src/win32app/Win32IDE_AutonomousDebugger.cpp	e8bea8ee18d61880e12647888afd779439fabd86	1312	yes	MISSING_HEADER:../core/autonomous_debugger.hpp	
+src/win32app/Win32IDE_BackendSwitcher.cpp	6f9b163bc62e3be3f7216b8434b1398df0e07806	59660	yes	MISSING_HEADER:../agent/local_reasoning_integration.hpp	
+src/win32app/Win32IDE_BeaconInit.h	c37d723dfecb62209ebbe82b51738fcbbf573ca3	5592	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_BeaconWiring.cpp	7181675cfb8c93013ee320ebd9fa2ce07ca5c21b	1140	no	MISSING_HEADER:../../include/security/beacon_security_layer.h	
+src/win32app/Win32IDE_BeaconWiring.h	6fe2f43317cac6728a4fcdfc0a5d7fda2d6e8dd9	212	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_BreakpointManagerUI.cpp	688cca8583db8b7be049967d1056a0f7d4a9658d	3651	no	MISSING_HEADER:../core/native_debugger_engine.h	
+src/win32app/Win32IDE_Build.cpp	b0e357315f7c3ee2dd33af9fac04241166adb9da	17778	no	ERROR:unknown	
+src/win32app/Win32IDE_BuildProvenance.cpp	4730c2070e4faccd7e666f08e8d4f6a0f5b7555b	2086	no	PASS	
+src/win32app/Win32IDE_BuildRunner.cpp	727ef296f7eb4e5eec7783bc877ca993e4f75d7a	4759	yes	ERROR:unknown	
+src/win32app/Win32IDE_CBT.cpp	8df873f8b2c8d356ae1099f85a216b6aa1cc63f4	1428	no	PASS	
+src/win32app/Win32IDE_CLI_Integration.cpp	a1a7eebecf53dc1f72cedc1c0eae4246bf660139	20530	no	MISSING_HEADER:resource.h	
+src/win32app/Win32IDE_CaretAnimation.cpp	7d4f8b791ece63f0c629051069ef15159814c66f	3338	yes	ERROR:unknown	
+src/win32app/Win32IDE_ChatAutocomplete.cpp	f02040fb0957ed4f968164075d61b2fd2e4dca15	12287	no	MISSING_HEADER:../agentic/slash_command_parser.hpp	
+src/win32app/Win32IDE_ChatCommands.cpp	22e07c51bf643dbc99a873e84519d8e1f1e57f29	12433	no	MISSING_HEADER:../agentic/slash_command_parser.hpp	
+src/win32app/Win32IDE_ChatEvents.cpp	0f13139fc2af3b3c2e490233203f3099e24845a2	1248	no	PASS	
+src/win32app/Win32IDE_ChatHistoryPersistence.cpp	171167c3f3936628dd1e85c948806a139ad6671c	14117	no	ERROR:unknown	
+src/win32app/Win32IDE_ChatIpcProtocol.h	aae53b159b5c4d220d238fbb9be3404a8720dda6	43402	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_ChatMessageRenderer.cpp	92fdee5fc831b904d4b4af489705fba8572a600f	1050	yes	MISSING_HEADER:../ui/chat_message_renderer.h	
+src/win32app/Win32IDE_ChatPanel.cpp	515730a489cccc78e81de7b260acc212233d1e9e	373	yes	PASS	
+src/win32app/Win32IDE_ChatPanel_Ollama_quarantine.cpp	0b3c6c82d2b04d6be029a0544473cb749aadc24a	693	no	ERROR:unknown	
+src/win32app/Win32IDE_ChatWindowUI.cpp	57c3986bae3eb62540bf132df464182a09251216	2588	no	PASS	
+src/win32app/Win32IDE_CircularBeaconIntegration.cpp	b08b9c3c52744ddd0c2ec4a8540251c8bb360605	18565	no	MISSING_HEADER:BATCH2_CONTEXT.h	
+src/win32app/Win32IDE_CodeLens.cpp	b4b5a79d81165788ffa3494924e912f1f66c0174	10225	yes	ERROR:unknown	
+src/win32app/Win32IDE_CodexCommands.cpp	7ff881ac3a4648d244d41e071e0d949aacbb2aa7	2827	yes	MISSING_HEADER:../core/shared_feature_dispatch.h	
+src/win32app/Win32IDE_ColorPicker.cpp	2e2f400bd2fb72142a306c01199c260089456ab4	13074	yes	ERROR:unknown	
+src/win32app/Win32IDE_CommandFlight.cpp	ec7a1839a9f840cc4181d2d3227547880b231f7e	36941	yes	PASS	
+src/win32app/Win32IDE_CommandFlight.hpp	3a313602cb409c2cdf135e4c9d38c8a047ba4bd1	3391	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_CommandHandlers.cpp	69e280fec8172a5bb6fc8346479c44e5dc8a4ccd	4951	no	MISSING_HEADER:../core/shared_feature_dispatch.h	
+src/win32app/Win32IDE_CommandPaletteUI.cpp	8791580ab1d5f381991df936c4dedfc54ef05b81	1799	no	ERROR:src/win32app/Win32IDE_CommandPaletteUI.cpp:11 ‘Win32IDE’ was not declared in this scope	
+src/win32app/Win32IDE_CommandSurface.cpp	e85f77e0c2d2c934470ba862c8602e6e5e3cc664	67269	yes	MISSING_HEADER:resource.h	
+src/win32app/Win32IDE_Commands.h	9aedff576f3e79d8bf2c053570c459ea1e92687d	22208	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_ComponentManagers.h	406a98d6d947f3758505f3288034d8ca43f101f3	5776	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_ComponentManagers_Link.cpp	5873ca98b3ee6a268db25f84f484d9e30dac1606	1066	no	PASS	
+src/win32app/Win32IDE_ComposerPanel.cpp	da0d58736ce24679016eb596cc6a7d5d7fe8b3ec	32958	no	MISSING_HEADER:../agent/DeterministicValidator.h	
+src/win32app/Win32IDE_ComposerPanelUI.cpp	1cc95642e9a5e8c18196ba648b496587060ba574	2012	no	PASS	
+src/win32app/Win32IDE_CopilotGapPanel.cpp	5f7f7a863808da811956842135c5c6c89988f38f	21535	yes	ERROR:unknown	
+src/win32app/Win32IDE_CopilotNativeGlue.cpp	06103a5d79d71537533b416cc4d95d4919be3d72	1635	no	MISSING_HEADER:../config/IDEConfig.h	
+src/win32app/Win32IDE_CoreRuntimeSpine.cpp	6b29db4ea73d0b0625f1b7eeccf10b85af6f3987	896	yes	ERROR:unknown	
+src/win32app/Win32IDE_Core_HEAD.cpp	3735b9a96c08ac83f9a5cc56cabeb1efb4faba65	176545	no	MISSING_HEADER:../../include/agentic_autonomous_config.h	
+src/win32app/Win32IDE_CrucibleEvents.cpp	d4d032b232f6deabf9b5b7e95bc841dc88d4978d	1056	no	PASS	
+src/win32app/Win32IDE_CruciblePanel.cpp	5c8e191cab2b038fe5aa163f5c183b497c6b6504	16456	yes	ERROR:unknown	
+src/win32app/Win32IDE_CursorParity.cpp	e1080fbadbff3a74ca509aa8a7d1fc303ef7cf4a	60810	yes	MISSING_HEADER:agentic/agentic_composer_ux.h	
+src/win32app/Win32IDE_CursorParityBridge.cpp	0d86a5ea555f2b2c3fcbbeb39ecd0e11af7dbb66	1177	yes	MISSING_HEADER:../core/shared_feature_dispatch.h	
+src/win32app/Win32IDE_CursorParitySystem.cpp	d5665f31cce6c62660ded8a7968b6061d90596f6	23068	no	MISSING_HEADER:Win32IDE_CursorParitySystem.h	
+src/win32app/Win32IDE_DapAdapterSpawn.cpp	cc693c74da5883e519c8f09791987eab21b0b219	2697	no	PASS	
+src/win32app/Win32IDE_DapAdapterSpawn.hpp	1b0ff164b8ae650fae29e88a326e7c6eb51afc22	946	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_DapServiceProduct.cpp	96bf196890084f6f55e118b2b94d1117328ba090	8104	no	ERROR:src/win32app/Win32IDE_DapServiceProduct.cpp:20 qualified name does not name a class before ‘{’ token	
+src/win32app/Win32IDE_DebuggerIntegrationUI.cpp	ee6a270c4470812e230fd40cc79b0981c9044a81	3036	no	ERROR:src/win32app/Win32IDE_DebuggerIntegrationUI.cpp:31 ‘class RawrXD::UI::CallStackPanel’ has no member named ‘Initialize’	
+src/win32app/Win32IDE_DecompilerView.cpp	ca01882eabbac27cb6d7261f814845650f948941	96007	yes	MISSING_HEADER:../reverse_engineering/RawrReverseEngine.hpp	
+src/win32app/Win32IDE_DiskRecovery.cpp	dcc4133951ef7a6808fb8426b08acb7f40c6eb13	19711	yes	MISSING_HEADER:../agent/DiskRecoveryAgent.h	
+src/win32app/Win32IDE_DownloadsPanel.h	01edb763fe4235ee441885592b11d2e8f17d968b	8067	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_DragDropTabs.cpp	98d8de1aa74f3ab9e809fe36ab5d978fade92600	11147	no	ERROR:unknown	
+src/win32app/Win32IDE_DualAgentPanel.cpp	7e7a46044f7295b75517461286b745d558f5c038	20653	yes	MISSING_HEADER:../core/dual_agent_session.hpp	
+src/win32app/Win32IDE_EditorCommands.cpp	526da4173a5625ea288877a27611cdb6b6bc63ff	14678	no	ERROR:unknown	
+src/win32app/Win32IDE_EditorEngine.cpp	cdff708c8d852f7cf8723fcd073ba31623bd1145	12133	yes	MISSING_HEADER:../../include/editor_engine.h	
+src/win32app/Win32IDE_EmojiSupport.cpp	fa5d53faefff1a0a4192144c128e56e799cf2ab6	16720	yes	ERROR:unknown	
+src/win32app/Win32IDE_EnableAllFeatures.cpp	e45b8d24ff22afe5636cba8e166d87cb0910692f	3179	no	ERROR:unknown	
+src/win32app/Win32IDE_ExecutionGovernor.cpp	93b900c81ef84d8c8a3ca12a4dfc0f62a1456bf8	43666	yes	MISSING_HEADER:../core/execution_governor.h	
+src/win32app/Win32IDE_ExecutionTruth.cpp	0e1cbb79dc8aa2f55956a365af26f3c4bca6d02d	2300	no	PASS	
+src/win32app/Win32IDE_ExecutionTruth.h	96fc6810399241d6f95a094478d5c15026c51874	146	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_ExpertHeatmapPanel.cpp	d9bb70a2b14ed86e3b6cb78e95fe2f4bc27c1975	33270	no	ERROR:unknown	
+src/win32app/Win32IDE_ExpressionEvaluator.cpp	e968c077346458461d188c11365a8a95e97e7a15	3703	no	ERROR:unknown	
+src/win32app/Win32IDE_ExtensionManager.cpp	58802043249d8861c85ca4a5dec4d529516dd3ff	2674	no	MISSING_HEADER:../../include/async_logger.hpp	
+src/win32app/Win32IDE_ExtensionPanel.cpp	8015a8a0588f92163bec24bc305dcc49b0a23f35	21418	no	MISSING_HEADER:../../include/ExtensionUIState.hpp	
+src/win32app/Win32IDE_ExtensionPanel.h	a072a5e58ea32e2c1300333333a8620bf1e7b580	4201	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_ExtensionToggles.cpp	bc0b214311ae4b18102813bea9626a8cf6d46d9d	24124	no	MISSING_HEADER:../marketplace/extension_marketplace.hpp	
+src/win32app/Win32IDE_ExtensionsPanel.cpp	610fe90baea6f8e637dfb7e25d1ca09529bbbb29	18164	no	ERROR:unknown	
+src/win32app/Win32IDE_FabricBridge.cpp	cf834723e661e3980457d812a49cdac9f13a5980	3405	yes	PASS	
+src/win32app/Win32IDE_FailureDetector.cpp	a25e1ff8dd3c0540bd49820305916350f4735d6f	46839	yes	ERROR:unknown	
+src/win32app/Win32IDE_FailureIntelligence.cpp	bf3dfb31e67e3d80c3abd4ca64a9cfd4179b1913	50595	yes	ERROR:unknown	
+src/win32app/Win32IDE_FailureIntelligence_Handler.cpp	958c2f4cdd26e52c74a3d6807ef2106efa478ee7	13369	no	MISSING_HEADER:../agentic/failure_intelligence_orchestrator.hpp	
+src/win32app/Win32IDE_FeatureManifest.cpp	9cc157cfc66415550b444e9effbc66ac86d085a6	67794	yes	MISSING_HEADER:../core/command_registry.hpp	
+src/win32app/Win32IDE_FileIcons.cpp	52b94a59502a936a25e292a8e3789bc982613d76	10936	no	ERROR:unknown	
+src/win32app/Win32IDE_FileMenu.cpp	8a44b2ca3e2f6a3354aa47e63413fa0c901070d9	8503	no	MISSING_HEADER:resource.h	
+src/win32app/Win32IDE_FlagshipFeatures.cpp	a4927e9dc630202702bc251a068f1ab22aecf767	8987	yes	MISSING_HEADER:../core/camellia256_bridge.hpp	
+src/win32app/Win32IDE_FlightRecorder.cpp	52ad5a22854ffa823e139aa75a27668e458babb2	23874	yes	ERROR:unknown	
+src/win32app/Win32IDE_FuzzySearch.cpp	bbaf7c55ad6e28a82fcca50be321061c4c0dc179	6374	yes	ERROR:unknown	
+src/win32app/Win32IDE_Fwd.h	ea0fde7268317beb95e0ff3be5e1a6815a252843	1059	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_G0104_LinkClosureStubs.cpp	bb66b016f0ecd9b0241f7b7be5c339f58889be2e	337	no	PASS	stub
+src/win32app/Win32IDE_GGUFManifold.cpp	791367d4ae6a55f3b56acb3e0fd3a0e015cd60fb	1948	no	PASS	
+src/win32app/Win32IDE_GGUFManifold.h	6f0c579b270844bea9273256948b04a23fb23c1f	131	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_GGUF_V4_Support.cpp	b88dac82ef7d83ea1a556bbb6d1af3c27950052d	868	no	PASS	
+src/win32app/Win32IDE_GUILayoutHotpatch.cpp	f50f6bb20ae36884eb3e373e83c7275a27c61a16	11078	yes	MISSING_HEADER:multimodal/vision_encoder.h	
+src/win32app/Win32IDE_GameEnginePanel.cpp	e02507b915ba4970b64302832904e1ddaef65923	35727	yes	MISSING_HEADER:../core/shared_feature_dispatch.h	
+src/win32app/Win32IDE_Gauntlet.cpp	e679f653585559fd66a8a0e3a2fdfb5b83252397	16837	yes	MISSING_HEADER:final_gauntlet.h	
+src/win32app/Win32IDE_GitPanel.cpp	79c235f19ee1b584a922342441f72a793c05e1ae	20016	yes	ERROR:unknown	
+src/win32app/Win32IDE_GoToLine.cpp	7d18e0d2c256e304f89e6534ad51006d7e6618aa	9859	no	ERROR:unknown	
+src/win32app/Win32IDE_GoToLine.h	213d539a41064888fae903f38b47a3110f1606b2	425	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_HandleExtensionCommand.cpp	0522f17334dd9e68a0ed5337b16f0ab6af7e7104	3248	yes	ERROR:unknown	
+src/win32app/Win32IDE_HardwareSynthesizer.cpp	fae4106d1d3e9ad35afc57685c999c7e87eb3e23	705	yes	MISSING_HEADER:../core/shared_feature_dispatch.h	
+src/win32app/Win32IDE_HeadlessWaitLoop.cpp	34d15b315c263e83e5e17816b6748f6f54190859	7008	no	ERROR:unknown	
+src/win32app/Win32IDE_Headless_Bridge.h	549bd7744413f256989802792c704d530c740dac	1223	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_Hermes.cpp	3771caae33c11301522c13d3f769b4527bce6ce6	1273	no	PASS	
+src/win32app/Win32IDE_HexMagCopilotRoute.cpp	95f7aca3b9c2a67ad6dc5619e361644d4e8a6974	10177	yes	MISSING_HEADER:core/hexmag_ide_send_path.hpp	
+src/win32app/Win32IDE_HexMagMessages.h	cede4685ef39df4e78adae085f76d4c50e92e681	897	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_Hierarchy.cpp	d45affdcb80ce025f10eed5c5f4d45dea93e2e77	20395	no	ERROR:unknown	
+src/win32app/Win32IDE_HotpatchCtrlPanel.cpp	2c77e1aa675d0e7fc4e0b8026a763ed8d5e16230	15991	yes	MISSING_HEADER:../core/hotpatch_control_plane.hpp	
+src/win32app/Win32IDE_HotpatchIntegration.cpp	b65eaa4561f14ba254ea1a00d358d28aaae55865	6854	no	MISSING_HEADER:../cli/gguf_validator.hpp	
+src/win32app/Win32IDE_HotpatchIntegration.hpp	207bb87a81acac6a91c241f63ff4aa7233e7070b	2796	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_HotpatchPanel.cpp	a70a2dcbf826b9ef868b5b22fbba9c1ee1a200c5	40252	yes	MISSING_HEADER:../core/unified_hotpatch_manager.hpp	
+src/win32app/Win32IDE_HotpatchWiring.cpp	4d2e9841bf07db5c4fe48c36fd97eed03f181f66	88717	no	MISSING_HEADER:HeadlessIDE.h	
+src/win32app/Win32IDE_HotpatchWiring.h	38b2b136d155eb06592730772a6d23ab5c75294d	214	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_IDEDiagnosticAutoHealer.cpp	d78d4cc57ece5a407d8bdad9f256bc4951377e2b	884	yes	MISSING_HEADER:IDEDiagnosticAutoHealer.h	
+src/win32app/Win32IDE_IRCBridge.cpp	c50711ba2a0b679cdab25ffa6e063871526e694f	17381	yes	PASS	
+src/win32app/Win32IDE_IRCBridge.h	70733f38faf555448113a96049881334aa0fbdb2	5807	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_IRCBridgeCommands.cpp	22c8ccf5b1d153d595c44849947e562e4db9f844	10991	yes	ERROR:unknown	
+src/win32app/Win32IDE_InferenceMetrics.cpp	18382a9fe8d4c6c0736d2d809446614b7c678c98	16358	no	MISSING_HEADER:../config/IDEConfig.h	
+src/win32app/Win32IDE_InlayHints.cpp	05fdc2ead5157d582632ed4355586e8c6087d83e	21766	yes	ERROR:unknown	
+src/win32app/Win32IDE_Instructions.cpp	7ec96ece16c51d2162da1b94fcb3b0b3a89c57ae	13142	yes	MISSING_HEADER:../core/instructions_provider.hpp	
+src/win32app/Win32IDE_Issue49CliWire.cpp	9094a731149af4883553950ac7d0fc2f73497126	4675	yes	ERROR:unknown	
+src/win32app/Win32IDE_KVApertureProbe.h	d2bfde14f11aaf9f877133f493d57b563c0b2d99	142	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_KVApertureProbeGate.cpp	23a357c9fc6d040a0c0df7252fd7a7c3c0650189	1716	no	PASS	
+src/win32app/Win32IDE_LLMRouter.cpp	537e05d2ffe26d81a44eb1560032778b1a22a12d	82339	yes	ERROR:unknown	
+src/win32app/Win32IDE_LSP_AI_Bridge.cpp	051b1b13b3cf34f51d609fca696a27b4d910f1d4	102868	yes	ERROR:unknown	
+src/win32app/Win32IDE_LayoutCanon.h	22d9c37ac92b7609b0a4a31e86afbcc5288249cd	3141	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_LineEndingSelector.cpp	ed1a65ca8cd84a2cc208c2a17c1f39562d2c09e9	8837	no	ERROR:unknown	
+src/win32app/Win32IDE_LineStripEditor.cpp	4b3e1c22cec53d1f8b2da3bb8848a333f318bd4f	39664	no	MISSING_HEADER:rawrxd/rawrxd_linestream_raster.h	
+src/win32app/Win32IDE_LinkFixes.cpp	a11ec86fcf87cb5abeaa8f7596f89698680b7def	17720	no	MISSING_HEADER:BATCH2_CONTEXT.h	
+src/win32app/Win32IDE_LoRAKernelBridge.cpp	7f197929563bb16c0e8cbfe6281cf23b78df6525	9662	no	PASS	
+src/win32app/Win32IDE_LoRAKernelBridge.h	764c385dd001188969a3d723d0ea2ed50dcc0d3a	2516	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_LocalServer.cpp	2f1b66d319e8dbc9d59e0f672392ee29bd06b298	218962	yes	MISSING_HEADER:../../include/chain_of_thought_engine.h	
+src/win32app/Win32IDE_LogpointBridge.cpp	51bae636d499b1f8d94efb8cc911ba614475ca99	4204	no	PASS	
+src/win32app/Win32IDE_MCP.cpp	cdef7c0b0dbcb3017f234bf46515759b94e9ce64	11390	yes	MISSING_HEADER:../../include/mcp_integration.h	
+src/win32app/Win32IDE_MCPHooks.cpp	b4ea9394ec3ca96e76cb200ac642cf1caf11da3b	18067	yes	PASS	
+src/win32app/Win32IDE_MCPHooks.h	bc7f0ca55742edbe15479bc0f999d3265027e942	6698	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_MMF_Core.cpp	bebdf67ee4531e2a6883a3804f2bc97ea810f16a	1672	no	PASS	
+src/win32app/Win32IDE_Mailbox.cpp	ce0c497bf0826e14752c18dbf703ecc22de2442c	1570	no	PASS	
+src/win32app/Win32IDE_Main.cpp	cf60057ed94ec7ef2bc4edb89fd1a9b057091c0f	1533	no	ERROR:unknown	
+src/win32app/Win32IDE_MainMenuAuthority.hpp	898c911961c0f5cdb614476bff625cadf2cbfa74	7938	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_MarketplacePanel.cpp	996bd2c8a310e0e904c9f0bf512657e3be6f75c6	30022	yes	MISSING_HEADER:VSIXInstaller.hpp	
+src/win32app/Win32IDE_MarketplacePanel_quarantine.cpp	5f166a42c6c8cc05e5d44464d0556b61be9a889e	340	no	ERROR:unknown	
+src/win32app/Win32IDE_MenuE2eProbe.cpp	5a48491d7b3561ca1f00b025fa54f5fe352c914f	8915	yes	PASS	
+src/win32app/Win32IDE_MeshBrain.cpp	efdf669aadf9e7ac9cae7992ab3a8783b065dfa1	674	yes	MISSING_HEADER:../core/shared_feature_dispatch.h	
+src/win32app/Win32IDE_MeshBrainEvents.cpp	4dc4870a61df2919abc99c249f99160251e2b744	1477	no	PASS	
+src/win32app/Win32IDE_MirrorGate.cpp	6c4ece7abeecd5db2e724417b3c4ad8b0e1d0018	12349	no	PASS	
+src/win32app/Win32IDE_MissingFeaturesCore.cpp	c26b9292186edc7172f2a8022b5f5b9615966a7e	1869	no	MISSING_HEADER:../features/missing_features.hpp	
+src/win32app/Win32IDE_Mnemosyne.cpp	d3520349cf7d21b2536951779790a567ed79bd37	6487	no	PASS	
+src/win32app/Win32IDE_ModelAnatomy.cpp	74a175e94ddc4a15cf0a3514fe229a1c3b292662	1163	yes	PASS	
+src/win32app/Win32IDE_ModelDropdownProfile.h	27d2f99adb5854d20d35c6fe884f39d64a2dba0e	3443	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_ModelLoaderBridge.cpp	b3f465efac58dc0f132477dbf30e48b83dd19426	1055	no	ERROR:unknown	
+src/win32app/Win32IDE_ModelManagerBridge.cpp	40c567ec28a174790670cc7366eeb9cf7be64ee3	7329	no	MISSING_HEADER:model_puller/model_puller.h	
+src/win32app/Win32IDE_MultiResponse.cpp	dfcc74a2cf4f09f7077178d3fd71b92b7b901551	31674	yes	MISSING_HEADER:multi_response_engine.h	
+src/win32app/Win32IDE_NativeDebugBackend_Wire.cpp	7605911748f59bcd30c25fc65493933fe5886ad1	7859	yes	ERROR:unknown	
+src/win32app/Win32IDE_NativeDebugPanel.cpp	c8743b65eaa81b6f78706b4f247d73be0fa9fdb2	32274	yes	MISSING_HEADER:../core/native_debugger_engine.h	
+src/win32app/Win32IDE_NativeDebugPanel_impl.cpp	8aac900c0d76af78b3caf79992084aae41473354	2931	no	ERROR:unknown	
+src/win32app/Win32IDE_NativePipeline.cpp	2f809e91552c9397231893fc3ece8781eb8a2c53	14334	yes	MISSING_HEADER:../core/context_deterioration_hotpatch.hpp	
+src/win32app/Win32IDE_NetworkPanel.cpp	f19e8c4ec942e449b6a721c47b78f612bdaf7579	27527	yes	ERROR:unknown	
+src/win32app/Win32IDE_NeuralBridge.cpp	d9a182e0ac7356f4b2e681af54b4719c05f7617a	1047	yes	MISSING_HEADER:../core/shared_feature_dispatch.h	
+src/win32app/Win32IDE_Nous.cpp	9f806d740f09ee9e915b8d5a3338cef989c9698d	1938	no	PASS	
+src/win32app/Win32IDE_OSExplorerInterceptor.cpp	c932a5628c8a586675c5127158083ea451fc4cf2	565	yes	PASS	
+src/win32app/Win32IDE_OmegaOrchestrator.cpp	dc4749cfe0ada18e29eedc1985ffb377e75888d6	698	yes	MISSING_HEADER:../core/shared_feature_dispatch.h	
+src/win32app/Win32IDE_PDBSymbols.cpp	1e58ed24f34b5c6839f7c5f05f499a3bf3b47bba	35068	yes	MISSING_HEADER:../../include/pdb_native.h	
+src/win32app/Win32IDE_ParityEngine.cpp	97110a6da65c55b4f86d26766ae7e14de7004494	1691	no	PASS	
+src/win32app/Win32IDE_ParityEngine.h	fd48c1c31ecce5718f261394e7238970cee7e3c7	137	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_ParityIntegration.cpp	d227e4e2a4bdd02cc6b2074ad219682813038e53	1382	no	ERROR:unknown	
+src/win32app/Win32IDE_PathBCmdDiagSwarm.cpp	d526d065a67b9df2d9d5af4980b8fe0f4c02cf2e	2469	no	MISSING_HEADER:QObject	
+src/win32app/Win32IDE_PathBCmdDiagSwarm.hpp	d89cdad837c2e17b018ad15c27e9c8be7950d024	874	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_PathResolver.h	2c8c1385029177de155200bf8d219ecedec73b84	1953	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_PeekView.cpp	3463150a12111185b4627810f57e6c652b2ff0ab	28234	yes	ERROR:unknown	
+src/win32app/Win32IDE_Phase16_AgenticController.cpp	3da5896d550ea1d07c15ddc8e49ddfb30ce2d5cb	13331	no	MISSING_HEADER:RawrXD_Exports.h	
+src/win32app/Win32IDE_Phase16_AgenticController.h	5aafac269535a5611f1880bb4eaa05338fddd434	5376	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_Phase17_AgenticProfiler.cpp	592b0a7e25f4e7aeaab24dc88d7a061076eba41b	10250	yes	PASS	
+src/win32app/Win32IDE_Phase17_AgenticProfiler.h	4b2841a3a528bcd3df99621953b1cbd0d33f2d54	5406	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_Phase19_2_Soak.cpp	0228d3ea2c5ed5954c95b85f9af3041e86026973	701	no	PASS	
+src/win32app/Win32IDE_Phase19_2_Soak.h	984f3a3a21b30d034d5401eddd3f88dc24afb3b9	132	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_Phase1CoreUXBridge.cpp	001b7bf37647562db611a49806c945180c8cc952	2623	no	PASS	
+src/win32app/Win32IDE_Phylactery.cpp	73db19aaf8c378a28c492b776fe1984f78407447	1677	no	PASS	
+src/win32app/Win32IDE_PipelinePanel.cpp	61c617c06c63e54b1f83198a14f84275c98fc892	7482	yes	MISSING_HEADER:../core/distributed_pipeline_orchestrator.hpp	
+src/win32app/Win32IDE_PipelinePanel.h	c55444a68d64e10b0af410f7aa2932c3e26d33ae	5515	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_PipelinePanel_GDI.cpp	32d7a627207742e10e2e3239129a884b27cf92de	25170	no	PASS	
+src/win32app/Win32IDE_PipelinePanel_GDI.h	b1dd01d73ca5c83aacf7901bcf5d426d29e94a6a	5579	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_PluginSignature.cpp	a16b510fcf74455f5a2e5bc515d6b3a5bfb964af	4595	yes	ERROR:unknown	
+src/win32app/Win32IDE_Plugins.cpp	078253034975f4c08217ca335285fb07d10a7c0b	18367	yes	ERROR:unknown	
+src/win32app/Win32IDE_PowerShellBeaconButtons.cpp	682f069b9694383a2bae98bac8340d52af7e4269	3202	no	MISSING_HEADER:BATCH2_CONTEXT.h	
+src/win32app/Win32IDE_ProbeGatesDisabled.cpp	31f7f9291d6fb36c1ca5041702ce390e844ae624	1689	no	MISSING_HEADER:sovereign/sovereign_smoketests.h	
+src/win32app/Win32IDE_Product100Wave3.cpp	879d60d98631de007c961ff34347d764a62acf6e	3600	no	MISSING_HEADER:RawrXD_Product100.hpp	
+src/win32app/Win32IDE_Product100Wave4.cpp	79e40283ea3e1987b96a546e6ed047fcea85d90c	3088	no	MISSING_HEADER:RawrXD_Product100.hpp	
+src/win32app/Win32IDE_Product100Wire.cpp	5324b679713548f438cee43a70689d770d847b18	6183	no	MISSING_HEADER:RawrXD_Product100.hpp	
+src/win32app/Win32IDE_ProvableAgent.cpp	8250cfe10c4f3b6a8f6018a6deff8ea65f2900d7	50620	yes	ERROR:unknown	
+src/win32app/Win32IDE_QuickWins.cpp	92c4af6e7edea54b4b5fd3ace0576c7ed6c87343	16488	yes	MISSING_HEADER:../core/shortcut_manager.hpp	
+src/win32app/Win32IDE_Refactor.cpp	413358808328e085bd453731bef39d8c31996104	2222	yes	PASS	
+src/win32app/Win32IDE_Refactoring.cpp	19fb8eecd260053d7a9f7e46f7bddbb1d51f9fcf	13085	no	ERROR:unknown	
+src/win32app/Win32IDE_RefactoringPlugin.cpp	432902bd7ec8fc720a248db6036115036086918e	9739	yes	ERROR:unknown	
+src/win32app/Win32IDE_ReferenceGraph.cpp	28847f7baf7e28972d9aa24a19eb7def7841f928	21678	no	ERROR:unknown	
+src/win32app/Win32IDE_ReferencesPanelUI.cpp	7bfedb15307df7acecc02fd6dcd1349aa02e24fb	974	no	PASS	
+src/win32app/Win32IDE_ResourceGenerator.cpp	f3a2ce162673c720d2700074ffb551018e5d9c75	4765	yes	MISSING_HEADER:ide/resource_generator.h	
+src/win32app/Win32IDE_ReverseEngineering.cpp	62bbb33fcd8a63e8150e3ee0e114b0cfd049e6b4	40439	yes	MISSING_HEADER:../core/native_debugger_engine.h	
+src/win32app/Win32IDE_RingBuffer.cpp	154137cbc8c82d138274c5eff9346fce5b29ef47	3311	no	PASS	
+src/win32app/Win32IDE_SQLite3Core.cpp	b94c624da29a01c128dd9400397af99e306177bd	13635	yes	MISSING_HEADER:sqlite3.h	
+src/win32app/Win32IDE_SecurityReport.cpp	2b519f0feff81e53565cc3e74dfe99bd1c4014cb	1453	no	PASS	
+src/win32app/Win32IDE_SelfHostEngine.cpp	f9ef57029bab0fd4c9e8060678a5158e5f8bea06	682	yes	MISSING_HEADER:../core/shared_feature_dispatch.h	
+src/win32app/Win32IDE_SettingsEvents.cpp	0f1c21887e9a81b3104a39d4a97a7c4d112a5b65	1023	no	PASS	
+src/win32app/Win32IDE_SharedState.cpp	acf6fc3cdea553d92847a35ae4ee5c7d0f4e67f6	1522	no	PASS	
+src/win32app/Win32IDE_ShellLayout.cpp	49541b21dd57794f1fccdb3e8f7c908d6512ded3	12831	yes	ERROR:unknown	
+src/win32app/Win32IDE_ShellLayout.hpp	3ecd17fa43a325d6f2cb39eeea8331c25a110d70	1445	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_Sidebar.asm	3e3d914a842b42fa2b5a5175842cb00bb7a6ac98	465	no	NOT_CHECKED(ml64 asm)	
+src/win32app/Win32IDE_SidebarBridge.cpp	ced79a56da1af376024557ea073a30eb4c7b205e	15110	no	ERROR:src/win32app/Win32IDE_SidebarBridge.cpp:229 cannot convert ‘const char*’ to ‘LPCWSTR’ {aka ‘const wchar_t*’}	
+src/win32app/Win32IDE_SidebarPanels.cpp	082223938dc4d04ef1edd7fb2967f86b61e9c54d	9467	no	ERROR:unknown	
+src/win32app/Win32IDE_SidebarRuntime.cpp	59cd87c4a481916ba709d3ac25e67b83a836dbf2	8045	no	ERROR:unknown	
+src/win32app/Win32IDE_Sidebar_Core.asm	ad13e8f5d44b7966f6bf0b51f03c6537f95a98ba	17691	no	NOT_CHECKED(ml64 asm)	
+src/win32app/Win32IDE_Sidebar_PathOps.cpp	66ce72ad57886eaeea79a3ccc3ae6a5ced19535b	83311	no	ERROR:src/win32app/Win32IDE_Sidebar_PathOps.cpp:1268 could not convert ‘PathUnquoteSpacesW(((WCHAR*)(& temp)))’ from ‘void’ to ‘bool’	
+src/win32app/Win32IDE_Sidebar_Pure.asm	4886226381347a65ab54a8a32ca86836c409be6d	30905	no	NOT_CHECKED(ml64 asm)	
+src/win32app/Win32IDE_Sidebar_Pure_Minimal.asm	9afc05bc026e69810d96f4e1d1b5ca100587182b	1717	no	NOT_CHECKED(ml64 asm)	
+src/win32app/Win32IDE_Sidebar_Pure_Simple.asm	e594d3db275d9d40939a86f6d5fc7893c9a59d2c	484	no	NOT_CHECKED(ml64 asm)	
+src/win32app/Win32IDE_SignatureHelp.cpp	7dfcc99db736746643c4b25705d0628d4f28b444	17045	no	ERROR:unknown	
+src/win32app/Win32IDE_SlashCommands.cpp	8c1121beffc206e67ba03b6e2d37aebb38c43382	4565	no	MISSING_HEADER:../agentic/slash_command_parser.hpp	
+src/win32app/Win32IDE_SlashRouter.cpp	1729d00394949000893652b5d4ec28551ea320f9	975	no	PASS	
+src/win32app/Win32IDE_SmoothScroll.cpp	1eeeb0c16b9ac7edb92f625b2ae78289fb24607f	7411	no	ERROR:unknown	
+src/win32app/Win32IDE_SourceFilePicker.cpp	cbd357dc8f93fe02f40bf473e1fd15b547421433	8139	no	ERROR:unknown	
+src/win32app/Win32IDE_SourceHighlight.cpp	2385b8076ef71dd6895efff9fef10af8a8dc7e78	10387	no	PASS	
+src/win32app/Win32IDE_SovereignCLI.h	9b8d87bc4905068a6a6940be708bae4b076ecd53	1425	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_SovereignSmokeGate.cpp	a28e387ad4195f6906d407a675e12d864ba6852d	978	no	MISSING_HEADER:sovereign/sovereign_smoketests.h	
+src/win32app/Win32IDE_SpeciatorEngine.cpp	ab61b81ae84512b7656193942c7d61075de2b58d	704	yes	MISSING_HEADER:../core/shared_feature_dispatch.h	
+src/win32app/Win32IDE_SpeciatorEvents.cpp	7d457d3b679515fe81514567958fefb7375e066c	1383	no	ERROR:unknown	
+src/win32app/Win32IDE_StartupBanner.cpp	126ba147646c5464ba141f101e22433c6ce4b78f	9172	no	ERROR:unknown	
+src/win32app/Win32IDE_StreamingUX.cpp	631a3ab374dfef3c3a310b4c487594da2ef81888	24393	yes	MISSING_HEADER:Win32Utf8.hpp	
+src/win32app/Win32IDE_StubFictionCiteForce.cpp	96b92867d002c3239ee7f4d4886482d5600fc08e	1356	yes	MISSING_HEADER:../agentic/vulkan/VulkanManager.hpp	stub
+src/win32app/Win32IDE_StubFictionVulkanCite.cpp	6d1a09968a7338e9a58fbe525abe80afd68d182c	1003	yes	MISSING_HEADER:../agentic/vulkan/VulkanManager.hpp	stub
+src/win32app/Win32IDE_SubAgent.cpp	46c5d8bd1809c8c00d0bcbc8bea528189747ecd0	43466	yes	MISSING_HEADER:IDEConfig.h	
+src/win32app/Win32IDE_SubAgent.h	3653f361b37986880d17093503bff7269f58d974	1578	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_Swarm.cpp	74239112cda7e9b8e822cb7cd25f5e664571ead6	2185	no	PASS	
+src/win32app/Win32IDE_SwarmModelSelector.cpp	89917cdc44ecfdeaf4eac2377c18f41489d68a1c	8232	yes	PASS	
+src/win32app/Win32IDE_SwarmModelSelector.h	a32fb734e5cc2defbc8519fa4af7e662165d501e	1178	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_SwarmOllamaHttpTags.cpp	1cff380e7d38e2896351876bed135f940e738ef6	3446	yes	PASS	
+src/win32app/Win32IDE_SwarmPanel.cpp	9b76ef7f41fd100ae6a5c6bad126efdaf93a6fe8	36677	yes	MISSING_HEADER:swarm_coordinator.h	
+src/win32app/Win32IDE_SyntaxLayoutBridge.cpp	ba22ceeb0cda0eb211b44ce4f61b639b7f645b2c	4027	no	PASS	
+src/win32app/Win32IDE_Synthesizer.cpp	b72fdf5597dc4b77632d8c62a9fcf67a95d772f5	6928	no	PASS	
+src/win32app/Win32IDE_TBA_LinkGraph.cpp	270dcfb338683cca89dd5fb20c7e2387e652d30f	2214	no	PASS	
+src/win32app/Win32IDE_TBA_LinkGraph.h	bcfb46c99e2c80fa9459bc3e5c9191443751ecd0	132	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_TabManager.cpp	a2b80b8925ef9b9bea94b5013a14d53f0ce3fd53	17049	yes	ERROR:unknown	
+src/win32app/Win32IDE_TabManager.h	87709cd375554333009a8a58fffa277b86878d31	3708	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_TaskEvents.cpp	2a7f73a230cddd4864f13f97f00c71847c13288e	1263	no	PASS	
+src/win32app/Win32IDE_Tasks.cpp	7261e0f66e0e3187199109e42e9cc8109529efa0	48198	yes	PASS	
+src/win32app/Win32IDE_TasksDebugUI.cpp	5d9fb6a405dc39ebe1232d8375710366571ac2c1	10879	no	PASS	
+src/win32app/Win32IDE_TelemetryDashboard.cpp	2ac87cc0000bd9dbcd2856426d1b231f7435b8dc	21240	yes	ERROR:unknown	
+src/win32app/Win32IDE_TelemetryEvents.cpp	d9f7aebf8da3c92837cb6c9e6904f5db242b922c	1323	no	PASS	
+src/win32app/Win32IDE_TelemetryExport.cpp	bd3bbec1f26d76373cb484b3ccd23b513a7a6738	9193	yes	ERROR:unknown	
+src/win32app/Win32IDE_TelemetryPanel.cpp	7ca1b2b59700745f66d1d8dc51d4f1a40a15445c	16884	yes	MISSING_HEADER:../core/enterprise_telemetry_compliance.hpp	
+src/win32app/Win32IDE_TensorBuffers.cpp	72880a24ea58cbb2e5daf714bd3786d3c80aede2	1393	no	PASS	
+src/win32app/Win32IDE_TensorMetadata.cpp	02098eb65bd7aeb186c35d9ab4083e3db66f67b6	1466	no	PASS	
+src/win32app/Win32IDE_TerminalAnsi.cpp	b677482006286a2c6bc5a9445ca2334fc136021f	20330	no	ERROR:unknown	
+src/win32app/Win32IDE_TerminalProfiles.cpp	c5f908aadbe61aa2a1d362588a591f5eb182a725	1994	no	PASS	
+src/win32app/Win32IDE_TerminalSplit.cpp	5ba3aee3e7d96dcf8e49f5fe74f061adc28d6c35	20936	yes	ERROR:unknown	
+src/win32app/Win32IDE_TextEngineProbe.h	715815962dcd1f701e33508d1438eca3de14c628	146	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_TextEngineProbeGate.cpp	1d113e565cef4c541c7733c02331bd331f444d7e	2028	no	PASS	
+src/win32app/Win32IDE_Tier1Cosmetics.cpp	fcafaf0275795a275c8c0dafa55284763194a1af	116901	yes	MISSING_HEADER:QWidget	
+src/win32app/Win32IDE_Tier2Cosmetics.cpp	490d895234580a3e4652142620e98f3716bdc99a	83927	yes	ERROR:src/win32app/Win32IDE.h:99 expected unqualified-id before numeric constant	
+src/win32app/Win32IDE_Tier3Cosmetics.cpp	1cfe9ebfc2db2f83f9f9e22feab6a37eb7ba3aaf	70061	yes	ERROR:unknown	
+src/win32app/Win32IDE_Tier3Polish.cpp	b8c4ce97fbd45d503e461b577bef7ce6bdc26cd5	48224	yes	MISSING_HEADER:IocpFileWatcher.h	
+src/win32app/Win32IDE_Tier5Cosmetics.cpp	c9ed61b7d8013549bb6dbe3d67127fbb51112527	8916	yes	ERROR:unknown	
+src/win32app/Win32IDE_Tier5Cosmetics.h	9e50e47ec8bda21efe45c834256ea463751c81f1	262	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_TitanPressureLink.cpp	cc1f4eb0c18a952dea9b79161f673b0cb08f3cee	811	no	PASS	
+src/win32app/Win32IDE_Titan_Heartbeat.cpp	46861eb0f6ec931dff842df98da569ed23ff0276	2739	no	ERROR:unknown	
+src/win32app/Win32IDE_TokenTickProbe.h	47fa2d9b7f317835c5426c11ea2fb94072c4172f	144	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_TokenTickProbeGate.cpp	9bac16a69bb470e1c71fdcec59507783aea7517f	1668	no	PASS	
+src/win32app/Win32IDE_TokenizerHooks.cpp	1cdfb1a2963e58423e25bcd70db842adb84ab315	2606	no	PASS	
+src/win32app/Win32IDE_ToolActionStatus.cpp	9e74afb3d564f206439f83df420e302c42a873db	740	yes	PASS	
+src/win32app/Win32IDE_TranscendenceCoordinator.cpp	029c29fe8bebe6b4809c915df0cc4722487bf408	763	yes	PASS	
+src/win32app/Win32IDE_TranscendencePanel.cpp	93ab5abae108bec75ef9e008ecf8fd59c7c9a89e	20938	yes	MISSING_HEADER:transcendence_coordinator.hpp	
+src/win32app/Win32IDE_UltimateAgenticChatSystem.hpp	92b75edf9632cf7d0c4bbb9a6586f8f6d483baa3	30587	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_UnifiedTelemetry.cpp	18815d8d34a78397c87b2805fe092f2dac5f0fd3	1006	yes	MISSING_HEADER:telemetry/UnifiedTelemetryCore.h	
+src/win32app/Win32IDE_UpdateSignature.cpp	be35f2c0b9534bb757c1bd0efb9dd6c769ce3b20	858	yes	MISSING_HEADER:../../include/update_signature.h	
+src/win32app/Win32IDE_VSCodeExtAPI.cpp	6f390ce26d6310cbff90b6e3206451c5a70b065c	26435	yes	MISSING_HEADER:../modules/vsix_loader.h	
+src/win32app/Win32IDE_VideoStudio.cpp	bb0e810cbd1644ec6355ce7f61ea6851699ad0aa	42451	no	MISSING_HEADER:../codec/compression.h	
+src/win32app/Win32IDE_ViewState.hpp	a5e7020ba3b8bd7228d5e78b662146cfb18b2e82	16928	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_VisionEncoder.cpp	5a581d0e8acaa2d85290ac3a8026268fa841fa63	17434	yes	MISSING_HEADER:../core/vision_encoder.hpp	
+src/win32app/Win32IDE_VocabHardening.cpp	a1bc39119850fa41ef2ab7d8907e540f206aa662	1333	no	PASS	
+src/win32app/Win32IDE_VocabResolver.cpp	d2f5151ecafeebfe63937909e5e93fa42e644fb8	1260	no	PASS	
+src/win32app/Win32IDE_VoiceAutomation.cpp	7c0cdc61951fd45688aceea80f2f7b093114e450	21347	yes	MISSING_HEADER:../core/voice_automation.hpp	
+src/win32app/Win32IDE_VoiceChat.cpp	04c7476158cf1307fabe571896c6e23c65f0835a	27206	yes	MISSING_HEADER:Win32Utf8.hpp	
+src/win32app/Win32IDE_VulkanRenderer.cpp	48658edb9af6958dcfd669579d290585942136f2	491	yes	ERROR:unknown	
+src/win32app/Win32IDE_Watchdog.cpp	e2a7b226042ba135981fc78ff2f4ea907e00dc2a	8837	yes	ERROR:unknown	
+src/win32app/Win32IDE_WebView2.cpp	8a669dbd856b8ea40b8d46d8cdef46f4a066ce21	46039	yes	MISSING_HEADER:EventToken.h	
+src/win32app/Win32IDE_WebView2.h	8097f6909c206f4becf9c5b9342314759f33a3ad	13537	no	HEADER(checked via includers)	
+src/win32app/Win32IDE_WelcomePage.cpp	6f6b10b95e74b72d80c45bc4d633db90897838ec	21342	no	ERROR:unknown	
+src/win32app/Win32IDE_Window.cpp	4b914d297af06707f453154c3e48861d9c7ccdd6	22311	no	MISSING_HEADER:../bridge/Win32SwarmBridge.h	
+src/win32app/Win32IDE_WindowOwnership.cpp	5d65ca9e267c9544e440155a2b6526c85be8405d	5751	yes	ERROR:unknown	
+src/win32app/Win32IDE_WiringHandlers.cpp	68c26cc7c1c27ab773ca1fc0c98fec4b88ef446f	2359	no	PASS	
+src/win32app/Win32IDE_logMessage.cpp	ea9722c8f04ee888f8cda6048f6b8fc0ff6e4f97	1845	no	PASS	
+src/win32app/Win32IDE_logMessage_impl.cpp	23de8353392839fb6b74bb194f2e2efbd8e2f494	4778	no	MISSING_HEADER:../logging/Logger.h	
+src/win32app/Win32IDE_private_stubs.cpp	8f6796485d4e5ed2e7f0c63bd20c8729273ae408	1046	yes	PASS	stub
+src/win32app/Win32IDE_temp.h	a3e4c6d8ce6277c600e8b2f209ffd2c85fd0557e	307154	no	HEADER(checked via includers)	

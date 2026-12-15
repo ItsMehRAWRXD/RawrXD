@@ -1,0 +1,22 @@
+name: REAPSELF device lease source contracts
+on:
+  pull_request:
+    paths:
+      - 'src/deep2/ReapSelfContainedCodec.hpp'
+      - 'tests/reap_selfcontained_codec_test.cpp'
+      - 'tests/closure_wave/test_reapself_device_lease_contract.py'
+      - '.github/workflows/reapself-device-lease-contracts.yml'
+  workflow_dispatch:
+jobs:
+  device-lease-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify device lease publication and cleanup source contracts
+        run: python3 -m unittest discover -s tests/closure_wave -p test_reapself_device_lease_contract.py -v
+      - name: Report verification boundary
+        run: echo "Source-contract suite only; native CTest and AMD physical GPU acceptance required."

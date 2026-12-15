@@ -70,6 +70,8 @@ public:
     // Tensor access
     bool GetTensorData(const QString& tensorName, std::vector<uint8_t>& outData);
     bool HasTensor(const QString& tensorName) const;
+    bool GetTensorMetadata(const QString& tensorName, TensorMetadata& outMetadata) const;
+    QHash<QString, TensorMetadata> GetTensorIndex() const { return m_tensorIndex; }
     
     // Metadata
     QString getModelName() const;

@@ -288,9 +288,9 @@ NavigationResult AgenticNavigator::executeCommand(int commandId) {
     // This uses IDE command infrastructure directly
     auto start = std::chrono::high_resolution_clock::now();
     
-    // Simulate command execution
-    bool success = true; // This would integrate with actual IDE command system
-    std::string message = success ? "Command executed successfully" : "Command execution failed";
+    (void)commandId;
+    const bool success = false;
+    std::string message = "IDE command bridge is not attached";
     
     auto end = std::chrono::high_resolution_clock::now();
     double executionTime = std::chrono::duration<double, std::milli>(end - start).count();
@@ -378,33 +378,100 @@ NavigationStrategy AgenticNavigator::recommendStrategy(const std::string& operat
 
 // Direct Win32 API implementation
 NavigationResult AgenticNavigator::navigateDirectAPI(const std::string& target) {
-    // Simulate direct API navigation
-    bool success = true; // This would implement actual Win32 API calls
-    std::string message = "Direct API navigation to " + target;
-    
-    return createResult(success, message);
+    const auto elements = detectElementsDirectAPI();
+    const auto it = std::find_if(elements.begin(), elements.end(),
+        [&target](const UIElement& element) {
+            if (!element.visible || !element.enabled) return false;
+            return element.name.find(target) != std::string::npos ||
+                   element.className.find(target) != std::string::npos ||
+                   element.text.find(target) != std::string::npos;
+        });
+    if (it == elements.end())
+        return createResult(false, "Direct API target not found: " + target);
+    return createResult(true, "Direct API target found: " + target, it->handle);
 }
+
+namespace {
+// Enumerate child windows of a top-level window, recording real UI element
+// metadata via the Win32 API (no Qt dependency).
+BOOL CALLBACK EnumChildProc(HWND hwnd, LPARAM lParam) {
+    auto* elements = reinterpret_cast<std::vector<RawrXD::Agentic::UIElement>*>(lParam);
+    if (!elements || !IsWindow(hwnd)) {
+        return TRUE;
+    }
+
+    RawrXD::Agentic::UIElement elem;
+    elem.handle = hwnd;
+    elem.controlId = GetDlgCtrlID(hwnd);
+
+    char className[256] = {0};
+    GetClassNameA(hwnd, className, sizeof(className));
+    elem.className = className;
+
+    char text[1024] = {0};
+    GetWindowTextA(hwnd, text, sizeof(text));
+    elem.text = text;
+    elem.name = text;
+
+    RECT rc = {0};
+    GetWindowRect(hwnd, &rc);
+    elem.bounds = rc;
+
+    elem.visible = IsWindowVisible(hwnd) != FALSE;
+    elem.enabled = IsWindowEnabled(hwnd) != FALSE;
+
+    elements->push_back(elem);
+    return TRUE;
+}
+
+// Enumerate top-level windows and recurse into their children.
+BOOL CALLBACK EnumTopProc(HWND hwnd, LPARAM lParam) {
+    if (!IsWindow(hwnd)) {
+        return TRUE;
+    }
+    EnumChildWindows(hwnd, EnumChildProc, lParam);
+    return TRUE;
+}
+} // namespace
 
 std::vector<UIElement> AgenticNavigator::detectElementsDirectAPI() {
     std::vector<UIElement> elements;
-    
-    // This would implement actual Win32 API element detection
-    // For now, return empty vector as placeholder
-    
+    // Real Win32 API element detection: enumerate every top-level window and
+    // its child controls, filling in handle, class, text, bounds, visibility
+    // and enabled state. Replaces the previous empty placeholder.
+    EnumWindows(EnumTopProc, reinterpret_cast<LPARAM>(&elements));
     return elements;
 }
 
 NavigationResult AgenticNavigator::clickElementDirectAPI(const UIElement& element) {
-    // Simulate direct API click
-    bool success = true; // This would implement actual Win32 API click
+    const HWND hwnd = reinterpret_cast<HWND>(element.handle);
+    if (!IsWindow(hwnd))
+        return createResult(false, "Direct API click target is not a valid window", element.handle);
+    const RECT rect = [&] { RECT r{}; GetClientRect(hwnd, &r); return r; }();
+    const LPARAM point = MAKELPARAM((rect.right - rect.left) / 2,
+                                    (rect.bottom - rect.top) / 2);
+    SendMessageW(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, point);
+    SendMessageW(hwnd, WM_LBUTTONUP, 0, point);
+    const bool success = true;
     std::string message = "Direct API click on " + element.name;
     
     return createResult(success, message, element.handle);
 }
 
 NavigationResult AgenticNavigator::sendTextDirectAPI(const UIElement& element, const std::string& text) {
-    // Simulate direct API text sending
-    bool success = true; // This would implement actual Win32 API text sending
+    const HWND hwnd = reinterpret_cast<HWND>(element.handle);
+    if (!IsWindow(hwnd))
+        return createResult(false, "Direct API text target is not a valid window", element.handle);
+    const int length = MultiByteToWideChar(CP_UTF8, 0, text.data(),
+                                           static_cast<int>(text.size()), nullptr, 0);
+    std::wstring wide(static_cast<size_t>(std::max(length, 0)), L'\0');
+    if (length > 0)
+        MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
+                            wide.data(), length);
+    const bool success = SendMessageW(hwnd, WM_SETTEXT, 0,
+                                      reinterpret_cast<LPARAM>(wide.c_str())) != 0;
+    if (!success)
+        return createResult(false, "Direct API text operation was rejected", element.handle);
     std::string message = "Direct API sent text to " + element.name;
     
     return createResult(success, message, element.handle);
@@ -412,27 +479,18 @@ NavigationResult AgenticNavigator::sendTextDirectAPI(const UIElement& element, c
 
 // IDE Command implementation
 NavigationResult AgenticNavigator::navigateIDECommands(const std::string& target) {
-    // Simulate IDE command navigation
-    bool success = true; // This would integrate with actual IDE command system
-    std::string message = "IDE command navigation to " + target;
-    
-    return createResult(success, message);
+    return createResult(false, "IDE command bridge is not attached for navigation to " + target);
 }
 
 NavigationResult AgenticNavigator::clickElementIDECommands(const UIElement& element) {
-    // Simulate IDE command click
-    bool success = true; // This would integrate with actual IDE command system
-    std::string message = "IDE command click on " + element.name;
-    
-    return createResult(success, message, element.handle);
+    return createResult(false, "IDE command bridge is not attached for click on " + element.name,
+                        element.handle);
 }
 
 NavigationResult AgenticNavigator::sendTextIDECommands(const UIElement& element, const std::string& text) {
-    // Simulate IDE command text sending
-    bool success = true; // This would integrate with actual IDE command system
-    std::string message = "IDE command sent text to " + element.name;
-    
-    return createResult(success, message, element.handle);
+    (void)text;
+    return createResult(false, "IDE command bridge is not attached for text input on " + element.name,
+                        element.handle);
 }
 
 // Hybrid implementation

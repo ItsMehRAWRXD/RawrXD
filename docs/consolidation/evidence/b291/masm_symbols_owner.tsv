@@ -1,0 +1,32 @@
+EvidenceEmitBounds	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitDecodeTpsQ32_32	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitDeviceExecution	src/asm/RuntimeEvidence512_IDEEmit.asm (IDE_EMITTER_FIXED macro)
+EvidenceEmitDeviceSelected	src/asm/RuntimeEvidence512_IDEEmit.asm (IDE_EMITTER_FIXED macro)
+EvidenceEmitFirstTokenBoundary	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitForwardComplete	src/asm/RuntimeEvidence512_IDEEmit.asm (IDE_EMITTER_FIXED macro)
+EvidenceEmitHiddenLast	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitHiddenProbe	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitKVHotsetReady	src/asm/RuntimeEvidence512_IDEEmit.asm (IDE_EMITTER_FIXED macro)
+EvidenceEmitLogitsComplete	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitLogitsEntry	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitParity	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitPrefillComplete	src/asm/RuntimeEvidence512_IDEEmit.asm (IDE_EMITTER_FIXED macro)
+EvidenceEmitPrefillEntry	src/asm/RuntimeEvidence512_IDEEmit.asm (IDE_EMITTER_FIXED macro)
+EvidenceEmitSampleComplete	src/asm/RuntimeEvidence512_IDEEmit.asm (IDE_EMITTER_FIXED macro)
+EvidenceEmitStreamAbort	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitStreamComplete	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitStreamError	src/asm/RuntimeEvidence512_IDEEmit.asm (IDE_EMITTER_FIXED macro)
+EvidenceEmitTeardownComplete	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitTeardownEntry	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitTeardownFault	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitTokenizeComplete	src/asm/RuntimeEvidence512_IDEEmit.asm (IDE_EMITTER_FIXED macro)
+EvidenceEmitValid	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitWallNs	src/asm/RuntimeEvidence512_Emit.asm
+EvidenceEmitWeightRangeReady	src/asm/RuntimeEvidence512_IDEEmit.asm (IDE_EMITTER_FIXED macro)
+EvidenceInit512	src/asm/RuntimeEvidence512_Core.asm
+K2RowsToBlockRangeX64_Fixed	src/deep2/vwa/VwaRangeLineageX64.asm
+K3C_ConsumeResolved	src/deep2/lavapath/KN_O3KKEN.asm
+KN_O3KKEN	src/deep2/lavapath/KN_O3KKEN.asm
+VwaRangeSetEqual64	src/deep2/vwa/VwaRangeLineageX64.asm
+VwaRangeSetHash64	src/deep2/vwa/VwaRangeLineageX64.asm
+VwaRangeSetSumBytes64	src/deep2/vwa/VwaRangeLineageX64.asm

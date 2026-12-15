@@ -1,0 +1,24 @@
+{
+  "schema": "RAWRXD_WP02_EVIDENCE_001",
+  "executable_path": "F:\rawrxd\build\bin\Release\deep2_gpu_certify.exe",
+  "executable_sha256": "7aad1c893cf71c645f3687b440817f9ec176dc544fc8dbdad1a7cee991a12e0a",
+  "model_path": "F:\rawrxd\models\pdurugyan_qwen3.5-9b-deepseek-v4-flash-Q4_K_M-v_2_latest.gguf",
+  "model_sha256": "9be227448d319e6a7acca8056b71bf7d9a2c6b2811986e6658a9dedc208d0ada",
+  "tokens": "1 185",
+  "reference_logits": "F:\rawrxd\ref_split",
+  "kv_precision": "F32/F32",
+  "artifacts": [
+    {"file": "cpu_logits_pos0.bin", "sha256": "0dff3454958c90a3574a0a78596900f4899521ac9141fd124f690d965542b3ee", "bytes": 993280},
+    {"file": "cpu_logits_pos1.bin", "sha256": "ce63be503011b35e242561dfb1d2b6c5ac97d15bf3606f12c0fa47cec8baf3ca", "bytes": 993280},
+    {"file": "gpu_logits_pos0.bin", "sha256": "e2243cc977c7b9df14bba8164824e12717dc2eb64de3712fd57c507e3a584e2f", "bytes": 993280},
+    {"file": "gpu_logits_pos1.bin", "sha256": "d24a1a81ce51539da107239b994e214571c9b9d60e8c349da0edd86030cda798", "bytes": 993280}
+  ],
+  "comparison": {
+    "gpu0_vs_cpu0": {"cosine": 0.9984229172, "max_abs": 1.071729183, "rms": 0.164838588, "n": 248320},
+    "gpu1_vs_cpu1": {"cosine": 0.9000066713, "max_abs": 6.841912091, "rms": 1.299005046, "n": 248320},
+    "topk_comparison": null
+  },
+  "artifact_count": 4,
+  "evidence_complete": 1,
+  "series": 1
+}

@@ -1,0 +1,46 @@
+#version 450
+// V04: selective recurrent scan (Nemotron-H Mamba-2). One thread per (head,channel).
+//   dt   = softplus(dt_raw + dt_bias)
+//   a    = exp(dt * A)                      (A negative)
+//   S'   = a*S + (dt * B_g) * X             (state update, in place)
+//   Y    = sum_n C_g[n]*S'[n] + D*X
+// State layout matches OpSsmScan: s[((h*headDim+p)*N)+n]; B/C: [g*N+n].
+// Geometry (D,N,heads,headDim,groups) is pushed; no hardcoded dims.
+layout(local_size_x = 256) in;
+
+layout(set = 0, binding = 0) buffer       S   { float s[];   };  // state (rd/wr)
+layout(set = 0, binding = 1) readonly  buffer X   { float x[];   };  // D
+layout(set = 0, binding = 2) readonly  buffer B   { float b[];   };  // groups*N
+layout(set = 0, binding = 3) readonly  buffer C   { float c[];   };  // groups*N
+layout(set = 0, binding = 4) readonly  buffer DT  { float dt[];  };  // heads raw
+layout(set = 0, binding = 5) readonly  buffer DTB { float dtb[]; };  // heads bias
+layout(set = 0, binding = 6) readonly  buffer A   { float a[];   };  // heads
+layout(set = 0, binding = 7) readonly  buffer D   { float d[];   };  // heads
+layout(set = 0, binding = 8) writeonly buffer Y   { float y[];   };  // D
+
+layout(push_constant) uniform Push {
+    uint D; uint N; uint heads; uint headDim; uint groups;
+} pc;
+
+void main() {
+    const uint idx = gl_GlobalInvocationID.x;
+    if (idx >= pc.heads * pc.headDim) return;
+    const uint h = idx / pc.headDim;
+    const uint g = h / (pc.heads / pc.groups);
+
+    const float dtv = dt[h] + dtb[h];
+    const float dth = dtv > 20.0 ? dtv : log(1.0 + exp(dtv));
+    const float e = dth * a[h];
+    const float dA = e < -80.0 ? 0.0 : exp(e);
+    const float xv = x[idx];
+
+    const uint base = idx * pc.N;
+    const uint gb = g * pc.N;
+    float acc = 0.0;
+    for (uint n = 0u; n < pc.N; ++n) {
+        const float sn = s[base + n] * dA + (dth * b[gb + n]) * xv;
+        s[base + n] = sn;
+        acc += sn * c[gb + n];
+    }
+    y[idx] = acc + xv * d[h];
+}

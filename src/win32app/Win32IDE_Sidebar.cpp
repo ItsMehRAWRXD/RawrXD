@@ -1,3 +1,108 @@
+// Win32IDE_Sidebar.cpp — File Explorer SysTreeView product path (C29)
+#include "Win32IDE.h"
+#include "Win32IDE_CommandIDs.h"
+#include <commctrl.h>
+#include <string>
+#include <vector>
+
+namespace {
+WNDPROC g_sidebarPrevProc = nullptr;
+
+LRESULT CALLBACK SidebarForwardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    // STATIC parents swallow child BN_CLICKED; forward to the IDE main window.
+    if (msg == WM_COMMAND) {
+        HWND main = GetParent(hwnd);
+        if (main) {
+            return SendMessageW(main, WM_COMMAND, wParam, lParam);
+        }
+    }
+    if (g_sidebarPrevProc) {
+        return CallWindowProcW(g_sidebarPrevProc, hwnd, msg, wParam, lParam);
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+void InsertTreeRoot(HWND tree, const std::string& path) {
+    if (!tree || path.empty()) return;
+    wchar_t text[MAX_PATH] = {};
+    MultiByteToWideChar(CP_ACP, 0, path.c_str(), -1, text, MAX_PATH);
+    TVINSERTSTRUCTW tvis = {};
+    tvis.hParent = TVI_ROOT;
+    tvis.hInsertAfter = TVI_LAST;
+    tvis.item.mask = TVIF_TEXT;
+    tvis.item.pszText = text;
+    (void)SendMessageW(tree, TVM_INSERTITEMW, 0, (LPARAM)&tvis);
+}
+}  // namespace
+
+void Win32IDE::createFileExplorer() {
+    if (m_hwndSidebar && m_hwndFileTree && IsWindow(m_hwndFileTree)) return;
+
+    INITCOMMONCONTROLSEX icc = { sizeof(icc), ICC_TREEVIEW_CLASSES };
+    InitCommonControlsEx(&icc);
+
+    const int w = m_sidebarWidth > 0 ? m_sidebarWidth : 250;
+    if (!m_hwndSidebar) {
+        m_hwndSidebar = CreateWindowExW(
+            0, L"STATIC", L"File Explorer",
+            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+            0, 30, w, 500, m_hwndMain, nullptr, m_hInstance, nullptr);
+        if (m_hwndSidebar && !g_sidebarPrevProc) {
+            g_sidebarPrevProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
+                m_hwndSidebar, GWLP_WNDPROC,
+                reinterpret_cast<LONG_PTR>(SidebarForwardProc)));
+        }
+    }
+    if (!m_hwndSidebar) return;
+
+    if (!m_hwndFileExplorer) {
+        m_hwndFileExplorer = CreateWindowExW(
+            0, L"STATIC", L"File Explorer",
+            WS_CHILD | WS_VISIBLE | SS_LEFT,
+            4, 2, w - 8, 18, m_hwndSidebar,
+            (HMENU)(UINT_PTR)IDC_FILE_EXPLORER, m_hInstance, nullptr);
+    }
+
+    if (!m_hwndFileTree) {
+        m_hwndFileTree = CreateWindowExW(
+            WS_EX_CLIENTEDGE, WC_TREEVIEWW, L"",
+            WS_CHILD | WS_VISIBLE | WS_BORDER | TVS_HASLINES |
+                TVS_LINESATROOT | TVS_HASBUTTONS | TVS_SHOWSELALWAYS,
+            4, 22, w - 8, 470, m_hwndSidebar,
+            (HMENU)(UINT_PTR)IDC_FILE_TREE, m_hInstance, nullptr);
+        if (m_hwndFileTree) {
+            SendMessageW(m_hwndFileTree, WM_SETFONT,
+                         (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
+        }
+    }
+
+    refreshFileExplorer();
+}
+
+void Win32IDE::refreshFileExplorer() {
+    if (!m_hwndFileTree || !IsWindow(m_hwndFileTree)) return;
+    SendMessageW(m_hwndFileTree, TVM_DELETEITEM, 0, (LPARAM)TVI_ROOT);
+
+    std::vector<std::string> roots = listWorkspaceRoots();
+    if (!m_currentExplorerPath.empty()) roots.push_back(m_currentExplorerPath);
+    char cwd[MAX_PATH] = {};
+    if (GetCurrentDirectoryA(MAX_PATH, cwd) > 0) roots.emplace_back(cwd);
+    // Prefer explicit workspace / cwd only — avoid hard-forcing a mono-repo root
+    // that makes project search hang during product UIA.
+
+    std::vector<std::string> uniq;
+    for (const auto& r : roots) {
+        bool seen = false;
+        for (const auto& u : uniq) {
+            if (_stricmp(u.c_str(), r.c_str()) == 0) { seen = true; break; }
+        }
+        if (!seen && !r.empty()) uniq.push_back(r);
+    }
+    for (const auto& r : uniq) InsertTreeRoot(m_hwndFileTree, r);
+}
+
+
+// ============================================================================// RECOVERED: full VS Code-style sidebar subsystem (5 views) from the// RawrXD-ModelLoader transplant snapshot (S03 functional recovery). Additive:// the canonical C29 explorer above is preserved unchanged.// ============================================================================//
 // Win32IDE_Sidebar.cpp - Primary Sidebar Implementation
 // Implements VS Code-style Activity Bar and Sidebar with 5 views:
 // Explorer, Search, Source Control, Run & Debug, Extensions
@@ -9,6 +114,8 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <commdlg.h>
+#include <shellapi.h>
 
 // Define GET_X_LPARAM and GET_Y_LPARAM if not available
 #ifndef GET_X_LPARAM
@@ -58,12 +165,12 @@ constexpr int IDC_SCM_COMMIT = 6033;
 constexpr int IDC_SCM_SYNC = 6034;
 constexpr int IDC_SCM_MESSAGE = 6035;
 
-constexpr int IDC_DEBUG_CONFIGS = 6040;
-constexpr int IDC_DEBUG_START = 6041;
-constexpr int IDC_DEBUG_STOP = 6042;
-constexpr int IDC_DEBUG_VARIABLES = 6043;
-constexpr int IDC_DEBUG_CALLSTACK = 6044;
-constexpr int IDC_DEBUG_CONSOLE = 6045;
+constexpr int IDC_SB_DEBUG_CONFIGS = 6040;
+constexpr int IDC_SB_DEBUG_START = 6041;
+constexpr int IDC_SB_DEBUG_STOP = 6042;
+constexpr int IDC_SB_DEBUG_VARIABLES = 6043;
+constexpr int IDC_SB_DEBUG_CALLSTACK = 6044;
+constexpr int IDC_SB_DEBUG_CONSOLE = 6045;
 
 constexpr int IDC_EXT_SEARCH = 6050;
 constexpr int IDC_EXT_LIST = 6051;
@@ -151,41 +258,6 @@ LRESULT CALLBACK Win32IDE::ActivityBarProc(HWND hwnd, UINT uMsg, WPARAM wParam, 
 // Primary Sidebar Container
 // ============================================================================
 
-void Win32IDE::createPrimarySidebar(HWND hwndParent)
-{
-    m_hwndSidebar = CreateWindowExA(
-        0, "STATIC", "Sidebar",
-        WS_CHILD | WS_VISIBLE | WS_BORDER,
-        ACTIVITY_BAR_WIDTH, 0, SIDEBAR_DEFAULT_WIDTH, 600,
-        hwndParent, nullptr, m_hInstance, nullptr
-    );
-
-    m_hwndSidebarContent = CreateWindowExA(
-        0, "STATIC", "",
-        WS_CHILD | WS_VISIBLE,
-        0, 0, SIDEBAR_DEFAULT_WIDTH, 600,
-        m_hwndSidebar, nullptr, m_hInstance, nullptr
-    );
-
-    SetWindowLongPtrA(m_hwndSidebar, GWLP_USERDATA, (LONG_PTR)this);
-    SetWindowLongPtrA(m_hwndSidebar, GWLP_WNDPROC, (LONG_PTR)SidebarProc);
-
-    m_sidebarVisible = true;
-    m_sidebarWidth = SIDEBAR_DEFAULT_WIDTH;
-    m_currentSidebarView = SidebarView::None;
-
-    // Create all views (hidden initially)
-    createExplorerView(m_hwndSidebarContent);
-    createSearchView(m_hwndSidebarContent);
-    createSourceControlView(m_hwndSidebarContent);
-    createRunDebugView(m_hwndSidebarContent);
-    createExtensionsView(m_hwndSidebarContent);
-
-    // Default to Explorer view
-    setSidebarView(SidebarView::Explorer);
-
-    appendToOutput("Primary Sidebar initialized\n", "Output", OutputSeverity::Info);
-}
 
 LRESULT CALLBACK Win32IDE::SidebarProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
@@ -220,84 +292,7 @@ LRESULT CALLBACK Win32IDE::SidebarProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
     return DefWindowProcA(hwnd, uMsg, wParam, lParam);
 }
 
-void Win32IDE::toggleSidebar()
-{
-    m_sidebarVisible = !m_sidebarVisible;
-    ShowWindow(m_hwndSidebar, m_sidebarVisible ? SW_SHOW : SW_HIDE);
-    
-    // Trigger layout recalculation
-    RECT rc;
-    GetClientRect(m_hwndMain, &rc);
-    onSize(rc.right, rc.bottom);
-    
-    appendToOutput(m_sidebarVisible ? "Sidebar shown (Ctrl+B)\n" : "Sidebar hidden (Ctrl+B)\n", 
-                   "Output", OutputSeverity::Info);
-}
 
-void Win32IDE::setSidebarView(SidebarView view)
-{
-    if (m_currentSidebarView == view) return;
-
-    // Hide all views
-    ShowWindow(m_hwndExplorerTree, SW_HIDE);
-    ShowWindow(m_hwndExplorerToolbar, SW_HIDE);
-    ShowWindow(m_hwndSearchInput, SW_HIDE);
-    ShowWindow(m_hwndSearchResults, SW_HIDE);
-    ShowWindow(m_hwndSearchOptions, SW_HIDE);
-    ShowWindow(m_hwndSCMFileList, SW_HIDE);
-    ShowWindow(m_hwndSCMToolbar, SW_HIDE);
-    ShowWindow(m_hwndSCMMessageBox, SW_HIDE);
-    ShowWindow(m_hwndDebugConfigs, SW_HIDE);
-    ShowWindow(m_hwndDebugToolbar, SW_HIDE);
-    ShowWindow(m_hwndExtensionsList, SW_HIDE);
-    ShowWindow(m_hwndExtensionSearch, SW_HIDE);
-
-    m_currentSidebarView = view;
-
-    // Show selected view
-    switch (view) {
-    case SidebarView::Explorer:
-        ShowWindow(m_hwndExplorerTree, SW_SHOW);
-        ShowWindow(m_hwndExplorerToolbar, SW_SHOW);
-        refreshFileTree();
-        appendToOutput("Explorer view activated\n", "Output", OutputSeverity::Info);
-        break;
-
-    case SidebarView::Search:
-        ShowWindow(m_hwndSearchInput, SW_SHOW);
-        ShowWindow(m_hwndSearchResults, SW_SHOW);
-        ShowWindow(m_hwndSearchOptions, SW_SHOW);
-        SetFocus(m_hwndSearchInput);
-        appendToOutput("Search view activated\n", "Output", OutputSeverity::Info);
-        break;
-
-    case SidebarView::SourceControl:
-        ShowWindow(m_hwndSCMFileList, SW_SHOW);
-        ShowWindow(m_hwndSCMToolbar, SW_SHOW);
-        ShowWindow(m_hwndSCMMessageBox, SW_SHOW);
-        refreshSourceControlView();
-        appendToOutput("Source Control view activated\n", "Output", OutputSeverity::Info);
-        break;
-
-    case SidebarView::RunDebug:
-        ShowWindow(m_hwndDebugConfigs, SW_SHOW);
-        ShowWindow(m_hwndDebugToolbar, SW_SHOW);
-        appendToOutput("Run and Debug view activated\n", "Output", OutputSeverity::Info);
-        break;
-
-    case SidebarView::Extensions:
-        ShowWindow(m_hwndExtensionsList, SW_SHOW);
-        ShowWindow(m_hwndExtensionSearch, SW_SHOW);
-        loadInstalledExtensions();
-        appendToOutput("Extensions view activated\n", "Output", OutputSeverity::Info);
-        break;
-
-    default:
-        break;
-    }
-
-    updateSidebarContent();
-}
 
 void Win32IDE::updateSidebarContent()
 {
@@ -414,80 +409,6 @@ void Win32IDE::createExplorerView(HWND hwndParent)
     appendToOutput("Explorer view created with file tree at: " + m_explorerRootPath + "\n", "Output", OutputSeverity::Info);
 }
 
-void Win32IDE::refreshFileTree()
-{
-    appendToOutput("refreshFileTree() called\n", "Output", OutputSeverity::Debug);
-    if (!m_hwndExplorerTree) {
-        appendToOutput("Cannot refresh file tree - m_hwndExplorerTree is null\n", "Output", OutputSeverity::Warning);
-        return;
-    }
-
-    TreeView_DeleteAllItems(m_hwndExplorerTree);
-
-    // Add root folder
-    TVINSERTSTRUCTA tvis = {};
-    tvis.hParent = TVI_ROOT;
-    tvis.hInsertAfter = TVI_LAST;
-    tvis.item.mask = TVIF_TEXT | TVIF_PARAM;
-    
-    // Use static buffer for root text
-    static char rootText[] = "Workspace";
-    tvis.item.pszText = rootText;
-    tvis.item.lParam = 0;
-
-    HTREEITEM hRoot = TreeView_InsertItem(m_hwndExplorerTree, &tvis);
-    if (!hRoot) {
-        appendToOutput("Failed to create tree root\n", "Output", OutputSeverity::Error);
-        return;
-    }
-
-    // Enumerate files and folders with error handling
-    try {
-        if (!fs::exists(m_explorerRootPath)) {
-            appendToOutput("Explorer root path does not exist: " + m_explorerRootPath + "\n", 
-                           "Output", OutputSeverity::Warning);
-            return;
-        }
-        
-        appendToOutput("Enumerating directory: " + m_explorerRootPath + "\n", "Output", OutputSeverity::Debug);
-
-        for (const auto& entry : fs::directory_iterator(m_explorerRootPath)) {
-            try {
-                std::string name = entry.path().filename().string();
-                
-                // Allocate on heap to avoid scope issues
-                char* nameBuffer = new char[name.size() + 1];
-                strcpy_s(nameBuffer, name.size() + 1, name.c_str());
-                
-                tvis.hParent = hRoot;
-                tvis.item.pszText = nameBuffer;
-                tvis.item.lParam = entry.is_directory() ? 1 : 0;
-                
-                HTREEITEM hItem = TreeView_InsertItem(m_hwndExplorerTree, &tvis);
-                
-                // Store path mapping
-                if (hItem) {
-                    m_treeItemPaths[hItem] = entry.path().string();
-                }
-                
-                // Clean up buffer after insertion
-                delete[] nameBuffer;
-            }
-            catch (const std::exception& e) {
-                // Skip problematic entries
-                continue;
-            }
-        }
-        
-        appendToOutput("File tree refreshed successfully\n", "Output", OutputSeverity::Info);
-    }
-    catch (const std::exception& e) {
-        appendToOutput("Error refreshing file tree: " + std::string(e.what()) + "\n", 
-                       "Output", OutputSeverity::Error);
-    }
-
-    TreeView_Expand(m_hwndExplorerTree, hRoot, TVE_EXPAND);
-}
 
 void Win32IDE::expandFolder(const std::string& path)
 {
@@ -507,93 +428,17 @@ void Win32IDE::collapseAllFolders()
 
 void Win32IDE::newFileInExplorer()
 {
-    qInfo() << "[Win32IDE] DEBUG: Starting new file creation from Explorer";
-    
-    try {
-        // Production implementation with proper error handling
-        bool success = newFile();
-        
-        if (success) {
-            qInfo() << "[Win32IDE] INFO: New file created successfully from Explorer";
-            
-            // Log metrics
-            qDebug() << "[Win32IDE] METRIC: new_file_created=1";
-            qDebug() << "[Win32IDE] METRIC: source=explorer";
-        } else {
-            qWarning() << "[Win32IDE] ERROR: Failed to create new file from Explorer";
-            
-            // Show user-friendly error message
-            MessageBoxA(m_hwndMain, 
-                       "Failed to create new file. Please check permissions and try again.", 
-                       "File Creation Error", 
-                       MB_ICONERROR | MB_OK);
-        }
-    } catch (const std::exception& e) {
-        qCritical() << "[Win32IDE] CRITICAL: Exception during new file creation:" << e.what();
-        
-        MessageBoxA(m_hwndMain, 
-                   "An unexpected error occurred while creating the file.", 
-                   "System Error", 
-                   MB_ICONERROR | MB_OK);
-    }
+    // Simple implementation - create new untitled file
+    newFile();
+    appendToOutput("New file created from Explorer\n", "Output", OutputSeverity::Info);
 }
 
 void Win32IDE::newFolderInExplorer()
 {
-    qInfo() << "[Win32IDE] DEBUG: Starting new folder creation from Explorer";
+    char folderName[256] = "";
     
-    char folderName[256] = "NewFolder";
-    
-    // Production-ready input dialog with validation
-    INPUTBOXPARAMS params = {};
-    params.caption = "Create New Folder";
-    params.prompt = "Enter folder name:";
-    params.defaultText = folderName;
-    params.maxLength = sizeof(folderName) - 1;
-    
-    if (ShowInputBox(m_hwndMain, &params, folderName)) {
-        try {
-            std::string fullPath = m_explorerRootPath + "\\" + folderName;
-            
-            // Validate folder name
-            if (strlen(folderName) == 0) {
-                qWarning() << "[Win32IDE] ERROR: Empty folder name provided";
-                MessageBoxA(m_hwndMain, "Folder name cannot be empty.", "Invalid Input", MB_ICONWARNING);
-                return;
-            }
-            
-            // Check if folder already exists
-            if (fs::exists(fullPath)) {
-                qWarning() << "[Win32IDE] ERROR: Folder already exists:" << fullPath.c_str();
-                MessageBoxA(m_hwndMain, "A folder with this name already exists.", "Folder Exists", MB_ICONWARNING);
-                return;
-            }
-            
-            // Create the folder
-            if (fs::create_directory(fullPath)) {
-                qInfo() << "[Win32IDE] INFO: New folder created:" << fullPath.c_str();
-                
-                // Refresh file tree to show new folder
-                refreshFileTree();
-                
-                // Log metrics
-                qDebug() << "[Win32IDE] METRIC: new_folder_created=1";
-                qDebug() << "[Win32IDE] METRIC: folder_name=" << folderName;
-                qDebug() << "[Win32IDE] METRIC: full_path=" << fullPath.c_str();
-                
-                appendToOutput("New folder created: " + fullPath + "\n", "Explorer", OutputSeverity::Success);
-            } else {
-                qError() << "[Win32IDE] ERROR: Failed to create folder:" << fullPath.c_str();
-                MessageBoxA(m_hwndMain, "Failed to create folder. Check permissions.", "Creation Failed", MB_ICONERROR);
-            }
-        } catch (const std::exception& e) {
-            qCritical() << "[Win32IDE] CRITICAL: Exception during folder creation:" << e.what();
-            MessageBoxA(m_hwndMain, "An error occurred while creating the folder.", "System Error", MB_ICONERROR);
-        }
-    } else {
-        qInfo() << "[Win32IDE] INFO: Folder creation cancelled by user";
-    }
-}
+    // Simple input dialog (in production, use proper dialog)
+    if (MessageBoxA(m_hwndMain, "Create new folder in workspace?", "New Folder", 
                     MB_OKCANCEL | MB_ICONQUESTION) == IDOK) {
         std::string newPath = m_explorerRootPath + "\\NewFolder";
         try {
@@ -608,70 +453,7 @@ void Win32IDE::newFolderInExplorer()
     }
 }
 
-void Win32IDE::deleteItemInExplorer()
-{
-    HTREEITEM hSelected = TreeView_GetSelection(m_hwndExplorerTree);
-    if (!hSelected) return;
 
-    TVITEMA item = {};
-    char text[MAX_PATH] = {};
-    item.hItem = hSelected;
-    item.mask = TVIF_PARAM | TVIF_TEXT;
-    item.pszText = text;
-    item.cchTextMax = MAX_PATH;
-    if (!TreeView_GetItem(m_hwndExplorerTree, &item)) return;
-
-    std::string fullPath = getTreeItemPath(hSelected);
-    if (fullPath.empty()) return;
-
-    std::string prompt = "Delete '" + fullPath + "'? This action cannot be undone.";
-    if (MessageBoxA(m_hwndMain, prompt.c_str(), "Confirm Delete", MB_YESNO | MB_ICONWARNING) == IDYES) {
-        try {
-            if (std::filesystem::is_directory(fullPath)) {
-                std::filesystem::remove_all(fullPath);
-            } else {
-                std::filesystem::remove(fullPath);
-            }
-            refreshFileTree();
-            appendToOutput("Deleted: " + fullPath + "\n", "Output", OutputSeverity::Info);
-        }
-        catch (const std::exception& e) {
-            appendToOutput(std::string("Error deleting: ") + e.what() + "\n", "Output", OutputSeverity::Error);
-        }
-    }
-}
-
-void Win32IDE::renameItemInExplorer()
-{
-    HTREEITEM hSelected = TreeView_GetSelection(m_hwndExplorerTree);
-    if (!hSelected) return;
-
-    std::string oldPath = getTreeItemPath(hSelected);
-    if (oldPath.empty()) return;
-
-    // Use GetSaveFileName to prompt for new name
-    char buffer[MAX_PATH] = {};
-    strcpy_s(buffer, oldPath.c_str());
-
-    OPENFILENAMEA ofn = {};
-    ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = m_hwndMain;
-    ofn.lpstrFile = buffer;
-    ofn.nMaxFile = MAX_PATH;
-    ofn.lpstrFilter = "All Files\0*.*\0";
-    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    if (GetSaveFileNameA(&ofn)) {
-        std::string newPath = buffer;
-        try {
-            std::filesystem::rename(oldPath, newPath);
-            refreshFileTree();
-            appendToOutput("Renamed: " + oldPath + " -> " + newPath + "\n", "Output", OutputSeverity::Info);
-        }
-        catch (const std::exception& e) {
-            appendToOutput(std::string("Error renaming: ") + e.what() + "\n", "Output", OutputSeverity::Error);
-        }
-    }
-}
 
 void Win32IDE::revealInExplorer(const std::string& filePath)
 {
@@ -1006,45 +788,13 @@ void Win32IDE::createSourceControlView(HWND hwndParent)
     appendToOutput("Source Control view created with Git integration\n", "Output", OutputSeverity::Info);
 }
 
-void Win32IDE::refreshSourceControlView()
-{
-    if (!m_hwndSCMFileList) return;
-
-    ListView_DeleteAllItems(m_hwndSCMFileList);
-
-    // Get changed files from Git
-    std::vector<GitFile> files = getGitChangedFiles();
-
-    LVITEMA item = {};
-    item.mask = LVIF_TEXT;
-
-    for (size_t i = 0; i < files.size(); i++) {
-        item.iItem = (int)i;
-        item.iSubItem = 0;
-        
-        char status[3] = { files[i].status, 0, 0 };
-        item.pszText = status;
-        ListView_InsertItem(m_hwndSCMFileList, &item);
-
-        item.iSubItem = 1;
-        item.pszText = (LPSTR)files[i].path.c_str();
-        ListView_SetItem(m_hwndSCMFileList, &item);
-    }
-
-    appendToOutput("Source Control refreshed: " + std::to_string(files.size()) + " changes\n",
-                   "Output", OutputSeverity::Info);
-}
 
 void Win32IDE::stageSelectedFiles()
 {
     int idx = ListView_GetNextItem(m_hwndSCMFileList, -1, LVNI_SELECTED);
     if (idx >= 0) {
         char file[260];
-        LVITEMA lvi = { 0 };
-        lvi.iSubItem = 1;
-        lvi.pszText = file;
-        lvi.cchTextMax = 260;
-        SendMessage(m_hwndSCMFileList, LVM_GETITEMTEXTA, idx, (LPARAM)&lvi);
+        ListView_GetItemText(m_hwndSCMFileList, idx, 1, file, 260);
         gitStageFile(file);
         refreshSourceControlView();
     }
@@ -1055,26 +805,12 @@ void Win32IDE::unstageSelectedFiles()
     int idx = ListView_GetNextItem(m_hwndSCMFileList, -1, LVNI_SELECTED);
     if (idx >= 0) {
         char file[260];
-        LVITEMA lvi = { 0 };
-        lvi.iSubItem = 1;
-        lvi.pszText = file;
-        lvi.cchTextMax = 260;
-        SendMessage(m_hwndSCMFileList, LVM_GETITEMTEXTA, idx, (LPARAM)&lvi);
+        ListView_GetItemText(m_hwndSCMFileList, idx, 1, file, 260);
         gitUnstageFile(file);
         refreshSourceControlView();
     }
 }
 
-void Win32IDE::discardChanges()
-{
-    if (MessageBoxA(m_hwndMain, "Discard all changes? This cannot be undone.", 
-                    "Confirm", MB_YESNO | MB_ICONWARNING) == IDYES) {
-        std::string output;
-        executeGitCommand("git reset --hard HEAD", output);
-        refreshSourceControlView();
-        appendToOutput("Changes discarded\n", "Output", OutputSeverity::Warning);
-    }
-}
 
 void Win32IDE::commitChangesFromSidebar()
 {
@@ -1125,16 +861,16 @@ void Win32IDE::createRunDebugView(HWND hwndParent)
     );
 
     CreateWindowExA(0, "BUTTON", "Start", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-                    5, 5, 50, 25, m_hwndDebugToolbar, (HMENU)IDC_DEBUG_START, m_hInstance, nullptr);
+                    5, 5, 50, 25, m_hwndDebugToolbar, (HMENU)IDC_SB_DEBUG_START, m_hInstance, nullptr);
     CreateWindowExA(0, "BUTTON", "Stop", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-                    60, 5, 50, 25, m_hwndDebugToolbar, (HMENU)IDC_DEBUG_STOP, m_hInstance, nullptr);
+                    60, 5, 50, 25, m_hwndDebugToolbar, (HMENU)IDC_SB_DEBUG_STOP, m_hInstance, nullptr);
 
     // Configuration dropdown
     m_hwndDebugConfigs = CreateWindowExA(
         0, "COMBOBOX", "",
         WS_CHILD | CBS_DROPDOWNLIST | WS_VSCROLL,
         5, 40, SIDEBAR_DEFAULT_WIDTH - 10, 100,
-        hwndParent, (HMENU)IDC_DEBUG_CONFIGS, m_hInstance, nullptr
+        hwndParent, (HMENU)IDC_SB_DEBUG_CONFIGS, m_hInstance, nullptr
     );
 
     SendMessageA(m_hwndDebugConfigs, CB_ADDSTRING, 0, (LPARAM)"PowerShell Script");
@@ -1149,7 +885,7 @@ void Win32IDE::createRunDebugView(HWND hwndParent)
         WS_EX_CLIENTEDGE, WC_LISTVIEWA, "",
         WS_CHILD | LVS_REPORT | WS_VSCROLL,
         5, 145, SIDEBAR_DEFAULT_WIDTH - 10, 450,
-        hwndParent, (HMENU)IDC_DEBUG_VARIABLES, m_hInstance, nullptr
+        hwndParent, (HMENU)IDC_SB_DEBUG_VARIABLES, m_hInstance, nullptr
     );
 
     LVCOLUMNA col = {};
@@ -1167,80 +903,16 @@ void Win32IDE::createRunDebugView(HWND hwndParent)
     appendToOutput("Run and Debug view created\n", "Output", OutputSeverity::Info);
 }
 
-void Win32IDE::createLaunchConfiguration()
-{
-    appendToOutput("Creating launch configuration...\n", "Output", OutputSeverity::Info);
-    // Placeholder - would create launch.json equivalent
-}
 
-void Win32IDE::startDebugging()
-{
-    m_debuggingActive = true;
-    appendToOutput("Debugging started\n", "Output", OutputSeverity::Info);
-    updateDebugVariables();
-}
 
-void Win32IDE::stopDebugging()
-{
-    m_debuggingActive = false;
-    ListView_DeleteAllItems(m_hwndDebugVariables);
-    appendToOutput("Debugging stopped\n", "Output", OutputSeverity::Info);
-}
 
 // setBreakpoint and removeBreakpoint are implemented in Win32IDE_Debugger.cpp
 
-void Win32IDE::stepOver()
-{
-    appendToOutput("Step Over\n", "Output", OutputSeverity::Info);
-}
 
-void Win32IDE::stepInto()
-{
-    appendToOutput("Step Into\n", "Output", OutputSeverity::Info);
-}
 
-void Win32IDE::stepOut()
-{
-    appendToOutput("Step Out\n", "Output", OutputSeverity::Info);
-}
 
-void Win32IDE::continueExecution()
-{
-    appendToOutput("Continue Execution\n", "Output", OutputSeverity::Info);
-}
 
-void Win32IDE::showDebugConsole()
-{
-    appendToOutput("Debug Console shown\n", "Output", OutputSeverity::Info);
-}
 
-void Win32IDE::updateDebugVariables()
-{
-    if (!m_debuggingActive || !m_hwndDebugVariables) return;
-
-    // Placeholder - would query actual debugger variables
-    ListView_DeleteAllItems(m_hwndDebugVariables);
-
-    const struct { const char* name; const char* value; } vars[] = {
-        {"$PSVersionTable", "7.4.6"},
-        {"$PWD", "C:\\Users\\HiH8e"},
-        {"$ErrorCount", "0"}
-    };
-
-    LVITEMA item = {};
-    item.mask = LVIF_TEXT;
-
-    for (int i = 0; i < 3; i++) {
-        item.iItem = i;
-        item.iSubItem = 0;
-        item.pszText = (LPSTR)vars[i].name;
-        ListView_InsertItem(m_hwndDebugVariables, &item);
-
-        item.iSubItem = 1;
-        item.pszText = (LPSTR)vars[i].value;
-        ListView_SetItem(m_hwndDebugVariables, &item);
-    }
-}
 
 // ============================================================================
 // Extensions View Implementation
@@ -1547,15 +1219,8 @@ void Win32IDE::updateTimelineView()
         lvi.pszText = (LPSTR)entry.date.c_str();
         ListView_InsertItem(m_hwndTimelineList, &lvi);
         
-        // Use SendMessage directly for setting item text
-        LVITEMA lviSet = { 0 };
-        lviSet.iSubItem = 1;
-        lviSet.pszText = (LPSTR)entry.author.c_str();
-        SendMessage(m_hwndTimelineList, LVM_SETITEMTEXTA, (int)i, (LPARAM)&lviSet);
-        
-        lviSet.iSubItem = 2;
-        lviSet.pszText = (LPSTR)entry.message.c_str();
-        SendMessage(m_hwndTimelineList, LVM_SETITEMTEXTA, (int)i, (LPARAM)&lviSet);
+        ListView_SetItemText(m_hwndTimelineList, (int)i, 1, (LPSTR)entry.author.c_str());
+        ListView_SetItemText(m_hwndTimelineList, (int)i, 2, (LPSTR)entry.message.c_str());
     }
 }
 

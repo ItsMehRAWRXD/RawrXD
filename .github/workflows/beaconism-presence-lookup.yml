@@ -1,0 +1,19 @@
+name: Beaconism presence lookup bounds
+on:
+  pull_request:
+    paths:
+      - src/deep2/BeaconismResidency.h
+      - tests/closure_wave/beaconism_presence_lookup.cpp
+      - .github/workflows/beaconism-presence-lookup.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  presence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile real Beaconism header with sanitizers
+        run: c++ -std=c++17 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer -I. tests/closure_wave/beaconism_presence_lookup.cpp -o beaconism_presence_lookup
+      - name: Run lookup, quarantine and generation tests
+        run: ./beaconism_presence_lookup

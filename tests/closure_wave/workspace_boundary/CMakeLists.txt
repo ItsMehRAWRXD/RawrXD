@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(workspace_path_policy_regression LANGUAGES CXX)
+enable_testing()
+add_executable(workspace_path_policy_regression ../workspace_path_policy_regression.cpp)
+target_compile_features(workspace_path_policy_regression PRIVATE cxx_std_17)
+target_include_directories(workspace_path_policy_regression PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../../../src)
+add_test(NAME workspace_path_policy_regression COMMAND workspace_path_policy_regression)

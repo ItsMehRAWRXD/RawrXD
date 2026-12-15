@@ -1,25 +1,41 @@
-# HexMag Production-Lock CI Workflow
+# HexMag CI Workflow
 
-Commit `71fccdb` enabled the Windows runner pipeline that guards both the Win32 IDE build and the HexMag swarm endpoints.
+`.github/workflows/ci.yml` ("HexMag Swarm & IDE Build Test") is the single canonical
+HexMag workflow. `main.yml` was an exact duplicate (same name, same jobs, a subset of
+the triggers) and was removed.
 
-## Trigger Matrix
-- Pushes to `main` or `dev`
-- Pull requests targeting any branch
+## Triggers
+- Push to `main`, `dev`, `feature/**`, `feat/**`, `bugfix/**`, `hotfix/**`
+- Every pull request, and manual `workflow_dispatch`
+- `permissions: contents: read`; superseded PR runs are cancelled (a cancelled run is not a failure).
 
-## Step Breakdown
-1. Checkout Code — pulls the repository onto the clean Windows host.
-2. Add MSBuild — loads the Visual Studio toolchain required by the IDE build.
-3. Build Win32 IDE — runs `scripts/build.ps1 -Config Release -A x64` to compile the Win32 window.
-4. Set up Python 3.11 — prepares the interpreter for the swarm tests.
-5. Install Python dependencies — runs `pip install -r services/requirements.txt` from the `services` folder.
-6. Start HexMag Test Swarm — launches `hexmag/hexmag_engine.py --port 8001`, polling the `/health` route until it returns HTTP 200.
-7. Smoke-test /ask and /agent — executes `python test_smoke.py`, which must print `ALL HEXMAG SMOKE TESTS PASSED`.
-8. Kill test swarm — `taskkill /F /IM python.exe` in an `always()` block to clean up background processes.
+## Jobs (independent; neither waits for the other)
+### `build-and-test` - native IDE build
+Checkout, MSBuild, NASM, clean build folder, `scripts/build.ps1 -Config Release -A x64 ...`.
+This is the product build; its result says nothing about the swarm.
 
-## Log Cues to Watch
-- `HexMag service is ready.` confirms the health probe succeeded.
-- `ALL HEXMAG SMOKE TESTS PASSED` marks endpoint validation success.
-- Any MSBuild errors or `HexMag service failed to start` will surface the failing step immediately.
+### `hexmag-swarm` - Python swarm, CPU only, 20 min fail-closed job timeout
+1. `python -m unittest discover -s tests -t .` in `services/hexmag`: workers, registry,
+   per-request answer correlation, no-bot / no-answer errors, bot failure and hung-bot
+   propagation, back-pressure, cancellation, stop/drain, in-process server shutdown,
+   interrupt of the real engine process, and a 10,000-request multi-worker run.
+2. `test_codegen_direct.py small|large`: codegen bot through the engine, no HTTP.
+3. `cert_sustained.py`: 3,000 requests at 32-way concurrency against the real server
+   and bot. Fails on any dropped or cross-wired response, any wrong status, a server
+   counter that disagrees with the client, p99 latency above 10 s, a load phase above
+   240 s, or an engine that does not exit on interrupt. Writes `hexmag_cert_receipt.json`.
+4. `test_smoke.py` against `hexmag_engine.py --port 8001`: bounded 120 s readiness wait on
+   `/health` (200 only with all workers alive), `/ask`, an unanswerable question must be
+   HTTP 422, `/agent` must emit `goal.satisfied`; `taskkill /T /F` cleanup.
+5. Engine stdout/stderr (`hexmag.stdout.log`, `hexmag.stderr.log`) and the certification
+   receipt are uploaded as the `hexmag-engine-logs` artifact (always).
 
-## Green Check Meaning
-A successful run verifies the Release/x64 IDE binary builds, the HexMag swarm boots on `localhost:8001`, and both `/ask` and `/agent` satisfy their smoke-test criteria. A failed run pinpoints regressions in the build pipeline, service boot, or agent goal satisfaction.
+## Native regression (separate workflow)
+`.github/workflows/hexmag-native-regression.yml` builds and runs
+`tests/delegation_manager_regression.cpp` and `tests/hexmag_subtask_scheduler_regression.cpp`
+with g++ and clang++, under ThreadSanitizer and AddressSanitizer+UBSan, five runs each.
+
+## Reading a run
+A green `hexmag-swarm` job means the swarm starts, answers each request with its own
+answer, rejects what it cannot answer, survives sustained load and shuts down.
+It does not say the native IDE builds, and it does not exercise the IDE's HexMag path.

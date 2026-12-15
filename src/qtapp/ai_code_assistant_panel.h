@@ -10,8 +10,7 @@
 #include <QComboBox>
 #include <QSlider>
 #include <memory>
-
-class AICodeAssistant;
+#include "ai_code_assistant.h"
 
 /**
  * @brief UI Panel for AI Code Assistant
@@ -35,7 +34,7 @@ public:
 
 private slots:
     // Response from AI
-    void onSuggestionReady(const int dummy);  // Placeholder slot, actual connections use lambdas
+    void onSuggestionReady(const AICodeAssistant::CodeSuggestion &suggestion);
     void onSuggestionStreaming(const QString &partial);
     void onSuggestionStreamComplete();
     void onError(const QString &error);
@@ -85,8 +84,7 @@ private:
     QListWidget *suggestion_history_;
     
     // State
-    QString current_suggestion_text_;
-    QString current_suggestion_type_;
+    AICodeAssistant::CodeSuggestion current_suggestion_;
     bool streaming_in_progress_;
 };
 

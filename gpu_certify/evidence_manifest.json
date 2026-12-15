@@ -1,0 +1,28 @@
+{
+  "schema": "RAWRXD_WP02_EVIDENCE_001",
+  "executable_path": "F:\rawrxd\build\bin\Release\deep2_gpu_certify.exe",
+  "executable_sha256": "403a1ef47d576ec179bed2b7f15c58e3a129e6561e660e1a9496c5933eb5b3fb",
+  "model_path": "F:\OllamaModels\blobs\sha256-f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
+  "model_sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
+  "tokens": "1 185",
+  "reference_logits": "",
+  "kv_precision": "F32/F32",
+  "artifacts": [
+    {"file": "cpu_logits_pos0.bin", "sha256": "28cb69834b96d3972e3bcdb5a10157aa06c5b93ce2e07e5268fbeba407bc2b11", "bytes": 993280},
+    {"file": "cpu_logits_pos1.bin", "sha256": "4646f31510661cc4226d520d4420d34fa13ad3b5e285a61a6fccad922523d922", "bytes": 993280},
+    {"file": "cpu_logits_pos2.bin", "sha256": "add2d3f9ef1f422a1f999b788cdec680a377e0c6c5b0e8fd990cb0cef78dab08", "bytes": 513024},
+    {"file": "cpu_logits_pos3.bin", "sha256": "da1381dbe21e0d1b61e9cb2cf2f52270360d7885ac15304c83d9692c8199c017", "bytes": 513024},
+    {"file": "gpu_logits_pos0.bin", "sha256": "c30d027a744b45111de595af83cc28f8f46538d33d804a62ca4158111ac9d99f", "bytes": 993280},
+    {"file": "gpu_logits_pos1.bin", "sha256": "c1bee1fcb1fb8588d7a1b24bf1f62372f84ddef024dbc9312e9b07e9b6255280", "bytes": 993280},
+    {"file": "gpu_logits_pos2.bin", "sha256": "274723f5cde6a11b2e3ae56c3aca03ad8deb0ef86e198ade9fcc324c0293657b", "bytes": 513024},
+    {"file": "gpu_logits_pos3.bin", "sha256": "ac0dc920dc2374ca96796a97db6fefe770293fa51d0ceb97ba41bf448fab33cb", "bytes": 513024}
+  ],
+  "comparison": {
+    "gpu0_vs_cpu0": {"cosine": 0.9079516298, "max_abs": 6.424491882, "rms": 0.9640091904, "n": 248320},
+    "gpu1_vs_cpu1": {"cosine": 0.8482833871, "max_abs": 8.747076035, "rms": 1.61271248, "n": 248320},
+    "topk_comparison": null
+  },
+  "artifact_count": 8,
+  "evidence_complete": 1,
+  "series": 1
+}

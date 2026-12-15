@@ -1,0 +1,24 @@
+name: Wave 22 original-master complement and 300-check inventory
+on:
+  pull_request:
+    paths:
+      - "docs/closure/batches_141_160_300_complement_master_20261207.md"
+      - "scripts/closure/validate_wave22_master_complement.py"
+      - "tests/closure_wave/test_wave22_master_complement.py"
+      - ".github/workflows/wave22-master-complement.yml"
+  push:
+    branches: [codex/reap-production-closure]
+    paths:
+      - "docs/closure/batches_141_160_300_complement_master_20261207.md"
+      - "scripts/closure/validate_wave22_master_complement.py"
+      - "tests/closure_wave/test_wave22_master_complement.py"
+      - ".github/workflows/wave22-master-complement.yml"
+jobs:
+  exact-inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate source-faithful 465-target coverage
+        run: python3 scripts/closure/validate_wave22_master_complement.py
+      - name: Run positive and fail-closed negative controls
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave22_master_complement.py -v

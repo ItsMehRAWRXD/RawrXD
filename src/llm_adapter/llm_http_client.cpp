@@ -913,6 +913,11 @@ APIResponse LLMHttpClient::parseHTTPResponse(
             case 401:
                 response.statusMessage = "Unauthorized";
                 response.error = "Authentication failed. Check API key.";
+                // C07: 401 on an OAuth2 path means the token was rejected —
+                // revoke locally so subsequent calls force re-authentication.
+                if (m_credentials.type == AuthType::OAUTH2) {
+                    revokeCredentials();
+                }
                 break;
             case 403:
                 response.statusMessage = "Forbidden";
@@ -977,14 +982,176 @@ int LLMHttpClient::calculateBackoffDelay(int retryCount) {
 }
 
 bool LLMHttpClient::isTokenExpired() const {
+    // C07: 30 s clock-skew safety margin — refresh proactively before the
+    // provider's stated expiry so in-flight requests never race revocation.
+    constexpr int64_t kSkewMs = 30 * 1000;
     return (m_credentials.tokenExpiresAt > 0 &&
-            m_credentials.tokenExpiresAt < getCurrentTimestampMs());
+            m_credentials.tokenExpiresAt < getCurrentTimestampMs() + kSkewMs);
+}
+
+// C07: scrub a secret in place. volatile prevents the compiler from eliding
+// the stores; SecureZeroMemory additionally guarantees the pages are zeroed.
+void LLMHttpClient::secureZero(std::string& s) {
+    if (s.empty()) return;
+#if defined(_WIN32)
+    SecureZeroMemory(s.data(), s.size());
+#else
+    volatile char* p = s.data();
+    for (size_t i = 0; i < s.size(); ++i) p[i] = 0;
+#endif
+    s.clear();
+}
+
+// C07: revocation — wipe every secret and force re-authentication.
+void LLMHttpClient::revokeCredentials() {
+    std::lock_guard<std::mutex> lock(m_authMutex);
+    secureZero(m_credentials.token);
+    secureZero(m_credentials.refreshToken);
+    secureZero(m_credentials.clientSecret);
+    m_credentials.tokenExpiresAt = 0;
 }
 
 bool LLMHttpClient::refreshOAuth2Token() {
-    // Placeholder for OAuth2 token refresh
-    std::cout << "[LLMHttpClient] OAuth2 token refresh not yet implemented" << std::endl;
-    return false;
+    // C07: single-flight — concurrent callers wait for the in-flight refresh
+    // instead of stampeding the provider with duplicate refresh grants.
+    bool expected = false;
+    if (!m_refreshInFlight.compare_exchange_strong(expected, true)) {
+        while (m_refreshInFlight.load()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return !isTokenExpired() && !m_credentials.token.empty();
+    }
+    struct RefreshGuard {
+        std::atomic<bool>& f;
+        ~RefreshGuard() { f.store(false); }
+    } guard{m_refreshInFlight};
+    // Real OAuth2 token refresh using client credentials or refresh token grant
+    if (m_credentials.type != AuthType::OAUTH2) {
+        std::cerr << "[LLMHttpClient] OAuth2 refresh called but auth type is not OAUTH2"
+                  << std::endl;
+        return false;
+    }
+
+    if (m_credentials.oauthTokenUrl.empty()) {
+        std::cerr << "[LLMHttpClient] No OAuth2 token URL configured" << std::endl;
+        return false;
+    }
+
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        std::cerr << "[LLMHttpClient] Failed to initialize CURL for OAuth2 refresh"
+                  << std::endl;
+        return false;
+    }
+
+    bool success = false;
+    try {
+        // Build form data for token refresh
+        std::string postData;
+        if (!m_credentials.refreshToken.empty() && m_credentials.clientId.empty()) {
+            // Refresh token grant
+            postData = "grant_type=refresh_token&refresh_token=" + urlEncode(m_credentials.refreshToken);
+        } else if (!m_credentials.clientId.empty() && !m_credentials.clientSecret.empty()) {
+            // Client credentials grant
+            postData = "grant_type=client_credentials&client_id=" + urlEncode(m_credentials.clientId) +
+                       "&client_secret=" + urlEncode(m_credentials.clientSecret);
+        } else {
+            std::cerr << "[LLMHttpClient] Insufficient OAuth2 credentials for refresh"
+                      << std::endl;
+            curl_easy_cleanup(curl);
+            return false;
+        }
+
+        // Setup request
+        curl_easy_setopt(curl, CURLOPT_URL, m_credentials.oauthTokenUrl.c_str());
+        curl_easy_setopt(curl, CURLOPT_POST, 1L);
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, postData.c_str());
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, (long)m_config.timeoutMs);
+
+        // Headers
+        struct curl_slist* headers = nullptr;
+        headers = curl_slist_append(headers, "Content-Type: application/x-www-form-urlencoded");
+        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+
+        // SSL options
+        if (!m_config.validateSSL) {
+            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+        }
+
+        // Capture response
+        CurlWriteContext writeContext;
+        writeContext.client = this;
+        writeContext.backend = m_backend;
+
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &writeContext);
+
+        // Perform request
+        CURLcode res = curl_easy_perform(curl);
+        if (res != CURLE_OK) {
+            std::cerr << "[LLMHttpClient] OAuth2 refresh curl error: "
+                      << curl_easy_strerror(res) << std::endl;
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            return false;
+        }
+
+        // Get response code
+        long responseCode = 0;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &responseCode);
+
+        curl_slist_free_all(headers);
+        curl_easy_cleanup(curl);
+
+        if (responseCode != 200) {
+            // C07: never log the raw token response — it can contain
+            // access_token / refresh_token material. Log status only.
+            if (responseCode == 400) {
+                // invalid_grant → the refresh token is revoked/expired.
+                revokeCredentials();
+            }
+            std::cerr << "[LLMHttpClient] OAuth2 refresh returned HTTP " << responseCode
+                      << " (body redacted)" << std::endl;
+            return false;
+        }
+
+        // Parse JSON response
+        try {
+            json tokenResp = json::parse(writeContext.data);
+
+            if (tokenResp.contains("access_token")) {
+                m_credentials.token = tokenResp["access_token"].get<std::string>();
+
+                // Update expiry: use expires_in if provided, otherwise default to 1 hour
+                int64_t expiresIn = 3600; // default 1 hour
+                if (tokenResp.contains("expires_in")) {
+                    expiresIn = tokenResp["expires_in"].get<int64_t>();
+                }
+
+                int64_t now = getCurrentTimestampMs();
+                m_credentials.tokenExpiresAt = now + (expiresIn * 1000) - (5 * 60 * 1000); // 5 min buffer
+
+                std::cout << "[LLMHttpClient] OAuth2 token refreshed successfully, expires in "
+                          << expiresIn << " seconds" << std::endl;
+                success = true;
+            } else {
+                // C07: response body redacted — it may carry token material.
+                std::cerr << "[LLMHttpClient] OAuth2 response missing access_token "
+                          << "(body redacted)" << std::endl;
+            }
+        } catch (const json::parse_error& e) {
+            std::cerr << "[LLMHttpClient] Failed to parse OAuth2 response: " << e.what()
+                      << std::endl;
+        }
+
+    } catch (const std::exception& e) {
+        std::cerr << "[LLMHttpClient] OAuth2 refresh exception: " << e.what() << std::endl;
+        curl_easy_cleanup(curl);
+        return false;
+    }
+
+    return success;
 }
 
 std::vector<std::string> LLMHttpClient::splitSSELines(const std::string& data) {

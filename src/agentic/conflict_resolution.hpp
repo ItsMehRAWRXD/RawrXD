@@ -27,6 +27,7 @@
 #include <memory>
 #include <optional>
 #include <chrono>
+#include <condition_variable>
 
 namespace RawrXD {
 namespace ConflictEngine {
@@ -323,7 +324,10 @@ public:
         std::string conflictLogPath;
     };
 
-    explicit ConflictManager(const Config& config = Config{});
+    // GCC rejects a nested-class NSDMI in a default argument of the enclosing
+    // class (complete-class context); delegate from an inline default ctor.
+    ConflictManager() : ConflictManager(Config{}) {}
+    explicit ConflictManager(const Config& config);
     ~ConflictManager();
 
     // ---- Resolution policy ----

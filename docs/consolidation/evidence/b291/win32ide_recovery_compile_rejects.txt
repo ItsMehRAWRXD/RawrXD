@@ -1,0 +1,1 @@
+{'src/win32app/Win32IDE_Commands.cpp': [], 'src/win32app/Win32IDE_Sidebar.cpp': ['cleanupSidebarStrings', 'ensureJsExtensionHost', 'loadVsixFromPath', 'shutdownJsExtensionHost'], 'src/win32app/Win32IDE.cpp': ['CopilotChatInputProc', 'EditorSubclassProc'], 'src/win32app/Win32IDE_Settings.cpp': ['applyDefaultSettings', 'applySettings', 'showSettingsDialog']}

@@ -1,0 +1,39 @@
+RawrXD — Commit-Bound Acceptance Receipt (RECEIPT_001)
+=====================================================
+Date: 2026-11-25
+Branch: fix/ide-default-model-scan
+Commit: a43253343928c74d7dc110fd4b1e7c304eed6ecb
+Build: cmake --build build --config Release --target RawrXD-Win32IDE-Native (0 errors)
+Exe: build/bin/Release/RawrXD-Win32IDE-Native.exe
+Exe SHA256: 79CEFDAEE9FEF5FDBB0128C5385DA3584568E6776ED1497A946B313DACBA47A2
+Exe size: 4764672 bytes  (mtime 2026-11-25 05:32:55)
+
+Items closed by this receipt (END_TO_END, not yet CERTIFIED):
+-----------------------------------------------------------
+#6 LSP strict Content-Length parser  — PATCHED / BUILT / E2E PASS
+  Files: src/win32app/lsp_content_length.h (shared parser),
+         src/win32app/Win32IDE_LSPClient.cpp (reader uses it),
+         src/win32app/lsp_content_length_test.cpp (acceptance)
+  Test: lsp_content_length_test -> 10/10 PASS, exit 0
+    valid, empty, alpha, overflow, negative, zero, trailing-garbage,
+    oversized, valid-then-header, max-ok
+  Residual: full reader-thread stream-resync needs an integration test.
+
+#12 Crash-filter consolidation — PATCHED / BUILT / E2E PASS
+  File: src/win32app/main_win32.cpp (single SetUnhandledExceptionFilter;
+        witness chains to minidump; always-false fopen guard fixed)
+  Test: --crash-inject=<av|div0|abort> (gated by RAWRXD_TEST_HOOKS)
+    av   -> exit 0xC0000005, IDE_CRASH.log witness + minidump + stack
+    div0 -> exit 0xC0000094, witness + minidump + stack
+    abort-> exit 0xC0000409, fail-fast bypass (no internal witness) — external capture required
+  Production safety: hook inert unless RAWRXD_TEST_HOOKS is set (verified:
+    without env, --crash-inject + --term-smoke -> exit 0).
+  Regression: --term-smoke -> exit 0, receipt START/CONPTY/ALIVE_ECHO = PASS.
+
+State after this receipt:
+  SOURCE_PATCHED=2  BUILD_VERIFIED=2  END_TO_END_CLOSED=2  CERTIFIED=0
+  PROMOTE=0  RELEASE=HELD
+  gate_ledger.json: UNCHANGED (no gate promoted).
+
+Certification note: END_TO_END_CLOSED != CERTIFIED. Formal gate certification
+requires the program's commit-bound receipt standard + independent review.

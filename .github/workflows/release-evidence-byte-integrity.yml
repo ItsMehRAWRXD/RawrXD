@@ -1,0 +1,21 @@
+name: Release evidence byte integrity contracts
+on:
+  pull_request:
+    paths:
+      - 'scripts/closure/verify_release_receipt_hashes.py'
+      - 'tests/closure_wave/test_release_receipt_hashes.py'
+      - '.github/workflows/release-evidence-byte-integrity.yml'
+  workflow_dispatch:
+jobs:
+  source-bound-receipt-hashes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run real file-integrity negative fixtures
+        run: python3 -m unittest discover -s tests/closure_wave -p test_release_receipt_hashes.py -v
+      - name: Preserve certification boundary
+        run: echo "Tests validate receipt bytes, not Windows GUI, Deep2 inference or physical AMD GPU parity."

@@ -1,0 +1,180 @@
+{
+  "track": "backend",
+  "authoritative_counts": {
+    "total": 7,
+    "pass": 7,
+    "fail": 0,
+    "blocked": 0
+  },
+  "historical_denominator_provisional": true,
+  "results": [
+    {
+      "id": "backend.provider_contract",
+      "category": "implementation_presence",
+      "description": "Provider acceptance contract (7 providers, offline/billing/stub guards)",
+      "command": [
+        "F:\\rawrxd\\build-n02\\rawr-provider-acceptance-contract-test.exe"
+      ],
+      "cwd": "F:\\rawrxd",
+      "model": null,
+      "backend": "build-n02 (MSVC 14.44 + Ninja, Release)",
+      "reference": "src/providers/ProviderAcceptanceContract.hpp",
+      "expected_rc": 0,
+      "started": "2026-11-30T05:08:07.851948+00:00",
+      "exe": {
+        "path": "F:\\rawrxd\\build-n02\\rawr-provider-acceptance-contract-test.exe",
+        "sha256": "7cafdda0cfa7f3b7285e01f1bd099d98080ba1bb12d516e8a4a0c621ed805be3"
+      },
+      "verdict": "PASS",
+      "reason": "",
+      "rc": 0,
+      "duration_s": 0.013,
+      "stdout_tail": "provider_acceptance_contract: PASS\n",
+      "stderr_tail": ""
+    },
+    {
+      "id": "backend.subagent",
+      "category": "production_execution",
+      "description": "A6/HexMag shared-backend acceptance (history, policy, bulkfix, subagent, swarm)",
+      "command": [
+        "F:\\rawrxd\\build-n02\\bin\\subagent_acceptance.exe"
+      ],
+      "cwd": "F:\\rawrxd",
+      "model": null,
+      "backend": "build-n02 (MSVC 14.44 + Ninja, Release)",
+      "reference": "tests/subagent_acceptance_test.cpp",
+      "expected_rc": 0,
+      "started": "2026-11-30T05:08:07.886459+00:00",
+      "exe": {
+        "path": "F:\\rawrxd\\build-n02\\bin\\subagent_acceptance.exe",
+        "sha256": "27badecd680d5b08e76fc3b47efb65c38a120a1cf5adb1d5db18faf5937a90e6"
+      },
+      "verdict": "PASS",
+      "reason": "",
+      "rc": 0,
+      "duration_s": 0.085,
+      "stdout_tail": "A6 acceptance start\n[PASS] history.count\n[PASS] history.byType\n[PASS] history.jsonl_roundtrip\n[PASS] policy.empty_failclosed\n[PASS] policy.add\n[PASS] policy.match\n[PASS] policy.approval_flag\n[PASS] policy.disable\n[PASS] policy.persistence\n[PASS] bulkfix.failclosed\n[PASS] bulkfix.engine_fixed\n[PASS] bulkfix.file_written\n[PASS] bulkfix.stats\n[PASS] subagent.failclosed\n[PASS] subagent.spawn_id\n[PASS] subagent.completed\n[PASS] subagent.result\n[PASS] swarm.init\n[PASS] swarm.active\n[PASS] swarm.task_failclosed\n[PASS] swarm.shard\n[PASS] swarm.shard_count\n[PASS] swarm.shutdown\nSUBAGENT_ACCEPTANCE PASS (failures=0)\n",
+      "stderr_tail": ""
+    },
+    {
+      "id": "backend.hexmag",
+      "category": "production_execution",
+      "description": "HexMag swarm orchestrator acceptance (real linkage)",
+      "command": [
+        "F:\\rawrxd\\build-n02\\bin\\hexmag_acceptance.exe"
+      ],
+      "cwd": "F:\\rawrxd",
+      "model": null,
+      "backend": "build-n02 (MSVC 14.44 + Ninja, Release)",
+      "reference": "tests/hexmag_acceptance_test.cpp",
+      "expected_rc": 0,
+      "started": "2026-11-30T05:08:07.993392+00:00",
+      "exe": {
+        "path": "F:\\rawrxd\\build-n02\\bin\\hexmag_acceptance.exe",
+        "sha256": "5a3f773952704d4f32cbbe60c70838efe1b2c8374702b8f951a4e1eb71affdaf"
+      },
+      "verdict": "PASS",
+      "reason": "",
+      "rc": 0,
+      "duration_s": 0.022,
+      "stdout_tail": "hexmag acceptance start\n[PASS] hexmag.initialize=1\n[INFO] status: HexMagSwarm: initialized=1 running=0 tasks=0 ok=0 fail=0 deep2=0\n[INFO] executeTask -> [HexMag] no native model loaded; promot-level planning only\n---\n[HexMag] no native model loaded; promot-level planning only\n---\n\n[INFO] tuner initRc=0 fp=3 gen=3 blocking=3 queue=1 wd=0\n[INFO] direct RepeatSession valid=1\nHEXMAG_ACCEPTANCE PASS (failures=0)\n",
+      "stderr_tail": "[StreamEngine] Shutdown\n"
+    },
+    {
+      "id": "backend.g51_inline",
+      "category": "production_execution",
+      "description": "G51 inline completion acceptance",
+      "command": [
+        "F:\\rawrxd\\build-n02\\bin-msvc\\g51_inline_completion_acceptance.exe"
+      ],
+      "cwd": "F:\\rawrxd",
+      "model": null,
+      "backend": "build-n02 (MSVC 14.44 + Ninja, Release)",
+      "reference": "tests/win32/g51_inline_completion_acceptance.cpp",
+      "expected_rc": 0,
+      "started": "2026-11-30T05:08:08.041979+00:00",
+      "exe": {
+        "path": "F:\\rawrxd\\build-n02\\bin-msvc\\g51_inline_completion_acceptance.exe",
+        "sha256": "7d5c1e5568ec2dda63ad8accde3db83f1b0b4cafeeaf2996b11ac975e4911ca7"
+      },
+      "verdict": "PASS",
+      "reason": "",
+      "rc": 0,
+      "duration_s": 0.026,
+      "stdout_tail": "PASS editor_created\nPASS engine_initialize\nPASS suggestion_appears\nPASS metrics_total_requests_1\nPASS render_position_valid\nPASS accept_inserts_text\nPASS accept_clears_suggestion\nPASS metrics_accepted_1\nPASS suggestion2_appears\nPASS esc_dismisses\nPASS esc_does_not_insert\nPASS suggestion3_appears\nPASS typing_dismisses_stale\nPASS empty_response_no_suggestion\nFAIL_COUNT=0\nPROMOTE=0\n",
+      "stderr_tail": ""
+    },
+    {
+      "id": "backend.g52_problems",
+      "category": "production_execution",
+      "description": "G52 problems-panel acceptance",
+      "command": [
+        "F:\\rawrxd\\build-n02\\bin-msvc\\g52_problems_acceptance.exe"
+      ],
+      "cwd": "F:\\rawrxd",
+      "model": null,
+      "backend": "build-n02 (MSVC 14.44 + Ninja, Release)",
+      "reference": "tests/win32/g52_problems_acceptance.cpp",
+      "expected_rc": 0,
+      "started": "2026-11-30T05:08:08.090350+00:00",
+      "exe": {
+        "path": "F:\\rawrxd\\build-n02\\bin-msvc\\g52_problems_acceptance.exe",
+        "sha256": "a86c5d348e26be41fbd87bf07c2908be155ab1ceb9c5122c703d8e114262f479"
+      },
+      "verdict": "PASS",
+      "reason": "",
+      "rc": 0,
+      "duration_s": 0.026,
+      "stdout_tail": "PASS problems_listview_created\nPASS item_severity_error\nPASS item_text_message\nPASS item_text_file\nPASS item_text_line\nPASS item_severity_warning\nPASS item_severity_info\nPASS problems_count_3\nPASS editor_control_created\nPASS navigation_lineindex_valid\nPASS navigation_caret_line2_col12\nPASS navigation_caret_within_line\nPASS navigation_selection_set\nFAIL_COUNT=0\nPROMOTE=0\n",
+      "stderr_tail": ""
+    },
+    {
+      "id": "backend.agent_smoke",
+      "category": "production_execution",
+      "description": "Agent acceptance gate negative-path smoke (fail-closed)",
+      "command": [
+        "F:\\rawrxd\\build-n02\\bin\\agent_acceptance_smoke.exe"
+      ],
+      "cwd": "F:\\rawrxd",
+      "model": null,
+      "backend": "build-n02 (MSVC 14.44 + Ninja, Release)",
+      "reference": "tools/agent_acceptance_smoke.cpp",
+      "expected_rc": 0,
+      "started": "2026-11-30T05:08:08.139630+00:00",
+      "exe": {
+        "path": "F:\\rawrxd\\build-n02\\bin\\agent_acceptance_smoke.exe",
+        "sha256": "683ede0ce9f5f66735c469f458522e0fbc2227e036789879168547362f007218"
+      },
+      "verdict": "PASS",
+      "reason": "",
+      "rc": 0,
+      "duration_s": 0.028,
+      "stdout_tail": "MODE=negative\nEXIT=0\nTIMED_OUT=false\nACCEPTED=false\nFIRST_FAILURE=missing_stderr_marker=BRIDGE_GEN_MARKER\nPASS: gate rejected no-evidence success (firstFailure=missing_stderr_marker=BRIDGE_GEN_MARKER)\n",
+      "stderr_tail": ""
+    },
+    {
+      "id": "backend.agent_propagation",
+      "category": "production_execution",
+      "description": "Agent acceptance propagation (concurrent + high-volume, no deadlock)",
+      "command": [
+        "F:\\rawrxd\\build-n02\\bin-msvc\\agent_acceptance_propagation_smoke.exe"
+      ],
+      "cwd": "F:\\rawrxd",
+      "model": null,
+      "backend": "build-n02 (MSVC 14.44 + Ninja, Release)",
+      "reference": "tests/agentic/agent_acceptance_propagation_smoke.cpp",
+      "expected_rc": 0,
+      "started": "2026-11-30T05:08:08.190646+00:00",
+      "exe": {
+        "path": "F:\\rawrxd\\build-n02\\bin-msvc\\agent_acceptance_propagation_smoke.exe",
+        "sha256": "2a62d7aa9c84c038f250a6e48b5718082588ae6de858872a7d5f82f2b2176635"
+      },
+      "verdict": "PASS",
+      "reason": "",
+      "rc": 0,
+      "duration_s": 3.836,
+      "stdout_tail": "PASS build_default_not_evaluated_fails\nPASS build_evaluated_gate_required\nPASS build_evaluated_passed_succeeds\nPASS build_evaluated_failed_rejects\nPASS build_nonzero_exit_rejects\nPASS test_default_not_evaluated_fails\nPASS test_evaluated_gate_required\nPASS test_evaluated_passed_succeeds\nPASS test_evaluated_failed_rejects\nPASS test_with_failures_rejects\nPASS gate_timeout_rejects\nPASS gate_not_launched_rejects\nPASS runprocess_positive_stderr_marker_accepted\nPASS runprocess_missing_marker_rejected\nPASS runprocess_missing_marker_reason\nPASS runprocess_stdout_only_marker_rejected\nPASS runprocess_nonzero_with_marker_rejected\nPASS runprocess_ordinary_command_accepted\nPASS concurrent_request_A_accepted\nPASS concurrent_request_B_rejected\nPASS ledger_build_passed_false_after_rejected_acceptance\nPASS ledger_tests_passed_false_after_rejected_acceptance\nPASS ledger_records_acceptance_failure_reason\nPASS terminal_stderr_marker_accepted\nPASS terminal_missing_marker_rejected\nPASS terminal_stdout_only_marker_rejected\nPASS terminal_nonzero_with_marker_rejected\nPASS terminal_ordinary_command_accepted\nPASS terminal_authorization_denied\nPASS terminal_timeout_rejected\nPASS terminal_concurrent_A_accepted\nPASS terminal_concurrent_B_rejected\nPASS terminal_high_volume_completes\nPASS terminal_high_volume_no_deadlock\nFAIL_COUNT=0\nPROMOTE=0\n",
+      "stderr_tail": "[TOOL_ACCEPTANCE] accepted=1 firstFailure=\n[TOOL_ACCEPTANCE] accepted=0 firstFailure=missing_stderr_marker=BRIDGE_GEN_MARKER\n[TOOL_ACCEPTANCE] accepted=0 firstFailure=missing_stderr_marker=BRIDGE_GEN_MARKER\n[TOOL_ACCEPTANCE] accepted=0 firstFailure=exit=1 expected=0\n[TOOL_ACCEPTANCE] accepted=1 firstFailure=\n[TOOL_ACCEPTANCE] accepted=0 firstFailure=missing_stderr_marker=BRIDGE_GEN_MARKER\n[TOOL_ACCEPTANCE] accepted=1 firstFailure=\n"
+    }
+  ]
+}

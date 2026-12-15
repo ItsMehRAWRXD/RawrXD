@@ -1,0 +1,5 @@
+      1 ENV_ANALYSIS_SEH_SHIM
+      2 ENV_GGML_VULKAN(ggml-vulkan, needs Vulkan SDK)
+      1 ENV_MINGW_MSVCRT(no _dupenv_s; MSVC UCRT has it)
+     65 ENV_VULKAN_LOADER(vulkan-1.lib)
+     32 MASM(_DEEP2_MASM_OBJECTS, ml64)

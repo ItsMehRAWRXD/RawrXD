@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.20)
+project(Deep2PromptFallbackPolicy LANGUAGES CXX)
+enable_testing()
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(RAWRXD_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../..")
+add_executable(deep2_prompt_fallback_regression
+    "${RAWRXD_ROOT}/src/ChatTemplate.cpp"
+    "../deep2_prompt_fallback_regression.cpp")
+target_include_directories(deep2_prompt_fallback_regression PRIVATE "${RAWRXD_ROOT}/src")
+if(MSVC)
+    target_compile_options(deep2_prompt_fallback_regression PRIVATE /W4 /EHsc)
+else()
+    target_compile_options(deep2_prompt_fallback_regression PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME deep2_prompt_fallback_regression COMMAND deep2_prompt_fallback_regression)

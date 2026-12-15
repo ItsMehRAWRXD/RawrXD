@@ -1,0 +1,24 @@
+name: Workspace path boundary regression
+on:
+  pull_request:
+    paths:
+      - 'src/agentic/WorkspaceToolPathPolicy.hpp'
+      - 'src/agentic/WorkspaceToolHost.cpp'
+      - 'tests/closure_wave/workspace_path_policy_regression.cpp'
+      - 'tests/closure_wave/workspace_boundary/CMakeLists.txt'
+      - '.github/workflows/workspace-path-boundary.yml'
+  workflow_dispatch:
+jobs:
+  boundary:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S tests/closure_wave/workspace_boundary -B build-workspace-boundary
+      - name: Build
+        run: cmake --build build-workspace-boundary --config Release
+      - name: Verify
+        run: ctest --test-dir build-workspace-boundary -C Release --output-on-failure

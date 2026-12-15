@@ -1,0 +1,39 @@
+name: REAP transfer record exception cleanup contract
+on:
+  pull_request:
+    paths:
+      - 'src/deep2/ReapTransferPreflight.hpp'
+      - 'tests/closure_wave/reap_transfer_exception_cleanup.cpp'
+      - '.github/workflows/reap-transfer-exception-cleanup.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transfer-command-ownership:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native Linux C++17 compile and run
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -pedantic -I. tests/closure_wave/reap_transfer_exception_cleanup.cpp -o reap_transfer_exception_cleanup
+          ./reap_transfer_exception_cleanup
+      - name: Native Windows MSVC C++17 compile and run
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $locator = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (!(Test-Path -LiteralPath $locator)) { throw 'MSVC discovery unavailable' }
+          $vsroot = & $locator -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vsroot) { throw 'C++ toolset unavailable' }
+          $devcmd = Join-Path $vsroot 'Common7\Tools\VsDevCmd.bat'
+          if (!(Test-Path -LiteralPath $devcmd)) { throw 'MSVC environment unavailable' }
+          $command = 'call "' + $devcmd + '" -arch=amd64 && cl /nologo /EHsc /std:c++17 /W4 /WX /I. tests\closure_wave\reap_transfer_exception_cleanup.cpp /Fe:reap_transfer_exception_cleanup.exe && reap_transfer_exception_cleanup.exe'
+          cmd /d /s /c $command
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

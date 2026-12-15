@@ -1,0 +1,31 @@
+name: Canonical launcher native parent path admission
+on:
+  pull_request:
+    branches: [codex/reap-production-closure]
+    paths:
+      - STARTUP.ps1
+      - tests/test_startup_reparse_ancestor.ps1
+      - .github/workflows/startup-native-parent-contract.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  launcher-parent-path:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse canonical launcher and NTFS junction regression
+        shell: powershell
+        run: |
+          foreach ($p in @('.\STARTUP.ps1','.\tests\test_startup_reparse_ancestor.ps1')) {
+            $t=$null; $e=$null
+            [void][System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $p).ProviderPath,[ref]$t,[ref]$e)
+            if ($e.Count) { throw "PowerShell syntax errors: $p $e" }
+          }
+      - name: Real NTFS junction and native child process negative controls
+        shell: powershell
+        run: |
+          & .\tests\test_startup_reparse_ancestor.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

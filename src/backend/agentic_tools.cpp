@@ -1,5 +1,6 @@
 #define NOMINMAX
 #include "backend/agentic_tools.h"
+#include "backend/AgenticWorkspacePath.h"
 #include "tools/file_ops.h"
 #include "tools/git_client.h"
 #include "backend/ollama_client.h"
@@ -52,15 +53,12 @@ void AgenticToolExecutor::setWorkspaceRoot(const std::string& root) {
 }
 
 bool AgenticToolExecutor::isPathSafe(const std::string& path) const {
+    // Never dispatch an empty path, including in the explicit outside-workspace
+    // opt-in. The legacy rel.native()[0] != '.' rejected valid dotfiles and
+    // relied on string-prefix semantics for complex filesystem paths.
+    if (path.empty()) return false;
     if (m_allow_outside_workspace) return true;
-    try {
-        fs::path requested = fs::absolute(path);
-        fs::path workspace = fs::absolute(m_workspace_root);
-        auto rel = fs::relative(requested, workspace);
-        return !rel.empty() && rel.native()[0] != '.';
-    } catch (...) {
-        return false;
-    }
+    return AgenticWorkspacePath::WithinWorkspace(path, m_workspace_root);
 }
 
 std::string AgenticToolExecutor::normalizePath(const std::string& path) const {

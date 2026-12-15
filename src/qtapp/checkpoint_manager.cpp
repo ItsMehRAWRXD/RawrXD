@@ -6,6 +6,9 @@
 #include <QJsonArray>
 #include <QDateTime>
 #include <QStandardPaths>
+#include <QDataStream>
+#include <QSaveFile>
+#include <algorithm>
 
 CheckpointManager::CheckpointManager(QObject* parent)
     : QObject(parent),
@@ -278,22 +281,8 @@ bool CheckpointManager::shouldCheckpoint(int step, int epoch) const
 
 bool CheckpointManager::validateCheckpoint(const QString& checkpointId) const
 {
-    QString filePath = m_checkpointDir + "/" + checkpointId + ".ckpt";
-    QFile file(filePath);
-    
-    if (!file.exists()) {
-        return false;
-    }
-    
-    if (!file.open(QIODevice::ReadOnly)) {
-        return false;
-    }
-    
-    QByteArray data = file.readAll();
-    file.close();
-    
-    // Basic validation: check if not empty
-    return !data.isEmpty();
+    CheckpointState decoded;
+    return const_cast<CheckpointManager*>(this)->readCheckpointFromDisk(checkpointId, decoded);
 }
 
 std::map<QString, bool> CheckpointManager::validateAllCheckpoints() const
@@ -310,8 +299,9 @@ std::map<QString, bool> CheckpointManager::validateAllCheckpoints() const
 bool CheckpointManager::repairCheckpoint(const QString& checkpointId)
 {
     qDebug() << "[CheckpointManager] Repairing checkpoint:" << checkpointId;
-    // Placeholder for repair logic
-    return validateCheckpoint(checkpointId);
+    if (validateCheckpoint(checkpointId)) return true;
+    emit checkpointError("Checkpoint is corrupt and cannot be repaired safely: " + checkpointId);
+    return false;
 }
 
 uint64_t CheckpointManager::getTotalCheckpointSize() const
@@ -455,61 +445,91 @@ QString CheckpointManager::generateCheckpointId()
 
 QByteArray CheckpointManager::compressState(const QByteArray& data, CompressionLevel level)
 {
-    if (level == CompressionLevel::None || data.isEmpty()) {
-        return data;
+    if (level == CompressionLevel::None || data.isEmpty()) return data;
+    int qtLevel = 1;
+    switch (level) {
+        case CompressionLevel::Low: qtLevel = 1; break;
+        case CompressionLevel::Medium: qtLevel = 5; break;
+        case CompressionLevel::High: qtLevel = 7; break;
+        case CompressionLevel::Maximum: qtLevel = 9; break;
+        case CompressionLevel::None: return data;
     }
-    
-    // Placeholder for zlib compression
-    // In production, use zlib or similar
-    return data;
+    return qCompress(data, qtLevel);
 }
 
 QByteArray CheckpointManager::decompressState(const QByteArray& data)
 {
-    // Placeholder for decompression
-    return data;
+    if (data.isEmpty()) return {};
+    return qUncompress(data);
 }
 
 bool CheckpointManager::writeCheckpointToDisk(const QString& checkpointId,
                                              const CheckpointState& state,
                                              CompressionLevel compress)
 {
-    QString filePath = m_checkpointDir + "/" + checkpointId + ".ckpt";
-    QFile file(filePath);
-    
-    if (!file.open(QIODevice::WriteOnly)) {
+    static constexpr quint32 kMagic = 0x52434B50u; // "RCKP"
+    static constexpr quint16 kVersion = 1;
+
+    QByteArray payload;
+    QDataStream payloadStream(&payload, QIODevice::WriteOnly);
+    payloadStream.setVersion(QDataStream::Qt_5_15);
+    payloadStream << state.modelWeights << state.optimizerState
+                  << state.schedulerState << state.trainingState
+                  << QJsonDocument(state.config).toJson(QJsonDocument::Compact);
+    if (payloadStream.status() != QDataStream::Ok) return false;
+
+    const bool compressed = compress != CompressionLevel::None;
+    const QByteArray stored = compressed ? compressState(payload, compress) : payload;
+    if (stored.isEmpty() && !payload.isEmpty()) return false;
+
+    QSaveFile file(m_checkpointDir + "/" + checkpointId + ".ckpt");
+    if (!file.open(QIODevice::WriteOnly)) return false;
+    QDataStream out(&file);
+    out.setVersion(QDataStream::Qt_5_15);
+    out << kMagic << kVersion << static_cast<quint8>(compressed ? 1 : 0)
+        << static_cast<quint64>(payload.size()) << stored;
+    if (out.status() != QDataStream::Ok) {
+        file.cancelWriting();
         return false;
     }
-    
-    // Write state - serialize config to JSON first
-    QJsonDocument configDoc(state.config);
-    QByteArray configData = configDoc.toJson(QJsonDocument::Compact);
-    
-    file.write(state.modelWeights);
-    file.write(state.optimizerState);
-    file.write(state.schedulerState);
-    file.write(state.trainingState);
-    file.write(configData);
-    
-    file.close();
-    return true;
+    return file.commit();
 }
 
 bool CheckpointManager::readCheckpointFromDisk(const QString& checkpointId,
                                               CheckpointState& state)
 {
-    QString filePath = m_checkpointDir + "/" + checkpointId + ".ckpt";
-    QFile file(filePath);
-    
-    if (!file.open(QIODevice::ReadOnly)) {
+    static constexpr quint32 kMagic = 0x52434B50u;
+    static constexpr quint16 kVersion = 1;
+    QFile file(m_checkpointDir + "/" + checkpointId + ".ckpt");
+    if (!file.open(QIODevice::ReadOnly)) return false;
+
+    QDataStream in(&file);
+    in.setVersion(QDataStream::Qt_5_15);
+    quint32 magic = 0;
+    quint16 version = 0;
+    quint8 flags = 0;
+    quint64 decodedSize = 0;
+    QByteArray stored;
+    in >> magic >> version >> flags >> decodedSize >> stored;
+    if (in.status() != QDataStream::Ok || magic != kMagic || version != kVersion ||
+        (flags & ~quint8(1)) != 0 || decodedSize > (quint64(1) << 40)) {
         return false;
     }
-    
-    QByteArray data = file.readAll();
-    file.close();
-    
-    // Placeholder: in production, properly deserialize
-    state.modelWeights = data;
+
+    const QByteArray payload = (flags & 1) ? decompressState(stored) : stored;
+    if (static_cast<quint64>(payload.size()) != decodedSize) return false;
+
+    QByteArray configBytes;
+    QDataStream payloadStream(payload);
+    payloadStream.setVersion(QDataStream::Qt_5_15);
+    payloadStream >> state.modelWeights >> state.optimizerState
+                  >> state.schedulerState >> state.trainingState >> configBytes;
+    if (payloadStream.status() != QDataStream::Ok || !payloadStream.atEnd()) return false;
+
+    QJsonParseError jsonError{};
+    const QJsonDocument configDoc = QJsonDocument::fromJson(configBytes, &jsonError);
+    if (jsonError.error != QJsonParseError::NoError || !configDoc.isObject()) return false;
+    state.config = configDoc.object();
     return true;
 }
 

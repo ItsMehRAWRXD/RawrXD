@@ -1,0 +1,276 @@
+branch	tip_sha	date	tip_unique_code_blobs	behind_closure	family	in_bundle
+codex/wave16-editor-source-contract-comment-fix-20261207	9ea05650e2533c99acf746fcc62ed1f183b7deca	2026-12-07	1	11	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/wave13-model-fit-gui-receipt-20261207	116540dd48dfa174ff60c7589ef3b2ba795af9c9	2026-12-07	1	114	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/wave10-deep2-shutdown-admission-20261207	73f071158547d73dac043fbf2b2db1a45b26fcf8	2026-12-07	1	148	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/wave11-clean-gui-evidence-20261207	2d0dadfebf2c3359a5437a420dcbd9c59cce8eda	2026-12-07	1	175	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/wave10-beaconism-package-identity-20261207	990cd530b349f03e8451856cddf564a4db53f489	2026-12-07	1	206	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/closure-wave9-memoryless-parity-20261207	8f459c700982743e22e4d9299e9a0985ec3b0435	2026-12-07	1	212	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/wave7-residency-one-definition-20261207	f3f943c5ace9c0bbf65ddba201dce780ff396af6	2026-12-07	2	240	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/closure-wave7-beacon-release-20261207	1786e0af31fec5698308c5f21abdc8faa874c11d	2026-12-07	3	265	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/closure-25x15-b01-predictor-20261207	78ddd2305092b150c937d63b81c6e09f14bfa076	2026-12-07	1	294	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/closure-wave-5-runtime-20261207	caf325230c0390052f64c8aa80f8675e83f4a407	2026-12-07	5	318	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/closure-wave-5-final-ledgers-20261207	a96f799fb2db192eb64bd583c54f4d5b1220957b	2026-12-07	10	352	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/closure-wave-4-six-ledgers-20261207	3d5286748b270c44a5a2964d746da011d978dbc1	2026-12-07	28	408	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/closure-wave-3-repair-20261207	f40c19fbdf2c94b10d8bba027e700c7a85e91c65	2026-12-07	24	492	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/closure-wave-launcher-deep2-rebased-20261207	bb57f0f4296e3fc2cfbbc550b610e002dbf5c10a	2026-12-07	12	557	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/closure-wave-six-ledgers-20261207	3ec3e5bb68d29bc77c040c63489f82a09d73cccc	2026-12-07	13	627	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch119-4086-4100	d88f229d39be691cdb5c8108d65af5b76d7a7eb2	2026-12-07	1	1090	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch118-4071-4085	33df7417d57b716af6ac912ad1c3bf80ea930c01	2026-12-07	1	1090	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch117-4056-4070	f207f712f6791cc006d607d39776756813aba10c	2026-12-07	1	1090	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch6-package-integrity	bfef58ade9d771735e2c0e8735291899baf4d4d1	2026-12-07	1	741	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch116-4041-4055	f13a3d71b34e937227160ead3142c9cd65dbca81	2026-12-07	1	1090	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch115-4026-4040	30ac86322ed77e91b510d1436230efae520cd1ea	2026-12-07	1	1090	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch4-lifecycle	69ce2abfa42b565eabf84e6c38a90e93b8bda65a	2026-12-07	2	741	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/batches-253-258-native-link-closure	d25a213b8b4a03fdcee717c2726816c74b7199d4	2026-12-06	2	937	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch230-8051-8085	61401b5109af7d342bdc65b3dfdd932b7c148c16	2026-12-06	1	962	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch229-8016-8050	7094c30266e53a5213a141ab17f657a5621331c5	2026-12-06	1	963	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch228-7981-8015	5473f78940a15bcddee859220896a7f94c4c19bc	2026-12-06	1	964	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch227-7946-7980	b2a18bb5e78d6daa3d08f96eb9ef7931726e97a0	2026-12-06	1	965	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch226-7911-7945	adf3c1392abd0b405acc8af06059ab4488cbdd25	2026-12-06	1	966	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch225-7876-7910	1d1b5925b4dce246e6071eede7e11634a9b06de8	2026-12-06	1	967	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch223-7806-7840	bbea98857d0bcd841dba2cfceaa860d80567376b	2026-12-06	1	969	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch222-7771-7805	11b5a10ffa3b86b4ca2af7353d70866e53a8f9b5	2026-12-06	1	970	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch221-7736-7770	2603f945547330b1e40c2955e24d668d2f375d20	2026-12-06	1	971	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch220-7701-7735	ac078dc4598c068fcf2ee59060f7968ffc384d7d	2026-12-06	1	972	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch219-7666-7700	b760db10dd163db06d37f445d8a5f7e94aac2d82	2026-12-06	1	973	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch218-7631-7665	9c50c9088d2b5fe900a954f1f492da513f2534b4	2026-12-06	1	974	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch217-7596-7630	c1065208efee7d418f71652b07f4dc83ad2b2a9d	2026-12-06	1	975	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch216-7561-7595	8cd0a96466bcd397980d0bc9b0ca3786f240ff4b	2026-12-06	1	976	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch215-7526-7560	95452b7dbddf86013b80052a36622699a0915cb5	2026-12-06	1	977	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch214-7491-7525	c07fbce2972cf121d5fbecc703e107e1c1fe6ec0	2026-12-06	1	978	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch213-7456-7490	23032b6a07c1b46a0a508f80037afd28d671d1b9	2026-12-06	1	979	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch211-7386-7420	0e71af782fc7d64592fe03240f6266625cb3c39a	2026-12-06	1	981	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch210-7351-7385	a60619e8d316ba57b19a12b6483904a31fd31471	2026-12-06	1	982	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch209-7316-7350	38c69afd25dcdbeb7e22fe32f9d842763aaa9aec	2026-12-06	1	983	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch208-7281-7315	78296d12b3ed352677c4bc6e1fe0ee7ec9b514fc	2026-12-06	1	984	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch207-7246-7280	62884f6afeb71d0f38132188fab15979bf0dc5ab	2026-12-06	1	985	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch206-7211-7245	1e88c9a3fae7384b75b70abc92dc0d2245d1aea5	2026-12-06	1	986	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch205-7176-7210	799565d01ca7a93db6ed704165c85487ae85c7fc	2026-12-06	1	987	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch204-7141-7175	cc1967ea4362f6068ac99dd8ae4737f44df431c8	2026-12-06	1	988	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch203-7106-7140	effbb2fd5071717a0f11d5cbddf0c5350824f501	2026-12-06	1	989	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch202-7071-7105	a431db74b9f12a032ca9a454f7b1a217767b2d67	2026-12-06	1	990	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch201-7036-7070	e2f80c556fb3a4a09bee81b1ed5a2b4c464ce161	2026-12-06	1	991	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch200-7001-7035	01b289f207ba1eab8a0391a129cea80f2b8522ec	2026-12-06	1	992	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch199-6966-7000	48d67cca39b61f1120a1d45765ff271ecbef8426	2026-12-06	1	993	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch198-6931-6965	987db3807c6a26b5b90c35b3a4ed80296ff3f489	2026-12-06	1	994	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch196-6861-6895	c591e52d80c95bdd39f5f05b5e2c6d5932d75fe5	2026-12-06	1	996	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch195-6826-6860	73b56e869d635288334d7b19cc351b8b2da0b551	2026-12-06	1	997	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch194-6791-6825	e10183cfcca580ba8c67a94af6df74d034f80b84	2026-12-06	1	998	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch193-6756-6790	59afe5b18212cdde0283f109d900521ef60d30be	2026-12-06	1	999	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch190-6651-6685	576f72e3b0ebf69b738d74f31c61b91efd522693	2026-12-06	1	1008	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch189-6616-6650	fe1fea8376f4caecac33ed96351eacd852916583	2026-12-06	1	1008	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch188-6581-6615	5a0c4fc3a49dc29ad6d2e5f73e2d257beb180937	2026-12-06	1	1008	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch187-6546-6580	52512bbcc97550fc685238b623bbb2409beb23ad	2026-12-06	1	1008	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch184-6441-6475	5f1cf3a34667b164d8ae85e1532c43dad9171f05	2026-12-06	1	1010	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch183-6406-6440	a157b9f89a0449179efd9740ccb26556374bf5e3	2026-12-06	1	1011	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch182-6371-6405	395c4d0c93a7abd36bfcf08913c059aa24509afe	2026-12-06	1	1012	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch181-6336-6370	a011fee2205a005896869a98628b48d5049acd94	2026-12-06	1	1013	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch180-6301-6335	c16c28a28e04bb6f211ca2ee6c0162de8433cbea	2026-12-06	1	1014	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch178-6231-6265	cdaf2b741c605ab46db6cd53827bb5a91aa917f0	2026-12-06	1	1018	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch177-6196-6230	52d535a3c8e5a21311fa3db5ecbebb0e66f30cba	2026-12-06	1	1019	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch176-6161-6195	22c8128882d948a521d403507c3450af72cd9bc4	2026-12-06	1	1020	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch175-6126-6160	4d250ade4f55dd661276dac193cf459f84f1deee	2026-12-06	1	1021	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch172-6021-6055	4ac5ac37881971024b85ab244c1bcb9715036bef	2026-12-06	1	1030	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch171-5986-6020	591ecbcdcd537e49ca7896a8dbf34f72fcbea061	2026-12-06	1	1030	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch170-5951-5985	1df75d384946abfdba0a05f54b5032489f274133	2026-12-06	1	1030	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch169-5916-5950	586a18378705bcf98c674314c205de730c26dedb	2026-12-06	1	1030	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch167-5846-5880	fbe5c4894eb2be8e884781a8b63320b73c1fe23c	2026-12-06	1	1031	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch160-5601-5635	f93ecdece65565dbbb5c1fb9398c00517589ae5a	2026-12-06	1	1038	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch159-5566-5600	9c04a94409ee41a3817e765f518a44ecaa46344d	2026-12-06	1	1039	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch158-5531-5565	c465a5bdc8d2080ab91fd5770dc62cc0db79aabf	2026-12-06	1	1040	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch157-5496-5530	77f882f9d71e3c9eb3022b2cdae6e15014291fbd	2026-12-06	1	1041	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch156-5461-5495	e03c84290674287167a23be95323332ba62c8153	2026-12-06	1	1042	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch154-5391-5425	61e264a197f2b3a3c416fa3f34c191c4ad724a26	2026-12-06	1	1043	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch153-5356-5390	804fb25aac8dcecf1f94546daad78f6b6064c1fa	2026-12-06	1	1043	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch152-5321-5355	c59500a030eae6326237a05a2740584ac6bd6eea	2026-12-06	1	1043	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch151-5286-5320	9a959a765c27ca0d83f30046ba3f2feb99b1a84c	2026-12-06	1	1043	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch150-5251-5285	1818906d79326d3870d3b80f8de215215b2d88fa	2026-12-06	1	1043	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch148-5181-5215	061bcdf3d9affd58e93e9709d8440cfca698db8a	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch147-5146-5180	4452d64b12361af8c3b299aa6553f05ca497d733	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch146-5111-5145	ca549eddbde06e91d06d7e6763fee8ca014e7e75	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch145-5076-5110	260f79c03f5c969f4446953e5dc55d4411cda3f1	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch144-5041-5075	48275a7ed7db97e95097b9a40500368b2c8f481d	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch143-5006-5040	58408f1301cb381c79ffabf546c4bcc683bf569d	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch142-4971-5005	a739d644453c2ee6eddaeb00f984e4a804c948a4	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch141-4936-4970	d1bddd9d514b572fffef6e4312059bed943bda4b	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch140-4901-4935	b3503796d0196eae31b0635f4ce2fbdb2772c887	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch139-4866-4900	51ad8a209a72c47981373dff9daf6d2face0adbd	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch138-4831-4865	c5e0d7b0ce8da483a3af612c845d8c99c7b25889	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch137-4796-4830	ccd88ca92411ffce53882ded671816d7baf3a9b7	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch136-4761-4795	121ba8cd409374d80bd23f3147b789b9f7cfb0e6	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch135-4726-4760	d359e7ae0d7d753e49b634f8d10f782fce9cb188	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch134-4691-4725	09a01c8679340bcccf7c9b96a0905a0b33dbe32a	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch133-4656-4690	1ef4705498b684fca24396f70032c66faa3555b7	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch132-4621-4655	39910dad8a2dca486e9ac9e71435e1e4b0f976aa	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch131-4586-4620	7daa9a5699b1593c1a9503efe29bf21f9172425d	2026-12-06	1	1073	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch130-4551-4585	b73628fee8bf2120b41b84826c812acb832f5814	2026-12-06	1	1074	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch129-4516-4550	72519838df76acfc40ccb257b06371bb03ce0fa4	2026-12-06	1	1075	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch128-4481-4515	f2b6e9f143d968798e583c4ccc22bffccaa4525b	2026-12-06	1	1076	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch127-4446-4480	f11a93edc73590c66afed2399cd85224dc91dc7e	2026-12-06	1	1077	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch126-4411-4445	aa7ab1225ca3253addf0bf3765ceb484cec74be6	2026-12-06	1	1078	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch125-4376-4410	4786b1f1ab0f1fe16bd212e9232bf023bd53c333	2026-12-06	1	1079	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch124-4341-4375	5330e1cdf2927b8216025fbaebac717323d3310a	2026-12-06	1	1080	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch123-4306-4340	ccdd802f929461236d5ce6eb73ec2d042a6c8be3	2026-12-06	1	1081	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch122-4271-4305	b210d95df1510f8f96767692e222760d70b4af6d	2026-12-06	1	1082	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch121-4236-4270	bebfc5e123971312bb39b7e8d3999271019cc692	2026-12-06	1	1083	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch120-4201-4235	20a8b8fde8e77e706e884ae1397cbf7f68a787d9	2026-12-06	1	1084	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch119-4166-4200	c30b849e6ac7f33f262a0aa11258a8c2394628b3	2026-12-06	1	1085	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch118-4131-4165	53cf9c46680286f4bc67547a7b5e46daaa78db18	2026-12-06	1	1086	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch117-4096-4130	7508db5775f422a3005c325a80947e6e742e901a	2026-12-06	1	1087	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch116-4061-4095	7a8683080866062bf6f6235c37d820a50fc33890	2026-12-06	1	1088	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch115-4026-4060	cec87cab40b92af09e9857dfb4d5d2814515ff01	2026-12-06	1	1089	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch114-3991-4025	2dc58b982f27fc960544306c64e3b4e1da57fd16	2026-12-06	1	1090	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch113-3956-3990	5614edf870cb40e11bc1cba98e4e6a2d69267c0e	2026-12-06	1	1091	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch112-3921-3955	3b5f28a95641bd98764aa2cb651da85fe5aa325e	2026-12-06	1	1092	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch111-3886-3920	1385bb70b85bf6e3f039140bd008d9d3f1d5e535	2026-12-06	1	1093	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch110-3851-3885	15d670aa4abff3cee9c12196492dcf1d3711f199	2026-12-06	1	1094	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch109-3816-3850	d07c218aac09a7f4daa922eac12a616b7b82e2f9	2026-12-06	1	1095	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch108-3781-3815	2de268d5c76606ccc90ad66af6d5840525f73722	2026-12-06	1	1096	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch107-3746-3780	7faea56d0f8ca75e9c78d6c831db8a97a946262e	2026-12-06	1	1097	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch106-3711-3745	421cfb62eb8df404534f4f5281ebc68021ad8764	2026-12-06	1	1098	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch105-3676-3710	6a69795d4938071bf3d785836fe62cf0a3904ec1	2026-12-06	1	1099	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch104-3641-3675	7b8081f0f2dabdc4c43ce925c09216aa52c80a9a	2026-12-06	1	1100	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch103-3606-3640	cedd3916f0582ce6c9727d01a87121d49ba48a90	2026-12-06	1	1101	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch102-3571-3605	1134d019515a551c64ca6f17a7af070838b3980f	2026-12-06	1	1102	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch94-3291-3325	905093d1b7195a49941bfc37306ef2f3cec6f69b	2026-12-06	1	1098	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch93-3256-3290	87bf72689676471a9c3fdc52ca38b15a401f4bde	2026-12-06	1	1099	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch92-3221-3255	eb3b3bdb3e318e52221266e1a12a8973f771ef62	2026-12-06	1	1100	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch91-3186-3220	66c194bbfc17c61f1e245d586ddf4f1c4100d78b	2026-12-06	1	1101	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch90-3151-3185	9cc49155fdc34ee8ab725e2ab2ff63f9a02a43f1	2026-12-06	1	1102	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch83-2906-2940	14dbf4375d7f88568593ae36ba54dbdb2a1f440f	2026-12-06	1	1117	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch82-2871-2905	d2582a3fd6b612d83f427a78ad3fb15a8f27f0b2	2026-12-06	1	1118	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch81-2836-2870	3c92d48052fe7c8a4b776f11d890c2abda1a0d85	2026-12-06	1	1119	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch80-2801-2835	29da73a9d55ed4e62e44ff5857706af5f3f40ab8	2026-12-06	1	1120	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch79-2766-2800	057b6dc0d9410e97e483848f8bbc994bdd0cf45b	2026-12-06	1	1121	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch78-2731-2765	0293c6af2304e8a44739f4f35c24c2f2fcad38e1	2026-12-06	1	1122	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch77-2696-2730	186be000a5e49f1d36a6848161a8d0e3c44626c4	2026-12-06	1	1123	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch76-2661-2695	07076d7c77f2d41c81cfed5a2a3299ddd12dac02	2026-12-06	1	1124	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch75-2626-2660	b8e547f422ca61c459b9942d88f2fcbabf8cec06	2026-12-06	1	1125	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch74-2591-2625	022c22bb085a8cb06de9ece79d5cf0cd0f93e7eb	2026-12-06	1	1126	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch73-2556-2590	850a08aaacaf355b0f1d17c88d90cddf455675bf	2026-12-06	1	1127	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch72-2521-2555	368be78fc3659d94ee1f871533eae5729dbe7413	2026-12-06	1	1128	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch71-2486-2520	149e1e8448aec1e66930afd64cdd26c496f4482c	2026-12-06	1	1129	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch70-2451-2485	c76089f8d0eda7d257381467b3731ab27b81aaad	2026-12-06	1	1130	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch69-2416-2450	d528a647585aaeb228d060e03168e88aa40f1085	2026-12-06	1	1131	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch68-2381-2415	e3a60c9f2c3e27588fe36aaf67a022db200c60ce	2026-12-06	1	1132	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch67-2346-2380	0221077b1346a155009ce1f96551576fa073a961	2026-12-06	1	1133	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch66-2311-2345	a16c7c9457ee6902bb9543f624e1214407722a14	2026-12-06	1	1134	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch65-2276-2310	af0d7b2cb02ec068b61a5c0f439acc132af79ac2	2026-12-06	1	1135	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch64-2241-2275	55c0b5d4d8b84de899f12710503969242e1641ad	2026-12-06	1	1136	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch63-2206-2240	4b00bc3e31dbcd3bbaf287f517173afcf13679e0	2026-12-06	1	1137	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch62-2171-2205	68bec3c8a113b1868cd0023c4befa971a96ec62f	2026-12-06	1	1138	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch61-2136-2170	ae1d5e738fdc5dbed93dbaf1ab5c4e2a1687280c	2026-12-06	1	1139	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch60-2101-2135	76ef9e11802632cc161a0363040842c0eff54096	2026-12-06	1	1140	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch59-2066-2100	48994ae8ca448a3b4a2a8fee5b7664efc40f2d0d	2026-12-06	1	1141	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch58-2031-2065	71d6763b169830de9d4d78a82e3b368010a5ac90	2026-12-06	1	1142	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch57-1996-2030	0c31b111167006150b0600f0b025ea1dbc5aff34	2026-12-06	1	1143	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch56-1961-1995	85bfd3a9cc69fb798951ac1751e0a73cbd5258cd	2026-12-06	1	1144	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch55-1926-1960	82b67b03ff1b84e39dc17482284dbdd90919f2af	2026-12-06	1	1145	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch54-1891-1925	28446b0739c5ed8fc6fc53d3b17c23d056c9c3e8	2026-12-06	1	1146	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch53-1856-1890	be53c35bff694e7716812d21d6252ca3e0aee91c	2026-12-06	1	1147	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch52-1821-1855	bdf2c7af50082dbeaeb1bfbb3e7a6ddcdedd8c79	2026-12-06	1	1148	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch51-1786-1820	f1c73408df8ca05beb9f8f9eaa604ea75ae92805	2026-12-06	1	1149	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch50-1751-1785	88aa1045da3e04cb9f5aa6389e7a692e197eeafd	2026-12-06	1	1150	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch49-1716-1750	538a2e137f2db925e740e09ffaa4015f466e62e4	2026-12-06	1	1151	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch48-1681-1715	0d74c41b7f46408e1980e60bf3aac96d5b207b5a	2026-12-06	1	1152	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch47-1646-1680	30758a5dc0a9465ab2643aea2431ed646ba233b4	2026-12-06	1	1153	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch46-1611-1645	75e37d857e939378eef3d447f28be252d7ec9216	2026-12-06	1	1154	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch45-1576-1610	b8003c6b26683456ede427ef9bb5a147eca1de9d	2026-12-06	1	1155	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch44-1541-1575	5729c356d6b445960648494a5949150c59a2fc00	2026-12-06	1	1156	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch43-1506-1540	50b639583f0f90e28221116aa58aeac08c85795d	2026-12-06	1	1157	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch42-1471-1505	3629c2213674a3c9b75aceeb63a2454896202755	2026-12-06	1	1158	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch41-1436-1470	f397016599a5a87b61298d0ae28fdb1e67c661f2	2026-12-06	1	1159	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch40-1401-1435	09eabc3524b9b0f8362f44637888608a0fde6f66	2026-12-06	1	1160	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch39-1366-1400	639299bda9cdfda7361e48df318650f70d776e17	2026-12-06	1	1161	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch38-1331-1365	cf4624741d8f16e4930943c83c40118c320bfc05	2026-12-06	1	1162	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch37-1296-1330	9c12f6d37509982c5bcc8bcff1536fd58fe6cbe8	2026-12-06	1	1163	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch36-1261-1295	24b41a2b10a12ffc7e0dce0e6015c33cc598c458	2026-12-06	1	1164	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch35-1226-1260	0c73eee80ee8f51ddfa56be7917490594ed07c52	2026-12-06	1	1165	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch34-1191-1225	89832f679b405a9c1b6acd26c521f8d90af33055	2026-12-06	1	1166	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch33-1156-1190	4ac76f40826d7d36422483c39f171ad950d0ee6d	2026-12-06	1	1167	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch32-1121-1155	0dd8e82ef57de1aeab48bc630fe7e11162a738a4	2026-12-06	1	1168	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch31-1086-1120	a612ad8e6a6e49a3973032bbced5fa026c465e43	2026-12-06	1	1169	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch30-1051-1085	73b3ff2f56f1ba5911652d8015d13ec6f18423ac	2026-12-06	1	1170	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch29-1016-1050	98ea1c59fe737c6af8baa4324864fff24c847f48	2026-12-06	1	1171	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch28-981-1015	334249cf5fd8fd3b2f6751c621f947810bdb743c	2026-12-06	1	1172	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch26-911-945	9db535432423e479ab2e7b04a122a42357453858	2026-12-06	1	1173	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch27-946-980	9db535432423e479ab2e7b04a122a42357453858	2026-12-06	1	1173	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch25-876-910	c6d3cde42e8f95f41fa62e390773da30ff426ba3	2026-12-06	1	1174	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch24-841-875	abe5a65c07e0e18c6dba1e6059eb2acb56bcaf6e	2026-12-06	1	1175	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch23-806-840	3abd77488df8757df35e4d530645ec0f690d0b12	2026-12-06	1	1176	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch22-771-805	8f4cbfb869a476a038e765c53b7558e67cec9981	2026-12-06	1	1177	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch21-736-770	539012ec942b863c3df40b59d7a1129eb3f3cba4	2026-12-06	1	1178	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch20-701-735	c1429c870acdac2f94a15d31c40a7451ac70c48a	2026-12-06	1	1179	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch19-666-700	025d19e2b301902497dd77df488fd98fea6a4c21	2026-12-06	1	1180	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch18-631-665	835ca63893959e017e3edcaa90150c2a32b4115f	2026-12-06	1	1181	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch17-596-630	7709c45c6b4ffc2c6dd1a297b9cdf6209340fd80	2026-12-06	1	1182	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch16-561-595	9582706878a2fb7b42bd6bc20e3c0c23cf9e80e4	2026-12-06	1	1183	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch15-526-560	0e638b44222be6b895aa0c1929dda29c17cd94ef	2026-12-06	1	1184	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch14-491-525	99b9a472332cc895bfdcf7610bb941282f35b3e9	2026-12-06	1	1185	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch13-456-490	bfe30b7c7c203572eec77267fb229e4c70be5805	2026-12-06	1	1186	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch12-421-455	86aceea5571240d80edfe4e06f32214f6685f108	2026-12-06	1	1187	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch11-386-420	480073d076e8e76dd519226b10e6de7f3c1b176e	2026-12-06	1	1188	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-batch10-351-385	f242eec3954667942e709ae7f7cdedf90e984720	2026-12-06	1	1189	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/competitive-cd01	7f630c4603f5bfa0808fe947a420d02f98602136	2026-12-06	1	1283	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/batch59-61-recovery	2b6d4b7ef73a5f4e8b9bb6cac2347df66183e68f	2026-12-06	2	1351	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/batch62-production-closure	95b53bd15f38ceb5164706db58241d006de3dd72	2026-12-06	1	1351	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/nc-vulkan-certification	95b53bd15f38ceb5164706db58241d006de3dd72	2026-12-06	1	1351	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+integration/combined-2026-11-25	59999f722253af72163d31f573431c87b7e5607a	2026-12-05	2	1392	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+fix/batch-lifecycle	21660ed4bbf3fb3acd503d03a7099001a609d569	2026-11-27	2	2110	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+fix/ide-default-model-scan	c4615cffffff7be30d503bf93430d74b928900e2	2026-11-25	7	2223	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+feat/deep2-benchmark	701dd0aa99840759d0d3378bff77acfe8cb36005	2026-11-25	1	2243	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+feat/cmake-consolidation	66ff218e6705e56004dcc298daccb638ac9d2202	2026-11-25	1	2243	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+feat/deep2-build-enforce	80b099aebe5bfd32558bf7b46e499192d28e4852	2026-11-25	1	2243	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+feat/harness-json	7a3c7bb039ec093bf6d5b616ac3be97b4b2a3f8e	2026-11-25	1	2243	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+feat/streaming-page-inflate-20261123	1f3d766b3f9d563a3b3a1008eb920641447e9866	2026-11-23	3	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feat/vulkan-compressed-gemv-20261123	da7b5cda6d84d598f618b59680c637cc6de9feb1	2026-11-23	3	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feat/compressed-kernel-range-dequant-20261123	bd6c460ed170c794f43956657867795e0a5d9705	2026-11-23	2	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feature/bounded-streaming-zlib-20261123	0bd02ea26542a8e0c3cd1ee8f0de9d7c4ba4f878	2026-11-23	3	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feat/deep2-compressed-embedding-row-integration-20261123	e5ae9f934b8d85866e77ee263058994047a0bac6	2026-11-23	1	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+fix/deep2-cache-owned-gpu-compressed-view-20261123	cf0c50f983c6a6249c5d6ac59ef44bdc401d43d6	2026-11-23	1	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+fix/deep2-lease-only-compressed-reads-20261123	de16e42c7a60d7c46abeaec19e48a85f717af61f	2026-11-23	1	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feat/deep2-bounded-compressed-range-reads-20261123	dab4aa348bd1fd2d6204352afa71a489dd64cdb9	2026-11-23	1	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+fix/compressed-f32-nan-payloads-20261123	af9047035e5e07101036ccd807efabcbb510a980	2026-11-23	1	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+fix/compressed-byte-direct-decode-20261123	c28177479e38f290e4a3b3894da530524540e7f4	2026-11-23	2	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+fix/compressed-residency-bit-exact-f32-20261123	699b7720f970b312da66d9dd2670e370aa420d85	2026-11-23	2	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+fix/compressed-residency-capacity-trim-20261123	be6500380f2fbba1d121aa0b793eabda85e634c5	2026-11-23	1	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+codex/native-link-closure-20261123	235dd8063dc29a7039031bb9c9781d6337ad85e4	2026-11-23	1	2344	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/reap-native-r01-gguf-parser	61db8807a36bd1092ce6d8e2fb0534f32557d00f	2026-11-23	1	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+codex/sprint9-accounting	7fbf5806ad2da4e6e783e352934908f99e7710ef	2026-11-22	2	2326	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+sprint9/quantdot-close-failure	34ddd60a6e17742b86be6533f5fae8bd6273c562	2026-11-22	4	2326	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+sprint9/quantdot-sync	5141b982d3b9cf9738956a923ae09eeedc8ba881	2026-11-22	1	2326	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/native-link-reap-regression-fixes-latest	1ef07b2cb9359a5b06cc26362a9a686f6029d86a	2026-11-22	1	2344	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+native/glm-reap-ownership-fixes-20261122	ce07e4102478e8f078241e3295794f1f56be7786	2026-11-22	4	2344	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+evidence/quantized-tinyllama-parity-20261119	7a896916beedf0bf025d61e1edd76cafb2585514	2026-11-21	22	2626	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+fix/ide-deep2-probe-configurable	c25d5187368acab867c10f5b5451f701dd4e6a90	2026-11-19	3	2828	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+evidence/reap-multi-model-20261113	b5ee9dadaf88d3962e127c6a845ec095845cbcfe	2026-11-19	1	2831	F1 closure lineage (710eb400 snapshot, 2026-11-11)	yes
+codex/source-sync-2747b469/worktree/upload/ide-fixes-20261111	31c4c4adecd9ef2f105f68c7ed9a5b38e4728015	2026-11-11	1	3023	F-small 31c4c4ad (4 branches)	yes
+cert/kimi-postfence-parity-safety-20261027	fd8d2d51924d51d300d2a2efd6d2e8ae10fa5538	2026-10-27	1	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+audit/deep2-build-recovery-20261024	414967f5eb761b113f075e705da14ebc06d450c8	2026-10-24	5	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+cert/gpu-forward-child-ladder-20260909	7e2f018f8770242c59e437148e99050a45782870	2026-10-23	3	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feature/voxel-dx12-renderer	d5619ac3911383c64e402698c15a3771efe5e575	2026-10-21	8	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+agent/phase2-repair	deef75a48a27f1bcd75182dc4afa09f5b500067e	2026-10-18	10	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feat/gpu-quant-dot	11402a373e3eb38e80fa7f762e67f6ec8f1d4b7c	2026-10-12	3	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feat/gpu-quant-dot-ssmout-fix	2916dd70e0d1198ca2b39f291070d5757e3af88e	2026-10-11	4	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+model-correctness	b81d3f1312727eb6ab1b7f2dd7ef7798fd5c9223	2026-10-01	58	3023	F-small dec16851 (5 branches)	yes
+audit-session-2-cleanup	66cf173b84196af6f085f32e5c3155ba6672d5f5	2026-09-28	15	3023	F-small dec16851 (5 branches)	yes
+cert/p1pra-rc1	bf2a7da56af244c2467eb3549f09133c7941ed0f	2026-09-09	100	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+cert/deep2-parity-probe-001	01f740ca0884b587b93125fdcf8239aebc768e37	2026-09-01	103	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+copilot/build-fixes-and-integration	18eee006290e9f98a21bbeab5227786d48b3914c	2026-08-06	7	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+session_7f014eb4	9ce503ce604a8246a36b0e130f265d7feb5f4354	2026-07-28	252	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+session_7ec9ed20	588ed401e09d8a4e65453e7226d9cc602207f163	2026-07-20	78	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feature/silu-accuracy-fix	f681936c71d7d0164d0020f0848a5c509337db94	2026-07-15	9	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+ci/win32ide-link-msbuild	2a4c014a3463e396e943a8b67c64a282ea1ec82f	2026-07-06	8	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+fix/seh-regression-ctest	83d484542fc611c0f6c3890ecabf16f38c149beb	2026-06-11	4	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feature/smoke-gate	c37d82de5f9035d82f888c538fbfd9c2d646218c	2026-05-17	4	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feature/phaseD-flashattention-integration	520500a89e8281ed6778237013358464c98bfece	2026-05-12	5	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+fix/model-load-crash-streaming-state-unification	7f9ca5ddb08454c08ac3a0a50d52d3284e1a666a	2026-05-05	108	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feature/tool-ecosystem-unblock-autonomy	1b8360cf8b61b2e29c5c48b296206905f83d8a16	2026-04-20	489	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feature/singularity-aperture-v126-merge	2cf8b8588ea6343feb5477356c55c3d3e07a2a91	2026-04-11	202	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feature/singularity-aperture-v126-merge-phase7a	8d63f90ee49d20bd2a696cf1aa3b288e6a8e1422	2026-04-02	9	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+copilot/update-latest-source-20260322	a098a57112c79fd81aa90fc50eea078e9eb85e09	2026-03-22	39	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+backup/20260316-ide	db07527cbb80f9b4359c76ae62b801f315d472e0	2026-03-20	22	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+codex/single-repo-batched-sync	76645eb17a7cf460dadb6258698ab887d2d92c57	2026-03-14	1242	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+clean-main	37c395ac1ea621c7381f677db8658f904bd6ef0b	2026-01-13	398	3023	F-small 36b397bd (3 branches)	yes
+feature/q8-avx2-v2	c3bbd39a4ff54219fd3739dd009bf1f7721ae4f0	2025-12-01	5	3023	F2 original lineage incl. main (e6586ec5, 2025-11-24)	yes
+feature/q4-avx2-forward-wire	5017dd1432869ef6317086f6cb06d84e034d8231	2025-12-01	1	3023	F-small 6d1ee5f2 (5 branches)	yes
