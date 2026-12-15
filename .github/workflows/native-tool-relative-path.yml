@@ -1,0 +1,30 @@
+name: Native agent text tool relative path validation
+on:
+  pull_request:
+    paths:
+      - 'src/agentic/NativeToolProtocol.h'
+      - 'tests/closure_wave/native_tool_relative_path_regression.cpp'
+      - 'tests/closure_wave/native_tool_path/**'
+      - '.github/workflows/native-tool-relative-path.yml'
+  push:
+    branches: [codex/reap-production-closure]
+    paths:
+      - 'src/agentic/NativeToolProtocol.h'
+      - 'tests/closure_wave/native_tool_relative_path_regression.cpp'
+      - 'tests/closure_wave/native_tool_path/**'
+      - '.github/workflows/native-tool-relative-path.yml'
+jobs:
+  real-native-contract:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure actual native parser regression
+        run: cmake -S tests/closure_wave/native_tool_path -B build/native-tool-path -DCMAKE_BUILD_TYPE=Release
+      - name: Build real source header parser tests
+        run: cmake --build build/native-tool-path --config Release --parallel
+      - name: Run native parser regression
+        run: ctest --test-dir build/native-tool-path -C Release --output-on-failure
