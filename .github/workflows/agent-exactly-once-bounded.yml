@@ -1,0 +1,32 @@
+name: Agent exactly-once bounded admission real regression
+on:
+  pull_request:
+    paths:
+      - 'src/agentic/ToolCallExactlyOnceGuard.hpp'
+      - 'src/agentic/ToolCallBridge.h'
+      - 'tests/closure_wave/exactly_once_bounded_regression.cpp'
+      - 'tests/closure_wave/exactly_once_bounded/**'
+      - '.github/workflows/agent-exactly-once-bounded.yml'
+  push:
+    branches: [codex/reap-production-closure]
+    paths:
+      - 'src/agentic/ToolCallExactlyOnceGuard.hpp'
+      - 'src/agentic/ToolCallBridge.h'
+      - 'tests/closure_wave/exactly_once_bounded_regression.cpp'
+      - 'tests/closure_wave/exactly_once_bounded/**'
+      - '.github/workflows/agent-exactly-once-bounded.yml'
+jobs:
+  bounded-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure production exactly-once header regression
+        run: cmake -S tests/closure_wave/exactly_once_bounded -B build/exactly-once -DCMAKE_BUILD_TYPE=Release
+      - name: Compile bounded and concurrent tool-call guards
+        run: cmake --build build/exactly-once --config Release --parallel
+      - name: Run actual C++17 regression
+        run: ctest --test-dir build/exactly-once -C Release --output-on-failure
