@@ -227,6 +227,7 @@ int main(int argc, char** argv) {
         manifestJson = reader.metadataJson();
     }
 
+    std::unordered_map<std::string, ManifestTensor> manifestTensors;
     if (!manifestJson.empty()) {
         size_t tensorsPos = manifestJson.find("\"tensors\"");
         if (tensorsPos != std::string::npos) {

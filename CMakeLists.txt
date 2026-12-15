@@ -6891,6 +6891,26 @@ if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_entropy_decode.cpp")
     set_target_properties(reap_entropy_decode PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
 endif()
+if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_quantization_preserve.cpp")
+    add_executable(reap_quantization_preserve src/reap/reap_quantization_preserve.cpp)
+    target_include_directories(reap_quantization_preserve PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_compile_features(reap_quantization_preserve PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(reap_quantization_preserve PRIVATE /EHsc)
+    endif()
+    set_target_properties(reap_quantization_preserve PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
+endif()
+if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_retain_all.cpp")
+    add_executable(reap_retain_all src/reap/reap_retain_all.cpp)
+    target_include_directories(reap_retain_all PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_compile_features(reap_retain_all PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(reap_retain_all PRIVATE /EHsc)
+    endif()
+    set_target_properties(reap_retain_all PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
+endif()
 
 # Gap 7+10: AgentEditHistory undo byte restore + AgentSession/TaskLedger disk RT.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/agentic/agent_ledger_undo_smoke.cpp")
