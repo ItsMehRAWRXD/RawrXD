@@ -1,0 +1,22 @@
+name: Wave 25 B221-240 master-linked acceptance
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/31_batch_465_target_ledger_20261207.md'
+      - 'docs/closure/batches_221_240_300_source_bound_acceptance_20261207.md'
+      - 'scripts/closure/validate_wave25_master_links.py'
+      - 'tests/closure_wave/test_wave25_master_links.py'
+      - '.github/workflows/wave25-master-links.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exact-master-links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate canonical B221-B240 links
+        run: python3 scripts/closure/validate_wave25_master_links.py --master docs/closure/31_batch_465_target_ledger_20261207.md --ledger docs/closure/batches_221_240_300_source_bound_acceptance_20261207.md
+      - name: Run real and mutation-negative controls
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave25_master_links.py -v
