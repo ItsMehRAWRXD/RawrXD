@@ -1,0 +1,28 @@
+{
+  "schema": "rawrxd.reap.quantization_preservation.v1",
+  "gate": "B1_G05_quantization_preservation",
+  "package": "F:\rawrxd\_accept_tmp\tinyllama.reapsc",
+  "manifest": "",
+  "package_size_bytes": 454608256,
+  "pass": true,
+  "summary": {
+    "total_tensors": 202,
+    "quantized_tensors": 156,
+    "unquantized_tensors": 46,
+    "unknown_types": 0,
+    "misaligned_blocks": 0,
+    "overflow_errors": 0,
+    "type_downgrade_risk": 0
+  },
+  "type_distribution": [
+    {"type": 10, "name": "Q2_K", "count": 135, "quantized": true},
+    {"type": 0, "name": "F32", "count": 46, "quantized": false},
+    {"type": 14, "name": "Q6_K", "count": 21, "quantized": true}
+  ],
+  "validation": {
+    "all_types_recognized": true,
+    "all_blocks_aligned": true,
+    "no_overflow": true,
+    "no_downgrade_risk": true
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": "rawrxd.reap.compressed_reconstruction.v1",
+  "gate": "B1_G07_compressed_reconstruction",
+  "package": "F:\rawrxd\_accept_tmp\tinyllama.reapsc",
+  "package_open": true,
+  "pass": true,
+  "summary": {
+    "record_count": 576,
+    "logical_extent": 454608256,
+    "entropy_record_count": 374,
+    "entropy_decoded": 374,
+    "entropy_failed": 0,
+    "total_decoded_bytes": 301838336,
+    "tensor_count": 46,
+    "tensors_with_errors": 0,
+    "total_expected_blocks": 0
+  },
+  "validation": {
+    "package_open": true,
+    "entropy_record_coverage_100pct": true,
+    "decode_failures_zero": true,
+    "tensor_boundary_errors_zero": true,
+    "quantization_type_changes_zero": true,
+    "source_byte_mismatches_zero": true,
+    "unauthorized_fallbacks_zero": true
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "rawrxd.reap.byte_exact_reconstruction.v1",
+  "manifest": "F:\rawrxd\_accept_tmp\tinyllama_minimum_20261211.reap.json",
+  "package": "F:\rawrxd\_accept_tmp\tinyllama_minimum_20261211.reapsc",
+  "original": "F:\rawrxd\_accept_tmp\tinyllama_minimum_20261211.gguf",
+  "gate": "B1_G04_byte_exact_reconstruction",
+  "pass": false,
+  "original_size_bytes": 454608256,
+  "reconstructed_size_bytes": 454352192,
+  "size_match": false,
+  "content_match": false,
+  "tensor_count": 201,
+  "logical_extent": 454608256,
+  "entropy_record_count": 374
+}
