@@ -158,7 +158,18 @@ inline bool NoteRecurrentStateComplete(const float* state, std::size_t n) {
     bool valid = state != nullptr && n > 0;
     if (valid) for (std::size_t i = 0; i < n; ++i)
         if (!std::isfinite(state[i])) { valid = false; break; }
-    W().recurrentStateComplete = valid ? 1 : 0;
+    // A failed recurrent kernel is a hard failure for this inference pass.
+    // A later valid callback may not rescue an earlier null, truncated or
+    // nonfinite SSM state. Reset() is the only way to start a new certificate.
+    auto& w = W();
+    if (!valid) {
+        w.unsafeUsed = 1;
+        // Revoke the path flag as well as the product seal immediately.
+        // A previously completed attention layer is not proof that the
+        // complete hybrid forward remains on a valid production path.
+        w.productionDecodePath = 0;
+    }
+    w.recurrentStateComplete = valid ? 1 : 0;
     return valid;
 }
 
