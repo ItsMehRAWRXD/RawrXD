@@ -1,0 +1,22 @@
+name: Beaconism elastic placement contract
+on:
+  pull_request:
+    paths:
+      - 'src/deep2/ElasticResidencyManager.cpp'
+      - 'tests/closure_wave/elastic_placement_lease_regression.cpp'
+      - 'tests/closure_wave/test_elastic_placement_contract.py'
+      - '.github/workflows/beaconism-elastic-placement-contract.yml'
+  workflow_dispatch:
+jobs:
+  source-ownership-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate production setter/getter ownership contracts
+        run: python3 -m unittest discover -s tests/closure_wave -p test_elastic_placement_contract.py -v
+      - name: Native runtime certification boundary
+        run: echo "Source contracts only. Native behavioral test must link with deep2_engine_lib and dual GPU hardware must be tested separately."
