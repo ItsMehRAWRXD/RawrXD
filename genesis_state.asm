@@ -76,7 +76,6 @@ gps_ckpt  dd ?
 ; ============================================================
 
 gp_selftest PROC FRAME
-
     push    rbx
     .pushreg rbx
     sub     rsp, 28h
@@ -138,7 +137,7 @@ gp_selftest PROC FRAME
     call gnct_equal
 
     test eax, eax
-    jnz gps_fail3
+    jz gps_fail3
 
     ; Stage 4: Import first checkpoint (restore pre-training state)
 
@@ -724,10 +723,10 @@ gp_extract PROC FRAME
     jz      ge_done
 
     mov     r12, r9                         ; pDstBuf
-    mov     rax, [rsp + 78h]                ; incoming dstCapacity
-    mov     r10, [rsp + 88h]                ; incoming pOutBytes
-    mov     [rsp + 30h], rax                ; save dstCapacity at local slot
-    mov     [rsp + 38h], r10                ; save pOutBytes at local slot
+    mov     rax, [rsp + 80h]                ; incoming dstCapacity (5th arg)
+    mov     r10, [rsp + 88h]                ; incoming pOutBytes (6th arg)
+    mov     [rsp + 00h], rax                ; save dstCapacity at local slot [rsp+00h]
+    mov     [rsp + 08h], r10                ; save pOutBytes at local slot [rsp+08h]
 
     test    r10, r10
     jz      ge_check_dst
@@ -748,7 +747,7 @@ ge_check_dst:
 
     mov     rsi, [rsp + 20h]                ; view.data_ptr
     mov     r8,  [rsp + 28h]                ; view.len
-    mov     rdx, [rsp + 30h]                ; dstCapacity
+    mov     rdx, [rsp + 00h]                ; dstCapacity
 
     cmp     rdx, r8
     jb      ge_done
