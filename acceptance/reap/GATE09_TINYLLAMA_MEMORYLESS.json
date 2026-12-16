@@ -1,0 +1,15 @@
+{
+  "schema": "rawrxd.reap.memoryless_execution.v1",
+  "package": "F:\\rawrxd\\_accept_tmp\\tinyllama.reapsc",
+  "gate": "B1_G09_memoryless_execution",
+  "pass": true,
+  "memoryless_mode": true,
+  "record_count": 576,
+  "entropy_record_count": 374,
+  "decoded_count": 374,
+  "failed_count": 0,
+  "cache_files_before": 0,
+  "cache_files_after": 0,
+  "no_cache_growth": true,
+  "all_entropy_decoded": true
+}
