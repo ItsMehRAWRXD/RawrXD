@@ -1072,8 +1072,11 @@ load_bad:
     mov     eax, GEN_ERR_ARGS
 
 load_close_cleanup:
+    ; Preserve error code across CloseHandle (which clobbers EAX).
+    mov     DWORD PTR [rsp + 0160h], eax
     mov     rcx, [rsp + 0140h]
     call    CloseHandle
+    mov     eax, DWORD PTR [rsp + 0160h]
 
 load_done:
     ; Preserve the loader result across cleanup Win32 calls.
