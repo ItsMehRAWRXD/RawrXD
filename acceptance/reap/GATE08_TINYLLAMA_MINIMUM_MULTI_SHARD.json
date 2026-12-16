@@ -1,0 +1,31 @@
+{
+  "schema": "rawrxd.reap.multi_shard.v2",
+  "gate": "B1_G08_multi_shard_support",
+  "package": "F:\rawrxd\_accept_tmp\tinyllama_minimum_20261211.reapsc",
+  "package_open": true,
+  "pass": true,
+  "summary": {
+    "declared_shard_count": 1,
+    "metadata_shard_entries": 2,
+    "has_shard_paths": false,
+    "shard_naming_valid": true,
+    "shard_ordering_valid": true,
+    "shards_exist": true,
+    "unique_shards": true,
+    "no_logical_gaps": true,
+    "no_logical_overlaps": true,
+    "single_shard_read_ok": true,
+    "logical_extent": 454608256,
+    "record_count": 574,
+    "test_read_offset": 454604160,
+  },
+  "validation": {
+    "shard_identity_valid": true,
+    "shard_ordering_valid": true,
+    "no_missing_shards": true,
+    "no_duplicate_shards": true,
+    "no_logical_gaps": true,
+    "no_logical_overlaps": true,
+    "single_shard_range_read": true
+  }
+}

@@ -2082,7 +2082,6 @@ gnct_step PROC
 
     movss xmm2,DWORD PTR [gnct_lr]
 
-    lea r8,gnct_b
     lea r9,gnct_metrics
 
     call gn_train
