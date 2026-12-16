@@ -436,6 +436,7 @@ gf_route_selftest PROC
     ; Stage 1601: Initialize neural model
 
     mov ecx, 424242
+    mov edx, GNS_BYTES
 
     call gn_init
 

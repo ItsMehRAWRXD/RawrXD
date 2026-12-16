@@ -1964,7 +1964,7 @@ gn_crc64_bytes PROC
     mov r8,rcx
     mov r9d,edx
 
-    mov r10,42F0E1EBA9EA3693h
+    mov r10,0C96C5795D7870F47h
 
     xor eax,eax
 
@@ -2070,7 +2070,7 @@ gnct_step PROC
 
     sub rsp,28h
 
-    lea rcx,gnct_a
+    lea rcx,gn_w
     mov edx,GNS_BYTES
 
     movss xmm2,DWORD PTR [gnct_lr]
