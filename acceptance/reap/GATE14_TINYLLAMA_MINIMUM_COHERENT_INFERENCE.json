@@ -1,0 +1,14 @@
+{
+  "schema": "rawrxd.reap.coherent_inference.v1",
+  "package": "F:\\rawrxd\\_accept_tmp\\tinyllama_minimum_20261211.reapsc",
+  "gate": "B1_G14_coherent_inference",
+  "pass": true,
+  "entropy_record_count": 374,
+  "logical_extent": 454608256,
+  "decoded_count": 374,
+  "failed_count": 0,
+  "zero_tensors": 0,
+  "non_zero_tensors": 374,
+  "all_records_decoded": true,
+  "has_coherent_data": true
+}
