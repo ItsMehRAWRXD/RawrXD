@@ -7082,6 +7082,7 @@ endif()
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
     add_executable(RawrXD-CLI-V2
         src/rawr_cli.cpp
+        src/genesis_native_runner.cpp
         src/cli/rawr_cli_lsp.cpp
         src/cli/rawr_cli_top25_gaps.cpp
         src/cli/rawr_cli_extensions.cpp
@@ -7119,6 +7120,37 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
         src/win32app/ProductExtensionRuntime_MasmProbe.cpp
         src/lsp/MasmLspSession.cpp
     )
+    # Native Genesis B19 engine used by:
+    #   rawr run genesis "<objective>"
+    # This is an in-process MASM path: no model, interpreter, shell wrapper, or
+    # external AI service participates in cognition.  Non-MASM builds fail
+    # closed in genesis_native_runner.cpp instead of silently substituting a
+    # model-backed implementation.
+    if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_ASM_MASM_COMPILER)
+        set(_RAWR_GENESIS_NATIVE_MASM
+            src/asm/genesis/genesis_runtime.asm
+            src/asm/genesis/genesis_learn.asm
+            src/asm/genesis/genesis_csr_ramf.asm
+            src/asm/genesis/genesis_persist.asm
+            src/asm/genesis/genesis_query_certify.asm
+            src/asm/genesis/genesis_print_bridge.asm
+        )
+        set_source_files_properties(${_RAWR_GENESIS_NATIVE_MASM}
+            PROPERTIES LANGUAGE ASM_MASM)
+        add_library(rawrxd_genesis_native_masm STATIC
+            ${_RAWR_GENESIS_NATIVE_MASM})
+        set_target_properties(rawrxd_genesis_native_masm
+            PROPERTIES LINKER_LANGUAGE CXX)
+        target_include_directories(rawrxd_genesis_native_masm PRIVATE
+            ${CMAKE_SOURCE_DIR}/src/asm/genesis)
+        target_link_libraries(RawrXD-CLI-V2 PRIVATE rawrxd_genesis_native_masm)
+        target_compile_definitions(RawrXD-CLI-V2 PRIVATE
+            RAWRXD_HAS_GENESIS_NATIVE=1)
+        message(STATUS "RawrXD-CLI-V2: native Genesis MASM route enabled")
+    else()
+        message(STATUS "RawrXD-CLI-V2: native Genesis MASM route unavailable on this toolchain")
+    endif()
+
     target_link_libraries(RawrXD-CLI-V2 PRIVATE psapi)
     target_link_libraries(RawrXD-CLI-V2 PRIVATE
         nlohmann_json::nlohmann_json

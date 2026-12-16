@@ -11,6 +11,7 @@ INCLUDE genesis_g19.inc
 ; GenesisCrc64_Compute: RCX = input bytes, RDX = length -> RAX = finalized CRC64/XZ
 ; Stack: 4 pushes (rbx,rsi,rdi,r12) = 32B, sub rsp, 20h -> RSP ≡ 0 mod 16
 ; ------------------------------------------------------------------------------
+PUBLIC GenesisCrc64_Compute
 GenesisCrc64_Compute PROC FRAME
     push    rbx
     .PUSHREG rbx

@@ -64,6 +64,7 @@ kwInclude   DB "include", 0
 ; Fnv1a64Hash: RCX = ptr, RDX = len -> RAX = 64-bit FNV-1a hash
 ; Leaf: no calls
 ; ------------------------------------------------------------------------------
+PUBLIC Fnv1a64Hash
 Fnv1a64Hash PROC FRAME
     .ENDPROLOG
     mov     rax, 0CBF29CE484222325h
@@ -1063,9 +1064,10 @@ Genesis_LearnSource PROC FRAME
 
     ; Stack layout:
     ; [rsp+00..rsp+1F]  shadow space
-    ; [rsp+20..rsp+23F] WIN32_FIND_DATAW (592 bytes)
-    ; [rsp+240..rsp+43F] search pattern buffer (512 bytes)
-    ; [rsp+440..rsp+63F] child path buffer (512 bytes)
+    ; [rsp+020..rsp+26F] WIN32_FIND_DATAW (592 bytes)
+    ; [rsp+270..rsp+46F] search pattern buffer (512 bytes)
+    ; [rsp+470..rsp+47F] temporary dot strings
+    ; [rsp+480..rsp+67F] child path buffer (512 bytes)
 
     mov     rbx, rcx                ; pCtx
     mov     rsi, rdx                ; pPathW
@@ -1081,7 +1083,7 @@ Genesis_LearnSource PROC FRAME
 
     ; --- Not a file, try as directory ---
     ; Build search pattern: path + "\*"
-    lea     rdi, [rsp + 240h]      ; searchPattern buffer
+    lea     rdi, [rsp + 270h]      ; searchPattern buffer
     xor     rcx, rcx
 @@copy_dir:
     mov     ax, WORD PTR [rsi + rcx*2]
@@ -1092,6 +1094,8 @@ Genesis_LearnSource PROC FRAME
     cmp     rcx, 250
     jl    @@copy_dir
 @@append_star:
+    mov     WORD PTR [rdi + rcx*2], '\\'
+    inc     rcx
     mov     WORD PTR [rdi + rcx*2], '*'
     mov     WORD PTR [rdi + rcx*2 + 2], 0
 
@@ -1107,16 +1111,16 @@ Genesis_LearnSource PROC FRAME
 @@find_loop:
     ; --- Skip "." and ".." ---
     lea     rcx, [rsp + 20h + 44]   ; cFileName offset in WIN32_FIND_DATAW
-    lea     rdx, [rsp + 440h]       ; temporary "." string
-    mov     WORD PTR [rsp + 440h], '.'
+    lea     rdx, [rsp + 470h]       ; temporary "." string
+    mov     WORD PTR [rsp + 470h], '.'
     mov     WORD PTR [rsp + 440h + 2], 0
     call    StrCompareIgnoreCase
     test    eax, eax
     jz    @@next_file
 
     lea     rcx, [rsp + 20h + 44]
-    lea     rdx, [rsp + 448h]       ; temporary ".." string
-    mov     WORD PTR [rsp + 448h], '.'
+    lea     rdx, [rsp + 478h]       ; temporary ".." string
+    mov     WORD PTR [rsp + 478h], '.'
     mov     WORD PTR [rsp + 448h + 2], '.'
     mov     WORD PTR [rsp + 448h + 4], 0
     call    StrCompareIgnoreCase
@@ -1124,11 +1128,11 @@ Genesis_LearnSource PROC FRAME
     jz    @@next_file
 
     ; --- Build child full path: path + "\\" + filename ---
-    lea     rdi, [rsp + 640h]       ; childPath buffer
+    lea     rdi, [rsp + 480h]       ; childPath buffer
     xor     rcx, rcx
 @@cp_base:
-    mov     al, BYTE PTR [rsi + rcx*2]
-    test    al, al
+    mov     ax, WORD PTR [rsi + rcx*2]
+    test    ax, ax
     jz    @@add_sep
     mov     WORD PTR [rdi + rcx*2], ax
     inc     rcx
@@ -1141,21 +1145,24 @@ Genesis_LearnSource PROC FRAME
     lea     rdx, [rsp + 20h + 44]   ; cFileName
     xor     r8, r8
 @@cp_name:
-    mov     al, BYTE PTR [rdx + r8*2]
+    mov     ax, WORD PTR [rdx + r8*2]
     mov     WORD PTR [rdi + rcx*2], ax
     inc     rcx
     inc     r8
-    test    al, al
+    test    ax, ax
     jnz   @@cp_name
 
     ; --- Check if directory ---
     mov     eax, DWORD PTR [rsp + 20h]   ; dwFileAttributes
     test    eax, FILE_ATTRIBUTE_DIRECTORY
     jz    @@handle_file
+    ; Do not follow junctions/symlinks: recursive acquisition must terminate.
+    test    eax, 0400h              ; FILE_ATTRIBUTE_REPARSE_POINT
+    jnz   @@next_file
 
     ; --- Recurse into subdirectory ---
     mov     rcx, rbx
-    lea     rdx, [rsp + 640h]
+    lea     rdx, [rsp + 480h]
     mov     r8d, r12d
     inc     r8d
     call    Genesis_LearnSource
@@ -1165,14 +1172,14 @@ Genesis_LearnSource PROC FRAME
 
 @@handle_file:
     ; --- Classify and ingest single file ---
-    lea     rcx, [rsp + 640h]
+    lea     rcx, [rsp + 480h]
     call    ClassifySourceFile
     test    eax, eax
     jz    @@next_file
 
     mov     r8d, eax
     mov     rcx, rbx
-    lea     rdx, [rsp + 640h]
+    lea     rdx, [rsp + 480h]
     call    IngestSingleFileW
     test    eax, eax
     jnz   @@close_find_err
