@@ -34,6 +34,7 @@
 #include "core/project_rag_lite.hpp"
 #include "core/vram_kv_controls.hpp"
 #include "core/crash_minidump.hpp"
+#include "genesis_native_runner.hpp"
 #include "cli/rawr_cli_lsp.hpp"
 #include "cli/rawr_cli_top25_gaps.hpp"
 #include "cli/rawr_cli_extensions.hpp"
@@ -1556,9 +1557,53 @@ static int cmdRun(const std::vector<std::string>& args) {
         out("  --max-tokens  Decode budget per turn (default 240; ask remasure: 32)");
         out("");
         out("Examples:");
+        out("  rawr run genesis \"what we wanna do\"");
         out("  rawr run nemotron-bolt.gguf --task \"audit the IDE\"");
         out("  rawr run gemma3-1b-Q2_K.gguf ask --prompt \"Say exactly: AGENT_RESULT=5\" --max-tokens 32");
         return EXIT_FAIL;
+    }
+
+    // Native Genesis is a first-class engine, not a GGUF model alias.  Route it
+    // before normal model/mode parsing so:
+    //   rawr run genesis "what we wanna do"
+    // treats the quoted text as the objective rather than as an agent mode.
+    if (args[0] == "genesis") {
+        std::string objective;
+        for (size_t i = 1; i < args.size(); ++i) {
+            const std::string& a = args[i];
+            if (a == "--json") {
+                g_json = true;
+            } else if ((a == "--goal" || a == "--prompt" || a == "--task") &&
+                       i + 1 < args.size()) {
+                objective = args[++i];
+            } else if (a == "--fresh-session") {
+                // Genesis owns its persistent RAMF state; fresh-session is a
+                // model-agent concept and intentionally does not erase memory.
+            } else if (a.rfind("--", 0) == 0) {
+                out("ERROR: unsupported Genesis option '" + a + "'");
+                return EXIT_FAIL;
+            } else {
+                if (!objective.empty()) objective.push_back(' ');
+                objective += a;
+            }
+        }
+
+        if (objective.empty() && !stdinIsInteractive()) {
+            std::ostringstream redirected;
+            redirected << std::cin.rdbuf();
+            objective = redirected.str();
+            while (!objective.empty() &&
+                   (objective.back() == '\r' || objective.back() == '\n'))
+                objective.pop_back();
+        }
+
+        if (objective.empty()) {
+            out("usage: rawr run genesis \"<objective>\"");
+            out("       rawr run genesis --task \"<objective>\"");
+            return EXIT_FAIL;
+        }
+
+        return rawrxd::genesis::runNative(objective, g_workspace_root, g_json);
     }
 
     std::string model = args[0];
@@ -4580,6 +4625,7 @@ static void usage() {
     out("");
     out("Agents");
     out("  rawr run <model> [mode]        Start an agent session (default: code mode)");
+    out("  rawr run genesis \"<objective>\"  Run native persistent Genesis (no model)");
     out("  rawr run <model> swarm         Coordinate specialized subagents");
     out("  rawr modes                     List agent modes and their permissions");
     out("  rawr self-audit                Run the verified self-audit loop");

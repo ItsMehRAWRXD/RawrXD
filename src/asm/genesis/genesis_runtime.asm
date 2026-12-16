@@ -44,10 +44,8 @@ AllocateArena PROC FRAME
     mov     r9d, PAGE_READWRITE
     call    VirtualAlloc
 
-    ; POST-VIRTUALALLOC marker (after API returns)
-    lea     rdx, [szMkAllocDone]
-    call    PrintA
-
+    ; Return VirtualAlloc's RAX directly.  Do not call diagnostics here: RCX is
+    ; volatile across VirtualAlloc and is not a valid output handle.
     add     rsp, 28h
     ret
 AllocateArena ENDP
@@ -274,6 +272,8 @@ PUBLIC Genesis_Destroy
 Genesis_Destroy PROC FRAME
     push    rbx
     .PUSHREG rbx
+    push    rdi
+    .PUSHREG rdi
     sub     rsp, 28h
     .ALLOCSTACK 28h
     .ENDPROLOG
@@ -301,9 +301,11 @@ Genesis_Destroy PROC FRAME
     xor     eax, eax
     mov     ecx, SIZEOF GENESIS_CTX
     mov     rdi, rbx
+    cld
     rep stosb
 destroy_done:
     add     rsp, 28h
+    pop     rdi
     pop     rbx
     ret
 Genesis_Destroy ENDP

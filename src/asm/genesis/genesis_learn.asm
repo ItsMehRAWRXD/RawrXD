@@ -64,6 +64,7 @@ kwInclude   DB "include", 0
 ; Fnv1a64Hash: RCX = ptr, RDX = len -> RAX = 64-bit FNV-1a hash
 ; Leaf: no calls
 ; ------------------------------------------------------------------------------
+PUBLIC Fnv1a64Hash
 Fnv1a64Hash PROC FRAME
     .ENDPROLOG
     mov     rax, 0CBF29CE484222325h
@@ -765,19 +766,347 @@ ComputeSha256 PROC FRAME
     .PUSHREG r14
     push    r15
     .PUSHREG r15
-    sub     rsp, 28h
-    .ALLOCSTACK 28h
+    sub     rsp, 1B0h
+    .ALLOCSTACK 1B0h
     .ENDPROLOG
 
-    ; Stub: zero-fill 32-byte SHA-256 output
-    mov     rcx, r8                 ; pOut32
-    xor     eax, eax
-    mov     rdi, rcx
-    mov     ecx, 8                  ; 8 DWORDs = 32 bytes
-    rep     stosd
+    ; Stack layout:
+    ; [rsp+00..rsp+1F]  = H state (8 DWORDS)
+    ; [rsp+20..rsp+5F]  = 64-byte message block
+    ; [rsp+60..rsp+15F] = W schedule (64 DWORDS)
 
-    xor     eax, eax                ; return GEN_OK
-    add     rsp, 28h
+    mov     rsi, rcx                ; pData
+    mov     r12, rdx                ; totalLen
+    mov     r13, r8                 ; pOut32
+    mov     QWORD PTR [rsp+180h], r12
+
+    ; Initialize H[0..7] at [rsp+00]
+    lea     rdi, [rsp]
+    lea     rcx, SHA256_H0
+    mov     r8d, 8
+@@init_h:
+    mov     eax, DWORD PTR [rcx]
+    mov     DWORD PTR [rdi], eax
+    add     rcx, 4
+    add     rdi, 4
+    dec     r8d
+    jnz     @@init_h
+
+    mov     r14, r12                ; remaining bytes
+    xor     r15d, r15d              ; phase: 0=full blocks, 1=pad, 2=length only
+
+@@block_loop:
+    ; Check if we have a full 64-byte block
+    cmp     r14, 64
+    jb      @@need_padding
+
+    ; Copy 64 bytes from rsi to block buffer [rsp+20]
+    mov     rdi, rsp
+    add     rdi, 20h                ; block buffer
+    mov     rcx, 16                 ; 16 DWORDs
+@@copy_full:
+    mov     eax, DWORD PTR [rsi]
+    bswap   eax                     ; big-endian to host
+    mov     DWORD PTR [rdi], eax
+    add     rsi, 4
+    add     rdi, 4
+    dec     rcx
+    jnz     @@copy_full
+    sub     r14, 64
+    jmp     @@compress_block
+
+@@need_padding:
+    cmp     r15d, 2
+    je      @@output_digest
+
+    ; Zero the 64-byte block buffer
+    mov     rdi, rsp
+    add     rdi, 20h
+    xor     eax, eax
+    mov     rcx, 16
+@@zero_pad:
+    mov     DWORD PTR [rdi], eax
+    add     rdi, 4
+    dec     rcx
+    jnz     @@zero_pad
+
+    cmp     r15d, 1
+    je      @@emit_length_only
+
+    ; Copy remaining r14 bytes (0..63)
+    xor     rcx, rcx
+@@copy_rem:
+    cmp     rcx, r14
+    jae     @@append_0x80
+    mov     al, BYTE PTR [rsi + rcx]
+    mov     rdi, rsp
+    add     rdi, 20h
+    mov     BYTE PTR [rdi + rcx], al
+    inc     rcx
+    jmp     @@copy_rem
+
+@@append_0x80:
+    mov     rdi, rsp
+    add     rdi, 20h
+    mov     BYTE PTR [rdi + r14], 80h
+    cmp     r14, 56
+    jae   @@two_pad_blocks
+    mov     r15d, 2
+    jmp     @@write_bitlen
+
+@@two_pad_blocks:
+    mov     r15d, 1
+    jmp     @@compress_block
+
+@@emit_length_only:
+    mov     r15d, 2
+
+@@write_bitlen:
+    ; Write 64-bit big-endian bit length at block offset 56
+    mov     rax, QWORD PTR [rsp+180h]
+    shl     rax, 3                  ; bit length
+    bswap   rax
+    mov     rdi, rsp
+    add     rdi, 20h
+    mov     QWORD PTR [rdi + 56], rax
+
+@@compress_block:
+    ; Preserve live block state while R14D/R15D serve as round temporaries.
+    mov     QWORD PTR [rsp+1A0h], r14
+    mov     DWORD PTR [rsp+1A8h], r15d
+    mov     QWORD PTR [rsp+190h], r13
+    mov     QWORD PTR [rsp+198h], rsi
+
+
+    ; Padded bytes were copied bytewise; normalize their 16 DWORDs to
+    ; the same big-endian word representation used by full input blocks.
+    cmp     r15d, 0
+    je      @@words_ready
+    lea     rdi, [rsp + 20h]
+    xor     ecx, ecx
+@@swap_pad_words:
+    mov     eax, DWORD PTR [rdi + rcx*4]
+    bswap   eax
+    mov     DWORD PTR [rdi + rcx*4], eax
+    inc     ecx
+    cmp     ecx, 16
+    jl      @@swap_pad_words
+@@words_ready:
+    ; Prepare W[0..15] already in block buffer (big-endian converted)
+    ; Extend W[16..63] at [rsp+60]
+    lea     rdi, [rsp + 60h]        ; W array
+    mov     rcx, rsp
+    add     rcx, 20h                ; block buffer source
+    xor     rax, rax
+@@copy_w0:
+    mov     r8d, DWORD PTR [rcx + rax*4]
+    mov     DWORD PTR [rdi + rax*4], r8d
+    inc     rax
+    cmp     rax, 16
+    jl      @@copy_w0
+
+    ; W[i] = W[i-16] + s0(W[i-15]) + W[i-7] + s1(W[i-2])
+    mov     rax, 16
+@@extend_w:
+    cmp     rax, 64
+    jge     @@w_ready
+
+    ; s0 = rotr(W[i-15],7) ^ rotr(W[i-15],18) ^ (W[i-15] >> 3)
+    lea     r11, [rdi + rax*4 - 60]
+    mov     edx, DWORD PTR [r11]
+    mov     r8d, edx
+    ror     r8d, 7
+    mov     r9d, edx
+    ror     r9d, 18
+    shr     edx, 3
+    xor     r8d, r9d
+    xor     r8d, edx                ; r8d = s0
+
+    ; s1 = rotr(W[i-2],17) ^ rotr(W[i-2],19) ^ (W[i-2] >> 10)
+    lea     r11, [rdi + rax*4 - 8]
+    mov     edx, DWORD PTR [r11]
+    mov     r9d, edx
+    ror     r9d, 17
+    mov     r10d, edx
+    ror     r10d, 19
+    shr     edx, 10
+    xor     r9d, r10d
+    xor     r9d, edx                ; r9d = s1
+
+    lea     r11, [rdi + rax*4 - 64]
+    mov     edx, DWORD PTR [r11]
+    add     edx, r8d
+    lea     r11, [rdi + rax*4 - 28]
+    mov     r8d, DWORD PTR [r11]
+    add     edx, r8d
+    add     edx, r9d
+    lea     r11, [rdi + rax*4]
+    mov     DWORD PTR [r11], edx
+    inc     rax
+    jmp     @@extend_w
+
+@@w_ready:
+    ; Load working variables a..h into stack slots [rsp+160h..rsp+17Ch]
+    mov     eax, DWORD PTR [rsp]       ; a
+    mov     DWORD PTR [rsp+160h], eax
+    mov     eax, DWORD PTR [rsp+4]     ; b
+    mov     DWORD PTR [rsp+164h], eax
+    mov     eax, DWORD PTR [rsp+8]     ; c
+    mov     DWORD PTR [rsp+168h], eax
+    mov     eax, DWORD PTR [rsp+0Ch]   ; d
+    mov     DWORD PTR [rsp+16Ch], eax
+    mov     eax, DWORD PTR [rsp+10h]   ; e
+    mov     DWORD PTR [rsp+170h], eax
+    mov     eax, DWORD PTR [rsp+14h]   ; f
+    mov     DWORD PTR [rsp+174h], eax
+    mov     eax, DWORD PTR [rsp+18h]   ; g
+    mov     DWORD PTR [rsp+178h], eax
+    mov     eax, DWORD PTR [rsp+1Ch]   ; h
+    mov     DWORD PTR [rsp+17Ch], eax
+
+    ; 64 compression rounds
+    xor     r14d, r14d                 ; dedicated round counter = 0
+    lea     rdi, SHA256_K
+@@round_loop:
+    ; Load all 8 working variables from stack
+    mov     eax, DWORD PTR [rsp+160h]  ; a
+    mov     ebx, DWORD PTR [rsp+164h]  ; b
+    mov     ecx, DWORD PTR [rsp+168h]  ; c
+    mov     edx, DWORD PTR [rsp+16Ch]  ; d
+    mov     r8d, DWORD PTR [rsp+170h]  ; e
+    mov     r9d, DWORD PTR [rsp+174h]  ; f
+    mov     r10d, DWORD PTR [rsp+178h] ; g
+    mov     r11d, DWORD PTR [rsp+17Ch] ; h
+
+    ; S1 = rotr(e,6) ^ rotr(e,11) ^ rotr(e,25)
+    mov     esi, r8d
+    ror     esi, 6
+    mov     r12d, r8d
+    ror     r12d, 11
+    xor     esi, r12d
+    mov     r12d, r8d
+    ror     r12d, 25
+    xor     esi, r12d                ; esi = S1
+
+    ; ch = (e & f) ^ (~e & g)
+    mov     r12d, r8d
+    and     r12d, r9d
+    mov     r13d, r8d
+    not     r13d
+    and     r13d, r10d
+    xor     r12d, r13d               ; r12d = ch
+
+    ; temp1 = h + S1 + ch + K[t] + W[t]
+    add     r11d, esi
+    add     r11d, r12d
+    add     r11d, DWORD PTR [rdi + r14*4]
+    add     r11d, DWORD PTR [rsp + 60h + r14*4]  ; W[t]
+
+    mov     eax, DWORD PTR [rsp+160h]
+    mov     r10d, DWORD PTR [rsp+178h]
+
+    ; S0 = rotr(a,2) ^ rotr(a,13) ^ rotr(a,22)
+    mov     r12d, eax
+    ror     r12d, 2
+    mov     r13d, eax
+    ror     r13d, 13
+    xor     r12d, r13d
+    mov     r13d, eax
+    ror     r13d, 22
+    xor     r12d, r13d               ; r12d = S0
+
+    ; maj = (a & b) ^ (a & c) ^ (b & c)
+    mov     r13d, eax
+    and     r13d, ebx
+    mov     r15d, eax
+    and     r15d, ecx
+    xor     r13d, r15d
+    mov     r15d, ebx
+    and     r15d, ecx
+    xor     r13d, r15d               ; r13d = maj
+
+    ; temp2 = S0 + maj
+    add     r12d, r13d               ; r12d = temp2
+
+    ; Save old a for new b
+    mov     r15d, DWORD PTR [rsp+160h] ; r15d = old a
+
+    ; New e = old d + temp1
+    mov     eax, edx
+    add     eax, r11d                ; r11d = temp1
+    mov     DWORD PTR [rsp+170h], eax ; e
+
+    ; New a = temp1 + temp2
+    add     r11d, r12d
+    mov     DWORD PTR [rsp+160h], r11d ; a
+
+    ; New b = old a
+    mov     DWORD PTR [rsp+164h], r15d ; b
+
+    ; New c = old b
+    mov     DWORD PTR [rsp+168h], ebx  ; c
+
+    ; New d = old c
+    mov     DWORD PTR [rsp+16Ch], ecx  ; d
+
+    ; New f = old e
+    mov     DWORD PTR [rsp+174h], r8d  ; f
+
+    ; New g = old f
+    mov     DWORD PTR [rsp+178h], r9d  ; g
+
+    ; New h = old g
+    mov     DWORD PTR [rsp+17Ch], r10d ; h
+
+
+    inc     r14d
+    cmp     r14d, 64
+    jl      @@round_loop
+
+    mov     r14, QWORD PTR [rsp+1A0h]
+    mov     r15d, DWORD PTR [rsp+1A8h]
+    mov     r13, QWORD PTR [rsp+190h]
+    mov     rsi, QWORD PTR [rsp+198h]
+
+    ; Add working variables back to H state
+    mov     eax, DWORD PTR [rsp+160h]
+    add     DWORD PTR [rsp], eax
+    mov     eax, DWORD PTR [rsp+164h]
+    add     DWORD PTR [rsp+4], eax
+    mov     eax, DWORD PTR [rsp+168h]
+    add     DWORD PTR [rsp+8], eax
+    mov     eax, DWORD PTR [rsp+16Ch]
+    add     DWORD PTR [rsp+0Ch], eax
+    mov     eax, DWORD PTR [rsp+170h]
+    add     DWORD PTR [rsp+10h], eax
+    mov     eax, DWORD PTR [rsp+174h]
+    add     DWORD PTR [rsp+14h], eax
+    mov     eax, DWORD PTR [rsp+178h]
+    add     DWORD PTR [rsp+18h], eax
+    mov     eax, DWORD PTR [rsp+17Ch]
+    add     DWORD PTR [rsp+1Ch], eax
+
+    jmp     @@block_loop
+
+@@output_digest:
+    ; Store H state to output (big-endian)
+    mov     rcx, r13                 ; pOut32
+    mov     rdi, rsp                 ; H state
+    mov     r8d, 8
+@@store_h:
+    mov     eax, DWORD PTR [rdi]
+    bswap   eax
+    mov     DWORD PTR [rcx], eax
+    add     rdi, 4
+    add     rcx, 4
+    dec     r8d
+    jnz     @@store_h
+
+    xor     eax, eax
+    jmp   @@done_sha
+
+@@done_sha:
+    add     rsp, 1B0h
     pop     r15
     pop     r14
     pop     r13
@@ -1063,9 +1392,10 @@ Genesis_LearnSource PROC FRAME
 
     ; Stack layout:
     ; [rsp+00..rsp+1F]  shadow space
-    ; [rsp+20..rsp+23F] WIN32_FIND_DATAW (592 bytes)
-    ; [rsp+240..rsp+43F] search pattern buffer (512 bytes)
-    ; [rsp+440..rsp+63F] child path buffer (512 bytes)
+    ; [rsp+020..rsp+26F] WIN32_FIND_DATAW (592 bytes)
+    ; [rsp+270..rsp+46F] search pattern buffer (512 bytes)
+    ; [rsp+470..rsp+47F] temporary dot strings
+    ; [rsp+480..rsp+67F] child path buffer (512 bytes)
 
     mov     rbx, rcx                ; pCtx
     mov     rsi, rdx                ; pPathW
@@ -1081,7 +1411,7 @@ Genesis_LearnSource PROC FRAME
 
     ; --- Not a file, try as directory ---
     ; Build search pattern: path + "\*"
-    lea     rdi, [rsp + 240h]      ; searchPattern buffer
+    lea     rdi, [rsp + 270h]      ; searchPattern buffer
     xor     rcx, rcx
 @@copy_dir:
     mov     ax, WORD PTR [rsi + rcx*2]
@@ -1092,6 +1422,8 @@ Genesis_LearnSource PROC FRAME
     cmp     rcx, 250
     jl    @@copy_dir
 @@append_star:
+    mov     WORD PTR [rdi + rcx*2], '\\'
+    inc     rcx
     mov     WORD PTR [rdi + rcx*2], '*'
     mov     WORD PTR [rdi + rcx*2 + 2], 0
 
@@ -1107,28 +1439,28 @@ Genesis_LearnSource PROC FRAME
 @@find_loop:
     ; --- Skip "." and ".." ---
     lea     rcx, [rsp + 20h + 44]   ; cFileName offset in WIN32_FIND_DATAW
-    lea     rdx, [rsp + 440h]       ; temporary "." string
-    mov     WORD PTR [rsp + 440h], '.'
-    mov     WORD PTR [rsp + 440h + 2], 0
+    lea     rdx, [rsp + 470h]       ; temporary "." string
+    mov     WORD PTR [rsp + 470h], '.'
+    mov     WORD PTR [rsp + 470h + 2], 0
     call    StrCompareIgnoreCase
     test    eax, eax
     jz    @@next_file
 
     lea     rcx, [rsp + 20h + 44]
-    lea     rdx, [rsp + 448h]       ; temporary ".." string
-    mov     WORD PTR [rsp + 448h], '.'
-    mov     WORD PTR [rsp + 448h + 2], '.'
-    mov     WORD PTR [rsp + 448h + 4], 0
+    lea     rdx, [rsp + 478h]       ; temporary ".." string
+    mov     WORD PTR [rsp + 478h], '.'
+    mov     WORD PTR [rsp + 478h + 2], '.'
+    mov     WORD PTR [rsp + 478h + 4], 0
     call    StrCompareIgnoreCase
     test    eax, eax
     jz    @@next_file
 
     ; --- Build child full path: path + "\\" + filename ---
-    lea     rdi, [rsp + 640h]       ; childPath buffer
+    lea     rdi, [rsp + 480h]       ; childPath buffer
     xor     rcx, rcx
 @@cp_base:
-    mov     al, BYTE PTR [rsi + rcx*2]
-    test    al, al
+    mov     ax, WORD PTR [rsi + rcx*2]
+    test    ax, ax
     jz    @@add_sep
     mov     WORD PTR [rdi + rcx*2], ax
     inc     rcx
@@ -1141,21 +1473,26 @@ Genesis_LearnSource PROC FRAME
     lea     rdx, [rsp + 20h + 44]   ; cFileName
     xor     r8, r8
 @@cp_name:
-    mov     al, BYTE PTR [rdx + r8*2]
+    cmp     rcx, 255
+    jae   @@close_find_err
+    mov     ax, WORD PTR [rdx + r8*2]
     mov     WORD PTR [rdi + rcx*2], ax
     inc     rcx
     inc     r8
-    test    al, al
+    test    ax, ax
     jnz   @@cp_name
 
     ; --- Check if directory ---
     mov     eax, DWORD PTR [rsp + 20h]   ; dwFileAttributes
     test    eax, FILE_ATTRIBUTE_DIRECTORY
     jz    @@handle_file
+    ; Do not follow junctions/symlinks: recursive acquisition must terminate.
+    test    eax, FILE_ATTRIBUTE_REPARSE_POINT
+    jnz   @@next_file
 
     ; --- Recurse into subdirectory ---
     mov     rcx, rbx
-    lea     rdx, [rsp + 640h]
+    lea     rdx, [rsp + 480h]
     mov     r8d, r12d
     inc     r8d
     call    Genesis_LearnSource
@@ -1165,14 +1502,14 @@ Genesis_LearnSource PROC FRAME
 
 @@handle_file:
     ; --- Classify and ingest single file ---
-    lea     rcx, [rsp + 640h]
+    lea     rcx, [rsp + 480h]
     call    ClassifySourceFile
     test    eax, eax
     jz    @@next_file
 
     mov     r8d, eax
     mov     rcx, rbx
-    lea     rdx, [rsp + 640h]
+    lea     rdx, [rsp + 480h]
     call    IngestSingleFileW
     test    eax, eax
     jnz   @@close_find_err
@@ -1192,10 +1529,12 @@ Genesis_LearnSource PROC FRAME
 @@close_find_err:
     mov     rcx, r13
     call    FindClose
-    jmp   @@ok
+    mov     eax, GEN_ERR_IO
+    jmp   @@ret
 
 @@ok:
     xor     eax, eax
+@@ret:
     add     rsp, 680h
     pop     r13
     pop     r12
