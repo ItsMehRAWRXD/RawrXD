@@ -1014,9 +1014,14 @@ gn_adam ENDP
 ; PUBLIC TRAINING API
 ; ============================================================
 
-gn_train PROC
+gn_train PROC FRAME
     push rbx
+    .pushreg rbx
     sub rsp,20h
+    .allocstack 20h
+    .endprolog
+
+    mov byte ptr [gn_ckpt], 30
 
     cmp dword ptr [gn_ready], 1
     jne gt_fail_ready
