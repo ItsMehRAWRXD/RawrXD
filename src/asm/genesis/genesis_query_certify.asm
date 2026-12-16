@@ -18,6 +18,9 @@ INCLUDE genesis_g19.inc
 .DATA
 szMkQueryToken DB "QUERY_TOKEN",13,10,0
 szMkQueryDone DB "QUERY_TOKEN_DONE",13,10,0
+szMkCertGate3 DB "CERT_GATE3",13,10,0
+szMkCertGate4 DB "CERT_GATE4",13,10,0
+szMkCertGate5 DB "CERT_GATE5",13,10,0
 szDbgQueryId DB "QUERY_ID=",0
 szDbgBfsMask DB "BFS_MASK=",0
 szDbgBfsHead DB "BFS_HEAD=",0
@@ -600,15 +603,18 @@ Genesis_Certify PROC FRAME
 
     ; ----------------------------------------------------------
     ; Gate 3: CSR row-pointer consistency
-    ;   For each concept i: rowPtr[i] <= rowPtr[i+1] <= edge_count
     ; ----------------------------------------------------------
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkCertGate3
+    call    PrintA
     mov     rsi, [rbx].GENESIS_CTX.pRowPtr
-    mov     ecx, [rbx].GENESIS_CTX.concept_count
+    xor     ecx, ecx                ; loop index i = 0
     xor     eax, eax                ; running previous rowPtr value
 
 c_row_loop:
-    cmp     eax, ecx
-    jae     c_edge_check            ; done with row pointers
+    mov     edx, [rbx].GENESIS_CTX.concept_count
+    cmp     ecx, edx                ; if i > concept_count, done (terminal checked too)
+    ja      c_edge_check
 
     mov     edx, DWORD PTR [rsi + rcx*4]   ; rowPtr[i]
     cmp     edx, eax                 ; rowPtr[i] >= prev (monotonic)
@@ -622,8 +628,10 @@ c_row_loop:
 c_edge_check:
     ; ----------------------------------------------------------
     ; Gate 4: Edge destination validity
-    ;   For each edge: dst_concept_id < concept_count
     ; ----------------------------------------------------------
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkCertGate4
+    call    PrintA
     mov     rdi, [rbx].GENESIS_CTX.pEdges
     mov     ecx, [rbx].GENESIS_CTX.edge_count
     xor     eax, eax                 ; edge index
@@ -643,8 +651,10 @@ c_edge_loop:
 c_query_check:
     ; ----------------------------------------------------------
     ; Gate 5: Query immutability — counts unchanged after query
-    ;   (Query is read-only; verify concept_count/edge_count unchanged)
     ; ----------------------------------------------------------
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkCertGate5
+    call    PrintA
     mov     eax, [rbx].GENESIS_CTX.concept_count
     cmp     eax, DWORD PTR [rsp + 20h]
     jne     c_err_mutate
@@ -660,7 +670,8 @@ c_output_ok:
     lea     rdx, [csz_cert_ok]
     mov     r8d, csz_cert_ok_len
     lea     r9, [rsp + 28h]
-    mov     QWORD PTR [rsp + 28h], 0
+    mov     QWORD PTR [rsp + 28h], 0      ; lpNumberOfBytesWritten
+    mov     QWORD PTR [rsp + 20h], 0      ; lpOverlapped = NULL
     call    WriteFile
 
     xor     eax, eax                ; GEN_OK
@@ -672,6 +683,7 @@ c_err_verify:
     mov     r8d, csz_cert_verify_fail_len
     lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 28h], 0
+    mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
     mov     eax, GEN_ERR_VERIFY_FAIL
     jmp     c_done
@@ -682,6 +694,7 @@ c_err_inspect:
     mov     r8d, csz_cert_inspect_fail_len
     lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 28h], 0
+    mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
     mov     eax, GEN_ERR_VERIFY_FAIL
     jmp     c_done
@@ -692,6 +705,7 @@ c_err_csr:
     mov     r8d, csz_cert_csr_fail_len
     lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 28h], 0
+    mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
     mov     eax, GEN_ERR_VERIFY_FAIL
     jmp     c_done
@@ -702,6 +716,7 @@ c_err_edge:
     mov     r8d, csz_cert_edge_fail_len
     lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 28h], 0
+    mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
     mov     eax, GEN_ERR_VERIFY_FAIL
     jmp     c_done
@@ -712,6 +727,7 @@ c_err_mutate:
     mov     r8d, csz_cert_mutate_fail_len
     lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 28h], 0
+    mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
     mov     eax, GEN_ERR_VERIFY_FAIL
     jmp     c_done

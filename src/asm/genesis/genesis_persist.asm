@@ -1315,16 +1315,17 @@ Genesis_Verify PROC FRAME
     test    rsi, rsi
     jz      verify_bad              ; rowPtr must exist
 
-    mov     ecx, [rbx].GENESIS_CTX.concept_count
-    xor     eax, eax                ; prev value
+    xor     ecx, ecx                ; loop index i = 0
+    xor     eax, eax                ; prev value = 0
 verify_row_loop:
-    cmp     eax, ecx
-    jae     verify_rows_done
-    mov     edx, DWORD PTR [rsi + rcx*4]
-    cmp     edx, eax
+    mov     edx, [rbx].GENESIS_CTX.concept_count
+    cmp     ecx, edx                ; if i > concept_count, done (terminal checked too)
+    ja      verify_rows_done
+    mov     edx, DWORD PTR [rsi + rcx*4]   ; read rowPtr[i]
+    cmp     edx, eax                ; check monotonic: rowPtr[i] >= prev
     jb      verify_bad              ; not monotonic
     mov     eax, edx                ; prev = current
-    inc     rcx
+    inc     ecx                     ; i++
     jmp     verify_row_loop
 verify_rows_done:
     cmp     eax, [rbx].GENESIS_CTX.edge_count

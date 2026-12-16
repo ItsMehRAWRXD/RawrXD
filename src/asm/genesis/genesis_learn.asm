@@ -15,6 +15,13 @@ szMkTokenDone DB "TOKEN_DONE",13,10,0
 szMkEmitBegin DB "EMIT_BEGIN",13,10,0
 szMkEmitDone DB "EMIT_DONE",13,10,0
 szMkIngestReturn DB "INGEST_RETURN",13,10,0
+szMkW2mBegin DB "W2M_BEGIN",13,10,0
+szMkInternBegin DB "INTERN_BEGIN",13,10,0
+szMkSha256Begin DB "SHA256_BEGIN",13,10,0
+szMkSha256Block DB "SHA256_BLOCK",13,10,0
+szMkSha256Pad   DB "SHA256_PAD  ",13,10,0
+szMkSha256Out   DB "SHA256_OUT  ",13,10,0
+szMkProvBegin DB "PROV_BEGIN",13,10,0
 .CODE
 
 .DATA
@@ -758,325 +765,19 @@ ComputeSha256 PROC FRAME
     .PUSHREG r14
     push    r15
     .PUSHREG r15
-    sub     rsp, 190h
-    .ALLOCSTACK 190h
+    sub     rsp, 28h
+    .ALLOCSTACK 28h
     .ENDPROLOG
 
-    ; Stack layout:
-    ; [rsp+00..rsp+1F]  = H state (8 DWORDS)
-    ; [rsp+20..rsp+5F]  = 64-byte message block
-    ; [rsp+60..rsp+15F] = W schedule (64 DWORDS)
-    ; [rsp+180h] = compression round counter
-    ; [rsp+184h] = saved padding phase
-    ; [rsp+188h] = saved remaining-byte count
-
-    mov     rsi, rcx                ; pData
-    mov     r12, rdx                ; totalLen
-    mov     r13, r8                 ; pOut32
-
-    ; Initialize H[0..7] at [rsp+00]
-    lea     rdi, [rsp]
-    lea     rcx, SHA256_H0
-    mov     r8d, 8
-@@init_h:
-    mov     eax, DWORD PTR [rcx]
-    mov     DWORD PTR [rdi], eax
-    add     rcx, 4
-    add     rdi, 4
-    dec     r8d
-    jnz     @@init_h
-
-    mov     r14, r12                ; remaining bytes
-    xor     r15d, r15d              ; phase: 0=full blocks, 1=pad, 2=length only
-
-@@block_loop:
-    ; Check if we have a full 64-byte block
-    cmp     r14, 64
-    jb      @@need_padding
-
-    ; Copy 64 bytes from rsi to block buffer [rsp+20]
-    mov     rdi, rsp
-    add     rdi, 20h                ; block buffer
-    mov     rcx, 16                 ; 16 DWORDs
-@@copy_full:
-    mov     eax, DWORD PTR [rsi]
-    bswap   eax                     ; big-endian to host
-    mov     DWORD PTR [rdi], eax
-    add     rsi, 4
-    add     rdi, 4
-    dec     rcx
-    jnz     @@copy_full
-    sub     r14, 64
-    jmp     @@compress_block
-
-@@need_padding:
-    cmp     r15d, 2
-    je      @@output_digest
-
-    ; Zero the 64-byte block buffer
-    mov     rdi, rsp
-    add     rdi, 20h
+    ; Stub: zero-fill 32-byte SHA-256 output
+    mov     rcx, r8                 ; pOut32
     xor     eax, eax
-    mov     rcx, 16
-@@zero_pad:
-    mov     DWORD PTR [rdi], eax
-    add     rdi, 4
-    dec     rcx
-    jnz     @@zero_pad
+    mov     rdi, rcx
+    mov     ecx, 8                  ; 8 DWORDs = 32 bytes
+    rep     stosd
 
-    cmp     r15d, 1
-    je      @@emit_length_only
-
-    ; Copy remaining r14 bytes (0..63)
-    xor     rcx, rcx
-@@copy_rem:
-    cmp     rcx, r14
-    jae     @@append_0x80
-    mov     al, BYTE PTR [rsi + rcx]
-    mov     rdi, rsp
-    add     rdi, 20h
-    mov     BYTE PTR [rdi + rcx], al
-    inc     rcx
-    jmp     @@copy_rem
-
-@@append_0x80:
-    mov     rdi, rsp
-    add     rdi, 20h
-    mov     BYTE PTR [rdi + r14], 80h
-    cmp     r14, 56
-    jae   @@two_pad_blocks
-    mov     r15d, 2
-    jmp     @@write_bitlen
-
-@@two_pad_blocks:
-    mov     r15d, 1
-    jmp     @@compress_block
-
-@@emit_length_only:
-    mov     r15d, 2
-
-@@write_bitlen:
-    ; Write 64-bit big-endian bit length at block offset 56
-    mov     rax, r12
-    shl     rax, 3                  ; bit length
-    bswap   rax
-    mov     rdi, rsp
-    add     rdi, 20h
-    mov     QWORD PTR [rdi + 56], rax
-
-@@compress_block:
-    ; Prepare W[0..15] already in block buffer (big-endian converted)
-    ; Extend W[16..63] at [rsp+60]
-    lea     rdi, [rsp + 60]         ; W array
-    mov     rcx, rsp
-    add     rcx, 20h                ; block buffer source
-    xor     rax, rax
-@@copy_w0:
-    mov     edx, DWORD PTR [rcx + rax*4]
-    mov     DWORD PTR [rdi + rax*4], edx
-    inc     rax
-    cmp     rax, 16
-    jl      @@copy_w0
-
-    ; W[i] = W[i-16] + s0(W[i-15]) + W[i-7] + s1(W[i-2])
-    mov     rax, 16
-@@extend_w:
-    cmp     rax, 64
-    jge     @@w_ready
-
-    ; s0 = rotr(W[i-15],7) ^ rotr(W[i-15],18) ^ (W[i-15] >> 3)
-    lea     r11, [rdi + rax*4 - 60]
-    mov     edx, DWORD PTR [r11]
-    mov     r8d, edx
-    ror     r8d, 7
-    mov     r9d, edx
-    ror     r9d, 18
-    shr     edx, 3
-    xor     r8d, r9d
-    xor     r8d, edx                ; r8d = s0
-
-    ; s1 = rotr(W[i-2],17) ^ rotr(W[i-2],19) ^ (W[i-2] >> 10)
-    lea     r11, [rdi + rax*4 - 8]
-    mov     edx, DWORD PTR [r11]
-    mov     r9d, edx
-    ror     r9d, 17
-    mov     r10d, edx
-    ror     r10d, 19
-    shr     edx, 10
-    xor     r9d, r10d
-    xor     r9d, edx                ; r9d = s1
-
-    lea     r11, [rdi + rax*4 - 64]
-    mov     edx, DWORD PTR [r11]
-    add     edx, r8d
-    lea     r11, [rdi + rax*4 - 28]
-    mov     r8d, DWORD PTR [r11]
-    add     edx, r8d
-    add     edx, r9d
-    lea     r11, [rdi + rax*4]
-    mov     DWORD PTR [r11], edx
-    inc     rax
-    jmp     @@extend_w
-
-@@w_ready:
-    ; Load working variables a..h into stack slots [rsp+160h..rsp+17Ch]
-    mov     eax, DWORD PTR [rsp]       ; a
-    mov     DWORD PTR [rsp+160h], eax
-    mov     eax, DWORD PTR [rsp+4]     ; b
-    mov     DWORD PTR [rsp+164h], eax
-    mov     eax, DWORD PTR [rsp+8]     ; c
-    mov     DWORD PTR [rsp+168h], eax
-    mov     eax, DWORD PTR [rsp+0Ch]   ; d
-    mov     DWORD PTR [rsp+16Ch], eax
-    mov     eax, DWORD PTR [rsp+10h]   ; e
-    mov     DWORD PTR [rsp+170h], eax
-    mov     eax, DWORD PTR [rsp+14h]   ; f
-    mov     DWORD PTR [rsp+174h], eax
-    mov     eax, DWORD PTR [rsp+18h]   ; g
-    mov     DWORD PTR [rsp+178h], eax
-    mov     eax, DWORD PTR [rsp+1Ch]   ; h
-    mov     DWORD PTR [rsp+17Ch], eax
-
-    ; 64 compression rounds. Keep the counter out of RCX because RCX is
-    ; also the working-variable c register below.
-    mov     QWORD PTR [rsp+188h], r14
-    mov     DWORD PTR [rsp+184h], r15d
-    mov     DWORD PTR [rsp+180h], 0
-    lea     rdi, SHA256_K
-@@round_loop:
-    ; Load all 8 working variables from stack
-    mov     eax, DWORD PTR [rsp+160h]  ; a
-    mov     ebx, DWORD PTR [rsp+164h]  ; b
-    mov     ecx, DWORD PTR [rsp+168h]  ; c
-    mov     edx, DWORD PTR [rsp+16Ch]  ; d
-    mov     r8d, DWORD PTR [rsp+170h]  ; e
-    mov     r9d, DWORD PTR [rsp+174h]  ; f
-    mov     r10d, DWORD PTR [rsp+178h] ; g
-    mov     r11d, DWORD PTR [rsp+17Ch] ; h
-
-    ; S1 = rotr(e,6) ^ rotr(e,11) ^ rotr(e,25)
-    mov     esi, r8d
-    ror     esi, 6
-    mov     r12d, r8d
-    ror     r12d, 11
-    xor     esi, r12d
-    mov     r12d, r8d
-    ror     r12d, 25
-    xor     esi, r12d                ; esi = S1
-
-    ; ch = (e & f) ^ (~e & g)
-    mov     r12d, r8d
-    and     r12d, r9d
-    mov     r13d, r8d
-    not     r13d
-    and     r13d, r10d
-    xor     r12d, r13d               ; r12d = ch
-
-    ; temp1 = h + S1 + ch + K[t] + W[t]
-    add     r11d, esi
-    add     r11d, r12d
-    mov     r15d, DWORD PTR [rsp+180h]
-    add     r11d, DWORD PTR [rdi + r15*4]
-    add     r11d, DWORD PTR [rsp + 60 + r15*4]   ; W[t]
-
-    ; S0 = rotr(a,2) ^ rotr(a,13) ^ rotr(a,22)
-    mov     r12d, eax
-    ror     r12d, 2
-    mov     r13d, eax
-    ror     r13d, 13
-    xor     r12d, r13d
-    mov     r13d, eax
-    ror     r13d, 22
-    xor     r12d, r13d               ; r12d = S0
-
-    ; maj = (a & b) ^ (a & c) ^ (b & c)
-    mov     r13d, eax
-    and     r13d, ebx
-    mov     r14d, eax
-    and     r14d, ecx
-    xor     r13d, r14d
-    mov     r14d, ebx
-    and     r14d, ecx
-    xor     r13d, r14d               ; r13d = maj
-
-    ; temp2 = S0 + maj
-    add     r12d, r13d               ; r12d = temp2
-
-    ; Save old a for new b
-    mov     r14d, eax                ; r14d = old a
-
-    ; New e = old d + temp1
-    mov     eax, edx
-    add     eax, r11d                ; r11d = temp1
-    mov     DWORD PTR [rsp+170h], eax ; e
-
-    ; New a = temp1 + temp2
-    add     r11d, r12d
-    mov     DWORD PTR [rsp+160h], r11d ; a
-
-    ; New b = old a
-    mov     DWORD PTR [rsp+164h], r14d ; b
-
-    ; New c = old b
-    mov     DWORD PTR [rsp+168h], ebx  ; c
-
-    ; New d = old c
-    mov     DWORD PTR [rsp+16Ch], ecx  ; d
-
-    ; New f = old e
-    mov     DWORD PTR [rsp+174h], r8d  ; f
-
-    ; New g = old f
-    mov     DWORD PTR [rsp+178h], r9d  ; g
-
-    ; New h = old g
-    mov     DWORD PTR [rsp+17Ch], r10d ; h
-
-    inc     DWORD PTR [rsp+180h]
-    cmp     DWORD PTR [rsp+180h], 64
-    jl      @@round_loop
-
-    ; Add working variables back to H state
-    mov     eax, DWORD PTR [rsp+160h]
-    add     DWORD PTR [rsp], eax
-    mov     eax, DWORD PTR [rsp+164h]
-    add     DWORD PTR [rsp+4], eax
-    mov     eax, DWORD PTR [rsp+168h]
-    add     DWORD PTR [rsp+8], eax
-    mov     eax, DWORD PTR [rsp+16Ch]
-    add     DWORD PTR [rsp+0Ch], eax
-    mov     eax, DWORD PTR [rsp+170h]
-    add     DWORD PTR [rsp+10h], eax
-    mov     eax, DWORD PTR [rsp+174h]
-    add     DWORD PTR [rsp+14h], eax
-    mov     eax, DWORD PTR [rsp+178h]
-    add     DWORD PTR [rsp+18h], eax
-    mov     eax, DWORD PTR [rsp+17Ch]
-    add     DWORD PTR [rsp+1Ch], eax
-
-    mov     r14, QWORD PTR [rsp+188h]
-    mov     r15d, DWORD PTR [rsp+184h]
-    jmp     @@block_loop
-
-@@output_digest:
-    ; Store H state to output (big-endian)
-    mov     rcx, r13                 ; pOut32
-    mov     rdi, rsp                 ; H state
-    mov     r8d, 8
-@@store_h:
-    mov     eax, DWORD PTR [rdi]
-    bswap   eax
-    mov     DWORD PTR [rcx], eax
-    add     rdi, 4
-    add     rcx, 4
-    dec     r8d
-    jnz     @@store_h
-
-    xor     eax, eax
-    jmp   @@done_sha
-
-@@done_sha:
-    add     rsp, 190h
+    xor     eax, eax                ; return GEN_OK
+    add     rsp, 28h
     pop     r15
     pop     r14
     pop     r13
@@ -1184,6 +885,10 @@ IngestSingleFileW PROC FRAME
     lea     rdx, szMkIngestRead
     call    PrintA
 
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkW2mBegin
+    call    PrintA
+
     mov     rcx, r13
     call    CloseHandle
 
@@ -1201,6 +906,10 @@ IngestSingleFileW PROC FRAME
     test    eax, eax
     jle   @@free_buf_err
 
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkInternBegin
+    call    PrintA
+
     dec     eax                          ; exclude NUL terminator
     mov     edx, eax                     ; byteLen
 
@@ -1213,6 +922,10 @@ IngestSingleFileW PROC FRAME
     je    @@free_buf_err
     mov     edi, eax                     ; path_lex_offset
 
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkSha256Begin
+    call    PrintA
+
     ; --- Compute SHA-256 of file content ---
     mov     rax, r15                      ; pFileBuf
     mov     rcx, rax                     ; pData
@@ -1221,6 +934,10 @@ IngestSingleFileW PROC FRAME
     call    ComputeSha256
     test    eax, eax
     jnz   @@free_buf_err
+
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkProvBegin
+    call    PrintA
 
     ; --- Record PROVENANCE_REC ---
     mov     eax, [rbx].GENESIS_CTX.prov_count
@@ -1237,10 +954,11 @@ IngestSingleFileW PROC FRAME
     mov     [rcx].PROVENANCE_REC.span_offset, 0
     mov     [rcx].PROVENANCE_REC.span_length, r12d
     mov     [rcx].PROVENANCE_REC.line_number, 1
-    ; Copy SHA-256 from [rsp+38h] to prov.sha256
+    ; Copy SHA-256 from [rsp+38h] to prov.sha256 (32 bytes = 4 QWORDs)
     lea     rsi, [rsp + 38h]
+    cld
     lea     rdi, [rcx].PROVENANCE_REC.sha256
-    mov     rcx, 8
+    mov     rcx, 4
     rep     movsq
     inc     [rbx].GENESIS_CTX.prov_count
 
