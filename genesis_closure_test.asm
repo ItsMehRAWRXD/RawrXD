@@ -3,32 +3,32 @@ option casemap:none
 EXTERN ga_selftest:PROC
 EXTERN genesis_intelligence_selftest:PROC
 EXTERN gn_state_selftest:PROC
-EXTERN genesis_solve:PROC
-EXTERN ExitProcess:PROC
-
-; ============================================================
-; Group 5-13: Extended acceptance selftests
-; ============================================================
-
 EXTERN gn_crc64_selftest:PROC
 EXTERN gl_selftest:PROC
-EXTERN gh_selftest:PROC
 EXTERN gp_selftest:PROC
 EXTERN gq_selftest:PROC
+EXTERN gh_selftest:PROC
+EXTERN genesis_solve:PROC
 EXTERN gf_truth_selftest:PROC
 EXTERN gf_media_selftest:PROC
 EXTERN gf_route_selftest:PROC
 EXTERN gf_persist_selftest:PROC
+EXTERN ExitProcess:PROC
 
 PUBLIC start
 
 .data
 
-; ============================================================
-; Arithmetic skill test: x + y
-; ============================================================
+ALIGN 16
 
-ALIGN 8
+gp_ckpt    dd 0
+
+test_request LABEL BYTE
+
+    dd 1            ; operation = arithmetic evaluation (GD_ARITH_EVAL)
+    dd 80           ; input bytes = 80 (GD_GS_DESC)
+    dd 8            ; output bytes = 8 (GD_GS_PROGRAM)
+    dd 0            ; reserved
 
 test_program LABEL BYTE
 
@@ -43,43 +43,30 @@ test_program LABEL BYTE
     dq 22           ; y at offset 72-79
 test_result dq 0   ; offset 80-87
 
-test_request LABEL BYTE
-
-    dd 1            ; operation = arithmetic evaluation (GD_ARITH_EVAL)
-    dd 80           ; input bytes = 80 (GD_GS_DESC)
-    dd 8            ; output bytes = 8 (GD_GS_PROGRAM)
-    dd 0            ; reserved
-
-    dq OFFSET test_program   ; input pointer
-    dq OFFSET test_result    ; output pointer
-
-; ============================================================
-; Scratch buffers for extended acceptance selftests
-; ============================================================
-
-ALIGN 16
-
 gl_model    db 6160 dup(0)        ; GL_BYTES
 
-gh_cat      db 1552 dup(?)         ; GH_BYTES
-gh_work     db 98304 dup(?)        ; GH_BITMAP*3
-gh_report   db 32 dup(?)           ; GX_REPORT_BYTES
+gh_cat      db 1552 dup(0)         ; GH_BYTES
+gh_work     db 98304 dup(0)        ; GH_BITMAP*3
+gh_report   db 32 dup(0)           ; GX_REPORT_BYTES
 
-gp_scratch  db 637104 dup(?)       ; 3 * GNS_BYTES (3 * 212368)
+gp_scratch  db 637128 dup(0)       ; 3 * GNS_BYTES (3 * 212376)
 
-gq_state    db 4696 dup(?)         ; GQ_BYTES
-gq_report   db 32 dup(?)           ; report buffer
+gq_state    db 4696 dup(0)         ; GQ_BYTES
+gq_report   db 32 dup(0)           ; report buffer
 
 .code
 
-start PROC
+start PROC FRAME
 
     sub rsp,28h
+    .allocstack 28h
+    .endprolog
 
     ; ========================================================
     ; GROUP 1: ABSTRACT REASONING AND SKILL COMPOSITION
     ; ========================================================
 
+    mov byte ptr [gp_ckpt], 1
     call ga_selftest
 
     test eax,eax
@@ -94,6 +81,7 @@ start PROC
 
 test_intelligence:
 
+    mov byte ptr [gp_ckpt], 2
     call genesis_intelligence_selftest
 
     test eax,eax
@@ -108,6 +96,7 @@ test_intelligence:
 
 test_unified:
 
+    mov byte ptr [gp_ckpt], 3
     call gn_state_selftest
 
     test eax,eax
@@ -122,6 +111,7 @@ test_unified:
 
 test_crc64:
 
+    mov byte ptr [gp_ckpt], 4
     call gn_crc64_selftest
 
     test eax,eax
@@ -137,6 +127,7 @@ test_crc64:
 
 test_semantics:
 
+    mov byte ptr [gp_ckpt], 5
     lea rcx,gl_model
 
     call gl_selftest
@@ -154,6 +145,7 @@ test_semantics:
 
 test_truth:
 
+    mov byte ptr [gp_ckpt], 6
     lea rcx,gp_scratch
 
     call gp_selftest
@@ -171,6 +163,7 @@ test_truth:
 
 test_inquiry:
 
+    mov byte ptr [gp_ckpt], 7
     lea rcx,gq_state
     lea rdx,gq_report
 
@@ -189,6 +182,7 @@ test_inquiry:
 
 test_truth_maint:
 
+    mov byte ptr [gp_ckpt], 8
     lea rcx,gh_cat
     lea rdx,gh_work
     lea r8,gh_report
@@ -207,7 +201,9 @@ test_truth_maint:
 
 test_dispatch:
 
+    mov byte ptr [gp_ckpt], 9
     lea rcx,test_request
+
     call genesis_solve
 
     cmp eax,1
@@ -248,6 +244,7 @@ test_dispatch:
     ; Failure range: 1401-1409
     ; ========================================================
 
+    mov byte ptr [gp_ckpt], 10
     lea rcx,gh_cat
 
     call gf_truth_selftest
@@ -255,6 +252,7 @@ test_dispatch:
     test eax,eax
     jz test_media
 
+    add eax,1400
     jmp test_exit
 
     ; ========================================================
@@ -264,6 +262,7 @@ test_dispatch:
 
 test_media:
 
+    mov byte ptr [gp_ckpt], 11
     lea rcx,gl_model
 
     call gf_media_selftest
@@ -271,6 +270,7 @@ test_media:
     test eax,eax
     jz test_route
 
+    add eax,1500
     jmp test_exit
 
     ; ========================================================
@@ -280,6 +280,7 @@ test_media:
 
 test_route:
 
+    mov byte ptr [gp_ckpt], 12
     lea rcx,gp_scratch
 
     call gf_route_selftest
@@ -287,6 +288,7 @@ test_route:
     test eax,eax
     jz test_persist
 
+    add eax,1600
     jmp test_exit
 
     ; ========================================================
@@ -296,6 +298,7 @@ test_route:
 
 test_persist:
 
+    mov byte ptr [gp_ckpt], 13
     lea rcx,gp_scratch
 
     call gf_persist_selftest
@@ -303,6 +306,7 @@ test_persist:
     test eax,eax
     jz test_all_pass
 
+    add eax,1700
     jmp test_exit
 
 test_all_pass:
@@ -336,6 +340,7 @@ test_fail404:
 
 test_fail405:
     mov eax,405
+    jmp test_exit
 
 start ENDP
 

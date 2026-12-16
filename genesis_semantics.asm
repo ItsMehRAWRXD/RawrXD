@@ -1,4 +1,4 @@
-﻿option casemap:none
+option casemap:none
 
 
 
@@ -320,9 +320,15 @@ PUBLIC gl_debug_confirm
 
 
 
-
-
 PUBLIC gl_debug_index
+PUBLIC gl_dbg_selftest_rbx
+PUBLIC gl_dbg_init_rcx
+PUBLIC gl_dbg_init_edx
+PUBLIC gl_dbg_init_reason
+PUBLIC gl_ckpt
+
+
+
 
 
 
@@ -1332,7 +1338,11 @@ gl_debug_confirm dq 0
 
 gl_debug_index dd 0
 
-
+gl_dbg_selftest_rbx dq 0
+gl_dbg_init_rcx     dq 0
+gl_dbg_init_edx     dd 0
+gl_dbg_init_reason  dd 0
+gl_ckpt             dd 0
 
 
 
@@ -4654,7 +4664,7 @@ gl_teach PROC
 
 
 
-    sub rsp, 0A8h
+    sub rsp, 0A0h
 
 
 
@@ -6905,7 +6915,7 @@ glt_done:
 
 
 
-    add rsp, 0A8h
+    add rsp, 0A0h
 
 
 
@@ -10204,11 +10214,14 @@ gl_selftest PROC FRAME
 
     mov rbx, rcx
 
+    mov QWORD PTR [gl_dbg_selftest_rbx], rbx
+
     test rbx, rbx
     jz gls_bad
 
     ; Stage 1: Initialize empty model.
 
+    mov byte ptr [gl_ckpt], 1
     mov edx, GL_BYTES
 
     mov rcx, rbx
@@ -10220,6 +10233,7 @@ gl_selftest PROC FRAME
 
     ; Stage 2: Validate empty model.
 
+    mov byte ptr [gl_ckpt], 2
     mov rcx, rbx
     mov edx, GL_BYTES
 
@@ -10229,14 +10243,8 @@ gl_selftest PROC FRAME
     jne gls_fail2
 
     ; Stage 3: Build and teach a training record.
-    ; Record: "iris sees moss"
-    ;   token_count = 3
-    ;   intent      = GL_ASSERT (2)
-    ;   predicate   = 3  ("sees")
-    ;   subject     = 1  ("iris")
-    ;   object      = 2  ("moss")
-    ;   tokens      = [1, 3, 2]
 
+    mov byte ptr [gl_ckpt], 3
     lea rdx, [rsp + 20h]          ; teaching descriptor on stack
 
     mov DWORD PTR [rdx + GL_TN],  3
@@ -10258,6 +10266,7 @@ gl_selftest PROC FRAME
 
     ; Stage 4: Validate model after teaching.
 
+    mov byte ptr [gl_ckpt], 4
     mov rcx, rbx
     mov edx, GL_BYTES
 
@@ -10284,6 +10293,7 @@ gl_selftest PROC FRAME
     mov DWORD PTR [rdx + GL_PTOK + 4], 3
     mov DWORD PTR [rdx + GL_PTOK + 8], 2
 
+    mov byte ptr [gl_ckpt], 5
     lea r8, [rsp + 0E0h]          ; parse result on stack
 
     mov rcx, rbx
@@ -10309,14 +10319,8 @@ gl_selftest PROC FRAME
     jne gls_fail5
 
     ; Stage 6: Teach a second distinct pattern.
-    ; Record: "moss sees iris"
-    ;   token_count = 3
-    ;   intent      = GL_ASSERT (2)
-    ;   predicate   = 3  ("sees")
-    ;   subject     = 2  ("moss")
-    ;   object      = 1  ("iris")
-    ;   tokens      = [2, 3, 1]
 
+    mov byte ptr [gl_ckpt], 6
     lea rdx, [rsp + 20h]
 
     mov DWORD PTR [rdx + GL_TN],  3

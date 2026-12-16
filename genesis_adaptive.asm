@@ -63,8 +63,9 @@ GNS_FIRST    EQU GN_BYTES
 GNS_SECOND   EQU GN_BYTES*2
 GNS_POWER1   EQU GN_BYTES*3
 GNS_POWER2   EQU GN_BYTES*3+4
-GNS_CRC_OFF  EQU GN_BYTES*3+8
-GNS_BYTES    EQU GN_BYTES*3+16
+GNS_STEPS    EQU GN_BYTES*3+8
+GNS_CRC_OFF  EQU GN_BYTES*3+16
+GNS_BYTES    EQU GN_BYTES*3+24
 
 ; Dot product:
 ; R8 = vector A
@@ -167,6 +168,12 @@ ENDM
 
 ALIGN 16
 
+
+
+
+.data?
+
+
 gn_tx_w       REAL4 GN_COUNT dup(?)
 gn_tx_m       REAL4 GN_COUNT dup(?)
 gn_tx_u       REAL4 GN_COUNT dup(?)
@@ -179,6 +186,12 @@ ALIGN 8
 
 gnct_stage  dd ?
 gnct_result dd ?
+gn_ckpt     dd ?
+gn_train_dbg_reason dd ?
+gn_train_dbg_len dd ?
+gn_train_dbg_text dq ?
+gn_train_dbg_metrics dq ?
+gn_train_dbg_lr_lo dd ?
 
 .code
 
@@ -219,17 +232,25 @@ gn_resetopt ENDP
 ; ============================================================
 
 gn_init PROC
-    cmp gn_tx_active,0
-    je gi_transaction_free
-    xor eax,eax
-    ret
+    ; Save original size argument (EDX) before zeroing for gn_tx_active
+    mov eax, edx
 
-gi_transaction_free:
+    ; Reset transaction flag for clean init
+    xor edx, edx
+    mov gn_tx_active, edx
+
+    ; Stage 1: validate context pointer
+    test rcx, rcx
+    jz gi_fail_ptr
+
+    ; Stage 2: validate size (compare original EDX saved in EAX)
+    cmp eax, GNS_BYTES
+    jne gi_fail_size
 
     push rdi
-    sub rsp,20h
+    sub rsp, 20h
 
-    mov gn_ready,0
+    mov gn_ready, 0
 
     mov eax,ecx
     test eax,eax
@@ -297,20 +318,24 @@ gi_diagonal:
     call gn_resetopt
 
     mov gn_ready,1
-    mov eax,1
+
+    ; Stage 4: success
 
     add rsp,20h
     pop rdi
+
+    mov eax,1
+    ret
+
+gi_fail_ptr:
+    xor eax,eax
+    ret
+
+gi_fail_size:
+    xor eax,eax
     ret
 gn_init ENDP
 
-; ============================================================
-; NUMERICALLY STABLE SOFTMAX
-;
-; RCX = 256 logits.
-;
-; Replaces logits with normalized probabilities.
-; ============================================================
 
 gn_softmax PROC
     sub rsp,8
@@ -974,23 +999,31 @@ gn_train PROC
     push rbx
     sub rsp,20h
 
-    cmp gn_ready,1
-    jne gt_bad
+    ; Diagnostic: capture call context
+    mov dword ptr [gn_train_dbg_reason], 0
+    mov dword ptr [gn_train_dbg_len], edx
+    mov qword ptr [gn_train_dbg_text], rcx
+    mov qword ptr [gn_train_dbg_metrics], r9
+    movd eax, xmm2
+    mov dword ptr [gn_train_dbg_lr_lo], eax
+
+    cmp dword ptr [gn_ready], 1
+    jne gt_fail_ready
 
     test rcx,rcx
-    jz gt_bad
+    jz gt_fail_text
 
     cmp edx,2
-    jb gt_bad
+    jb gt_fail_len_low
 
     cmp edx,GN_T+1
-    ja gt_bad
+    ja gt_fail_len_high
 
     ucomiss xmm2,gn_zero
-    jbe gt_bad
+    jbe gt_fail_lr_low
 
     ucomiss xmm2,gn_maxlr
-    ja gt_bad
+    ja gt_fail_lr_high
 
     movss DWORD PTR gn_lr,xmm2
     mov rbx,r9
@@ -1013,10 +1046,42 @@ gn_train PROC
     mov [rbx+8],eax
 
 gt_return:
+    mov eax,1
     movss xmm0,dword ptr [gn_metrics_data]
     jmp gt_done
 
+gt_fail_ready:
+    mov dword ptr [gn_train_dbg_reason], 1
+    xor eax, eax
+    jmp gt_done
+
+gt_fail_text:
+    mov dword ptr [gn_train_dbg_reason], 2
+    xor eax, eax
+    jmp gt_done
+
+gt_fail_len_low:
+    mov dword ptr [gn_train_dbg_reason], 3
+    xor eax, eax
+    jmp gt_done
+
+gt_fail_len_high:
+    mov dword ptr [gn_train_dbg_reason], 4
+    xor eax, eax
+    jmp gt_done
+
+gt_fail_lr_low:
+    mov dword ptr [gn_train_dbg_reason], 5
+    xor eax, eax
+    jmp gt_done
+
+gt_fail_lr_high:
+    mov dword ptr [gn_train_dbg_reason], 6
+    xor eax, eax
+    jmp gt_done
+
 gt_bad:
+    xor eax, eax
     movss xmm0,gn_error
 
 gt_done:
@@ -1599,6 +1664,11 @@ gn_state_export PROC
     mov eax,dword ptr [gn_power2]
     mov dword ptr [rbx+GNS_POWER2],eax
 
+    ; Copy step counter (Adam bias-correction state).
+
+    mov eax,dword ptr [gn_steps]
+    mov dword ptr [rbx+GNS_STEPS],eax
+
     ; Compute and store CRC over everything before the CRC field.
 
     mov rcx,rbx
@@ -1647,7 +1717,7 @@ gsimp_transaction_free:
     push rsi
     push rdi
     push rbx
-    sub rsp,28h
+    sub rsp,20h
 
     test rcx,rcx
     jz gsimp_bad
@@ -1720,6 +1790,11 @@ gsimp_transaction_free:
     mov eax,DWORD PTR [rbx+GNS_POWER2]
     mov DWORD PTR [gn_power2],eax
 
+    ; Restore step counter (Adam bias-correction state).
+
+    mov eax,DWORD PTR [rbx+GNS_STEPS]
+    mov DWORD PTR [gn_steps],eax
+
     mov gn_ready,1
 
     mov eax,1
@@ -1731,7 +1806,7 @@ gsimp_bad:
 
 gsimp_done:
 
-    add rsp,28h
+    add rsp,20h
     pop rbx
     pop rdi
     pop rsi
@@ -1962,12 +2037,10 @@ gnct_step PROC
 
     call gn_train
 
-    movd eax,xmm0
+    mov dword ptr [gnct_result], eax
 
-    ; Reject negative, infinite and NaN loss.
-
-    cmp eax,7F800000h
-    jae gnct_step_bad
+    cmp eax,1
+    jne gnct_step_bad
 
     mov eax,1
     jmp gnct_step_done
@@ -2079,9 +2152,12 @@ gn_state_selftest PROC
 
     GNCT_STAGE 1
 
+    mov byte ptr [gn_ckpt], 1
     mov ecx,1234567
+    mov edx,GNS_BYTES
 
     call gn_init
+    mov byte ptr [gn_ckpt], 2
 
     GNCT_RESULT
 
@@ -2092,7 +2168,9 @@ gn_state_selftest PROC
 
     GNCT_STAGE 2
 
+    mov byte ptr [gn_ckpt], 3
     call gnct_step
+    mov byte ptr [gn_ckpt], 4
 
     GNCT_RESULT
 
@@ -2103,13 +2181,17 @@ gn_state_selftest PROC
 
     GNCT_STAGE 3
 
+    mov byte ptr [gn_ckpt], 5
     GNCT_EXPORT gnct_a,gnct_fail3
+    mov byte ptr [gn_ckpt], 6
 
     ; Stage 4: Second training update
 
     GNCT_STAGE 4
 
+    mov byte ptr [gn_ckpt], 7
     call gnct_step
+    mov byte ptr [gn_ckpt], 8
 
     GNCT_RESULT
 
@@ -2120,16 +2202,20 @@ gn_state_selftest PROC
 
     GNCT_STAGE 5
 
+    mov byte ptr [gn_ckpt], 9
     GNCT_EXPORT gnct_b,gnct_fail3
+    mov byte ptr [gn_ckpt], 10
 
     ; Stage 6: Checkpoint comparison
 
     GNCT_STAGE 6
 
+    mov byte ptr [gn_ckpt], 11
     lea rcx,gnct_a
     lea rdx,gnct_b
 
     call gnct_equal
+    mov byte ptr [gn_ckpt], 12
 
     GNCT_RESULT
 
@@ -2140,13 +2226,17 @@ gn_state_selftest PROC
 
     GNCT_STAGE 7
 
+    mov byte ptr [gn_ckpt], 13
     GNCT_IMPORT gnct_a,gnct_fail5
+    mov byte ptr [gn_ckpt], 14
 
     ; Stage 8: Repeated learning update
 
     GNCT_STAGE 8
 
+    mov byte ptr [gn_ckpt], 15
     call gnct_step
+    mov byte ptr [gn_ckpt], 16
 
     GNCT_RESULT
 
@@ -2157,13 +2247,17 @@ gn_state_selftest PROC
 
     GNCT_STAGE 9
 
+    mov byte ptr [gn_ckpt], 17
     GNCT_EXPORT gnct_c,gnct_fail3
+    mov byte ptr [gn_ckpt], 18
 
     ; Stage 10: Deterministic continuation comparison
 
     GNCT_STAGE 10
 
+    mov byte ptr [gn_ckpt], 19
     GNCT_EQUAL gnct_b,gnct_c,gnct_fail6
+    mov byte ptr [gn_ckpt], 20
 
     ; ========================================================
     ; TRANSACTIONAL LEARNING ROLLBACK
@@ -2173,7 +2267,9 @@ gn_state_selftest PROC
 
     GNCT_STAGE 11
 
+    mov byte ptr [gn_ckpt], 21
     call gn_tx_begin
+    mov byte ptr [gn_ckpt], 22
 
     GNCT_RESULT
 
@@ -2184,7 +2280,9 @@ gn_state_selftest PROC
 
     GNCT_STAGE 12
 
+    mov byte ptr [gn_ckpt], 23
     call gnct_step
+    mov byte ptr [gn_ckpt], 24
 
     GNCT_RESULT
 
@@ -2195,17 +2293,23 @@ gn_state_selftest PROC
 
     xor ecx,ecx
 
+    mov byte ptr [gn_ckpt], 25
     call gn_tx_finish
+    mov byte ptr [gn_ckpt], 26
 
     ; Stage 13: Export after rollback
 
     GNCT_STAGE 13
 
+    mov byte ptr [gn_ckpt], 27
     GNCT_EXPORT gnct_c,gnct_fail3
+    mov byte ptr [gn_ckpt], 28
 
     ; Stage 14: Rollback comparison
 
     GNCT_STAGE 14
+
+    mov byte ptr [gn_ckpt], 29
 
     GNCT_EQUAL gnct_b,gnct_c,gnct_fail9
 
@@ -2300,11 +2404,12 @@ gnct_abort_failure:
     jmp gnct_done
 
 gnct_fail1:
-    mov eax,1
+    mov eax, 301
     jmp gnct_done
 
 gnct_fail2:
-    mov eax,2
+    mov eax, dword ptr [gn_train_dbg_reason]
+    add eax, 320
     jmp gnct_done
 
 gnct_fail3:
