@@ -52,6 +52,7 @@ ga_testref2     db 64 dup(?)
 ga_testoutput   db 64 dup(?)
 
 ga_testseed     dd ?
+ga_ckpt         dd ?
 
 .code
 
@@ -729,6 +730,7 @@ ga_selftest PROC
     push rdi
     sub rsp,20h
 
+    mov dword ptr [ga_ckpt], 1
     mov ga_testseed,12345678h
 
     mov dword ptr [ga_testset],2
@@ -738,10 +740,12 @@ ga_selftest PROC
     mov esi,2
 
 gat_training:
+    mov dword ptr [ga_ckpt], 2
     mov rcx,rbx
     lea rdx,ga_testseed
     call ga_testgrid
 
+    mov dword ptr [ga_ckpt], 3
     mov rcx,rbx
     lea rdx,[rbx+64]
     call ga_reference
@@ -751,15 +755,18 @@ gat_training:
     jnz gat_training
 
     ; Independent validation example
+    mov dword ptr [ga_ckpt], 4
     lea rcx,ga_testset+GA_TEST
     lea rdx,ga_testseed
     call ga_testgrid
 
+    mov dword ptr [ga_ckpt], 5
     lea rcx,ga_testset+GA_TEST
     lea rdx,ga_testset+GA_TEST+64
     call ga_reference
 
     ; Learn unknown operation
+    mov dword ptr [ga_ckpt], 6
     lea rcx,ga_testset
     mov edx,GA_EX_BYTES
     lea r8,ga_testskill
@@ -770,14 +777,17 @@ gat_training:
     jne gat_fail1
 
     ; Additional input not used for learning
+    mov dword ptr [ga_ckpt], 7
     lea rcx,ga_testinput
     lea rdx,ga_testseed
     call ga_testgrid
 
+    mov dword ptr [ga_ckpt], 8
     lea rcx,ga_testinput
     lea rdx,ga_testref1
     call ga_reference
 
+    mov dword ptr [ga_ckpt], 9
     lea rcx,ga_testskill
     lea rdx,ga_testinput
     lea r8,ga_testoutput
@@ -793,6 +803,7 @@ gat_training:
     jz gat_fail2
 
     ; Compose learned operation with itself
+    mov dword ptr [ga_ckpt], 10
     lea rcx,ga_testskill
     lea rdx,ga_testskill
     lea r8,ga_testcompose
@@ -801,10 +812,12 @@ gat_training:
     jz gat_fail3
 
     ; Expected composition
+    mov dword ptr [ga_ckpt], 11
     lea rcx,ga_testref1
     lea rdx,ga_testref2
     call ga_reference
 
+    mov dword ptr [ga_ckpt], 12
     lea rcx,ga_testcompose
     lea rdx,ga_testinput
     lea r8,ga_testoutput
@@ -812,6 +825,7 @@ gat_training:
     test eax,eax
     jz gat_fail4
 
+    mov dword ptr [ga_ckpt], 13
     lea rcx,ga_testoutput
     lea rdx,ga_testref2
     call ga_equal
@@ -826,6 +840,7 @@ gat_training:
     cld
     rep stosb
 
+    mov dword ptr [ga_ckpt], 14
     lea rcx,ga_testskill
     lea rdx,ga_testinput
     lea r8,ga_testoutput

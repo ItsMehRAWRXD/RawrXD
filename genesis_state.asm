@@ -35,10 +35,11 @@ GNS_FIRST    EQU GN_BYTES
 GNS_SECOND   EQU GN_BYTES*2
 GNS_POWER1   EQU GN_BYTES*3
 GNS_POWER2   EQU GN_BYTES*3+4
-GNS_CRC_OFF  EQU GN_BYTES*3+8
-GNS_BYTES    EQU GN_BYTES*3+16
+GNS_STEPS    EQU GN_BYTES*3+8
+GNS_CRC_OFF  EQU GN_BYTES*3+16
+GNS_BYTES    EQU GN_BYTES*3+24
 
-.ERRNZ GNS_BYTES-212368
+.ERRNZ GNS_BYTES-212376
 
 UNIFIED_SECTIONS EQU 12
 
@@ -54,6 +55,7 @@ ALIGN 16
 gp_state  db GNS_BYTES dup(?)
 gp_state2 db GNS_BYTES dup(?)
 gp_work   db GNS_BYTES dup(?)
+gps_ckpt  dd ?
 
 .code
 
@@ -80,11 +82,12 @@ gp_selftest PROC
     ; Stage 1: Neural initialization and export
 
     mov ecx, 1234567
+    mov edx, GNS_BYTES
 
     call gn_init
 
     cmp eax, 1
-    jne gps_fail1
+    jne gps_fail_init
 
     ; Export initial checkpoint
 
@@ -94,7 +97,7 @@ gp_selftest PROC
     call gn_state_export
 
     cmp eax, 1
-    jne gps_fail1
+    jne gps_fail_export
 
     ; Stage 2: Train and export again
 
@@ -160,7 +163,9 @@ gp_selftest PROC
     call gn_state_export
 
     cmp eax, 1
-    jne gps_fail6
+    jne gps_fail61
+
+    mov byte ptr [gps_ckpt], 61
 
     lea rcx, [rbx + 1 * GNS_BYTES]   ; gp_state2
     lea rdx, [rbx + 2 * GNS_BYTES]   ; gp_work
@@ -168,7 +173,9 @@ gp_selftest PROC
     call gnct_equal
 
     test eax, eax
-    jnz gps_fail6
+    jnz gps_fail62
+
+    mov byte ptr [gps_ckpt], 62
 
     ; Stage 7: Validate neural checkpoint structure
 
@@ -217,8 +224,12 @@ gp_selftest PROC
     xor eax, eax
     jmp gps_done
 
-gps_fail1:
-    mov eax, 1
+gps_fail_init:
+    mov eax, 101
+    jmp gps_done
+
+gps_fail_export:
+    mov eax, 102
     jmp gps_done
 
 gps_fail2:
@@ -237,8 +248,12 @@ gps_fail5:
     mov eax, 5
     jmp gps_done
 
-gps_fail6:
-    mov eax, 6
+gps_fail61:
+    mov eax, 61
+    jmp gps_done
+
+gps_fail62:
+    mov eax, 62
     jmp gps_done
 
 gps_fail7:

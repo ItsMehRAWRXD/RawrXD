@@ -1025,6 +1025,16 @@ gn_train PROC
     ucomiss xmm2,gn_maxlr
     ja gt_fail_lr_high
 
+    ; Clear gradient accumulator before computing a new training step.
+    ; gn_g is per-step scratch; stale gradients from a previous call would
+    ; corrupt the current update.
+
+    mov rdi,gn_g
+    mov ecx,GN_COUNT
+    xor eax,eax
+    cld
+    rep stosd
+
     movss DWORD PTR gn_lr,xmm2
     mov rbx,r9
 
@@ -1629,6 +1639,17 @@ gn_state_export PROC
     ; Preserve checkpoint destination in nonvolatile RBX.
 
     mov rbx,rcx
+
+    ; Zero entire destination buffer for deterministic snapshots.
+    ; Padding between GNS_STEPS and GNS_CRC_OFF (and any other
+    ; unwritten slots) must be canonicalized so that two semantically
+    ; identical states always produce identical bytes.
+
+    mov rdi,rbx
+    mov ecx,GNS_BYTES/4
+    xor eax,eax
+    cld
+    rep stosd
 
     ; Copy weights.
 
