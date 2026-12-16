@@ -1034,15 +1034,9 @@ gn_train PROC
     ucomiss xmm2,gn_maxlr
     ja gt_fail_lr_high
 
-    ; Clear gradient accumulator before computing a new training step.
-    ; gn_g is per-step scratch; stale gradients from a previous call would
-    ; corrupt the current update.
-
-    lea rdi,gn_g
-    mov ecx,GN_COUNT
-    xor eax,eax
-    cld
-    rep stosd
+    ; gn_backward owns per-step gradient initialization.  Do not clear gn_g
+    ; here: using ECX as the REP count would overwrite the live training-input
+    ; pointer in RCX before gn_forward consumes it.
 
     movss DWORD PTR gn_lr,xmm2
     mov rbx,r9
