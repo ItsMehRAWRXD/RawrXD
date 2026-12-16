@@ -1713,6 +1713,9 @@ gn_state_export PROC
 
     ; Compute and store CRC over everything before the CRC field.
 
+    ; Zero CRC field before computing CRC (so export and import use same input)
+    mov QWORD PTR [rbx+GNS_CRC_OFF], 0
+
     mov rcx,rbx
     call gn_state_crc
 
@@ -1775,6 +1778,10 @@ gsimp_transaction_free:
 
     mov rcx,rbx
     mov edx,GNS_BYTES
+
+    ; Zero CRC field before computing CRC (matching export)
+    mov DWORD PTR [rbx+GNS_CRC_OFF], 0
+    mov DWORD PTR [rbx+GNS_CRC_OFF+4], 0
 
     call gn_state_crc
 
@@ -2070,8 +2077,8 @@ gnct_step PROC
 
     sub rsp,28h
 
-    lea rcx,gn_w
-    mov edx,GNS_BYTES
+    lea rcx,gnct_text
+    mov edx,GNCT_LEN
 
     movss xmm2,DWORD PTR [gnct_lr]
 
