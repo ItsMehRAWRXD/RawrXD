@@ -1113,7 +1113,7 @@ Genesis_LearnSource PROC FRAME
     lea     rcx, [rsp + 20h + 44]   ; cFileName offset in WIN32_FIND_DATAW
     lea     rdx, [rsp + 470h]       ; temporary "." string
     mov     WORD PTR [rsp + 470h], '.'
-    mov     WORD PTR [rsp + 440h + 2], 0
+    mov     WORD PTR [rsp + 470h + 2], 0
     call    StrCompareIgnoreCase
     test    eax, eax
     jz    @@next_file
@@ -1121,8 +1121,8 @@ Genesis_LearnSource PROC FRAME
     lea     rcx, [rsp + 20h + 44]
     lea     rdx, [rsp + 478h]       ; temporary ".." string
     mov     WORD PTR [rsp + 478h], '.'
-    mov     WORD PTR [rsp + 448h + 2], '.'
-    mov     WORD PTR [rsp + 448h + 4], 0
+    mov     WORD PTR [rsp + 478h + 2], '.'
+    mov     WORD PTR [rsp + 478h + 4], 0
     call    StrCompareIgnoreCase
     test    eax, eax
     jz    @@next_file
@@ -1145,6 +1145,8 @@ Genesis_LearnSource PROC FRAME
     lea     rdx, [rsp + 20h + 44]   ; cFileName
     xor     r8, r8
 @@cp_name:
+    cmp     rcx, 255
+    jae   @@close_find_err
     mov     ax, WORD PTR [rdx + r8*2]
     mov     WORD PTR [rdi + rcx*2], ax
     inc     rcx
@@ -1157,7 +1159,7 @@ Genesis_LearnSource PROC FRAME
     test    eax, FILE_ATTRIBUTE_DIRECTORY
     jz    @@handle_file
     ; Do not follow junctions/symlinks: recursive acquisition must terminate.
-    test    eax, 0400h              ; FILE_ATTRIBUTE_REPARSE_POINT
+    test    eax, FILE_ATTRIBUTE_REPARSE_POINT
     jnz   @@next_file
 
     ; --- Recurse into subdirectory ---
@@ -1199,10 +1201,12 @@ Genesis_LearnSource PROC FRAME
 @@close_find_err:
     mov     rcx, r13
     call    FindClose
-    jmp   @@ok
+    mov     eax, GEN_ERR_IO
+    jmp   @@ret
 
 @@ok:
     xor     eax, eax
+@@ret:
     add     rsp, 680h
     pop     r13
     pop     r12

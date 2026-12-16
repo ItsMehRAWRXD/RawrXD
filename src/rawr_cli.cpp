@@ -4625,6 +4625,7 @@ static void usage() {
     out("");
     out("Agents");
     out("  rawr run <model> [mode]        Start an agent session (default: code mode)");
+    out("  rawr run genesis \"<objective>\"  Run native persistent Genesis (no model)");
     out("  rawr run <model> swarm         Coordinate specialized subagents");
     out("  rawr modes                     List agent modes and their permissions");
     out("  rawr self-audit                Run the verified self-audit loop");
