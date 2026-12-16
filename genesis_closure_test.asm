@@ -17,9 +17,29 @@ EXTERN ExitProcess:PROC
 
 PUBLIC start
 
+.const
+
+; Closure acceptance bitmask - each bit represents one acceptance group
+CLOSURE_GA      EQU 00000001h   ; Group 1: Abstract reasoning
+CLOSURE_GN      EQU 00000002h   ; Group 2: Program synthesis / neural
+CLOSURE_GL      EQU 00000004h   ; Group 6: Conversational semantics
+CLOSURE_GH      EQU 00000008h   ; Group 7: Truth maintenance
+CLOSURE_GP      EQU 00000010h   ; Group 8: Unified checkpoint
+CLOSURE_GQ      EQU 00000020h   ; Group 9: Active inquiry
+CLOSURE_GF1     EQU 00000040h   ; Group 10: GF truth
+CLOSURE_GF2     EQU 00000080h   ; Group 11: GF media
+
+CLOSURE_REQUIRED EQU CLOSURE_GA OR CLOSURE_GN OR CLOSURE_GL OR \
+                     CLOSURE_GH OR CLOSURE_GP OR CLOSURE_GQ OR \
+                     CLOSURE_GF1 OR CLOSURE_GF2
+EXPECTED_GROUPS  EQU 8
+
 .data
 
 ALIGN 16
+
+closure_mask   dd 0
+closure_passed dd 0
 
 gp_ckpt    dd 0
 
@@ -66,14 +86,24 @@ start PROC FRAME
     ; GROUP 1: ABSTRACT REASONING AND SKILL COMPOSITION
     ; ========================================================
 
+test_group1:
+
     mov byte ptr [gp_ckpt], 1
     call ga_selftest
 
     test eax,eax
-    jz test_intelligence
+    jz ga_ok
 
     add eax,100
     jmp test_exit
+
+ga_ok:
+
+    test dword ptr [closure_mask], CLOSURE_GA
+    jnz test_fail_duplicate_ga
+
+    or      dword ptr [closure_mask], CLOSURE_GA
+    inc     dword ptr [closure_passed]
 
     ; ========================================================
     ; GROUP 2: PROGRAM SYNTHESIS, WORLD MODELS, COUNTERFACTUALS
@@ -85,10 +115,18 @@ test_intelligence:
     call genesis_intelligence_selftest
 
     test eax,eax
-    jz test_unified
+    jz gn_ok
 
     add eax,200
     jmp test_exit
+
+gn_ok:
+
+    test dword ptr [closure_mask], CLOSURE_GN
+    jnz test_fail_duplicate_gn
+
+    or      dword ptr [closure_mask], CLOSURE_GN
+    inc     dword ptr [closure_passed]
 
     ; ========================================================
     ; GROUP 3: CONTINUAL LEARNING AND NEURAL STATE
@@ -100,10 +138,18 @@ test_unified:
     call gn_state_selftest
 
     test eax,eax
-    jz test_crc64
+    jz gn_state_ok
 
     add eax,300
     jmp test_exit
+
+gn_state_ok:
+
+    test dword ptr [closure_mask], CLOSURE_GN
+    jnz test_fail_duplicate_gn_state
+
+    or      dword ptr [closure_mask], CLOSURE_GN
+    inc     dword ptr [closure_passed]
 
     ; ========================================================
     ; GROUP 5: INDEPENDENT CHECKSUM (CRC64 known-answer test)
@@ -133,10 +179,18 @@ test_semantics:
     call gl_selftest
 
     test eax,eax
-    jz test_truth
+    jz gl_ok
 
     add eax,1000
     jmp test_exit
+
+gl_ok:
+
+    test dword ptr [closure_mask], CLOSURE_GL
+    jnz test_fail_duplicate_gl
+
+    or      dword ptr [closure_mask], CLOSURE_GL
+    inc     dword ptr [closure_passed]
 
     ; ========================================================
     ; GROUP 8: UNIFIED CHECKPOINT (GP)
@@ -151,10 +205,18 @@ test_truth:
     call gp_selftest
 
     test eax,eax
-    jz test_inquiry
+    jz gp_ok
 
     add eax,1200
     jmp test_exit
+
+gp_ok:
+
+    test dword ptr [closure_mask], CLOSURE_GP
+    jnz test_fail_duplicate_gp
+
+    or      dword ptr [closure_mask], CLOSURE_GP
+    inc     dword ptr [closure_passed]
 
     ; ========================================================
     ; GROUP 9: ACTIVE INQUIRY (GQ)
@@ -170,10 +232,18 @@ test_inquiry:
     call gq_selftest
 
     test eax,eax
-    jz test_truth_maint
+    jz gq_ok
 
     add eax,1300
     jmp test_exit
+
+gq_ok:
+
+    test dword ptr [closure_mask], CLOSURE_GQ
+    jnz test_fail_duplicate_gq
+
+    or      dword ptr [closure_mask], CLOSURE_GQ
+    inc     dword ptr [closure_passed]
 
     ; ========================================================
     ; GROUP 7: TRUTH MAINTENANCE (GH)
@@ -190,10 +260,18 @@ test_truth_maint:
     call gh_selftest
 
     test eax,eax
-    jz test_dispatch
+    jz gh_ok
 
     add eax,1100
     jmp test_exit
+
+gh_ok:
+
+    test dword ptr [closure_mask], CLOSURE_GH
+    jnz test_fail_duplicate_gh
+
+    or      dword ptr [closure_mask], CLOSURE_GH
+    inc     dword ptr [closure_passed]
 
     ; ========================================================
     ; GROUP 4: ACTUAL UNIFIED COMPUTATIONAL DISPATCH
@@ -244,16 +322,25 @@ test_dispatch:
     ; Failure range: 1401-1409
     ; ========================================================
 
-    mov byte ptr [gp_ckpt], 10
+test_truth_gf:
+
     lea rcx,gh_cat
 
     call gf_truth_selftest
 
     test eax,eax
-    jz test_media
+    jz gf_truth_ok
 
     add eax,1400
     jmp test_exit
+
+gf_truth_ok:
+
+    test dword ptr [closure_mask], CLOSURE_GF1
+    jnz test_fail_duplicate_gf1
+
+    or      dword ptr [closure_mask], CLOSURE_GF1
+    inc     dword ptr [closure_passed]
 
     ; ========================================================
     ; GROUP 11: MULTIMODAL LEARNING (GF media)
@@ -262,16 +349,23 @@ test_dispatch:
 
 test_media:
 
-    mov byte ptr [gp_ckpt], 11
     lea rcx,gl_model
 
     call gf_media_selftest
 
     test eax,eax
-    jz test_route
+    jz gf_media_ok
 
     add eax,1500
     jmp test_exit
+
+gf_media_ok:
+
+    test dword ptr [closure_mask], CLOSURE_GF2
+    jnz test_fail_duplicate_gf2
+
+    or      dword ptr [closure_mask], CLOSURE_GF2
+    inc     dword ptr [closure_passed]
 
     ; ========================================================
     ; GROUP 12: ADAPTIVE ROUTING (GF route)
@@ -280,16 +374,23 @@ test_media:
 
 test_route:
 
-    mov byte ptr [gp_ckpt], 12
     lea rcx,gp_scratch
 
     call gf_route_selftest
 
     test eax,eax
-    jz test_persist
+    jz test_route_ok
 
     add eax,1600
     jmp test_exit
+
+test_route_ok:
+
+    test dword ptr [closure_mask], CLOSURE_GF2
+    jnz test_fail_duplicate_gf2
+
+    or      dword ptr [closure_mask], CLOSURE_GF2
+    inc     dword ptr [closure_passed]
 
     ; ========================================================
     ; GROUP 13: LEARNED-STATE RESTORATION (GF persist)
@@ -298,7 +399,6 @@ test_route:
 
 test_persist:
 
-    mov byte ptr [gp_ckpt], 13
     lea rcx,gp_scratch
 
     call gf_persist_selftest
@@ -311,6 +411,14 @@ test_persist:
 
 test_all_pass:
 
+    ; Verify all required groups executed exactly once
+    mov     eax, dword ptr [closure_mask]
+    cmp     eax, CLOSURE_REQUIRED
+    jne     test_fail_coverage
+
+    cmp     dword ptr [closure_passed], EXPECTED_GROUPS
+    jne     test_fail_count
+
     xor eax,eax
 
 test_exit:
@@ -318,9 +426,55 @@ test_exit:
     mov ecx,eax
     call ExitProcess
 
+    int     3
+
     ; ========================================================
-    ; Failure handlers (groups 4)
+    ; Failure handlers
     ; ========================================================
+
+test_fail_duplicate_ga:
+    mov eax, 801
+    jmp test_exit
+
+test_fail_duplicate_gn:
+    mov eax, 802
+    jmp test_exit
+
+test_fail_duplicate_gn_state:
+    mov eax, 803
+    jmp test_exit
+
+test_fail_duplicate_gl:
+    mov eax, 804
+    jmp test_exit
+
+test_fail_duplicate_gp:
+    mov eax, 805
+    jmp test_exit
+
+test_fail_duplicate_gq:
+    mov eax, 806
+    jmp test_exit
+
+test_fail_duplicate_gh:
+    mov eax, 807
+    jmp test_exit
+
+test_fail_duplicate_gf1:
+    mov eax, 808
+    jmp test_exit
+
+test_fail_duplicate_gf2:
+    mov eax, 809
+    jmp test_exit
+
+test_fail_coverage:
+    mov eax, 901
+    jmp test_exit
+
+test_fail_count:
+    mov eax, 902
+    jmp test_exit
 
 test_fail401:
     mov eax,401
