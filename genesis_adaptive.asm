@@ -48,6 +48,8 @@ PUBLIC gn_train_dbg_len
 PUBLIC gn_train_dbg_text
 PUBLIC gn_train_dbg_metrics
 PUBLIC gn_train_dbg_lr_lo
+PUBLIC gn_ckpt
+PUBLIC gn_ckpt
 
 GN_H        EQU 32
 GN_V        EQU 256
@@ -1041,13 +1043,24 @@ gn_train PROC
     movss DWORD PTR gn_lr,xmm2
     mov rbx,r9
 
+    mov byte ptr [gn_ckpt], 34
+
     dec edx
     call gn_forward
 
+    mov byte ptr [gn_ckpt], 35
+
     call gn_measure
 
+    mov byte ptr [gn_ckpt], 36
+
     call gn_backward
+
+    mov byte ptr [gn_ckpt], 37
+
     call gn_adam
+
+    mov byte ptr [gn_ckpt], 38
 
     test rbx,rbx
     jz gt_return
@@ -1064,26 +1077,32 @@ gt_return:
     jmp gt_done
 
 gt_fail_ready:
+    mov byte ptr [gn_ckpt], 50
     xor eax, eax
     jmp gt_done
 
 gt_fail_text:
+    mov byte ptr [gn_ckpt], 51
     xor eax, eax
     jmp gt_done
 
 gt_fail_len_low:
+    mov byte ptr [gn_ckpt], 52
     xor eax, eax
     jmp gt_done
 
 gt_fail_len_high:
+    mov byte ptr [gn_ckpt], 53
     xor eax, eax
     jmp gt_done
 
 gt_fail_lr_low:
+    mov byte ptr [gn_ckpt], 54
     xor eax, eax
     jmp gt_done
 
 gt_fail_lr_high:
+    mov byte ptr [gn_ckpt], 55
     xor eax, eax
     jmp gt_done
 
@@ -2046,14 +2065,16 @@ gnct_step PROC
 
     sub rsp,28h
 
-    lea rcx,gnct_text
-    mov edx,GNCT_LEN
+    lea rcx,gnct_a
+    mov edx,GNS_BYTES
 
     movss xmm2,DWORD PTR [gnct_lr]
 
+    lea r8,gnct_b
     lea r9,gnct_metrics
 
     call gn_train
+    mov byte ptr [gn_ckpt], 41
 
     mov dword ptr [gnct_result], eax
 

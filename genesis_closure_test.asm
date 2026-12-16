@@ -8,6 +8,7 @@ EXTERN gl_selftest:PROC
 EXTERN gp_selftest:PROC
 EXTERN gq_selftest:PROC
 EXTERN gh_selftest:PROC
+EXTERN gn_ckpt:DWORD
 EXTERN genesis_solve:PROC
 EXTERN gf_truth_selftest:PROC
 EXTERN gf_media_selftest:PROC
@@ -423,7 +424,8 @@ test_all_pass:
 
 test_exit:
 
-    mov ecx,eax
+    movzx ecx, byte ptr [gn_ckpt]
+    mov eax, ecx
     call ExitProcess
 
     int     3
