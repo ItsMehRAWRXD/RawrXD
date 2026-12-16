@@ -1,0 +1,18 @@
+{
+  "schema": "rawrxd.reap.corruption_rejection.v1",
+  "package": "F:\\rawrxd\\_accept_tmp\\tinyllama_minimum_20261211.reapsc",
+  "package_size_bytes": 441179994,
+  "gate": "B1_G12_corruption_rejection",
+  "pass": true,
+  "tests_passed": 7,
+  "tests_total": 7,
+  "tests": [
+    {"name": "valid_package", "pass": true},
+    {"name": "truncated_half", "pass": true},
+    {"name": "truncated_quarter", "pass": true},
+    {"name": "bad_magic", "pass": true},
+    {"name": "corrupted_footer", "pass": true},
+    {"name": "zero_length", "pass": true},
+    {"name": "single_byte", "pass": true}
+  ]
+}
