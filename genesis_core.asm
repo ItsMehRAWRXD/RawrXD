@@ -55,7 +55,7 @@ OFF_MODE_FLAGS          EQU 56          ; QWORD: 0=clean, 1=raw-acquired
 ; Dictionary Tables:
 OFF_HASH_SLOTS          EQU 64          ; 1024 * 8B = 8,192 B (0 = empty slot)
 OFF_VOCAB_ENTRIES       EQU 8256        ; 1024 * 32B = 32,768 B ([len:1B][chars:31B])
-OFF_EDGE_HEAD           EQU 43072       ; 1024 * 2B  = 2,048 B (-1 = no outgoing edge)
+OFF_EDGE_HEAD           EQU 41024       ; 1024 * 2B  = 2,048 B (-1 = no outgoing edge)
 
 ; Sparse Edge Pool (2,048 * 12B = 24,576 B):
 ;   [+0] dst_id    (WORD: 0..511)
