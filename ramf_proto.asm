@@ -20,11 +20,59 @@ EXTERN CreateFileA:PROC
 EXTERN WriteFile:PROC
 EXTERN ReadFile:PROC
 EXTERN CloseHandle:PROC
+EXTERN FlushFileBuffers:PROC
+EXTERN MoveFileExA:PROC
+EXTERN DeleteFileA:PROC
+EXTERN GetLastError:PROC
+EXTERN SetLastError:PROC
+EXTERN GetFullPathNameA:PROC
+EXTERN GetCurrentProcessId:PROC
+EXTERN GetProcessHeap:PROC
+EXTERN HeapAlloc:PROC
+EXTERN HeapFree:PROC
+EXTERN AcquireSRWLockExclusive:PROC
+EXTERN ReleaseSRWLockExclusive:PROC
+EXTERN GetFileSizeEx:PROC
+EXTERN SetFilePointerEx:PROC
+EXTERN GetFileSizeEx:PROC
+EXTERN SetFilePointerEx:PROC
+
+; ----------------------------------------------------------------------------
+; R09 stack frame layout constants (ramf_save: 7 pushes + sub rsp)
+SAVE_FRAME_SIZE EQU 270h
+SAVE_DEST_PATH  EQU 040h
+SAVE_TEMP_PATH  EQU 150h
+SAVE_RESULT     EQU 0254h
+SAVE_ERROR      EQU 0258h
+
+; R09 stack frame layout constants (ramf_publish_image: 3 pushes + sub rsp)
+PUB_FRAME       EQU 2A0h
+
+; Assembly-time stack alignment assertions.
+; Entry RSP % 16 = 8 (CALL pushed return address).
+; After N pushes of 8 bytes each, RSP % 16 = (8 - N*8) mod 16.
+; Required: RSP % 16 = 0 before every external CALL.
+; Therefore: (8 - pushes*8 - FRAME) mod 16 = 0
+; Equivalent: FRAME % 16 = (8 - pushes*8) mod 16
+
+SAVE_PUSH_COUNT EQU 7
+PUB_PUSH_COUNT  EQU 3
+
+IF ((8 + SAVE_PUSH_COUNT * 8 + SAVE_FRAME_SIZE) MOD 16) NE 0
+    .ERR <ramf_save stack frame misaligned>
+ENDIF
+
+IF ((8 + PUB_PUSH_COUNT * 8 + PUB_FRAME) MOD 16) NE 0
+    .ERR <ramf_publish_image stack frame misaligned>
+ENDIF
 
 ; ----------------------------------------------------------------------------
 ; RAMF format version
+; ; Bumped to 2 because the header grew from 16 to 24 bytes when the
+; ; CRC64 payload checksum was appended (R08). Persistent snapshots
+; ; written by version 1 are incompatible and must be rejected.
 ; ----------------------------------------------------------------------------
-RAMF_VERSION    EQU     1
+RAMF_VERSION    EQU     2
 
 ; ----------------------------------------------------------------------------
 ; Model dimensions (prototype: tiny 4-dim embedding, 1-layer)
@@ -90,6 +138,31 @@ q_unknown DB      'Genesis knowledge unavailable.'
 q_unknown_len EQU $ - q_unknown
 crc64_poly QWORD 42F0E1EBA9EA3693h
 
+; ----------------------------------------------------------------------------
+; R09 transactional snapshot constants
+; ----------------------------------------------------------------------------
+GENESIS_BYTES       EQU 67648
+SNAPSHOT_HEADER     EQU 24
+SNAPSHOT_BYTES      EQU 67672
+SNAPSHOT_VERSION    EQU 2
+MOVEFILE_REPLACE_EXISTING EQU 1
+CREATE_NEW          EQU 1
+CREATE_ALWAYS       EQU 2
+GENERIC_READ        EQU 80000000h
+GENERIC_WRITE       EQU 40000000h
+FILE_SHARE_READ     EQU 00000001h
+FILE_ATTRIBUTE_NORMAL EQU 00000080h
+OPEN_EXISTING       EQU 3
+INVALID_HANDLE_VALUE EQU -1
+ERROR_SUCCESS       EQU 0
+ERROR_INVALID_PARAMETER EQU 87
+ERROR_NOT_ENOUGH_MEMORY EQU 8
+ERROR_DATA_ERROR    EQU 23
+
+; Temporary file suffix for atomic snapshot writes (R09.07-R09.10)
+tmp_suffix    DB      '.tmp',0
+tmp_suffix_len EQU $ - tmp_suffix
+
 ; Token embedding table: VOCAB_SIZE x DIM (tiny, deterministic)
 align 16
 emb_table REAL4  1.0, 0.0, 0.0, 0.0     ; token 0
@@ -139,9 +212,105 @@ align 16
 g_GenesisState DB 67648 DUP(0)
 g_GenesisReady DD 0
 seed_text DB 'Genesis RAMF native knowledge retrieval',0
+
+; Staging buffer for load: payload is staged here and CRC-verified
+; before g_GenesisState is touched (R09.11 — preserve live state on
+; failed restoration). Save no longer touches this buffer; save
+; builds its own independently owned immutable image.
+g_LoadTemp DB 67648 DUP(0)
+
+; SRW lock serializing Genesis save/load snapshot operations (R09.07).
+align 8
+g_SaveLock DQ 0
+
+; Atomic per-process save counter for unique temporary names (R09.07).
+; Incremented under g_SaveLock; serialized in-process.
+align 8
+g_SaveCounter DQ 1
+
+; Header template buffer for snapshot construction (R09.07).
+align 8
+g_SaveHeader DB 24 DUP(0)
+
+; Scratch buffer used to build the temporary snapshot file path
+; (original path + ".tmp") for atomic writes (R09.07).
+align 8
+g_TempPath DB 260 DUP(0)
+
+; ============================================================================
+; R09 publication diagnostics (memory-only, no external API calls)
+; ============================================================================
+
+align 8
+g_RamfStage       dd 0
+g_RamfError       dd 0
+g_RamfCallRsp     dq 0
+g_RamfEntryRet    dq 0
+g_RamfCurrentRet  dq 0
+g_RamfImage       dq 0
+g_RamfDest        dq 0
+g_RamfTemp        dq 0
+
+; R09 diagnostics: capture publication return value at key boundaries
+
+align 8
+g_PubRawEAX       dq 0, 0       ; 16-byte buffer: [0]=raw EAX, [4..15]=CRC diagnostics
+g_load_diag       dd 0          ; Diagnostic: ramf_load exit path (1=success, 0=failure)
+g_load_stage      dd 0          ; Diagnostic: ramf_load progress stage
+g_load_error      dd 0          ; Diagnostic: GetLastError after failed ReadFile/CreateFile
+
 DATA ENDS
 
 .code
+
+; ============================================================================
+; ramf_publish_raw_eax() -> EAX = last raw return value from ramf_publish_image
+; Diagnostic export only.
+; ============================================================================
+ramf_publish_raw_eax PROC
+    mov     eax, dword ptr [g_PubRawEAX]
+    ret
+ramf_publish_raw_eax ENDP
+
+; ramf_load_computed_crc() -> RAX = last computed CRC64 from ramf_load
+; Diagnostic export only.
+; ============================================================================
+ramf_load_computed_crc PROC
+    mov     rax, qword ptr [g_PubRawEAX]
+    ret
+ramf_load_computed_crc ENDP
+
+; ramf_load_stored_crc() -> RAX = last stored CRC64 from ramf_load
+; Diagnostic export only.
+; ============================================================================
+ramf_load_stored_crc PROC
+    mov     rax, qword ptr [g_PubRawEAX+8]
+    ret
+ramf_load_stored_crc ENDP
+
+; ramf_load_diag() -> EAX = last ramf_load exit path (1=success, 0=failure)
+; Diagnostic export only.
+; ============================================================================
+ramf_load_diag PROC
+    mov     eax, DWORD PTR [g_load_diag]
+    ret
+ramf_load_diag ENDP
+
+; ramf_load_stage() -> EAX = last ramf_load progress stage
+; Diagnostic export only.
+; ============================================================================
+ramf_load_stage PROC
+    mov     eax, DWORD PTR [g_load_stage]
+    ret
+ramf_load_stage ENDP
+
+; ramf_load_error() -> EAX = last Win32 error from ramf_load file operations
+; Diagnostic export only.
+; ============================================================================
+ramf_load_error PROC
+    mov     eax, DWORD PTR [g_load_error]
+    ret
+ramf_load_error ENDP
 
 ; ============================================================================
 ; DllMain(RCX = hinstDLL, EDX = fdwReason, R8 = lpvReserved) -> EAX = 1
@@ -149,57 +318,72 @@ DATA ENDS
 DllMain PROC FRAME
     push    rbx
     .pushreg rbx
-    sub     rsp, 32
-    .allocstack 32
+    sub     rsp, 20h
+    .allocstack 20h
     .endprolog
 
-    cmp     edx, 1
-    jne     dll_ready
-    cld
-    lea     rcx, g_GenesisState
-    call    GenesisInit
-    test    rax, rax
-    jz      dll_fail
-    lea     rdx, seed_text
-    mov     r8d, 39
-    lea     rcx, g_GenesisState
-    call    GenesisObserve
-    mov     g_GenesisReady, 1
-dll_ready:
     mov     eax, 1
-    jmp     dll_done
-dll_fail:
-    xor     eax, eax
-dll_done:
-    add     rsp, 32
+
+    add     rsp, 20h
     pop     rbx
     ret
 DllMain ENDP
 
 ; Explicit learning API: RCX = UTF-8 text, RDX = byte length.
 ramf_learn PROC FRAME
-    sub     rsp, 20h
-    .allocstack 20h
+    sub     rsp, 48h
+    .allocstack 48h
     .endprolog
+
+    ; Validate incoming arguments.
     test    rcx, rcx
     jz      learn_fail
-    test    rdx, rdx
-    jz      learn_fail
-    cmp     rdx, 256
-    jbe     learn_len_ok
-    mov     rdx, 256
-learn_len_ok:
-    cld
-    mov     r8, rdx
-    mov     rdx, rcx
+
+    test    edx, edx
+    jle     learn_fail
+
+    cmp     edx, 256
+    jbe     learn_length_valid
+
+    mov     edx, 256
+
+learn_length_valid:
+
+    ; Preserve arguments outside shadow space.
+    mov     QWORD PTR [rsp+30h], rcx
+    mov     DWORD PTR [rsp+38h], edx
+
+    ; Acquire common Genesis state lock.
+    lea     rcx, g_SaveLock
+    call    AcquireSRWLockExclusive
+
+    ; Reconstruct GenesisObserve arguments.
     lea     rcx, g_GenesisState
+    mov     rdx, QWORD PTR [rsp+30h]
+    mov     r8d, DWORD PTR [rsp+38h]
+
+    cld
     call    GenesisObserve
-    add     rsp, 20h
-    ret
+    mov     DWORD PTR [rsp+38h], eax   ; save ingestion count
+
+    ; Release lock.
+    lea     rcx, g_SaveLock
+    call    ReleaseSRWLockExclusive
+
+    ; Return actual ingestion count.
+    mov     eax, DWORD PTR [rsp+38h]
+
+    jmp     learn_done
+
 learn_fail:
+
     xor     eax, eax
-    add     rsp, 20h
+
+learn_done:
+
+    add     rsp, 48h
     ret
+
 ramf_learn ENDP
 
 ramf_crc64 PROC FRAME
@@ -231,131 +415,873 @@ crc_done:
 ramf_crc64 ENDP
 
 ; Persist/restore the authoritative Genesis arena.
+; Transactional persistence (R09.07-R09.11):
+;   ramf_save writes to a temp file, flushes, then atomically replaces
+;   the committed snapshot via MoveFileEx. On any failure the temp file
+;   is deleted and the previous snapshot is preserved.
+;   ramf_load stages the payload in g_LoadTemp, CRC-verifies it, and
+;   only then copies it over g_GenesisState — live intelligence is
+;   preserved on failed restoration.
+; ----------------------------------------------------------------------------
+; ramf_save(RCX = destination path) -> EAX = 1 success, 0 failure
+;
+; Transactional snapshot publication (R09):
+;   1. Acquire the Genesis save/load SRW lock (exclusive).
+;   2. Allocate one contiguous immutable snapshot image via HeapAlloc.
+;   3. Capture g_GenesisState into image + SNAPSHOT_HEADER.
+;   4. Build the 24-byte header directly in the image.
+;   5. CRC64 over the embedded payload (image + SNAPSHOT_HEADER).
+;   6. Resolve the destination path once via GetFullPathNameA.
+;   7. Build a unique temporary path in the same directory.
+;   8. Call ramf_publish_image(dest, temp, image, SNAPSHOT_BYTES).
+;   9. Release the lock and free the image.
+;  10. Return the publication result (never hardcoded 1).
+; ----------------------------------------------------------------------------
 ramf_save PROC FRAME
     push    rbx
     .pushreg rbx
-    sub     rsp, 60h
-    .allocstack 60h
+    push    rsi
+    .pushreg rsi
+    push    rdi
+    .pushreg rdi
+    push    r12
+    .pushreg r12
+    push    r13
+    .pushreg r13
+    push    r14
+    .pushreg r14
+    push    r15
+    .pushreg r15
+    sub     rsp, SAVE_FRAME_SIZE
+    .allocstack SAVE_FRAME_SIZE
     .endprolog
+
+    cld
+
+    ; Initialize result and error slots
+    mov     DWORD PTR [rsp + SAVE_RESULT], 0
+    mov     DWORD PTR [rsp + SAVE_ERROR], 0
+
+    ; ---- Validate destination path argument --------------------------------
     test    rcx, rcx
-    jz      save_fail
-    mov     qword ptr [rsp+20h], 2
-    mov     qword ptr [rsp+28h], 80h
-    mov     qword ptr [rsp+30h], 0
-    mov     rdx, 40000000h
-    xor     r8d, r8d
-    xor     r9d, r9d
-    call    CreateFileA
-    cmp     rax, -1
-    je      save_fail
-    mov     rbx, rax
-    mov     dword ptr [rsp+40h], 464D4152h
-    mov     dword ptr [rsp+44h], 314E4547h
-    mov     dword ptr [rsp+48h], 1
-    mov     dword ptr [rsp+4Ch], 67648
-    lea     rcx, g_GenesisState
-    mov     edx, 67648
+    jz      save_bad_arg
+    mov     rbx, rcx                  ; rbx = preserved destination path argument
+
+    ; ---- Acquire exclusive Genesis save/load lock --------------------------
+    lea     rcx, g_SaveLock
+    call    AcquireSRWLockExclusive
+
+    ; ---- Allocate immutable snapshot image via HeapAlloc -------------------
+    call    GetProcessHeap
+    mov     r15, rax                  ; r15 = heap handle
+    mov     rcx, rax
+    xor     edx, edx                  ; dwFlags = 0
+    mov     r8d, SNAPSHOT_BYTES       ; dwBytes = 67672
+    call    HeapAlloc
+    test    rax, rax
+    jz      save_alloc_fail
+    mov     r12, rax                  ; r12 = immutable image pointer
+
+    ; ---- Capture live Genesis state into image + SNAPSHOT_HEADER ---------
+    lea     rsi, g_GenesisState
+    lea     rdi, [r12 + SNAPSHOT_HEADER]
+    mov     ecx, GENESIS_BYTES
+    rep     movsb
+
+    ; ---- Construct header directly in the image ----------------------------
+    mov     DWORD PTR [r12 + 0], 464D4152h      ; 'RAMF'
+    mov     DWORD PTR [r12 + 4], 314E4547h      ; 'GEN1'
+    mov     DWORD PTR [r12 + 8], SNAPSHOT_VERSION
+    mov     DWORD PTR [r12 + 12], GENESIS_BYTES
+
+    ; ---- CRC64 over the payload embedded in the image ----------------------
+    lea     rcx, [r12 + SNAPSHOT_HEADER]
+    mov     edx, GENESIS_BYTES
     call    ramf_crc64
-    mov     [rsp+50h], rax
-    mov     rcx, rbx
-    lea     rdx, [rsp+40h]
-    mov     r8d, 24
-    lea     r9, [rsp+18h]
-    mov     qword ptr [rsp+20h], 0
-    call    WriteFile
+    mov     QWORD PTR [r12 + 16], rax
+
+    ; ---- Resolve destination path once via GetFullPathNameA ----------------
+    ; Stack layout (RSP-relative after sub rsp, SAVE_FRAME_SIZE):
+    ;   00h–3Fh   Shadow space / outgoing arguments
+    ;   40h–143h  Canonical destination path buffer (260 bytes) -> R13
+    ;   144h–14Fh Alignment padding
+    ;   150h–253h Unique temporary path buffer (260 bytes) -> R14
+    ;   254h–257h Saved return result (DWORD) -> SAVE_RESULT
+    ;   258h–25Bh Saved Win32 error (DWORD) -> SAVE_ERROR
+    lea     r13, [rsp + SAVE_DEST_PATH]     ; r13 = canonical destination path buffer
+    mov     edx, 260                  ; nBufferLength (2nd arg)
+    mov     rcx, rbx                  ; rcx = preserved destination path argument (1st arg)
+    xor     r9d, r9d                  ; lpFilePart = NULL (4th arg)
+    mov     r8, r13                   ; r8 = lpBuffer (3rd arg) — set immediately before call
+    call    GetFullPathNameA
     test    eax, eax
-    jz      save_close_fail
-    mov     rcx, rbx
-    lea     rdx, g_GenesisState
-    mov     r8d, 67648
-    lea     r9, [rsp+18h]
-    mov     qword ptr [rsp+20h], 0
-    call    WriteFile
-    mov     rdx, rax
-    mov     [rsp+10h], rdx
-    mov     rcx, rbx
-    call    CloseHandle
-    cmp     qword ptr [rsp+10h], 0
-    je      save_fail
-    mov     eax, 1
+    jz      save_locked_fail
+    cmp     eax, 260
+    jae     save_locked_fail              ; buffer too small
+    cmp     eax, 237                      ; must leave room for ".tmp.PID.counter\0" (22 chars)
+    ja      save_locked_fail              ; path too long for temp buffer
+    ; R13 still points at the destination buffer (non-volatile, preserved)
+
+    ; ---- Build temporary path: dest + ".tmp." + 8-hex PID + "." + 8-hex counter
+    lea     r14, [rsp + SAVE_TEMP_PATH]     ; r14 = temporary path buffer
+    lea     rsi, [r13]                ; source = dest path
+    lea     rdi, [r14]                ; dest = temp buffer
+    cld
+copy_dest_path:
+    movzx   rax, BYTE PTR [rsi]
+    mov     BYTE PTR [rdi], al
+    test    al, al
+    jz      copy_dest_path_done
+    inc     rsi
+    inc     rdi
+    jmp     copy_dest_path
+copy_dest_path_done:
+    ; rdi points at the null terminator after the copied dest path.
+    ; Append ".tmp."
+    mov     DWORD PTR [rdi], 0706D742Eh   ; ".tmp" (little-endian)
+    add     rdi, 4
+    ; GetCurrentProcessId -> EAX (RAX = PID value, RDI = output pointer)
+    call    GetCurrentProcessId
+    mov     edx, eax
+    mov     rcx, rdi
+    call    fmt_hex8              ; RAX = advanced cursor
+    mov     rdi, rax
+    ; Append "."
+    mov     BYTE PTR [rdi], 2Eh
+    inc     rdi
+    ; Format per-process save counter (under lock, plain load/add is safe)
+    mov     eax, DWORD PTR g_SaveCounter
+    add     DWORD PTR g_SaveCounter, 1
+    mov     edx, eax
+    mov     rcx, rdi
+    call    fmt_hex8              ; RAX = advanced cursor
+    mov     rdi, rax
+    ; Null-terminate
+    mov     BYTE PTR [rdi], 0
+    ; R14 still points at the temporary path buffer start (non-volatile, preserved)
+
+    ; ---- Publish the immutable image --------------------------------------
+    ; ramf_publish_image ABI (Win64):
+    ;   RCX = canonical destination path (r13)
+    ;   RDX = unique temporary path (r14)
+    ;   R8  = immutable image pointer (r12)
+    ;   R9D = image size in bytes
+    mov     rcx, r13                      ; canonical destination path
+    mov     rdx, r14                      ; unique temporary path
+    mov     r8, r12                       ; immutable image pointer
+    mov     r9d, SNAPSHOT_BYTES           ; image size in bytes
+    call    ramf_publish_image
+    mov     DWORD PTR [rsp + SAVE_RESULT], eax   ; save_result (preserve before cleanup)
+    test    eax, eax
+    jz      save_capture_error             ; capture error before ReleaseSRWLockExclusive/HeapFree
+    jmp     save_release_lock
+
+save_capture_error:
+    call    GetLastError
+    mov     DWORD PTR [rsp + SAVE_ERROR], eax   ; save_error (from publish_image)
+
+save_release_lock:
+    ; ---- Release lock ------------------------------------------------------
+    lea     rcx, g_SaveLock
+    call    ReleaseSRWLockExclusive
+
+    ; ---- Free the immutable image ------------------------------------------
+    mov     rcx, r15                      ; hHeap
+    xor     edx, edx                      ; dwFlags = 0
+    mov     r8, r12                       ; lpMem
+    call    HeapFree
+
+    ; ---- Return the publication result ------------------------------------
+    mov     ecx, DWORD PTR [rsp + SAVE_ERROR]    ; save_error
+    call    SetLastError                          ; restore original error
+    mov     eax, DWORD PTR [rsp + SAVE_RESULT]   ; save_result (read AFTER SetLastError)
     jmp     save_done
-save_fail:
+
+save_alloc_fail:
+    mov     ecx, ERROR_NOT_ENOUGH_MEMORY
+    call    SetLastError
+    lea     rcx, g_SaveLock
+    call    ReleaseSRWLockExclusive
     xor     eax, eax
     jmp     save_done
-save_close_fail:
-    mov     rcx, rbx
-    call    CloseHandle
+
+save_locked_fail:
+    ; Failure while holding the lock: preserve error, free image, release lock
+    call    GetLastError
+    mov     DWORD PTR [rsp + SAVE_ERROR], eax   ; save_error
+    test    r12, r12
+    jz      save_unlock_only
+    mov     rcx, r15
+    xor     edx, edx
+    mov     r8, r12
+    call    HeapFree
+save_unlock_only:
+    lea     rcx, g_SaveLock
+    call    ReleaseSRWLockExclusive
+    mov     ecx, DWORD PTR [rsp + SAVE_ERROR]
+    call    SetLastError
     xor     eax, eax
+    jmp     save_done
+
+save_bad_arg:
+    mov     ecx, ERROR_INVALID_PARAMETER
+    call    SetLastError
+    xor     eax, eax
+    jmp     save_done
+
 save_done:
-    add     rsp, 60h
+    add     rsp, SAVE_FRAME_SIZE
+    pop     r15
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rdi
+    pop     rsi
     pop     rbx
     ret
 ramf_save ENDP
 
+; ----------------------------------------------------------------------------
+; fmt_hex8(EDX = value, RCX = output pointer) -> RAX = advanced cursor
+; Leaf helper: volatile-register-only, preserves all nonvolatile registers.
+; Writes exactly eight hexadecimal characters, no null terminator.
+; ----------------------------------------------------------------------------
+fmt_hex8 PROC
+    mov     eax, edx           ; copy value from EDX into EAX
+    mov     r8d, 8             ; 8 hex digits
+hex8_next:
+    mov     r9d, eax
+    shr     r9d, 28
+    and     r9d, 0Fh
+    cmp     r9d, 9
+    jbe     hex8_digit
+    add     r9d, 7
+hex8_digit:
+    add     r9d, 30h
+    mov     BYTE PTR [rcx], r9b  ; write to RCX
+    inc     rcx
+    shl     eax, 4
+    dec     r8d
+    jnz     hex8_next
+    mov     rax, rcx             ; return advanced cursor in RAX
+    ret
+fmt_hex8 ENDP
+
+; ============================================================
+; RAMF R09 TRANSACTIONAL PUBLICATION
+; Native x64 MASM / Win64 ABI / Zero CRT
+;
+; ramf_publish_image(
+;     RCX = canonical destination path,
+;     RDX = unique temporary path,
+;     R8  = immutable image pointer,
+;     R9D = image size in bytes
+; ) -> EAX = 1 success, 0 failure
+; GetLastError = original publication error, zero on success
+; ============================================================
+
+PUB_ARG5        EQU 020h
+PUB_ARG6        EQU 028h
+PUB_ARG7        EQU 030h
+
+PUB_IMAGE       EQU 040h
+PUB_SIZE        EQU 048h
+PUB_DEST        EQU 050h
+PUB_TEMP        EQU 058h
+PUB_HANDLE      EQU 060h
+PUB_FILE_SIZE   EQU 068h
+PUB_OFFSET      EQU 070h
+PUB_REMAIN      EQU 078h
+
+; Aliases for clarity in publication code
+PUB_IMAGE_BASE  EQU PUB_IMAGE
+PUB_IMAGE_SIZE  EQU PUB_SIZE
+PUB_DEST_PATH   EQU PUB_DEST
+PUB_TEMP_PATH   EQU PUB_TEMP
+
+PUB_WRITTEN     EQU 080h
+PUB_READ        EQU 084h
+PUB_CHUNK       EQU 088h
+PUB_RESULT      EQU 08Ch
+PUB_ERROR       EQU 090h
+PUB_OWNED       EQU 094h
+
+PUB_SCRATCH     EQU 0A0h
+PUB_SCRATCH_LEN EQU 200h
+
+PUB_EXPECTED_SIZE   EQU 67672
+
+PUB_ERR_INVALID     EQU 87
+PUB_ERR_WRITE       EQU 29
+PUB_ERR_EOF         EQU 38
+PUB_ERR_DATA        EQU 13
+
+ramf_publish_image PROC FRAME
+
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
+    push    rdi
+    .pushreg rdi
+
+    sub     rsp, PUB_FRAME
+    .allocstack PUB_FRAME
+    .endprolog
+
+    ; --------------------------------------------------------
+    ; Capture arguments
+    ; Caller convention:
+    ;   RCX = canonical destination path
+    ;   RDX = unique temporary path
+    ;   R8  = immutable image pointer
+    ;   R9D = image size in bytes
+    ; --------------------------------------------------------
+
+    mov     QWORD PTR [rsp+PUB_DEST_PATH], rcx   ; canonical destination path
+    mov     QWORD PTR [rsp+PUB_TEMP_PATH], rdx   ; unique temporary path
+    mov     QWORD PTR [rsp+PUB_IMAGE_BASE], r8   ; immutable image pointer
+    mov     eax, r9d                             ; zero-extend image size
+    mov     QWORD PTR [rsp+PUB_IMAGE_SIZE], rax  ; image size in bytes
+
+    mov     qword ptr [rsp+PUB_HANDLE], -1
+
+    mov     dword ptr [rsp+PUB_RESULT], 0
+    mov     dword ptr [rsp+PUB_ERROR], 0
+    mov     dword ptr [rsp+PUB_OWNED], 0
+
+    mov     dword ptr [g_RamfStage], 100
+
+    mov     rax, [rsp+PUB_FRAME]
+    mov     [g_RamfEntryRet], rax
+
+    mov     [g_RamfDest], rcx
+    mov     [g_RamfTemp], rdx
+    mov     [g_RamfImage], r8
+
+    ; --------------------------------------------------------
+    ; Validate immutable image and path arguments
+    ; Caller convention:
+    ;   RCX = canonical destination path
+    ;   RDX = unique temporary path
+    ;   R8  = immutable image pointer
+    ;   R9D = image size in bytes
+    ; --------------------------------------------------------
+
+    test    r8, r8                      ; image pointer non-null
+    jz      r09_pub_invalid_null_image
+
+    cmp     r9d, 67672                  ; image size equals 67672
+    jne     r09_pub_invalid_bad_size
+
+    test    rcx, rcx                    ; destination path non-null
+    jz      r09_pub_invalid_null_dest
+
+    test    rdx, rdx                    ; temporary path non-null
+    jz      r09_pub_invalid_null_temp
+
+    cmp     rcx, rdx                    ; destination and temporary distinct
+    je      r09_pub_invalid_same_path
+
+    cmp     byte ptr [rcx], 0           ; destination non-empty
+    je      r09_pub_invalid_empty_dest
+
+    cmp     byte ptr [rdx], 0           ; temporary path non-empty
+    je      r09_pub_invalid_empty_temp
+
+    ; --------------------------------------------------------
+    ; STAGE 1: Exclusive temporary file creation
+    ; --------------------------------------------------------
+
+    mov     dword ptr [g_RamfStage], 110
+
+
+    mov     rcx, [rsp+PUB_TEMP]           ; load temp path from stack
+    mov     edx, 0C0000000h
+    xor     r8d, r8d
+    xor     r9d, r9d
+
+    mov     qword ptr [rsp+PUB_ARG5], 1
+    mov     qword ptr [rsp+PUB_ARG6], 80h
+    mov     qword ptr [rsp+PUB_ARG7], 0
+    call    CreateFileA
+
+    mov     dword ptr [g_RamfStage], 111
+
+    cmp     rax, -1
+    je      r09_pub_capture_error
+
+    mov     [rsp+PUB_HANDLE], rax
+    mov     dword ptr [rsp+PUB_OWNED], 1
+
+    ; --------------------------------------------------------
+    ; STAGE 2: Exact-length immutable image write
+    ; --------------------------------------------------------
+
+    mov     dword ptr [g_RamfStage], 120
+
+
+    mov     rcx, [rsp+PUB_HANDLE]
+    mov     rdx, [rsp+PUB_IMAGE]
+    mov     r8d, [rsp+PUB_SIZE]
+    lea     r9, [rsp+PUB_WRITTEN]
+
+    mov     dword ptr [rsp+PUB_WRITTEN], 0
+    mov     qword ptr [rsp+PUB_ARG5], 0
+    call    WriteFile
+
+    mov     dword ptr [g_RamfStage], 121
+
+    test    eax, eax
+    jz      r09_pub_capture_error
+
+    mov     eax, [rsp+PUB_WRITTEN]
+    cmp     eax, dword ptr [rsp+PUB_SIZE]
+    jne     r09_pub_short_write
+
+    ; --------------------------------------------------------
+    ; STAGE 3: Flush persisted data
+    ; --------------------------------------------------------
+
+    mov     dword ptr [g_RamfStage], 130
+
+    mov     rcx, [rsp+PUB_HANDLE]
+    call    FlushFileBuffers
+
+    mov     dword ptr [g_RamfStage], 131
+
+    test    eax, eax
+    jz      r09_pub_capture_error
+
+    ; --------------------------------------------------------
+    ; STAGE 4: Verify exact persisted file size
+    ; --------------------------------------------------------
+
+    mov     dword ptr [g_RamfStage], 140
+
+
+    mov     rcx, [rsp+PUB_HANDLE]
+    lea     rdx, [rsp+PUB_FILE_SIZE]
+
+    call    GetFileSizeEx
+
+    mov     dword ptr [g_RamfStage], 141
+
+    test    eax, eax
+    jz      r09_pub_capture_error
+
+    mov     rax, [rsp+PUB_FILE_SIZE]
+    cmp     rax, [rsp+PUB_SIZE]
+    jne     r09_pub_bad_data
+
+    ; --------------------------------------------------------
+    ; STAGE 5: Rewind temporary file
+    ; --------------------------------------------------------
+
+    mov     dword ptr [g_RamfStage], 150
+
+
+    mov     rcx, [rsp+PUB_HANDLE]
+    xor     edx, edx
+    xor     r8d, r8d
+    xor     r9d, r9d
+
+    call    SetFilePointerEx
+
+    mov     dword ptr [g_RamfStage], 151
+
+    test    eax, eax
+    jz      r09_pub_capture_error
+
+    mov     eax, [rsp+PUB_SIZE]
+    mov     [rsp+PUB_REMAIN], eax
+
+    ; --------------------------------------------------------
+    ; STAGE 6: Complete byte-exact read-back
+    ; --------------------------------------------------------
+
+r09_pub_verify_loop:
+
+    mov     eax, [rsp+PUB_REMAIN]
+    test    eax, eax
+    jz      r09_pub_verified
+
+    cmp     eax, PUB_SCRATCH_LEN
+    jbe     r09_pub_chunk_ready
+
+    mov     eax, PUB_SCRATCH_LEN
+
+r09_pub_chunk_ready:
+
+    mov     [rsp+PUB_CHUNK], eax
+    mov     dword ptr [g_RamfStage], 160
+
+
+    mov     rcx, [rsp+PUB_HANDLE]
+    lea     rdx, [rsp+PUB_SCRATCH]
+    mov     r8d, eax
+    lea     r9, [rsp+PUB_READ]
+
+    mov     dword ptr [rsp+PUB_READ], 0
+    mov     qword ptr [rsp+PUB_ARG5], 0
+    call    ReadFile
+
+    mov     dword ptr [g_RamfStage], 161
+
+    test    eax, eax
+    jz      r09_pub_capture_error
+
+    mov     eax, [rsp+PUB_READ]
+    cmp     eax, [rsp+PUB_CHUNK]
+    jne     r09_pub_short_read
+
+    ; Reconstruct source cursor after the API call.
+    ; Offset = PUB_IMAGE_BYTES - PUB_REMAIN (bytes already verified).
+    ; Compute offset BEFORE decrementing PUB_REMAIN.
+    
+    mov     edx, PUB_EXPECTED_SIZE
+    sub     edx, [rsp+PUB_REMAIN]
+
+    mov     rsi, [rsp+PUB_IMAGE]
+    add     rsi, rdx
+
+    lea     rdi, [rsp+PUB_SCRATCH]
+
+    xor     r10d, r10d
+    mov     ecx, [rsp+PUB_CHUNK]
+
+r09_pub_compare_loop:
+
+    cmp     r10d, ecx
+    jae     r09_pub_chunk_verified
+
+    mov     al, byte ptr [rsi+r10]
+    cmp     al, byte ptr [rdi+r10]
+    jne     r09_pub_bad_data
+
+    inc     r10d
+    jmp     r09_pub_compare_loop
+
+r09_pub_chunk_verified:
+
+    mov     eax, [rsp+PUB_CHUNK]
+    sub     dword ptr [rsp+PUB_REMAIN], eax
+
+    jmp     r09_pub_verify_loop
+
+    ; --------------------------------------------------------
+    ; STAGE 7: Close verified temporary image
+    ; --------------------------------------------------------
+
+r09_pub_verified:
+
+    mov     dword ptr [g_RamfStage], 180
+
+
+    mov     rcx, [rsp+PUB_HANDLE]
+    mov     qword ptr [rsp+PUB_HANDLE], -1
+
+    call    CloseHandle
+
+    mov     dword ptr [g_RamfStage], 181
+
+    test    eax, eax
+    jz      r09_pub_capture_error
+
+    ; --------------------------------------------------------
+    ; STAGE 8: Single publication boundary
+    ;
+    ; MOVEFILE_REPLACE_EXISTING = 1
+    ; No destination deletion.
+    ; No copy fallback.
+    ; No delayed publication.
+    ; --------------------------------------------------------
+
+    mov     rcx, [rsp+PUB_TEMP]
+    mov     rdx, [rsp+PUB_DEST]
+    mov     r8d, 1
+
+    call    MoveFileExA
+
+    mov     dword ptr [g_RamfStage], 191
+
+    test    eax, eax
+    jz      r09_pub_capture_error
+
+    mov     dword ptr [rsp+PUB_OWNED], 0
+    mov     eax, 1
+    mov     dword ptr [rsp+PUB_ERROR], 0
+    mov     dword ptr [rsp+PUB_RESULT], eax
+    jmp     r09_pub_cleanup
+
+    ; --------------------------------------------------------
+    ; Failure classifications
+    ; --------------------------------------------------------
+
+r09_pub_invalid_null_dest:
+
+    mov     dword ptr [rsp+PUB_ERROR], 100
+    jmp     r09_pub_cleanup
+
+r09_pub_invalid_bad_size:
+
+    mov     dword ptr [rsp+PUB_ERROR], 101
+    jmp     r09_pub_cleanup
+
+r09_pub_invalid_null_image:
+
+    mov     dword ptr [rsp+PUB_ERROR], 102
+    jmp     r09_pub_cleanup
+
+r09_pub_invalid_null_temp:
+
+    mov     dword ptr [rsp+PUB_ERROR], 103
+    jmp     r09_pub_cleanup
+
+r09_pub_invalid_same_path:
+
+    mov     dword ptr [rsp+PUB_ERROR], 104
+    jmp     r09_pub_cleanup
+
+r09_pub_invalid_empty_dest:
+
+    mov     dword ptr [rsp+PUB_ERROR], 105
+    jmp     r09_pub_cleanup
+
+r09_pub_invalid_empty_temp:
+
+    mov     dword ptr [rsp+PUB_ERROR], 106
+    jmp     r09_pub_cleanup
+
+r09_pub_short_write:
+
+    mov     dword ptr [rsp+PUB_ERROR], PUB_ERR_WRITE
+    jmp     r09_pub_cleanup
+
+r09_pub_short_read:
+
+    mov     dword ptr [rsp+PUB_ERROR], PUB_ERR_EOF
+    jmp     r09_pub_cleanup
+
+r09_pub_bad_data:
+
+    mov     dword ptr [rsp+PUB_ERROR], PUB_ERR_DATA
+    jmp     r09_pub_cleanup
+
+r09_pub_capture_error:
+
+    ; Capture immediately after the failing API.
+    ; Never invoke logging or cleanup first.
+
+    call    GetLastError
+
+    mov     dword ptr [rsp+PUB_ERROR], eax
+    mov     dword ptr [rsp+PUB_RESULT], 0
+
+    ; --------------------------------------------------------
+    ; STAGE 9: Ownership-aware cleanup
+    ; --------------------------------------------------------
+
+r09_pub_cleanup:
+
+    mov     rcx, [rsp+PUB_HANDLE]
+    cmp     rcx, -1
+    je      r09_pub_cleanup_temp
+
+    mov     qword ptr [rsp+PUB_HANDLE], -1
+
+    call    CloseHandle
+
+r09_pub_cleanup_temp:
+
+    cmp     dword ptr [rsp+PUB_OWNED], 0
+    je      r09_pub_return
+
+    mov     rcx, [rsp+PUB_TEMP]
+    mov     dword ptr [rsp+PUB_OWNED], 0
+
+    ; Only delete a temporary file created by this operation.
+    ; Never delete the destination.
+
+    call    DeleteFileA
+
+    ; --------------------------------------------------------
+    ; STAGE 10: Restore original result and error
+    ; --------------------------------------------------------
+
+r09_pub_return:
+
+    mov     ecx, [rsp+PUB_ERROR]
+    call    SetLastError
+    mov     eax, [rsp+PUB_RESULT]
+    mov     dword ptr [g_PubRawEAX], eax
+
+    add     rsp, PUB_FRAME
+    pop     rdi
+    pop     rsi
+    pop     rbx
+
+    ret
+
+ramf_publish_image ENDP
+
 ramf_load PROC FRAME
     push    rbx
     .pushreg rbx
-    sub     rsp, 60h
-    .allocstack 60h
+    push    rsi
+    .pushreg rsi
+    push    rdi
+    .pushreg rdi
+    push    r12
+    .pushreg r12
+    push    r13
+    .pushreg r13
+    sub     rsp, 90h
+    .allocstack 90h
     .endprolog
-    test    rcx, rcx
+    cld
+
+    ; Reserve stack slot for error code (outside shadow space,
+    ; outside outgoing argument area used by CreateFileA's 7 args at [rsp+20h]-[rsp+37h]).
+    mov     DWORD PTR [rsp+44h], 0      ; LOAD_ERROR
+    mov     DWORD PTR [rsp+40h], 0      ; LOAD_RESULT (default: failure)
+    mov     DWORD PTR [g_load_stage], 1  ; DIAG: entry
+
+    xor     r12d, r12d      ; r12 = lock ownership flag (0 = not held)
+    xor     r13d, r13d      ; r13d = authoritative load result (0 = failure)
+
+    mov     rbx, rcx             ; rbx = path (preserved)
+    test    rbx, rbx
     jz      load_fail
-    mov     qword ptr [rsp+20h], 3
-    mov     qword ptr [rsp+28h], 80h
-    mov     qword ptr [rsp+30h], 0
-    mov     rdx, 80000000h
-    mov     r8d, 1
+
+    ; Acquire exclusive Genesis state lock for the duration of load.
+    lea     rcx, g_SaveLock
+    call    AcquireSRWLockExclusive
+    mov     r12, 1               ; r12 = lock held flag
+    mov     DWORD PTR [g_load_stage], 2  ; DIAG: lock acquired
+
+    ; --- CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL,
+    ;                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL) ---
+    lea     rcx, [rbx]
+    mov     edx, 80000000h         ; GENERIC_READ
+    mov     r8d, 1                 ; FILE_SHARE_READ
     xor     r9d, r9d
+    mov     qword ptr [rsp+20h], 3          ; OPEN_EXISTING
+    mov     qword ptr [rsp+28h], 80h        ; FILE_ATTRIBUTE_NORMAL
+    mov     qword ptr [rsp+30h], 0          ; hTemplateFile
     call    CreateFileA
     cmp     rax, -1
     je      load_fail
-    mov     rbx, rax
-    mov     rcx, rbx
-    lea     rdx, [rsp+40h]
+    mov     rsi, rax               ; rsi = file handle
+    mov     DWORD PTR [g_load_stage], 3  ; DIAG: file opened
+
+    ; --- Read header (24 bytes), validate exact byte count ---
+    mov     rcx, rsi
+    lea     rdx, [rsp+48h]
     mov     r8d, 24
-    lea     r9, [rsp+18h]
-    mov     qword ptr [rsp+20h], 0
+    lea     r9, [rsp+60h]          ; lpNumberOfBytesRead (DWORD slot)
+    mov     qword ptr [rsp+20h], 0  ; lpOverlapped = NULL
     call    ReadFile
     test    eax, eax
     jz      load_close_fail
-    cmp     dword ptr [rsp+40h], 464D4152h
+    cmp     dword ptr [rsp+60h], 24 ; ReadFile writes DWORD, compare DWORD only
     jne     load_close_fail
-    cmp     dword ptr [rsp+44h], 314E4547h
+    mov     DWORD PTR [g_load_stage], 4  ; DIAG: header read
+
+    ; --- Validate header fields ---
+    cmp     dword ptr [rsp+48h], 464D4152h   ; 'RAMF'
     jne     load_close_fail
-    cmp     dword ptr [rsp+48h], 1
+    cmp     dword ptr [rsp+4Ch], 314E4547h   ; 'GEN1'
     jne     load_close_fail
-    cmp     dword ptr [rsp+4Ch], 67648
+    cmp     dword ptr [rsp+50h], 2            ; version = 2
     jne     load_close_fail
-    mov     rcx, rbx
-    lea     rdx, g_GenesisState
+    cmp     dword ptr [rsp+54h], 67648        ; payload size
+    jne     load_close_fail
+    mov     DWORD PTR [g_load_stage], 5  ; DIAG: header validated
+
+    ; --- Read payload into staging buffer (NOT g_GenesisState yet) ---
+    mov     rcx, rsi
+    lea     rdx, g_LoadTemp
     mov     r8d, 67648
-    lea     r9, [rsp+18h]
-    mov     qword ptr [rsp+20h], 0
+    lea     r9, [rsp+60h]          ; lpNumberOfBytesRead (DWORD slot)
+    mov     qword ptr [rsp+20h], 0  ; lpOverlapped = NULL
     call    ReadFile
-    mov     rdx, rax
-    mov     [rsp+10h], rdx
-    mov     rcx, rbx
+    test    eax, eax
+    jz      load_close_fail
+    cmp     dword ptr [rsp+60h], 67648 ; ReadFile writes DWORD, compare DWORD only
+    jne     load_close_fail
+    mov     DWORD PTR [g_load_stage], 6  ; DIAG: payload read
+
+    ; --- Close handle now that all data is in staging ---
+    mov     rcx, rsi
     call    CloseHandle
-    cmp     qword ptr [rsp+10h], 0
-    je      load_fail
-    lea     rcx, g_GenesisState
+
+    ; --- CRC-verify staged payload BEFORE touching live state ---
+    lea     rcx, g_LoadTemp
     mov     edx, 67648
-    call    ramf_crc64
-    cmp     rax, qword ptr [rsp+50h]
-    jne     load_fail
+    call    ramf_crc64          ; rax = computed CRC (64-bit)
+    mov     dword ptr [g_PubRawEAX], eax          ; computed CRC low 32
+    mov     dword ptr [g_PubRawEAX+4], 0          ; computed CRC high 32
+    mov     r10, rax              ; preserve computed CRC before loading stored CRC
+    mov     rax, qword ptr [rsp+58h]      ; rax = stored CRC
+    mov     dword ptr [g_PubRawEAX+8], eax    ; stored CRC low 32
+    mov     dword ptr [g_PubRawEAX+12], edx   ; stored CRC high 32
+    cmp     r10, qword ptr [rsp+58h]          ; compare computed vs stored CRC
+    jne     load_crc_fail
+    mov     DWORD PTR [g_load_stage], 7  ; DIAG: CRC matched
+
+    ; --- CRC matches — safe to promote staged payload to live state ---
+    lea     rsi, g_LoadTemp
+    lea     rdi, g_GenesisState
+    cld                                 ; forward copy direction
+    mov     rcx, 67648
+    rep     movsb
+
     mov     g_GenesisReady, 1
-    mov     eax, 1
-    jmp     load_done
-load_fail:
-    xor     eax, eax
-    jmp     load_done
+    lea     rcx, g_SaveLock
+    call    ReleaseSRWLockExclusive
+    mov     DWORD PTR [rsp+40h], 1      ; LOAD_RESULT = 1
+    mov     DWORD PTR [rsp+44h], 0      ; LOAD_ERROR = 0
+    mov     DWORD PTR [g_load_diag], 1  ; DIAG: success
+    mov     DWORD PTR [g_load_stage], 8 ; DIAG: success
+    mov     eax, 1                       ; return success
+    jmp     load_ret
+
 load_close_fail:
-    mov     rcx, rbx
+    call    GetLastError
+    mov     DWORD PTR [g_load_error], eax   ; capture Win32 error before CloseHandle
+    mov     rcx, rsi
     call    CloseHandle
-    xor     eax, eax
+    mov     DWORD PTR [g_load_diag], 3  ; DIAG: close/read fail
+    jmp     load_fail
+load_crc_fail:
+    mov     DWORD PTR [g_load_diag], 2  ; DIAG: crc fail
+    jmp     load_fail
+load_fail:
+    xor     r13d, r13d
+    mov     DWORD PTR [g_load_diag], 0  ; DIAG: failure
+    jmp     load_done
+
 load_done:
-    add     rsp, 60h
+    cmp     r12, 1
+    jne     load_ret_no_lock
+    lea     rcx, g_SaveLock
+    call    ReleaseSRWLockExclusive
+
+load_ret_no_lock:
+    mov     ecx, DWORD PTR [rsp+44h]   ; LOAD_ERROR
+    call    SetLastError
+
+    mov     eax, DWORD PTR [rsp+40h]   ; LOAD_RESULT
+
+load_ret:
+    add     rsp, 90h
+    pop     r13
+    pop     r12
+    pop     rdi
+    pop     rsi
     pop     rbx
+
     ret
 ramf_load ENDP
 
@@ -716,6 +1642,21 @@ ramf_get_api PROC FRAME
     test    rbx, rbx
     jz      api_fail
 
+    ; Lazy Genesis initialization (deferred from DllMain).
+    cmp     dword ptr [g_GenesisReady], 1
+    je    api_ready
+    lea     rcx, g_GenesisState
+    call    GenesisInit
+    test    rax, rax
+    jz    api_fail
+    lea     rdx, seed_text
+    mov     r8d, 39
+    lea     rcx, g_GenesisState
+    call    GenesisObserve
+    mov     g_GenesisReady, 1
+
+api_ready:
+
     mov     rax, offset ramf_init
     mov     [rbx + 64], rax      ; init
     mov     rax, offset ramf_forward
@@ -751,5 +1692,4 @@ ramf_free PROC FRAME
     ret
 ramf_free ENDP
 
-END
 END
