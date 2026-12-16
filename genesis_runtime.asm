@@ -272,40 +272,65 @@ Genesis_Create ENDP
 
 PUBLIC Genesis_Destroy
 Genesis_Destroy PROC FRAME
-    push    rbx
+
+    push rbx
     .PUSHREG rbx
-    sub     rsp, 28h
+
+    push rdi
+    .PUSHREG rdi
+
+    sub rsp,28h
     .ALLOCSTACK 28h
     .ENDPROLOG
-    test    rcx, rcx
-    jz      destroy_done
-    mov     rbx, rcx
-    mov     rcx, [rbx].GENESIS_CTX.pConcepts
-    call    FreeArena
-    mov     rcx, [rbx].GENESIS_CTX.pRowPtr
-    call    FreeArena
-    mov     rcx, [rbx].GENESIS_CTX.pEdges
-    call    FreeArena
-    mov     rcx, [rbx].GENESIS_CTX.pProvenance
-    call    FreeArena
-    mov     rcx, [rbx].GENESIS_CTX.pLexicon
-    call    FreeArena
-    mov     rcx, [rbx].GENESIS_CTX.pTriples
-    call    FreeArena
-    mov     rcx, [rbx].GENESIS_CTX.pConceptHashTab
-    call    FreeArena
-    mov     rcx, [rbx].GENESIS_CTX.pEdgeBuildHead
-    call    FreeArena
-    mov     rcx, [rbx].GENESIS_CTX.pEdgeBuildNext
-    call    FreeArena
-    xor     eax, eax
-    mov     ecx, SIZEOF GENESIS_CTX
-    mov     rdi, rbx
+
+    test rcx,rcx
+    jz destroy_done
+
+    mov rbx,rcx
+
+    mov rcx,[rbx].GENESIS_CTX.pConcepts
+    call FreeArena
+
+    mov rcx,[rbx].GENESIS_CTX.pRowPtr
+    call FreeArena
+
+    mov rcx,[rbx].GENESIS_CTX.pEdges
+    call FreeArena
+
+    mov rcx,[rbx].GENESIS_CTX.pProvenance
+    call FreeArena
+
+    mov rcx,[rbx].GENESIS_CTX.pLexicon
+    call FreeArena
+
+    mov rcx,[rbx].GENESIS_CTX.pTriples
+    call FreeArena
+
+    mov rcx,[rbx].GENESIS_CTX.pConceptHashTab
+    call FreeArena
+
+    mov rcx,[rbx].GENESIS_CTX.pEdgeBuildHead
+    call FreeArena
+
+    mov rcx,[rbx].GENESIS_CTX.pEdgeBuildNext
+    call FreeArena
+
+    xor eax,eax
+    mov ecx,SIZEOF GENESIS_CTX
+    mov rdi,rbx
+
+    cld
     rep stosb
+
 destroy_done:
-    add     rsp, 28h
-    pop     rbx
+
+    add rsp,28h
+
+    pop rdi
+    pop rbx
+
     ret
+
 Genesis_Destroy ENDP
 
 END

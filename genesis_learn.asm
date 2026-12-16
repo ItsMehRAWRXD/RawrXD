@@ -667,7 +667,7 @@ DigestBuffer PROC FRAME
     lea   r8, kwIs
     call  TokenEqualsKeyword
     test  eax, eax
-    jz    @@chk_has
+    jnz   @@chk_has
     mov   r10d, REL_IS_A
     jmp   @@role_done
 
@@ -677,7 +677,7 @@ DigestBuffer PROC FRAME
     lea   r8, kwHas
     call  TokenEqualsKeyword
     test  eax, eax
-    jz    @@chk_causes
+    jnz   @@chk_causes
     mov   r10d, REL_HAS_PART
     jmp   @@role_done
 
@@ -687,7 +687,7 @@ DigestBuffer PROC FRAME
     lea   r8, kwCauses
     call  TokenEqualsKeyword
     test  eax, eax
-    jz    @@chk_not
+    jnz   @@chk_not
     mov   r10d, REL_CAUSES
     jmp   @@role_done
 
@@ -697,7 +697,7 @@ DigestBuffer PROC FRAME
     lea   r8, kwNot
     call  TokenEqualsKeyword
     test  eax, eax
-    jz    @@chk_call
+    jnz   @@chk_call
     mov   r10d, REL_CONTRADICTS
     jmp   @@role_done
 
@@ -707,7 +707,7 @@ DigestBuffer PROC FRAME
     lea   r8, kwCall
     call  TokenEqualsKeyword
     test  eax, eax
-    jz    @@role_done
+    jnz   @@role_done
     mov   r10d, REL_CALLS
 @@role_done:
     pop   r8

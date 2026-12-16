@@ -27,6 +27,13 @@ szErrStepL          EQU $ - szErrStep
 
 szOkDone            BYTE "[OK] Genesis pipeline completed cleanly.", 13, 10, 0
 szOkDoneL           EQU $ - szOkDone
+szDbgPreDestroy     BYTE "[DBG] pre destroy", 13, 10, 0
+szDbgPostDestroy    BYTE "[DBG] post destroy", 13, 10, 0
+szDbgPreFree        BYTE "[DBG] pre free", 13, 10, 0
+szDbgPostFree       BYTE "[DBG] post free", 13, 10, 0
+szDbgPreExit        BYTE "[DBG] pre exit", 13, 10, 0
+szDbgPreCertify     BYTE "[DBG] pre certify", 13, 10, 0
+szDbgPostAsk        BYTE "[DBG] post ask", 13, 10, 0
 
 ; ------------------------------------------------------------------------------
 ; Instrumentation markers (flushed via synchronous WriteFile in PrintA)
@@ -92,6 +99,18 @@ wOptInspect         DW '-', '-', 'i', 'n', 's', 'p', 'e', 'c', 't', 0
 wOptCertify         DW '-', '-', 'c', 'e', 'r', 't', 'i', 'f', 'y', 0
 wOptHelp            DW '-', '-', 'h', 'e', 'l', 'p', 0
 
+; Question pattern strings (uppercase ASCII for subject extraction)
+wOptWhatIs          DB 'W', 'H', 'A', 'T', ' ', 'I', 'S', ' ', 0
+wOptWhatIsLen       EQU $-wOptWhatIs
+wOptWhatDoes        DB 'W', 'H', 'A', 'T', ' ', 'D', 'O', 'E', 'S', ' ', 0
+wOptWhatDoesLen     EQU $-wOptWhatDoes
+wOptWhereIs         DB 'W', 'H', 'E', 'R', 'E', ' ', 'I', 'S', ' ', 0
+wOptWhereIsLen      EQU $-wOptWhereIs
+
+; Question pattern constants
+MAX_QUERY           EQU 4096
+MAX_SUBJECT         EQU 256
+
 .CODE
 
 ; ------------------------------------------------------------------------------
@@ -113,6 +132,56 @@ StrCmpW PROC FRAME
 @@done:
     ret
 StrCmpW ENDP
+
+; ------------------------------------------------------------------------------
+; str_find_ascii: RCX = haystack, RDX = needle -> RAX = index or -1
+; Case-sensitive ASCII substring search.
+; ------------------------------------------------------------------------------
+str_find_ascii PROC FRAME
+    push rbx
+    .PUSHREG rbx
+    sub rsp, 28h
+    .ALLOCSTACK 28h
+    .ENDPROLOG
+
+    mov rbx, rcx              ; rbx = haystack
+    mov rsi, rdx              ; rsi = needle
+    xor rax, rax              ; rax = haystack index
+
+@@sfa_wloop:
+    mov rdi, rbx              ; rdi = current haystack pos
+    mov rcx, rsi              ; rcx = needle pos
+    xor rdx, rdx              ; rdx = match length
+
+@@sfa_cmp_loop:
+    mov al, BYTE PTR [rdi + rdx]
+    test al, al
+    je @@sfa_not_found        ; haystack exhausted
+    mov r8b, BYTE PTR [rcx + rdx]
+    test r8b, r8b
+    je @@sfa_found            ; needle exhausted = match
+    cmp al, r8b
+    jne @@sfa_not_found
+    inc rdx
+    jmp @@sfa_cmp_loop
+
+@@sfa_found:
+    mov rax, rax              ; return index
+    jmp @@sfa_done
+
+@@sfa_not_found:
+    inc rax
+    cmp BYTE PTR [rbx + rax], 0
+    je @@sfa_none
+    jmp @@sfa_wloop
+
+@@sfa_none:
+    mov rax, -1
+@@sfa_done:
+    add rsp, 28h
+    pop rbx
+    ret
+str_find_ascii ENDP
 
 ; ------------------------------------------------------------------------------
 ; PrintA: RCX = hHandle, RDX = pStrA -> preserves RAX
@@ -640,25 +709,41 @@ mainCRTStartup PROC FRAME
     test    eax, eax
     jnz     @@fail_step
 @@do_ask:
-    mov     rcx, rbx
-    mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
-    mov     r12d, 0
     mov     rcx, r13
     lea     rdx, szMkAskBegin
     call    PrintA
     mov     rcx, rbx
     mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
+
+    test    rdx, rdx
+    jz      @@ask_invalid
+
+    ; Exactly one query invocation.
     call    Genesis_Query
+
     mov     r12d, eax
+
     mov     rcx, r13
     lea     rdx, szMkAskEnd
     call    PrintA
+
     mov     eax, r12d
     test    eax, eax
     jnz     @@fail_step
 
+    ; Go through full cleanup after successful query
+    mov     r12d, 0                       ; exit_code = GEN_OK
+    jmp     @@cleanup_ok
+
+@@ask_invalid:
+    mov     eax, GEN_ERR_ARGS
+    jmp     @@fail_step
+
 @@step_certify:
     ; Step 8: --certify (run certification gates)
+    mov     rcx, r13
+    lea     rdx, szDbgPreCertify
+    call    PrintA
     test    [rbx].GENESIS_CTX.mode_flags, MODE_CERTIFY
     jz      @@cleanup_ok
 
@@ -681,8 +766,14 @@ mainCRTStartup PROC FRAME
 
 @@cleanup_ok:
     ; Destroy context and exit success
+    mov     rcx, r13
+    lea     rdx, szDbgPreDestroy
+    call    PrintA
     mov     rcx, rbx
     call    Genesis_Destroy
+    mov     rcx, r13
+    lea     rdx, szDbgPostDestroy
+    call    PrintA
     mov     rcx, r13
     lea     rdx, szOkDone
     call    PrintA
@@ -726,12 +817,21 @@ mainCRTStartup PROC FRAME
     mov     rcx, r13
     lea     rdx, szMkArgvReleased
     call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPreFree
+    call    PrintA
     mov     rcx, rsi                      ; argvW (NULL-safe)
     call    LocalFree
+    mov     rcx, r13
+    lea     rdx, szDbgPostFree
+    call    PrintA
 
     ; PROCESS_EXIT
     mov     rcx, r13
     lea     rdx, szMkExit
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPreExit
     call    PrintA
     mov     ecx, r12d                      ; exit code already in R12 (nonvolatile)
     call    ExitProcess

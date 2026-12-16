@@ -51,6 +51,8 @@ GenesisConceptLookup PROC FRAME
     .PUSHREG rbx
     push    rsi
     .PUSHREG rsi
+    push    rdi
+    .PUSHREG rdi
     sub     rsp, 40h
     .ALLOCSTACK 40h
     .ENDPROLOG
@@ -82,8 +84,14 @@ GenesisConceptLookup PROC FRAME
     mov     DWORD PTR [rsp + 34h], ecx
     mov     eax, DWORD PTR [rsp + 28h]   ; hash64 low bits
     and     eax, ecx                ; initial bucket index
+    mov     DWORD PTR [rsp + 38h], ecx   ; probe_count = mask+1 = cap (max probes)
+    dec     DWORD PTR [rsp + 38h]
 
 lc_probe:
+    cmp     DWORD PTR [rsp + 38h], 0
+    je      lc_not_found            ; probe limit exceeded -> not present
+    dec     DWORD PTR [rsp + 38h]
+
     mov     edx, DWORD PTR [rdi + rax*4]   ; concept_id at bucket
     cmp     edx, 0FFFFFFFFh
     je      lc_not_found            ; empty bucket -> not present
@@ -133,6 +141,7 @@ lc_not_found:
 
 lc_done:
     add     rsp, 40h
+    pop     rdi
     pop     rsi
     pop     rbx
     ret
@@ -151,6 +160,8 @@ Genesis_Query PROC FRAME
     .PUSHREG rbx
     push    rsi
     .PUSHREG rsi
+    push    rdi
+    .PUSHREG rdi
     push    r12
     .PUSHREG r12
     push    r13
@@ -170,6 +181,7 @@ Genesis_Query PROC FRAME
     ;   [rsp+180h..1AFh] spare (48 bytes)
     ;   [rsp+190h..1A7h] output scratch (24 bytes)
     ;   [rsp+180h] queue base, [rsp+188h] queue head, [rsp+18Ch] queue tail
+    ;   [rsp+1ACh] Q_TOKEN_COUNT (DWORD) — saved across volatile register clobber
 
     mov     rbx, rcx                ; rbx = pCtx (nonvolatile)
     mov     rsi, rdx                ; rsi = pQueryW (nonvolatile)
@@ -198,10 +210,11 @@ Genesis_Query PROC FRAME
     ; rsi = query pointer, rdi = token_buf write ptr
     ; ----------------------------------------------------------
     lea     rdi, [rsp + 20h]        ; rdi = token_buf
-    mov     r10, 0                  ; r10 = token count
+    xor     eax, eax
+    mov     DWORD PTR [rsp + 1ACh], eax   ; Q_TOKEN_COUNT = 0
 
 q_tok_loop:
-    cmp     r10d, 4                 ; max 4 tokens
+    cmp     DWORD PTR [rsp + 1ACh], 4   ; max 4 tokens
     jae     q_tok_done
 
 q_skip_ws:
@@ -239,6 +252,18 @@ q_tok_scan:
     cmp     ax, 10
     je      q_tok_end
     cmp     ax, 13
+    je      q_tok_end
+    cmp     ax, '?'
+    je      q_tok_end
+    cmp     ax, '!'
+    je      q_tok_end
+    cmp     ax, '.'
+    je      q_tok_end
+    cmp     ax, ','
+    je      q_tok_end
+    cmp     ax, ':'
+    je      q_tok_end
+    cmp     ax, ';'
     je      q_tok_end
     mov     BYTE PTR [rdi + rcx], al
     inc     rcx
@@ -278,11 +303,12 @@ q_tok_end:
     je      q_advance_tok
 
     ; Store concept ID at [rsp + 120h + r10*4]
-    cmp     r10d, 4
+    cmp     DWORD PTR [rsp + 1ACh], 4
     jae     q_advance_tok
+    mov     r10d, DWORD PTR [rsp + 1ACh]
     lea     r11, [rsp + 120h]
     mov     DWORD PTR [r11 + r10*4], eax
-    inc     r10d
+    inc     DWORD PTR [rsp + 1ACh]
 
 q_advance_tok:
     cmp     WORD PTR [rsi], 0
@@ -291,7 +317,7 @@ q_advance_tok:
     jmp     q_skip_ws
 
 q_tok_done:
-    cmp     r10d, 0
+    cmp     DWORD PTR [rsp + 1ACh], 0
     je      q_err_args              ; no tokens
 
     ; ----------------------------------------------------------
@@ -301,9 +327,40 @@ q_tok_done:
     ; CSR_EDGE is 24 bytes: dst@0, rel_type@4, flags@8, weight@12, prov@16, seq@20
     ; ----------------------------------------------------------
 
-    ; Mark start concept (concept_ids[0]) as visited
-    lea     r11, [rsp + 120h]
-    mov     eax, DWORD PTR [r11]
+    ; Mark start concept as visited
+    ; Use the LAST resolved concept as subject (not first grammatical word)
+    lea     r11, [rsp + 1ACh]
+    mov     ecx, DWORD PTR [r11]     ; ecx = token_count
+    dec     ecx                       ; ecx = last token index
+    jl      q_bfs_done               ; no valid tokens
+    lea     r12, [rsp + 120h]        ; concept_ids array
+    mov     ecx, DWORD PTR [r11]     ; ecx = token_count
+    dec     ecx                       ; ecx = last token index
+    jl      q_bfs_done               ; no valid tokens
+    ; Iterate from last to first, skip unknown (-1) and grammatical words
+    ; (10="is", 11="an", 18="a") to find the actual subject noun
+    xor     r14d, r14d               ; r14d = current index, start from last
+    mov     r14d, ecx                ; r14d = current index
+q_find_subject:
+    cmp     r14d, 0
+    jl      q_all_grammatical        ; no non-grammatical concept → abstain
+    mov     eax, DWORD PTR [r12 + r14*4]   ; eax = concept_id at index r14
+    cmp     eax, -1                    ; unknown concept?
+    je      q_next_subject             ; skip unknown
+    cmp     eax, 10                    ; grammatical word "is"?
+    je      q_next_subject             ; skip grammatical
+    cmp     eax, 11                    ; grammatical word "an"?
+    je      q_next_subject             ; skip grammatical
+    cmp     eax, 18                    ; grammatical word "a"?
+    je      q_next_subject             ; skip grammatical
+    ; Found a non-grammatical subject concept → eax = subject ID
+    jmp     q_subject_found
+q_next_subject:
+    dec     r14d
+    jmp     q_find_subject
+q_all_grammatical:
+    jmp     q_unknown_subject        ; all concepts unknown or grammatical → abstain
+q_subject_found:
     cmp     eax, 128                ; bitmap covers 0..127
     jae     q_bfs_done
     mov     ecx, eax
@@ -537,11 +594,25 @@ q_output_done:
 q_err_args:
     mov     eax, GEN_ERR_ARGS
 
+q_unknown_subject:
+    ; Report insufficient learned knowledge for unknown subject
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szUnknownSubject
+    mov     r8d, szUnknownSubject_len
+    mov     DWORD PTR [rsp + 28h], 0      ; lpNumberOfBytesWritten storage
+    mov     QWORD PTR [rsp + 20h], 0      ; lpOverlapped = NULL
+    lea     r9, [rsp + 28h]               ; lpNumberOfBytesWritten
+    call    WriteFile
+    
+    xor     eax, eax                ; abstention is successful query handling
+    jmp     q_done
+
 q_done:
     add     rsp, 01B0h
     pop     r14
     pop     r13
     pop     r12
+    pop     rdi
     pop     rsi
     pop     rbx
     ret
@@ -551,6 +622,9 @@ qsz_query_header       DB "Query reached: ", 0
 qsz_query_header_len   EQU $ - qsz_query_header - 1
 qsz_space              DB " ", 0
 qsz_space_len          EQU $ - qsz_space - 1
+
+szUnknownSubject       DB "Insufficient learned knowledge.", 13, 10, 0
+szUnknownSubject_len   EQU $ - szUnknownSubject - 1
 qsz_newline            DB 13, 10, 0
 qsz_newline_len        EQU $ - qsz_newline - 1
 
