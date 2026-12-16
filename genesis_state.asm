@@ -75,9 +75,13 @@ gps_ckpt  dd ?
 ;  -1 invalid scratch argument
 ; ============================================================
 
-gp_selftest PROC
+gp_selftest PROC FRAME
 
-    sub rsp, 28h
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 28h
+    .allocstack 28h
+    .endprolog
 
     mov rbx, rcx
 
@@ -280,6 +284,7 @@ gps_bad:
 gps_done:
 
     add rsp, 28h
+    pop rbx
     ret
 
 gp_selftest ENDP
@@ -488,7 +493,7 @@ gp_pack_loop:
     mov     rsi, r11
     mov     rcx, r10
     cld
-    rep     movsq
+    rep     movsb
 
     mov     r11, rax                        ; restore index
 
