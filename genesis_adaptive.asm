@@ -37,6 +37,17 @@ PUBLIC gn_crc64_bytes
 PUBLIC gn_crc64_selftest
 PUBLIC gn_state_selftest
 PUBLIC gnct_equal
+PUBLIC gn_init_dbg_reason
+PUBLIC gn_init_dbg_edx
+PUBLIC gn_init_dbg_rcx
+PUBLIC gn_init_dbg_tx_in
+PUBLIC gn_init_dbg_tx_out
+PUBLIC gn_init_dbg_stage
+PUBLIC gn_train_dbg_reason
+PUBLIC gn_train_dbg_len
+PUBLIC gn_train_dbg_text
+PUBLIC gn_train_dbg_metrics
+PUBLIC gn_train_dbg_lr_lo
 
 GN_H        EQU 32
 GN_V        EQU 256
@@ -187,6 +198,12 @@ ALIGN 8
 gnct_stage  dd ?
 gnct_result dd ?
 gn_ckpt     dd ?
+gn_init_dbg_reason dd ?
+gn_init_dbg_edx dd ?
+gn_init_dbg_rcx dq ?
+gn_init_dbg_tx_in dd ?
+gn_init_dbg_tx_out dd ?
+gn_init_dbg_stage dd ?
 gn_train_dbg_reason dd ?
 gn_train_dbg_len dd ?
 gn_train_dbg_text dq ?
@@ -999,14 +1016,6 @@ gn_train PROC
     push rbx
     sub rsp,20h
 
-    ; Diagnostic: capture call context
-    mov dword ptr [gn_train_dbg_reason], 0
-    mov dword ptr [gn_train_dbg_len], edx
-    mov qword ptr [gn_train_dbg_text], rcx
-    mov qword ptr [gn_train_dbg_metrics], r9
-    movd eax, xmm2
-    mov dword ptr [gn_train_dbg_lr_lo], eax
-
     cmp dword ptr [gn_ready], 1
     jne gt_fail_ready
 
@@ -1029,7 +1038,7 @@ gn_train PROC
     ; gn_g is per-step scratch; stale gradients from a previous call would
     ; corrupt the current update.
 
-    mov rdi,gn_g
+    lea rdi,gn_g
     mov ecx,GN_COUNT
     xor eax,eax
     cld
@@ -1061,32 +1070,26 @@ gt_return:
     jmp gt_done
 
 gt_fail_ready:
-    mov dword ptr [gn_train_dbg_reason], 1
     xor eax, eax
     jmp gt_done
 
 gt_fail_text:
-    mov dword ptr [gn_train_dbg_reason], 2
     xor eax, eax
     jmp gt_done
 
 gt_fail_len_low:
-    mov dword ptr [gn_train_dbg_reason], 3
     xor eax, eax
     jmp gt_done
 
 gt_fail_len_high:
-    mov dword ptr [gn_train_dbg_reason], 4
     xor eax, eax
     jmp gt_done
 
 gt_fail_lr_low:
-    mov dword ptr [gn_train_dbg_reason], 5
     xor eax, eax
     jmp gt_done
 
 gt_fail_lr_high:
-    mov dword ptr [gn_train_dbg_reason], 6
     xor eax, eax
     jmp gt_done
 
@@ -2425,12 +2428,12 @@ gnct_abort_failure:
     jmp gnct_done
 
 gnct_fail1:
-    mov eax, 301
+    mov eax, dword ptr [gn_init_dbg_reason]
+    add eax, 310
     jmp gnct_done
 
 gnct_fail2:
-    mov eax, dword ptr [gn_train_dbg_reason]
-    add eax, 320
+    mov eax, 6
     jmp gnct_done
 
 gnct_fail3:
