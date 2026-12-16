@@ -1,0 +1,17 @@
+{
+  "schema": "rawrxd.reap.bounded_memory_consumption.v1",
+  "package": "F:\\rawrxd\\_accept_tmp\\tinyllama.reapsc",
+  "gate": "B1_G10_bounded_memory_consumption",
+  "pass": true,
+  "package_size_bytes": 441886675,
+  "peak_working_set_before": 5263360,
+  "peak_working_set_after": 9531392,
+  "peak_delta_bytes": 4268032,
+  "budget_bytes": 494315475,
+  "within_budget": true,
+  "record_count": 576,
+  "entropy_record_count": 374,
+  "decoded_count": 374,
+  "failed_count": 0,
+  "total_bytes_decoded": 301838336
+}
