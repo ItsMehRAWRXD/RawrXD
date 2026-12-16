@@ -22,6 +22,11 @@ EXTERN gn_train:PROC
 EXTERN gnct_equal:PROC
 
 PUBLIC gp_selftest
+PUBLIC gp_measure
+PUBLIC gp_pack
+PUBLIC gp_validate
+PUBLIC gp_section
+PUBLIC gp_extract
 
 ; Unified checkpoint section layout (trailing-CRC format).
 ; Section 0: Neural checkpoint (212,368 bytes)
@@ -155,7 +160,7 @@ gp_selftest PROC
     cmp eax, 1
     jne gps_fail5
 
-    ; Stage 6: Export after restore-train → should match state2
+    ; Stage 6: Export after restore-train -> should match state2
 
     lea rcx, [rbx + 2 * GNS_BYTES]   ; gp_work
     mov edx, GNS_BYTES
@@ -187,7 +192,7 @@ gp_selftest PROC
     cmp eax, 1
     jne gps_fail7
 
-    ; Stage 8: Corruption rejection — flip a weight byte
+    ; Stage 8: Corruption rejection -- flip a weight byte
 
     xor BYTE PTR [rbx + 1 * GNS_BYTES + GNS_WEIGHTS], 1
 
@@ -203,7 +208,7 @@ gp_selftest PROC
 
     xor BYTE PTR [rbx + 1 * GNS_BYTES + GNS_WEIGHTS], 1
 
-    ; Stage 10: Semantic corruption with valid CRC → rejected
+    ; Stage 10: Semantic corruption with valid CRC -> rejected
 
     mov DWORD PTR [rbx + 1 * GNS_BYTES + GNS_SECOND], 0BF800000h
 
@@ -279,12 +284,545 @@ gps_done:
 
 gp_selftest ENDP
 
+; ============================================================
+; gp_measure - compute packed container size
+;   RCX = pInputSections (GP_INPUT_SECTION*)
+;   RDX = sectionCount   (DWORD)
+;   R8  = pOutTotalBytes   (QWORD*)
+; Returns: EAX = 1 on success, 0 on failure
+; ============================================================
+
+gp_measure PROC FRAME
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
+    push    r12
+    .pushreg r12
+    push    r13
+    .pushreg r13
+    .endprolog
+
+    xor     eax, eax
+    test    rcx, rcx
+    jz      gp_measure_done
+    test    r8, r8
+    jz      gp_measure_done
+    cmp     edx, GP_MAX_SECTIONS
+    ja      gp_measure_done
+
+    mov     rsi, rcx
+    mov     r12d, edx
+    mov     r13, r8
+
+    ; base header size = header + section descriptors
+    mov     rax, r12
+    imul    rax, GP_SECTION_DESC_SIZE
+    jc      gp_measure_done
+    add     rax, GP_HEADER_SIZE
+    jc      gp_measure_done
+
+    xor     ebx, ebx
+gp_measure_loop:
+    cmp     ebx, r12d
+    jae     gp_measure_store
+
+    mov     rax, rbx
+    imul    rax, GP_SECTION_DESC_SIZE
+    lea     rdx, [rsi + rax]
+    mov     rax, [rdx + GP_INPUT_SECTION.len]
+    test    rax, rax
+    jz      gp_measure_next
+
+    mov     rdx, [rdx + GP_INPUT_SECTION.data_ptr]
+    test    rdx, rdx
+    jz      gp_measure_done
+
+    ; align current offset up to 8 bytes
+    mov     rcx, rax
+    add     rcx, GP_ALIGN_MASK
+    and     rcx, not GP_ALIGN_MASK
+    add     rax, rcx
+    jc      gp_measure_done
+
+gp_measure_next:
+    inc     ebx
+    jmp gp_measure_loop
+
+gp_measure_store:
+    mov     [r13], rax
+    mov     eax, 1
+
+gp_measure_done:
+    pop     r13
+    pop     r12
+    pop     rsi
+    pop     rbx
+    ret
+gp_measure ENDP
+
+; ============================================================
+; gp_pack - serialize sections into buffer
+;   RCX  = pDstBuf        (void*)
+;   RDX  = dstCapacity    (QWORD)
+;   R8   = pInputSections (const GP_INPUT_SECTION*)
+;   R9D  = sectionCount   (DWORD)
+; Returns: EAX = 1 on success, 0 on failure
+; ============================================================
+
+gp_pack PROC FRAME
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
+    push    rdi
+    .pushreg rdi
+    push    r12
+    .pushreg r12
+    push    r13
+    .pushreg r13
+    push    r14
+    .pushreg r14
+    push    r15
+    .pushreg r15
+    sub     rsp, 38h
+    .allocstack 38h
+    .endprolog
+
+    xor     eax, eax
+    test    rcx, rcx
+    jz      gp_pack_done
+    test    r8, r8
+    jz      gp_pack_done
+    cmp     r9d, GP_MAX_SECTIONS
+    ja      gp_pack_done
+
+    mov     r12, rcx                        ; pDstBuf
+    mov     r13, rdx                        ; dstCapacity
+    mov     r14, r8                         ; pInputSections
+    mov     r15d, r9d                       ; sectionCount
+
+    ; Measure required buffer size
+    mov     rcx, r14
+    mov     edx, r15d
+    lea     r8, [rsp + 20h]
+    call    gp_measure
+    test    eax, eax
+    jz      gp_pack_done
+
+    mov     rax, [rsp + 20h]                ; totalRequired
+    cmp     r13, rax
+    jb      gp_pack_done
+
+    ; Zero header + section directory
+    mov     rcx, r15
+    imul    rcx, GP_SECTION_DESC_SIZE
+    add     rcx, GP_HEADER_SIZE
+    mov     rdi, r12
+    xor     eax, eax
+    cld
+    rep     stosb
+
+    ; Write GP_HEADER
+    mov     dword ptr [r12 + GP_HEADER.magic], GP_MAGIC
+    mov     dword ptr [r12 + GP_HEADER.version], GP_VERSION
+    mov     dword ptr [r12 + GP_HEADER.section_count], r15d
+    mov     dword ptr [r12 + GP_HEADER.flags], 0
+    mov     rcx, [rsp + 20h]
+    mov     [r12 + GP_HEADER.total_size], rcx
+    mov     qword ptr [r12 + GP_HEADER.reserved], 0
+
+    ; Cursor for next payload byte
+    mov     rbx, r15
+    imul    rbx, GP_SECTION_DESC_SIZE
+    add     rbx, GP_HEADER_SIZE           ; RBX = running payload offset
+
+    xor     r11d, r11d                    ; section index i = 0
+gp_pack_loop:
+    cmp     r11d, r15d
+    jae     gp_pack_ok
+
+    ; Align destination to 8 bytes
+    add     rbx, GP_ALIGN_MASK
+    jc      gp_pack_done
+    and     rbx, not GP_ALIGN_MASK
+
+    ; Source descriptor pointer
+    mov     rax, r11
+    imul    rax, GP_SECTION_DESC_SIZE
+    lea     r8, [r14 + rax]
+
+    ; Destination descriptor pointer
+    mov     rax, r11
+    imul    rax, GP_SECTION_DESC_SIZE
+    add     rax, GP_HEADER_SIZE
+    lea     r9, [r12 + rax]
+
+    ; Copy section_id, flags
+    mov     eax, [r8 + GP_INPUT_SECTION.section_id]
+    mov     [r9 + GP_SECTION_DESC.section_id], eax
+    mov     eax, [r8 + GP_INPUT_SECTION.flags]
+    mov     [r9 + GP_SECTION_DESC.flags], eax
+    mov     qword ptr [r9 + GP_SECTION_DESC.pos], rbx
+    mov     r10, [r8 + GP_INPUT_SECTION.len]
+    mov     qword ptr [r9 + GP_SECTION_DESC.len], r10
+
+    ; Verify offset + length <= total_size
+    mov     rcx, [rsp + 20h]
+    cmp     rbx, rcx
+    ja      gp_pack_done
+    sub     rcx, rbx
+    cmp     r10, rcx
+    ja      gp_pack_done
+
+    ; Copy payload bytes if length > 0
+    test    r10, r10
+    jz      gp_pack_advance
+
+    mov     rax, r11                        ; save index before rep movsb clobbers RCX
+    mov     r11, [r8 + GP_INPUT_SECTION.data_ptr]
+    test    r11, r11
+    jz      gp_pack_done
+
+    lea     rdi, [r12 + rbx]
+    mov     rsi, r11
+    mov     rcx, r10
+    cld
+    rep     movsq
+
+    mov     r11, rax                        ; restore index
+
+gp_pack_advance:
+    add     rbx, r10
+    jc      gp_pack_done
+    inc     r11d
+    jmp gp_pack_loop
+
+gp_pack_ok:
+    mov     eax, 1
+
+gp_pack_done:
+    add     rsp, 38h
+    pop     r15
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+gp_pack ENDP
+
+; ============================================================
+; gp_validate - verify container integrity
+;   RCX  = pContainer    (const void*)
+;   RDX  = containerSize (QWORD)
+; Returns: EAX = 1 if valid, 0 otherwise
+; ============================================================
+
+gp_validate PROC FRAME
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
+    push    r12
+    .pushreg r12
+    push    r13
+    .pushreg r13
+    push    r14
+    .pushreg r14
+    .endprolog
+
+    xor     eax, eax
+    test    rcx, rcx
+    jz      gpv_done
+    cmp     rdx, GP_HEADER_SIZE
+    jb      gpv_done
+
+    mov     rsi, rcx
+    mov     r12, rdx
+
+    ; Check magic, version, reserved, total_size
+    cmp     dword ptr [rsi + GP_HEADER.magic], GP_MAGIC
+    jne     gpv_done
+    cmp     dword ptr [rsi + GP_HEADER.version], GP_VERSION
+    jne     gpv_done
+    cmp     qword ptr [rsi + GP_HEADER.reserved], 0
+    jne     gpv_done
+
+    mov     eax, [rsi + GP_HEADER.section_count]
+    cmp     eax, GP_MAX_SECTIONS
+    ja      gpv_done
+
+    mov     r13, [rsi + GP_HEADER.total_size]
+    cmp     r13, r12
+    ja      gpv_done
+
+    ; Compute dataStart = header + section_count * descriptor
+    mov     rcx, rax
+    imul    rcx, GP_SECTION_DESC_SIZE
+    jc      gpv_done
+    add     rcx, GP_HEADER_SIZE
+    jc      gpv_done
+    cmp     rcx, r13
+    ja      gpv_done
+
+    mov     r8d, eax                       ; section count
+    xor     ebx, ebx                       ; section index
+
+gpv_loop:
+    cmp     ebx, r8d
+    jae     gpv_ok
+
+    mov     rax, rbx
+    imul    rax, GP_SECTION_DESC_SIZE
+    lea     r9, [rsi + rax + GP_HEADER_SIZE]
+
+    mov     rax, [r9 + GP_SECTION_DESC.pos]
+    mov     rdx, [r9 + GP_SECTION_DESC.len]
+
+    cmp     rax, rcx
+    ja      gpv_done
+    cmp     rax, r13
+    ja      gpv_done
+    mov     rcx, r13
+    sub     rcx, rax
+    cmp     rdx, rcx
+    ja      gpv_done
+
+    inc     ebx
+    jmp gpv_loop
+
+gpv_ok:
+    mov     eax, 1
+
+gpv_done:
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rsi
+    pop     rbx
+    ret
+gp_validate ENDP
+
+; ============================================================
+; gp_section - locate section by ID
+;   RCX  = pContainer    (const void*)
+;   RDX  = containerSize (QWORD)
+;   R8D  = sectionId     (DWORD)
+;   R9   = pOutView      (GP_SECTION_VIEW*)
+; Returns: EAX = 1 if found, 0 otherwise
+; ============================================================
+
+gp_section PROC FRAME
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
+    push    r12
+    .pushreg r12
+    push    r13
+    .pushreg r13
+    push    r14
+    .pushreg r14
+    .endprolog
+
+    test    r9, r9
+    jz      gpv_done
+
+    mov     qword ptr [r9 + GP_SECTION_VIEW.data_ptr], 0
+    mov     qword ptr [r9 + GP_SECTION_VIEW.len], 0
+
+    mov     rsi, rcx
+    mov     r12, rdx
+    mov     r14d, r8d
+    mov     r13, r9
+
+    ; Validate container first
+    call    gp_validate
+    test    eax, eax
+    jz      gpv_done
+
+    mov     r8d, [rsi + GP_HEADER.section_count]
+    mov     r10, [rsi + GP_HEADER.total_size]
+    xor     ebx, ebx
+
+gpv_scan:
+    cmp     ebx, r8d
+    jae     gpv_done
+
+    mov     rax, rbx
+    imul    rax, GP_SECTION_DESC_SIZE
+    lea     r9, [rsi + rax + GP_HEADER_SIZE]
+
+    cmp     dword ptr [r9 + GP_SECTION_DESC.section_id], r14d
+    je      gpv_found
+
+    inc     ebx
+    jmp gpv_scan
+
+gpv_found:
+    mov     rax, [r9 + GP_SECTION_DESC.pos]
+    mov     rdx, [r9 + GP_SECTION_DESC.len]
+
+    cmp     rax, rcx
+    ja      gpv_done
+    cmp     rax, r13
+    ja      gpv_done
+    mov     rcx, r13
+    sub     rcx, rax
+    cmp     rdx, rcx
+    ja      gpv_done
+
+    lea     rcx, [rsi + rax]
+    mov     [r13 + GP_SECTION_VIEW.data_ptr], rcx
+    mov     [r13 + GP_SECTION_VIEW.len], rdx
+    mov     eax, 1
+
+gpv_done:
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rsi
+    pop     rbx
+    ret
+gp_section ENDP
+
+; ============================================================
+; gp_extract - copy section payload out
+;   RCX        = pContainer    (const void*)
+;   RDX        = containerSize (QWORD)
+;   R8D        = sectionId     (DWORD)
+;   R9         = pDstBuf       (void*)
+;   [RSP+28h]  = dstCapacity   (QWORD)
+;   [RSP+30h]  = pOutBytes     (QWORD*, optional)
+; Returns: EAX = 1 on success, 0 on failure
+; ============================================================
+
+gp_extract PROC FRAME
+    push    rsi
+    .pushreg rsi
+    push    rdi
+    .pushreg rdi
+    push    r12
+    .pushreg r12
+    push    r13
+    .pushreg r13
+    push    r14
+    .pushreg r14
+    sub     rsp, 30h
+    .allocstack 30h
+    .endprolog
+
+    xor     eax, eax
+    test    r9, r9
+    jz      ge_done
+
+    mov     r12, r9                         ; pDstBuf
+    mov     rax, [rsp + 78h]                ; incoming dstCapacity
+    mov     r10, [rsp + 88h]                ; incoming pOutBytes
+    mov     [rsp + 30h], rax                ; save dstCapacity at local slot
+    mov     [rsp + 38h], r10                ; save pOutBytes at local slot
+
+    test    r10, r10
+    jz      ge_check_dst
+    mov     qword ptr [r10], 0
+
+ge_check_dst:
+    test    r12, r12
+    jz      ge_done
+
+    ; Zero local GP_SECTION_VIEW at [rsp+20h..2Fh]
+    mov     qword ptr [rsp + 20h], 0
+    mov     qword ptr [rsp + 28h], 0
+
+    lea     r9, [rsp + 20h]
+    call    gp_section
+    test    eax, eax
+    jz      ge_done
+
+    mov     rsi, [rsp + 20h]                ; view.data_ptr
+    mov     r8,  [rsp + 28h]                ; view.len
+    mov     rdx, [rsp + 30h]                ; dstCapacity
+
+    cmp     rdx, r8
+    jb      ge_done
+
+    test    r8, r8
+    jz      ge_ok
+
+    test    rsi, rsi
+    jz      ge_done
+
+    mov     rdi, r12
+    mov     rcx, r8
+    cld
+    rep     movsb
+
+ge_ok:
+    mov     r10, [rsp + 38h]                ; pOutBytes
+    test    r10, r10
+    jz      ge_done_ok
+    mov     [r10], r8
+
+ge_done_ok:
+    mov     eax, 1
+    jmp ge_done
+
+ge_done:
+    xor     eax, eax
+
+    add     rsp, 30h
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rdi
+    pop     rsi
+    ret
+gp_extract ENDP
+
 .const
 
 gps_text db "abcabcabcabcabcabc"
 gps_len  EQU $-gps_text
 
 gps_lr   REAL4 0.01
+
+GP_MAGIC     EQU 31305047h       ; 'GP01' little-endian
+GP_VERSION   EQU 1
+GP_MAX_SECTIONS EQU 12
+GP_ALIGN_MASK EQU 7              ; 8-byte alignment
+
+GP_HEADER_SIZE     EQU 20h       ; 32 bytes
+GP_SECTION_DESC_SIZE EQU 18h     ; 24 bytes
+
+GP_HEADER STRUCT
+    magic           dd      ?
+    version         dd      ?
+    section_count   dd      ?
+    flags           dd      ?
+    total_size      dq      ?
+    reserved        dq      ?
+GP_HEADER ENDS
+
+GP_SECTION_DESC STRUCT
+    section_id      dd      ?
+    flags           dd      ?
+    pos             dq      ?
+    len             dq      ?
+GP_SECTION_DESC ENDS
+
+GP_INPUT_SECTION STRUCT
+    section_id      dd      ?
+    flags           dd      ?
+    data_ptr        dq      ?
+    len             dq      ?
+GP_INPUT_SECTION ENDS
+
+GP_SECTION_VIEW STRUCT
+    data_ptr        dq      ?
+    len             dq      ?
+GP_SECTION_VIEW ENDS
 
 .data?
 
