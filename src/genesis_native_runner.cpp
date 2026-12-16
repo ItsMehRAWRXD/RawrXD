@@ -64,6 +64,7 @@ int  Genesis_Save(GenesisContext*, const wchar_t*);
 int  Genesis_Load(GenesisContext*, const wchar_t*);
 int  Genesis_Query(GenesisContext*, const wchar_t*);
 int  Genesis_Verify(GenesisContext*);
+int  ComputeSha256(const void*, std::uint64_t, std::uint8_t*);
 }
 
 struct ContextGuard {
@@ -72,6 +73,21 @@ struct ContextGuard {
         if (ctx) Genesis_Destroy(ctx);
     }
 };
+
+bool sha256KnownAnswer() {
+    static constexpr std::uint8_t expected[32] = {
+        0xBA,0x78,0x16,0xBF,0x8F,0x01,0xCF,0xEA,
+        0x41,0x41,0x40,0xDE,0x5D,0xAE,0x22,0x23,
+        0xB0,0x36,0x1A,0x39,0x61,0x77,0x9A,0x9C,
+        0xB4,0x10,0xFF,0x61,0xF2,0x00,0x15,0xAD
+    };
+    static constexpr std::uint8_t abc[3] = {'a','b','c'};
+    std::uint8_t digest[32]{};
+    if (ComputeSha256(abc, 3, digest) != 0) return false;
+    for (std::size_t i = 0; i < 32; ++i)
+        if (digest[i] != expected[i]) return false;
+    return true;
+}
 
 bool utf8ToWide(const std::string& input, std::wstring& output) {
     if (input.empty()) {
@@ -143,6 +159,12 @@ int runNative(const std::string& objective,
               const std::string& workspace,
               bool jsonMode) {
     if (objective.empty()) return fail(jsonMode, "arguments", 1, "objective is empty");
+
+    // Fail closed before touching persisted knowledge if the native provenance
+    // primitive is not the verified SHA-256 implementation.
+    if (!sha256KnownAnswer())
+        return fail(jsonMode, "sha256-selftest", 9,
+                    "native SHA-256 known-answer test failed");
 
     std::wstring workspaceW;
     std::wstring objectiveW;
