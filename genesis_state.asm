@@ -137,7 +137,7 @@ gp_selftest PROC FRAME
     call gnct_equal
 
     test eax, eax
-    jz gps_fail3
+    jnz gps_fail3
 
     ; Stage 4: Import first checkpoint (restore pre-training state)
 
@@ -563,8 +563,8 @@ gp_validate PROC FRAME
     ja      gpv_done
 
     ; Compute dataStart = header + section_count * descriptor
-    mov     rcx, rax
-    imul    rcx, GP_SECTION_DESC_SIZE
+    mov     rax, r8
+    imul    rax, GP_SECTION_DESC_SIZE
     jc      gpv_done
     add     rcx, GP_HEADER_SIZE
     jc      gpv_done
