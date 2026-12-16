@@ -35,8 +35,8 @@ PUBLIC gf_persist_selftest
 
 GH_BYTES   EQU 1552
 GL_BYTES   EQU 6160
-GNS_BYTES  EQU 212368
-GNS_CRC_OFF EQU 212360
+GNS_BYTES  EQU GN_BYTES*3+24
+GNS_CRC_OFF EQU GN_BYTES*3+16
 
 .data?
 
@@ -553,6 +553,7 @@ gf_persist_selftest PROC
     ; Stage 1701: Initialize neural model
 
     mov ecx, 777777
+    mov edx, GNS_BYTES
 
     call gn_init
 
@@ -643,7 +644,7 @@ gf_persist_selftest PROC
     call gnct_equal
 
     test eax, eax
-    jnz gfp_fail1708
+    jz gfp_fail1708
 
     xor eax, eax
     jmp gfp_done
