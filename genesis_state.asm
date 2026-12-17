@@ -28,6 +28,19 @@ PUBLIC gp_validate
 PUBLIC gp_section
 PUBLIC gp_extract
 
+; ============================================================
+; GENESIS STATE - UNIFIED CHECKPOINT CODEC
+; genesis_state.asm
+;
+; Native Windows x64 MASM
+; Zero imports / CRT / external runtime
+;
+; Provides gp_selftest for checkpoint integrity acceptance.
+; Delegates neural validation to gn_state_validate in
+; genesis_adaptive.asm. Does not duplicate the neural
+; validation algorithm.
+; ============================================================
+
 ; Unified checkpoint section layout (trailing-CRC format).
 ; Section 0: Neural checkpoint (212,368 bytes)
 ; Section 1-11: Reserved for semantic, truth, inquiry, etc.
@@ -53,6 +66,63 @@ UNIFIED_SEMANTIC EQU 1
 UNIFIED_TRUTH    EQU 2
 UNIFIED_INQUIRY  EQU 3
 
+; ============================================================
+; GP_INPUT_SECTION - input to gp_pack
+; ============================================================
+
+GP_INPUT_SECTION STRUCT
+    section_id      dd      ?
+    flags           dd      ?
+    data_ptr        dq      ?
+    section_len     dq      ?
+GP_INPUT_SECTION ENDS
+
+GP_INPUT_SECTION_SIZE EQU SIZEOF GP_INPUT_SECTION
+
+; ============================================================
+; GP_SECTION_DESC - directory entry in packed checkpoint
+; ============================================================
+
+GP_SECTION_DESC STRUCT
+    section_id      dd      ?
+    flags           dd      ?
+    pos             dq      ?
+    sec_len         dq      ?
+GP_SECTION_DESC ENDS
+
+GP_SECTION_DESC_SIZE EQU SIZEOF GP_SECTION_DESC
+
+; ============================================================
+; GP_SECTION_VIEW - output from gp_section
+; ============================================================
+
+GP_SECTION_VIEW STRUCT
+    data_ptr        dq      ?
+    view_len        dq      ?
+GP_SECTION_VIEW ENDS
+
+GP_SECTION_VIEW_SIZE EQU SIZEOF GP_SECTION_VIEW
+
+; ============================================================
+; GP_HEADER - header of packed checkpoint
+; ============================================================
+
+GP_HEADER STRUCT
+    magic           dd      ?
+    version         dd      ?
+    section_count   dd      ?
+    flags           dd      ?
+    total_size      dq      ?
+    reserved        dq      ?
+GP_HEADER ENDS
+
+GP_HEADER_SIZE EQU SIZEOF GP_HEADER
+
+GP_MAGIC     EQU 31305047h       ; 'GP01' little-endian
+GP_VERSION   EQU 1
+GP_MAX_SECTIONS EQU 12
+GP_ALIGN_MASK EQU 7              ; 8-byte alignment
+
 .data?
 
 ALIGN 16
@@ -62,17 +132,20 @@ gp_state2 db GNS_BYTES dup(?)
 gp_work   db GNS_BYTES dup(?)
 gps_ckpt  dd ?
 
+gpc_test_sections GP_INPUT_SECTION <0,0,0,0,0,0,0,0>
+gpc_test_data_a   db "ABC"
+gpc_test_data_b   db "DEFGH"
+gpc_buffer        db GNS_BYTES dup(?)
+gpc_view          GP_SECTION_VIEW <0,0>
+gpc_view2         GP_SECTION_VIEW <0,0>
+gpc_total_size    dq 0
+
 .code
 
 ; ============================================================
-; GP_SELFTEST
-;
-; RCX = writable scratch buffer (at least 3 * GNS_BYTES)
-;
-; EAX:
-;   0  all tests passed
-;   1..10 failing stage
-;  -1 invalid scratch argument
+; gp_selftest - Test GP multi-section codec
+; RCX = scratch buffer (at least 3 * GNS_BYTES)
+; EAX = 0 all passed, nonzero failure stage
 ; ============================================================
 
 gp_selftest PROC FRAME
@@ -83,7 +156,6 @@ gp_selftest PROC FRAME
     .endprolog
 
     mov rbx, rcx
-
     test rbx, rbx
     jz gps_bad
 
@@ -229,6 +301,12 @@ gp_selftest PROC FRAME
     test eax, eax
     jnz gps_fail10
 
+    ; Stage 11: GP codec selftest
+    lea rcx, [rbx + 2 * GNS_BYTES]   ; gp_work as scratch buffer
+    call gp_codec_selftest
+    test eax, eax
+    jne gps_fail11
+
     xor eax, eax
     jmp gps_done
 
@@ -276,6 +354,10 @@ gps_fail10:
     mov eax, 10
     jmp gps_done
 
+gps_fail11:
+    mov eax, 11
+    jmp gps_done
+
 gps_bad:
 
     mov eax, -1
@@ -287,6 +369,156 @@ gps_done:
     ret
 
 gp_selftest ENDP
+
+; ============================================================
+; gp_codec_selftest - Test GP multi-section codec
+; RCX = scratch buffer (at least 3 * GNS_BYTES)
+; EAX = 0 all passed, nonzero failure stage
+; ============================================================
+
+gp_codec_selftest PROC FRAME
+    push    rbx
+    .pushreg rbx
+    push    rsi
+    .pushreg rsi
+    push    rdi
+    .pushreg rdi
+    push    r12
+    .pushreg r12
+    push    r13
+    .pushreg r13
+    push    r15
+    .pushreg r15
+    sub     rsp, 32h
+    .allocstack 32h
+    .endprolog
+
+    mov rbx, rcx
+    test rbx, rbx
+    jz gpcs_fail
+
+    ; Stage 1: Build test sections
+    lea rdx, gpc_test_sections
+    mov ecx, 2
+
+    ; Section 0: "ABC" (3 bytes)
+    mov DWORD PTR [rdx + GP_INPUT_SECTION.section_id], 0
+    mov DWORD PTR [rdx + GP_INPUT_SECTION.flags], 0
+    mov QWORD PTR [rdx + GP_INPUT_SECTION.data_ptr], gpc_test_data_a
+    mov QWORD PTR [rdx + GP_INPUT_SECTION.len], 3
+
+    ; Section 1: "DEFGH" (5 bytes)
+    mov DWORD PTR [rdx + GP_INPUT_SECTION.section_id + GP_INPUT_SECTION_SIZE], 1
+    mov DWORD PTR [rdx + GP_INPUT_SECTION.flags + GP_INPUT_SECTION_SIZE], 0
+    mov QWORD PTR [rdx + GP_INPUT_SECTION.data_ptr + GP_INPUT_SECTION_SIZE], gpc_test_data_b
+    mov QWORD PTR [rdx + GP_INPUT_SECTION.len + GP_INPUT_SECTION_SIZE], 5
+
+    ; Stage 2: Measure
+    lea rcx, gpc_test_sections
+    mov edx, 2
+    lea r8, gpc_total_size
+    call gp_measure
+    test eax, eax
+    jne gpcs_fail1
+
+    mov rax, [gpc_total_size]
+    cmp rax, 104          ; 32 header + 24 + 8 + 24 + 8 + 8 = 104
+    jne gpcs_fail1
+
+    ; Stage 3: Pack
+    lea rcx, gpc_buffer
+    mov edx, [gpc_total_size]
+    lea r8, gpc_test_sections
+    mov r9d, 2
+    call gp_pack
+    test eax, eax
+    jne gpcs_fail2
+
+    ; Stage 4: Validate
+    lea rcx, gpc_buffer
+    mov edx, [gpc_total_size]
+    call gp_validate
+    test eax, eax
+    jne gpcs_fail3
+
+    ; Stage 5: Extract section 0
+    lea rcx, gpc_buffer
+    mov edx, [gpc_total_size]
+    mov r8d, 0
+    lea r9, gpc_view
+    call gp_section
+    test eax, eax
+    jne gpcs_fail4
+
+    mov rsi, [gpc_view.data_ptr]
+    mov r8d, [gpc_view.len]
+    cmp r8d, 3
+    jne gpcs_fail5
+    cmp DWORD PTR [rsi], 0x434241   ; "ABC"
+    jne gpcs_fail5
+
+    ; Stage 6: Extract section 1
+    mov ebx, 1
+    lea rcx, gpc_buffer
+    mov edx, [gpc_total_size]
+    mov r8d, 1
+    lea r9, gpc_view2
+    call gp_section
+    test eax, eax
+    jne gpcs_fail6
+
+    mov rsi, [gpc_view2.data_ptr]
+    mov r8d, [gpc_view2.len]
+    cmp r8d, 5
+    jne gpcs_fail7
+    cmp DWORD PTR [rsi], 0x47464544 ; "DEFG"
+    jne gpcs_fail7
+    cmp BYTE PTR [rsi + 4], 48h     ; 'H'
+    jne gpcs_fail7
+
+    ; Stage 7: Corruption rejection
+    mov ebx, 7
+    mov byte ptr [gpc_buffer + 40], 0FFh   ; Corrupt first byte of section 0 payload
+    lea rcx, gpc_buffer
+    mov edx, [gpc_total_size]
+    call gp_validate
+    test eax, eax
+    jnz gpcs_fail8
+
+    ; Restore
+    mov byte ptr [gpc_buffer + 40], 41h   ; 'A'
+
+    ; Stage 8: Truncation rejection
+    mov ebx, 8
+    lea rcx, gpc_buffer
+    mov edx, 93         ; Truncated by 11 bytes
+    call gp_validate
+    test eax, eax
+    jnz gpcs_fail9
+
+    mov eax, 1
+    jmp gpcs_done
+
+gpcs_fail1: mov eax, 1; jmp gpcs_done
+gpcs_fail2: mov eax, 2; jmp gpcs_done
+gpcs_fail3: mov eax, 3; jmp gpcs_done
+gpcs_fail4: mov eax, 4; jmp gpcs_done
+gpcs_fail5: mov eax, 5; jmp gpcs_done
+gpcs_fail6: mov eax, 6; jmp gpcs_done
+gpcs_fail7: mov eax, 7; jmp gpcs_done
+gpcs_fail8: mov eax, 8; jmp gpcs_done
+gpcs_fail9: mov eax, 9; jmp gpcs_done
+
+gpcs_done:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+gp_codec_selftest ENDP
 
 ; ============================================================
 ; gp_measure - compute packed container size
@@ -723,7 +955,7 @@ gp_extract PROC FRAME
     jz      ge_done
 
     mov     r12, r9                         ; pDstBuf
-    mov     rax, [rsp + 80h]                ; incoming dstCapacity (5th arg)
+    mov     rax, [rsp + 78h]                ; incoming dstCapacity (5th arg)
     mov     r10, [rsp + 88h]                ; incoming pOutBytes (6th arg)
     mov     [rsp + 00h], rax                ; save dstCapacity at local slot [rsp+00h]
     mov     [rsp + 08h], r10                ; save pOutBytes at local slot [rsp+08h]
@@ -784,54 +1016,3 @@ ge_done:
     pop     rsi
     ret
 gp_extract ENDP
-
-.const
-
-gps_text db "abcabcabcabcabcabc"
-gps_len  EQU $-gps_text
-
-gps_lr   REAL4 0.01
-
-GP_MAGIC     EQU 31305047h       ; 'GP01' little-endian
-GP_VERSION   EQU 1
-GP_MAX_SECTIONS EQU 12
-GP_ALIGN_MASK EQU 7              ; 8-byte alignment
-
-GP_HEADER_SIZE     EQU 20h       ; 32 bytes
-GP_SECTION_DESC_SIZE EQU 18h     ; 24 bytes
-
-GP_HEADER STRUCT
-    magic           dd      ?
-    version         dd      ?
-    section_count   dd      ?
-    flags           dd      ?
-    total_size      dq      ?
-    reserved        dq      ?
-GP_HEADER ENDS
-
-GP_SECTION_DESC STRUCT
-    section_id      dd      ?
-    flags           dd      ?
-    pos             dq      ?
-    len             dq      ?
-GP_SECTION_DESC ENDS
-
-GP_INPUT_SECTION STRUCT
-    section_id      dd      ?
-    flags           dd      ?
-    data_ptr        dq      ?
-    len             dq      ?
-GP_INPUT_SECTION ENDS
-
-GP_SECTION_VIEW STRUCT
-    data_ptr        dq      ?
-    len             dq      ?
-GP_SECTION_VIEW ENDS
-
-.data?
-
-ALIGN 16
-
-gps_metrics REAL4 4 dup(?)
-
-END

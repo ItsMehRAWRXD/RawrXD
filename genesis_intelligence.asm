@@ -147,6 +147,7 @@ sf_opcode       dd ?
 sf_testindex    dd ?
 
 sf_result       dq ?
+gsf_checkpoint  dd ?
 
 ; ============================================================
 ; STOCHASTIC WORLD MODEL
@@ -799,6 +800,8 @@ gs_fit PROC
     push rdi
     sub rsp,20h
 
+    mov DWORD PTR [gsf_checkpoint],1
+
     test rcx,rcx
     jz gsf_bad
 
@@ -820,8 +823,12 @@ gs_fit PROC
     cmp dword ptr [rcx+4],GS_EXAMPLES
     ja gsf_bad
 
+    mov DWORD PTR [gsf_checkpoint],2
+
     mov sf_descriptor,rcx
     mov sf_destination,r8
+
+    mov DWORD PTR [gsf_checkpoint],3
 
     mov sf_count,0
     mov sf_budget,GS_BUDGET
@@ -832,6 +839,8 @@ gs_fit PROC
     xor eax,eax
     cld
     rep stosq
+
+    mov DWORD PTR [gsf_checkpoint],4
 
     ; Seed the search with x, y, 0, 1 and 2.
 
@@ -1100,6 +1109,7 @@ gsf_limit:
 
 gsf_bad:
 
+    mov DWORD PTR [gsf_checkpoint],99
     mov eax,-1
 
 gsf_done:

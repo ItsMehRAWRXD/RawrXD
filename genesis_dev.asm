@@ -17,6 +17,8 @@ EXTERN Genesis_Destroy:PROC
 EXTERN GetStdHandle:PROC
 EXTERN WriteFile:PROC
 EXTERN ExitProcess:PROC
+EXTERN str_find_ascii:PROC
+EXTERN PrintU32:PROC
 
 PUBLIC genesis_dev_init
 PUBLIC genesis_dev_context
@@ -180,56 +182,6 @@ to_upper_ascii PROC FRAME
     pop rbx
     ret
 to_upper_ascii ENDP
-
-; ---------------------------------------------------------------------------
-; str_find_ascii: RCX = haystack, RDX = needle -> RAX = index or -1
-; Case-sensitive ASCII substring search.
-; ---------------------------------------------------------------------------
-str_find_ascii PROC FRAME
-    push rbx
-    .PUSHREG rbx
-    sub rsp, 28h
-    .ALLOCSTACK 28h
-    .ENDPROLOG
-
-    mov rbx, rcx              ; rbx = haystack
-    mov rsi, rdx              ; rsi = needle
-    xor rax, rax              ; rax = haystack index
-
-@@wloop:
-    mov rdi, rbx              ; rdi = current haystack pos
-    mov rcx, rsi              ; rcx = needle pos
-    xor rdx, rdx              ; rdx = match length
-
-@@cmp_loop:
-    mov al, BYTE PTR [rdi + rdx]
-    test al, al
-    je @@not_found             ; haystack exhausted
-    mov r8b, BYTE PTR [rcx + rdx]
-    test r8b, r8b
-    je @@found                 ; needle exhausted = match
-    cmp al, r8b
-    jne @@not_found
-    inc rdx
-    jmp @@cmp_loop
-
-@@found:
-    mov rax, rax              ; return index
-    jmp @@done
-
-@@not_found:
-    inc rax
-    cmp BYTE PTR [rbx + rax], 0
-    je @@none
-    jmp @@wloop
-
-@@none:
-    mov rax, -1
-@@done:
-    add rsp, 28h
-    pop rbx
-    ret
-str_find_ascii ENDP
 
 ; ---------------------------------------------------------------------------
 ; extract_subject: RCX = ascii query, RDX = subject buffer -> RAX = subject length

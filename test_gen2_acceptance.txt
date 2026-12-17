@@ -1,0 +1,44 @@
+fact parent Alice Bob
+fact parent Bob Carol
+fact parent David Emma
+fact parent Emma Frank
+fact grandparent Alice Carol
+fact grandparent David Frank
+discover grandparent
+induce grandparent
+fact parent George Henry
+fact parent Henry Isaac
+ask grandparent George ?a
+why grandparent George Isaac
+forget parent Henry Isaac
+ask grandparent George Isaac
+teach Alice likes Music
+who likes Music
+what Alice likes
+fact color Object Red
+revise color Object Red Blue
+ask color Object ?a
+fact world Workshop yes
+fact holds Workshop RawMaterial
+fact requires Design RawMaterial
+fact adds Design Blueprint
+fact requires Manufacture Blueprint
+fact requires Manufacture RawMaterial
+fact adds Manufacture Component
+fact deletes Manufacture RawMaterial
+fact requires Inspect Component
+fact adds Inspect VerifiedComponent
+fact requires Assemble VerifiedComponent
+fact adds Assemble FinishedProduct
+fact want ProductionGoal FinishedProduct
+plan Workshop ProductionGoal
+see Scene1 0000000001100000011000000000000000000000000001100000011000000000
+ask pixels Scene1 ?a
+ask components Scene1 ?a
+ask width Scene1 ?a
+ask height Scene1 ?a
+fact category 2 MultipleObjects
+rule classification ?a ?c components ?a ?b category ?b ?c
+ask classification Scene1 ?a
+check
+exit

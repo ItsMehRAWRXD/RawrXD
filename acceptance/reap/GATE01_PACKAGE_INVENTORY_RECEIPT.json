@@ -1,0 +1,46 @@
+{
+  "schema": "rawrxd.reap.package_inventory.v1",
+  "scan_dir": "F:\rawrxd\_accept_tmp",
+  "gate": "B1_G01_package_inventory_reconciliation",
+  "pass": true,
+  "summary": {
+    "reapsc_packages": 3,
+    "manifest_packages": 3,
+    "paired_packages": 2,
+    "orphaned_packages": 1,
+    "orphaned_manifests": 1,
+    "total_package_bytes": 8657306183,
+    "total_manifest_bytes": 28794207
+  },
+  "packages": [
+    {
+      "path": "F:\rawrxd\_accept_tmp\gptoss20-retainall-20261212\gptoss20.reapsc",
+      "size_bytes": 7774239514,
+      "has_manifest": true,
+      "manifest_path": "F:\rawrxd\_accept_tmp\gptoss20-retainall-20261212\gptoss20.reap.json",
+      "manifest_size_bytes": 13559765,
+      "valid": true
+    },
+    {
+      "path": "F:\rawrxd\_accept_tmp\tinyllama.reapsc",
+      "size_bytes": 441886675,
+      "has_manifest": false,
+      "valid": false
+    },
+    {
+      "path": "F:\rawrxd\_accept_tmp\tinyllama_minimum_20261211.reapsc",
+      "size_bytes": 441179994,
+      "has_manifest": true,
+      "manifest_path": "F:\rawrxd\_accept_tmp\tinyllama_minimum_20261211.reap.json",
+      "manifest_size_bytes": 1674677,
+      "valid": true
+    }
+  ],
+  "orphaned_packages": [
+    "F:\rawrxd\_accept_tmp\tinyllama.reapsc"
+  ],
+  "orphaned_manifests": [
+    "F:\rawrxd\_accept_tmp\gpt_oss_latest_20261212.reap.json"
+  ],
+  "pmi": "0"
+}

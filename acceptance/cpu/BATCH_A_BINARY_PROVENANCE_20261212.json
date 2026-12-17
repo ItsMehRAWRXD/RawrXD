@@ -1,0 +1,34 @@
+{
+  "campaign_revision": "594d6e790b617ac7b04ab289ad1e50977caa2726",
+  "integrated_revision": "f33c88ff5a48b56ce57106f193bbea8528cffb39",
+  "source_delta_classification": "observability_only",
+  "source_delta": {
+    "file": "src/deep2/ReapSelfContainedCodec.hpp",
+    "changes": [
+      "expose last scratch rejection usage and request bytes",
+      "reset those counters on package open",
+      "optionally emit REAP_SCRATCH_REJECT under RAWRXD_REAP_RESIDENCY_TRACE"
+    ],
+    "execution_semantics_changed": false
+  },
+  "binaries": [
+    {
+      "role": "original_sustained_campaign",
+      "path": "E:\\reap_build\\bin-msvc\\Release\\rawr-reap.exe",
+      "sha256": "D5409333F9DE09066DA27844A6FDD41596C1FB1B641C3400921A4E26DCE6E699",
+      "source_revision": "594d6e790b617ac7b04ab289ad1e50977caa2726"
+    },
+    {
+      "role": "integrated_traced_rerun",
+      "path": "F:\\rawrxd\\build-gate04-integrated\\bin-msvc\\Release\\rawr-reap.exe",
+      "sha256": "0F0E0E4AB3F78A086334E11A8A26D2A3C7A075143B9C6CB08666560B412B2E3E",
+      "source_revision": "fb7217053a74d9a2b388e800a8e04cf0912d16a0"
+    }
+  ],
+  "package": {
+    "path": "F:\\rawrxd\\_accept_tmp\\tinyllama_minimum_20261211.reapsc",
+    "sha256": "49A1482A2CA4FB73E6D3FEA15EC7A967434025FA920EDE1704FB632B30438D8C"
+  },
+  "binary_equivalence": "not_claimed",
+  "active_campaign_preserved": true
+}

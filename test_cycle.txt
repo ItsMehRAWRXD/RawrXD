@@ -1,0 +1,4 @@
+fact cycle Lifecycle N1
+check
+forget cycle Lifecycle N1
+exit

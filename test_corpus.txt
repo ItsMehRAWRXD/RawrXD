@@ -1,4 +1,3 @@
-alpha beta gamma delta
-epsilon zeta eta theta
-iota kappa lambda mu
-nu xi omicron pi
+A compiler translates source code into executable machine code.
+MASM is an assembler for x64 Windows.
+Genesis is a native cognitive engine.

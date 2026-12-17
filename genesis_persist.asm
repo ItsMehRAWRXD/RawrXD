@@ -1216,6 +1216,7 @@ Genesis_BuildRamfDirectory ENDP
 ; PrintU32: RCX = hHandle, EDX = value -> writes decimal to stdout
 ; Stack: push rbx (8) + sub rsp, 40h -> RSP ≡ 0 mod 16 before CALL
 ; ------------------------------------------------------------------------------
+PUBLIC PrintU32
 PrintU32 PROC FRAME
     sub     rsp, 58h
     .ALLOCSTACK 58h

@@ -71,6 +71,22 @@
   #define MMAP_POSIX
 #endif
 
+// =================== GENESIS BACKEND EXTERNS ===================
+// GD01-GD06 native developer assistant entry points (x64 MASM, zero-CRT).
+// These live in genesis_dev.asm and are linked into the monolith.
+extern "C" {
+    int genesis_dev_init(void* pCtx);
+    int genesis_dev_context(void* pCtx, const wchar_t* pContextW);
+    int genesis_dev_ask(void* pCtx, const wchar_t* pQueryW, wchar_t* pRespW, int respCap);
+    int genesis_dev_complete(void* pCtx, const wchar_t* pPartialW, wchar_t* pRespW, int respCap);
+    int genesis_dev_synthesize(void* pCtx, const wchar_t* pSpecW, wchar_t* pRespW, int respCap);
+    int genesis_dev_explain(void* pCtx, const wchar_t* pSymbolW, wchar_t* pRespW, int respCap);
+    int genesis_dev_feedback(void* pCtx, const wchar_t* pFeedbackW);
+    int Genesis_Create(void* pCtx);
+    int Genesis_Query(void* pCtx, const wchar_t* pQueryW);
+    int Genesis_Destroy(void* pCtx);
+}
+
 namespace rawrxd {
 namespace monolith {
 
@@ -1380,6 +1396,86 @@ static std::string resolve_model_alias(const std::string& alias) {
     return alias;
 }
 
+// =================== GENESIS BACKEND ==============================
+// GD01-GD06 native developer assistant entry point.
+// Bypasses Deep2/Vulkan entirely — pure native MASM symbolic reasoning.
+// Spawns genesis.exe (built from genesis_main.asm) with --ask to execute
+// natural language questions against Genesis's persistent knowledge graph.
+static int run_genesis_backend(const std::string& prompt) {
+    // Build command line: genesis.exe --ask "<prompt>"
+    std::string cmd = "genesis.exe --ask \"";
+    for (char c : prompt) {
+        if (c == '"') cmd += "\\\"";
+        else cmd += c;
+    }
+    cmd += "\"";
+
+    // Create anonymous pipe to capture genesis.exe stdout
+    HANDLE hReadPipe, hWritePipe;
+    SECURITY_ATTRIBUTES saAttr = { sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
+    if (!CreatePipe(&hReadPipe, &hWritePipe, &saAttr, 0)) {
+        std::cerr << "[GENESIS_BACKEND] CreatePipe failed: " << GetLastError() << std::endl;
+        return 1;
+    }
+
+    // Ensure read handle is not inherited by child
+    if (!SetHandleInformation(hReadPipe, HANDLE_FLAG_INHERIT, 0)) {
+        std::cerr << "[GENESIS_BACKEND] SetHandleInformation failed: " << GetLastError() << std::endl;
+        CloseHandle(hReadPipe);
+        CloseHandle(hWritePipe);
+        return 1;
+    }
+
+    STARTUPINFOA si = { sizeof(si) };
+    si.dwFlags |= STARTF_USESTDHANDLES;
+    si.hStdOutput = hWritePipe;
+    si.hStdError = hWritePipe;
+    si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+
+    PROCESS_INFORMATION pi = { 0 };
+
+    if (!CreateProcessA(
+            nullptr,           // application name
+            &cmd[0],           // command line
+            nullptr,           // process attributes
+            nullptr,           // thread attributes
+            TRUE,              // inherit handles (so child gets write pipe)
+            CREATE_NO_WINDOW,  // creation flags
+            nullptr,           // environment
+            nullptr,           // current directory
+            &si,               // startup info
+            &pi                // process info
+        )) {
+        std::cerr << "[GENESIS_BACKEND] CreateProcess failed: " << GetLastError() << std::endl;
+        CloseHandle(hReadPipe);
+        CloseHandle(hWritePipe);
+        return 1;
+    }
+
+    // Close child's write end in parent
+    CloseHandle(hWritePipe);
+
+    // Read child output and forward to parent stdout
+    char buffer[4096];
+    DWORD bytesRead;
+    while (ReadFile(hReadPipe, buffer, sizeof(buffer) - 1, &bytesRead, nullptr) && bytesRead > 0) {
+        buffer[bytesRead] = '\0';
+        std::cout << buffer;
+    }
+
+    // Wait for genesis.exe to complete
+    WaitForSingleObject(pi.hProcess, INFINITE);
+
+    DWORD exitCode = 0;
+    GetExitCodeProcess(pi.hProcess, &exitCode);
+
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    CloseHandle(hReadPipe);
+
+    return static_cast<int>(exitCode);
+}
+
 // RAWR_RUN_STREAM_001 + RAWR_AGENT_LOOP_001 product surfaces.
 // Both drive ONE Deep2Engine through the shared persistent runner.
 #include "rawr_run_stream.hpp"
@@ -1534,8 +1630,14 @@ int main(int argc, char** argv) {
         std::cerr << "[RAWR_RUN_PARSE_001] REQUEST_LEN=" << prompt.size() << std::endl;
         std::cerr << "[RAWR_RUN_PARSE_001] MAX_TOKENS=" << max_gen_tokens << std::endl;
         
-        // RAWR_RUN_STREAM_001: execute via the real Deep2 Vulkan path.
-        // No CPU demo fallback. Exit code is the stream receipt verdict.
+// RAWR_RUN_STREAM_001: execute via the real Deep2 Vulkan path.
+// No CPU demo fallback. Exit code is the stream receipt verdict.
+        if (alias == "genesis") {
+            // Genesis native developer assistant — bypasses Deep2/Vulkan entirely.
+            // GD01-GD06: language understanding, contextual grounding, source understanding,
+            // structural code synthesis, response generation, persistent conversation.
+            return rawrxd::monolith::run_genesis_backend(prompt);
+        }
         return rawrxd::runstream::run_rawr_run(model_path, prompt,
                                                max_gen_tokens);
     } else {

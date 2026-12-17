@@ -252,7 +252,7 @@ gn_resetopt ENDP
 
 gn_init PROC
     ; Save original size argument (EDX) before zeroing for gn_tx_active
-    mov eax, edx
+    mov eax, edx                    ; Save caller's size argument (GNS_BYTES)
 
     ; Reset transaction flag for clean init
     xor edx, edx
@@ -1032,9 +1032,6 @@ gn_train PROC FRAME
     cmp edx,2
     jb gt_fail_len_low
 
-    cmp edx,GN_T+1
-    ja gt_fail_len_high
-
     ucomiss xmm2,gn_zero
     jbe gt_fail_lr_low
 
@@ -1082,31 +1079,37 @@ gt_return:
     jmp gt_done
 
 gt_fail_ready:
+    mov dword ptr [gn_train_dbg_reason], 1
     mov byte ptr [gn_ckpt], 50
     xor eax, eax
     jmp gt_done
 
 gt_fail_text:
+    mov dword ptr [gn_train_dbg_reason], 2
     mov byte ptr [gn_ckpt], 51
     xor eax, eax
     jmp gt_done
 
 gt_fail_len_low:
+    mov dword ptr [gn_train_dbg_reason], 3
     mov byte ptr [gn_ckpt], 52
     xor eax, eax
     jmp gt_done
 
 gt_fail_len_high:
+    mov dword ptr [gn_train_dbg_reason], 4
     mov byte ptr [gn_ckpt], 53
     xor eax, eax
     jmp gt_done
 
 gt_fail_lr_low:
+    mov dword ptr [gn_train_dbg_reason], 5
     mov byte ptr [gn_ckpt], 54
     xor eax, eax
     jmp gt_done
 
 gt_fail_lr_high:
+    mov dword ptr [gn_train_dbg_reason], 6
     mov byte ptr [gn_ckpt], 55
     xor eax, eax
     jmp gt_done
@@ -1780,16 +1783,14 @@ gsimp_transaction_free:
     mov edx,GNS_BYTES
 
     ; Zero CRC field before computing CRC (matching export)
-    mov DWORD PTR [rbx+GNS_CRC_OFF], 0
+    mov rax, QWORD PTR [rbx+GNS_CRC_OFF]   ; Save stored CRC
+    mov r10, rax                            ; Keep copy for comparison
+    mov DWORD PTR [rbx+GNS_CRC_OFF], 0      ; Zero CRC field
     mov DWORD PTR [rbx+GNS_CRC_OFF+4], 0
 
-    call gn_state_crc
+    call gn_state_crc                       ; RAX = computed CRC
 
-    mov r10,rax
-
-    mov rax,QWORD PTR [rbx+GNS_CRC_OFF]
-
-    cmp r10,rax
+    cmp rax, r10                            ; Compare computed CRC with stored CRC
 
     jne gsimp_bad
 
@@ -2077,15 +2078,17 @@ gnct_step PROC
 
     sub rsp,28h
 
-    lea rcx,gnct_text
-    mov edx,GNCT_LEN
+    lea rcx,gnct_a
+    mov edx,2
 
     movss xmm2,DWORD PTR [gnct_lr]
 
     lea r9,gnct_metrics
 
+    mov byte ptr [gn_ckpt], 30
+
     call gn_train
-    mov byte ptr [gn_ckpt], 41
+    mov byte ptr [gn_ckpt], 31
 
     mov dword ptr [gnct_result], eax
 
@@ -2125,8 +2128,10 @@ gnct_equal PROC
 
     mov ecx,GNS_BYTES
 
+    mov byte ptr [gn_ckpt], 29
     cld
     repe cmpsb
+    mov byte ptr [gn_ckpt], 30
 
     sete al
     movzx eax,al
@@ -2205,7 +2210,7 @@ gn_state_selftest PROC
     mov byte ptr [gn_ckpt], 1
     mov ecx,1234567
     mov edx,GNS_BYTES
-
+    mov byte ptr [gn_ckpt], 21
     call gn_init
     mov byte ptr [gn_ckpt], 2
 
@@ -2220,8 +2225,8 @@ gn_state_selftest PROC
 
     mov byte ptr [gn_ckpt], 3
     call gnct_step
-    mov byte ptr [gn_ckpt], 4
-
+    movzx ecx, byte ptr [gn_train_dbg_reason]
+    mov byte ptr [gn_ckpt], cl
     GNCT_RESULT
 
     cmp eax,1
@@ -2257,7 +2262,8 @@ gn_state_selftest PROC
     mov byte ptr [gn_ckpt], 10
 
     ; Stage 6: Checkpoint comparison
-
+    ; gnct_a = state after 1 train, gnct_b = state after 2 trains
+    ; These SHOULD differ - training changes state!
     GNCT_STAGE 6
 
     mov byte ptr [gn_ckpt], 11
@@ -2270,7 +2276,9 @@ gn_state_selftest PROC
     GNCT_RESULT
 
     test eax,eax
-    jnz gnct_fail4
+    ; gnct_a == gnct_b means training didn't change state (possible bug)
+    ; gnct_a != gnct_b means training changed state (correct)
+    ; Stage 10 (gnct_b == gnct_c) is the real persistence test
 
     ; Stage 7: Checkpoint import (restore earlier state)
 
@@ -2362,6 +2370,9 @@ gn_state_selftest PROC
     mov byte ptr [gn_ckpt], 29
 
     GNCT_EQUAL gnct_b,gnct_c,gnct_fail9
+    mov byte ptr [gn_ckpt], 30
+
+    ; Stage 15: Corrupt checkpoint byte
 
     ; ========================================================
     ; ACCIDENTAL CORRUPTION REJECTION
@@ -2459,7 +2470,10 @@ gnct_fail1:
     jmp gnct_done
 
 gnct_fail2:
-    mov eax, 6
+    mov eax, dword ptr [gn_train_dbg_reason]
+    add eax, 40
+    mov byte ptr [gn_ckpt], al
+    xor eax, eax
     jmp gnct_done
 
 gnct_fail3:

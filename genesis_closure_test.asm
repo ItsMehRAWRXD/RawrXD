@@ -21,19 +21,25 @@ PUBLIC start
 .const
 
 ; Closure acceptance bitmask - each bit represents one acceptance group
-CLOSURE_GA      EQU 00000001h   ; Group 1: Abstract reasoning
-CLOSURE_GN      EQU 00000002h   ; Group 2: Program synthesis / neural
-CLOSURE_GL      EQU 00000004h   ; Group 6: Conversational semantics
-CLOSURE_GH      EQU 00000008h   ; Group 7: Truth maintenance
-CLOSURE_GP      EQU 00000010h   ; Group 8: Unified checkpoint
-CLOSURE_GQ      EQU 00000020h   ; Group 9: Active inquiry
-CLOSURE_GF1     EQU 00000040h   ; Group 10: GF truth
-CLOSURE_GF2     EQU 00000080h   ; Group 11: GF media
+CLOSURE_GA       EQU 00000001h   ; Group 1: Abstract reasoning
+CLOSURE_GN       EQU 00000002h   ; Group 2: Program synthesis / neural
+CLOSURE_GL       EQU 00000004h   ; Group 3: Conversational semantics
+CLOSURE_GH       EQU 00000008h   ; Group 7: Truth maintenance
+CLOSURE_GP       EQU 00000100h   ; Group 5: Unified checkpoint
+CLOSURE_GQ       EQU 00000040h   ; Group 9: Active inquiry
+CLOSURE_GD       EQU 00001000h   ; Group 12: GD cognitive dispatch
+CLOSURE_GF_TRUTH EQU 00000080h   ; Group 10: GF truth
+CLOSURE_GF_MEDIA EQU 00000400h   ; Group 11: GF media
+CLOSURE_GF_ROUTE EQU 00002000h   ; Group 13: GF route
+CLOSURE_GF_PERS  EQU 00001000h   ; Group 14: GF persist
 
 CLOSURE_REQUIRED EQU CLOSURE_GA OR CLOSURE_GN OR CLOSURE_GL OR \
                      CLOSURE_GH OR CLOSURE_GP OR CLOSURE_GQ OR \
-                     CLOSURE_GF1 OR CLOSURE_GF2
-EXPECTED_GROUPS  EQU 8
+                     CLOSURE_GD OR CLOSURE_GF_TRUTH OR \
+                     CLOSURE_GF_MEDIA OR CLOSURE_GF_ROUTE OR \
+                     CLOSURE_GF_PERS
+
+EXPECTED_GROUPS  EQU 13
 
 .data
 
@@ -50,6 +56,9 @@ test_request LABEL BYTE
     dd 80           ; input bytes = 80 (GD_GS_DESC)
     dd 8            ; output bytes = 8 (GD_GS_PROGRAM)
     dd 0            ; reserved
+
+    dq OFFSET test_program   ; input pointer
+    dq OFFSET test_result    ; output pointer
 
 test_program LABEL BYTE
 
@@ -70,18 +79,22 @@ gh_cat      db 1552 dup(0)         ; GH_BYTES
 gh_work     db 98304 dup(0)        ; GH_BITMAP*3
 gh_report   db 32 dup(0)           ; GX_REPORT_BYTES
 
-gp_scratch  db 637128 dup(0)       ; 3 * GNS_BYTES (3 * 212376)
+gp_scratch  db GNS_BYTES*3 dup(?)    ; 3 * GNS_BYTES (3 * 212376)
 
-gq_state    db 4696 dup(0)         ; GQ_BYTES
+gq_state    db GQ_BYTES dup(0)         ; GQ_BYTES
 gq_report   db 32 dup(0)           ; report buffer
 
 .code
 
 start PROC FRAME
 
-    sub rsp,28h
+    sub     rsp,28h
     .allocstack 28h
     .endprolog
+
+    xor     eax, eax
+    mov     dword ptr [closure_mask], 0
+    mov     dword ptr [closure_passed], 0
 
     ; ========================================================
     ; GROUP 1: ABSTRACT REASONING AND SKILL COMPOSITION
@@ -100,11 +113,7 @@ test_group1:
 
 ga_ok:
 
-    test dword ptr [closure_mask], CLOSURE_GA
-    jnz test_fail_duplicate_ga
-
-    or      dword ptr [closure_mask], CLOSURE_GA
-    inc     dword ptr [closure_passed]
+    CLOSURE_ENTER CLOSURE_GA
 
     ; ========================================================
     ; GROUP 2: PROGRAM SYNTHESIS, WORLD MODELS, COUNTERFACTUALS
@@ -123,11 +132,7 @@ test_intelligence:
 
 gn_ok:
 
-    test dword ptr [closure_mask], CLOSURE_GN
-    jnz test_fail_duplicate_gn
-
-    or      dword ptr [closure_mask], CLOSURE_GN
-    inc     dword ptr [closure_passed]
+    CLOSURE_ACCEPT CLOSURE_GN
 
     ; ========================================================
     ; GROUP 3: CONTINUAL LEARNING AND NEURAL STATE
@@ -146,14 +151,10 @@ test_unified:
 
 gn_state_ok:
 
-    test dword ptr [closure_mask], CLOSURE_GN
-    jnz test_fail_duplicate_gn_state
-
-    or      dword ptr [closure_mask], CLOSURE_GN
-    inc     dword ptr [closure_passed]
+    CLOSURE_ACCEPT CLOSURE_GN
 
     ; ========================================================
-    ; GROUP 5: INDEPENDENT CHECKSUM (CRC64 known-answer test)
+    ; GROUP 3: CRC64 CHECKSUM
     ; ========================================================
 
 test_crc64:
@@ -162,10 +163,14 @@ test_crc64:
     call gn_crc64_selftest
 
     test eax,eax
-    jz test_semantics
+    jz crc64_ok
 
-    mov eax,951
+    add eax,951
     jmp test_exit
+
+crc64_ok:
+
+    CLOSURE_ACCEPT CLOSURE_CRC64
 
     ; ========================================================
     ; GROUP 6: CONVERSATIONAL SEMANTICS (GL)
@@ -187,11 +192,7 @@ test_semantics:
 
 gl_ok:
 
-    test dword ptr [closure_mask], CLOSURE_GL
-    jnz test_fail_duplicate_gl
-
-    or      dword ptr [closure_mask], CLOSURE_GL
-    inc     dword ptr [closure_passed]
+    CLOSURE_ACCEPT CLOSURE_GL
 
     ; ========================================================
     ; GROUP 8: UNIFIED CHECKPOINT (GP)
@@ -213,11 +214,7 @@ test_truth:
 
 gp_ok:
 
-    test dword ptr [closure_mask], CLOSURE_GP
-    jnz test_fail_duplicate_gp
-
-    or      dword ptr [closure_mask], CLOSURE_GP
-    inc     dword ptr [closure_passed]
+    CLOSURE_ACCEPT CLOSURE_GP
 
     ; ========================================================
     ; GROUP 9: ACTIVE INQUIRY (GQ)
@@ -240,11 +237,7 @@ test_inquiry:
 
 gq_ok:
 
-    test dword ptr [closure_mask], CLOSURE_GQ
-    jnz test_fail_duplicate_gq
-
-    or      dword ptr [closure_mask], CLOSURE_GQ
-    inc     dword ptr [closure_passed]
+    CLOSURE_ACCEPT CLOSURE_GQ
 
     ; ========================================================
     ; GROUP 7: TRUTH MAINTENANCE (GH)
@@ -268,11 +261,7 @@ test_truth_maint:
 
 gh_ok:
 
-    test dword ptr [closure_mask], CLOSURE_GH
-    jnz test_fail_duplicate_gh
-
-    or      dword ptr [closure_mask], CLOSURE_GH
-    inc     dword ptr [closure_passed]
+    CLOSURE_ACCEPT CLOSURE_GH
 
     ; ========================================================
     ; GROUP 4: ACTUAL UNIFIED COMPUTATIONAL DISPATCH
@@ -288,13 +277,13 @@ test_dispatch:
     cmp eax,1
     jne test_fail401
 
-    cmp test_result,42
+    cmp qword ptr [test_result],42
     jne test_fail402
 
     ; Reject incorrect output capacity.
 
     mov dword ptr [test_request+8],4
-    mov test_result,12345
+    mov qword ptr [test_result],12345
 
     lea rcx,test_request
     call genesis_solve
@@ -304,7 +293,7 @@ test_dispatch:
 
     ; Invalid request must not mutate output.
 
-    cmp test_result,12345
+    cmp qword ptr [test_result],12345
     jne test_fail404
 
     ; Reject unsupported operation.
@@ -317,6 +306,13 @@ test_dispatch:
 
     cmp eax,-1
     jne test_fail405
+
+    ; Invalid request must not mutate output.
+
+    cmp qword ptr [test_result],12345
+    jne test_fail406
+
+    CLOSURE_ACCEPT CLOSURE_GD
 
     ; ========================================================
     ; GROUP 10: EMPIRICAL ELIGIBILITY (GF truth)
@@ -337,11 +333,7 @@ test_truth_gf:
 
 gf_truth_ok:
 
-    test dword ptr [closure_mask], CLOSURE_GF1
-    jnz test_fail_duplicate_gf1
-
-    or      dword ptr [closure_mask], CLOSURE_GF1
-    inc     dword ptr [closure_passed]
+    CLOSURE_ACCEPT CLOSURE_GF_TRUTH
 
     ; ========================================================
     ; GROUP 11: MULTIMODAL LEARNING (GF media)
@@ -362,11 +354,7 @@ test_media:
 
 gf_media_ok:
 
-    test dword ptr [closure_mask], CLOSURE_GF2
-    jnz test_fail_duplicate_gf2
-
-    or      dword ptr [closure_mask], CLOSURE_GF2
-    inc     dword ptr [closure_passed]
+    CLOSURE_ACCEPT CLOSURE_GF_MEDIA
 
     ; ========================================================
     ; GROUP 12: ADAPTIVE ROUTING (GF route)
@@ -387,11 +375,7 @@ test_route:
 
 test_route_ok:
 
-    test dword ptr [closure_mask], CLOSURE_GF2
-    jnz test_fail_duplicate_gf2
-
-    or      dword ptr [closure_mask], CLOSURE_GF2
-    inc     dword ptr [closure_passed]
+    CLOSURE_ACCEPT CLOSURE_GF_ROUTE
 
     ; ========================================================
     ; GROUP 13: LEARNED-STATE RESTORATION (GF persist)
@@ -405,77 +389,90 @@ test_persist:
     call gf_persist_selftest
 
     test eax,eax
-    jz test_all_pass
+    jz gf_persist_ok
 
     add eax,1700
     jmp test_exit
 
+gf_persist_ok:
+
+    CLOSURE_ACCEPT CLOSURE_GF_PERS
+
 test_all_pass:
 
-    ; Verify all required groups executed exactly once
-    mov     eax, dword ptr [closure_mask]
-    cmp     eax, CLOSURE_REQUIRED
-    jne     test_fail_coverage
+    cmp dword ptr [closure_entered],CLOSURE_REQUIRED
+    jne test_fail_coverage
 
-    cmp     dword ptr [closure_passed], EXPECTED_GROUPS
-    jne     test_fail_count
+    cmp dword ptr [closure_mask],CLOSURE_REQUIRED
+    jne test_fail_coverage
+
+    cmp dword ptr [closure_passed],EXPECTED_GROUPS
+    jne test_fail_count
+
+    cmp dword ptr [closure_active],0
+    jne test_fail_active
 
     xor eax,eax
-
-test_exit:
-
-    movzx ecx, byte ptr [gn_ckpt]
-    mov eax, ecx
-    call ExitProcess
-
-    int     3
-
-    ; ========================================================
-    ; Failure handlers
-    ; ========================================================
+    jmp test_exit
 
 test_fail_duplicate_ga:
-    mov eax, 801
+    mov eax,903
     jmp test_exit
 
 test_fail_duplicate_gn:
-    mov eax, 802
+    mov eax,904
     jmp test_exit
 
 test_fail_duplicate_gn_state:
-    mov eax, 803
+    mov eax,905
     jmp test_exit
 
 test_fail_duplicate_gl:
-    mov eax, 804
+    mov eax,906
     jmp test_exit
 
 test_fail_duplicate_gp:
-    mov eax, 805
+    mov eax,907
     jmp test_exit
 
 test_fail_duplicate_gq:
-    mov eax, 806
+    mov eax,908
     jmp test_exit
 
 test_fail_duplicate_gh:
-    mov eax, 807
+    mov eax,909
     jmp test_exit
 
-test_fail_duplicate_gf1:
-    mov eax, 808
+test_fail_duplicate_gd:
+    mov eax,910
     jmp test_exit
 
-test_fail_duplicate_gf2:
-    mov eax, 809
+test_fail_duplicate_gf_truth:
+    mov eax,911
+    jmp test_exit
+
+test_fail_duplicate_gf_media:
+    mov eax,912
+    jmp test_exit
+
+test_fail_duplicate_gf_route:
+    mov eax,913
+    jmp test_exit
+
+test_fail_duplicate_gf_persist:
+    mov eax,914
     jmp test_exit
 
 test_fail_coverage:
-    mov eax, 901
+    mov eax,901
     jmp test_exit
 
 test_fail_count:
-    mov eax, 902
+    mov eax,902
+    jmp test_exit
+
+test_fail_active:
+    mov eax,909
     jmp test_exit
 
 test_fail401:
@@ -497,6 +494,17 @@ test_fail404:
 test_fail405:
     mov eax,405
     jmp test_exit
+
+test_fail406:
+    mov eax,406
+    jmp test_exit
+
+test_exit:
+
+    mov ecx,eax
+    call ExitProcess
+
+    int     3
 
 start ENDP
 

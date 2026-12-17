@@ -36,6 +36,22 @@ szDbgPreCertify     BYTE "[DBG] pre certify", 13, 10, 0
 szDbgPostAsk        BYTE "[DBG] post ask", 13, 10, 0
 
 ; ------------------------------------------------------------------------------
+; Genesis_Query memory-only diagnostics (B19: query-path failure isolation)
+; Invariants: rsp_before == rsp_after; rbx/rsi/r13 preserved across the call.
+; ------------------------------------------------------------------------------
+ALIGN 8
+g_ask_rsp_before  dq 0
+g_ask_rsp_after   dq 0
+g_ask_rbx_before  dq 0
+g_ask_rbx_after   dq 0
+g_ask_rsi_before  dq 0
+g_ask_rsi_after   dq 0
+g_ask_r13_before  dq 0
+g_ask_r13_after   dq 0
+g_ask_result      dd 0
+g_ask_stage       dd 0
+
+; ------------------------------------------------------------------------------
 ; Instrumentation markers (flushed via synchronous WriteFile in PrintA)
 ; ------------------------------------------------------------------------------
 szMkEntry           DB "GENESIS_ENTRY", 13, 10, 0
@@ -137,9 +153,10 @@ StrCmpW ENDP
 ; str_find_ascii: RCX = haystack, RDX = needle -> RAX = index or -1
 ; Case-sensitive ASCII substring search.
 ; ------------------------------------------------------------------------------
+PUBLIC str_find_ascii
 str_find_ascii PROC FRAME
     push rbx
-    .PUSHREG rbx
+    .pushreg rbx
     sub rsp, 28h
     .ALLOCSTACK 28h
     .ENDPROLOG
@@ -148,36 +165,36 @@ str_find_ascii PROC FRAME
     mov rsi, rdx              ; rsi = needle
     xor rax, rax              ; rax = haystack index
 
-@@sfa_wloop:
+@@wloop:
     mov rdi, rbx              ; rdi = current haystack pos
     mov rcx, rsi              ; rcx = needle pos
     xor rdx, rdx              ; rdx = match length
 
-@@sfa_cmp_loop:
+@@cmp_loop:
     mov al, BYTE PTR [rdi + rdx]
     test al, al
-    je @@sfa_not_found        ; haystack exhausted
+    je @@not_found            ; haystack exhausted
     mov r8b, BYTE PTR [rcx + rdx]
     test r8b, r8b
-    je @@sfa_found            ; needle exhausted = match
+    je @@found                ; needle exhausted = match
     cmp al, r8b
-    jne @@sfa_not_found
+    jne @@not_found
     inc rdx
-    jmp @@sfa_cmp_loop
+    jmp @@cmp_loop
 
-@@sfa_found:
+@@found:
     mov rax, rax              ; return index
-    jmp @@sfa_done
+    jmp @@done
 
-@@sfa_not_found:
+@@not_found:
     inc rax
     cmp BYTE PTR [rbx + rax], 0
-    je @@sfa_none
-    jmp @@sfa_wloop
+    je @@none
+    jmp @@wloop
 
-@@sfa_none:
+@@none:
     mov rax, -1
-@@sfa_done:
+@@done:
     add rsp, 28h
     pop rbx
     ret
@@ -718,8 +735,21 @@ mainCRTStartup PROC FRAME
     test    rdx, rdx
     jz      @@ask_invalid
 
-    ; Exactly one query invocation.
+    ; Exactly one query invocation, wrapped in memory-only diagnostics.
+    mov     g_ask_rsp_before, rsp
+    mov     g_ask_rbx_before, rbx
+    mov     g_ask_rsi_before, rsi
+    mov     g_ask_r13_before, r13
+    mov     g_ask_stage, 1
+
     call    Genesis_Query
+
+    mov     g_ask_result, eax
+    mov     g_ask_rsp_after, rsp
+    mov     g_ask_rbx_after, rbx
+    mov     g_ask_rsi_after, rsi
+    mov     g_ask_r13_after, r13
+    mov     g_ask_stage, 2
 
     mov     r12d, eax
 

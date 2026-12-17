@@ -1,0 +1,8 @@
+cat is animal
+dog is animal
+cat likes fish
+dog likes bone
+cat color black
+dog color brown
+cat size small
+dog size large

@@ -1,0 +1,12 @@
+{
+  "schema": "rawrxd.reap.entropy_decoding.v1",
+  "package": "F:\\rawrxd\\_accept_tmp\\tinyllama_minimum_20261211.reapsc",
+  "gate": "B1_G03_entropy_decoding",
+  "pass": true,
+  "record_count": 574,
+  "entropy_record_count": 374,
+  "decoded_count": 374,
+  "failed_count": 0,
+  "total_decoded_bytes": 301838336,
+  "all_entropy_records_decoded": true
+}

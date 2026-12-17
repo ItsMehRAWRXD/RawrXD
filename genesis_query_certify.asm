@@ -152,7 +152,7 @@ GenesisConceptLookup ENDP
 ; Tokenizes the wide-char query, performs lookup-only concept resolution,
 ; bounded BFS (max 2 hops) over the CSR graph, ranks reached concepts by
 ; weight, and writes grounded response with provenance to stdout.
-; Stack: 2 pushes (16B) + sub rsp, 0x1A8 -> RSP ≡ 0 mod 16 before CALL
+; Stack: 6 pushes (48B) + sub rsp, 1B8h -> RSP ≡ 0 mod 16 before every CALL
 ; ------------------------------------------------------------------------------
 PUBLIC Genesis_Query
 Genesis_Query PROC FRAME
@@ -168,8 +168,8 @@ Genesis_Query PROC FRAME
     .PUSHREG r13
     push    r14
     .PUSHREG r14
-    sub     rsp, 01B0h
-    .ALLOCSTACK 01B0h
+    sub     rsp, 1B8h
+    .ALLOCSTACK 1B8h
     .ENDPROLOG
 
     ; Stack layout (rsp-relative):
@@ -608,7 +608,7 @@ q_unknown_subject:
     jmp     q_done
 
 q_done:
-    add     rsp, 01B0h
+    add     rsp, 1B8h
     pop     r14
     pop     r13
     pop     r12

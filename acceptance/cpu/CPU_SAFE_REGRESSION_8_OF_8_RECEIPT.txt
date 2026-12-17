@@ -1,0 +1,13 @@
+NAME=CPU_SAFE_MANDATORY_REGRESSION
+SOURCE_COMMIT=594d6e790b617ac7b04ab289ad1e50977caa2726
+BUILD_DIR=F:\\rawrxd\\build-ep18-clean
+CONFIGURATION=Release
+TEST_COUNT=8
+PASS_COUNT=8
+FAIL_COUNT=0
+ELAPSED_SECONDS=0.28
+TESTS=reap_streaming_budget_regression,reap_writer_budget_regression,rawr-reap-scalar-q4-layout-test,rawr-reap-scalar-rmsnorm-test,rawr-reap-scalar-softmax-test,rawr-reap-scalar-silu-test,rawr-reap-scalar-attention-test,rawr-reap-scalar-fp16-test
+GPU_WORKLOADS=NONE
+CPU_CAMPAIGN_INTERRUPTED=false
+SCRATCH_LIMIT_BYTES=268435456
+RECEIPT_STATUS=PASS

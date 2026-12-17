@@ -1,0 +1,7 @@
+F:\rawrxd\genesis.exe --learn min(5,3)=3 --save F:\rawrxd\genesis_trained.ramf
+echo.
+F:\rawrxd\genesis.exe --load F:\rawrxd\genesis_revise.ramf --ask "min(5,3)?"
+echo.
+F:\rawrxd\genesis.exe --load F:\rawrxd\genesis_revise.ramf --ask "max(2,9)?"
+echo.
+F:\rawrxd\genesis.exe --load F:\rawrxd\genesis_revise.ramf --ask "What is a compiler?"

@@ -1,0 +1,5 @@
+hello
+help
+check
+stats
+exit

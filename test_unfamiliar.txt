@@ -1,0 +1,11 @@
+
+The quantum compiler resolves lexical scopes before emission.
+Scope resolution depends on symbol table integrity.
+Symbol table integrity prevents name collisions.
+Name collisions cause incorrect code generation.
+Incorrect code generation triggers runtime failure.
+Garbage collection reclaims unreachable memory blocks.
+Memory blocks are tracked by reference counts.
+Reference counts must reach zero before reclamation.
+Garbage collection runs during allocation pressure.
+Allocation pressure triggers collection cycles.

@@ -1,0 +1,23 @@
+{
+  "schema": "rawrxd.reap.package_inventory.v1",
+  "scan_dir": "F:\rawrxd\evidence",
+  "gate": "B1_G01_package_inventory_reconciliation",
+  "pass": false,
+  "summary": {
+    "reapsc_packages": 0,
+    "manifest_packages": 1,
+    "paired_packages": 0,
+    "orphaned_packages": 0,
+    "orphaned_manifests": 1,
+    "total_package_bytes": 0,
+    "total_manifest_bytes": 1770688
+  },
+  "packages": [
+  ],
+  "orphaned_packages": [
+  ],
+  "orphaned_manifests": [
+    "F:\rawrxd\evidence\REAP_MODEL_PRODUCTION\batch_076_082\tinyllama.reap.json"
+  ],
+  "pmi": "0"
+}

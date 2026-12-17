@@ -1,0 +1,7 @@
+ask color Object ?a
+ask classification Scene1 ?a
+ask grandparent Alice Carol
+ask grandparent George Isaac
+stats
+check
+exit

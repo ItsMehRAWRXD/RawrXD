@@ -1,17 +1,31 @@
 {
-  "schema": "rawrxd.reap.bounded_memory_consumption.v1",
-  "package": "F:\\rawrxd\\_accept_tmp\\tinyllama_minimum_20261211.reapsc",
+  "schema": "rawrxd.reap.bounded_memory.v1",
   "gate": "B1_G10_bounded_memory_consumption",
+  "package": "F:\rawrxd\_accept_tmp\tinyllama_minimum_20261211.reapsc",
+  "package_open": true,
   "pass": true,
-  "package_size_bytes": 441179994,
-  "peak_working_set_before": 4763648,
-  "peak_working_set_after": 9043968,
-  "peak_delta_bytes": 4280320,
-  "budget_bytes": 493608794,
-  "within_budget": true,
-  "record_count": 574,
-  "entropy_record_count": 374,
-  "decoded_count": 374,
-  "failed_count": 0,
-  "total_bytes_decoded": 301838336
+  "summary": {
+    "record_count": 574,
+    "logical_extent": 454608256,
+    "entropy_record_count": 374,
+    "entropy_decoded": 374,
+    "entropy_failed": 0,
+    "total_decoded_bytes": 301838336,
+    "scratch_budget_mib": 32,
+    "aggregate_budget_mib": 256,
+    "peak_scratch_bytes": 0,
+    "active_scratch_bytes": 0,
+    "active_decoded_block_bytes": 0,
+    "active_transient_bytes": 0,
+    "peak_host_reservation_bytes": 0,
+    "scratch_rejections": 0,
+    "last_reject_used_bytes": 0,
+    "last_reject_request_bytes": 0
+  },
+  "validation": {
+    "scratch_within_budget": true,
+    "host_within_aggregate_budget": true,
+    "all_entropy_decoded": true,
+    "no_unbounded_growth": true
+  }
 }

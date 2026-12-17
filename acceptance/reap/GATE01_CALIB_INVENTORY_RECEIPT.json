@@ -1,0 +1,26 @@
+{
+  "schema": "rawrxd.reap.package_inventory.v1",
+  "scan_dir": "F:\rawrxd\_calib_out",
+  "gate": "B1_G01_package_inventory_reconciliation",
+  "pass": false,
+  "summary": {
+    "reapsc_packages": 0,
+    "manifest_packages": 4,
+    "paired_packages": 0,
+    "orphaned_packages": 0,
+    "orphaned_manifests": 4,
+    "total_package_bytes": 0,
+    "total_manifest_bytes": 662370
+  },
+  "packages": [
+  ],
+  "orphaned_packages": [
+  ],
+  "orphaned_manifests": [
+    "F:\rawrxd\_calib_out\gptoss-reference-only-v2.reap.json",
+    "F:\rawrxd\_calib_out\gptoss-reference-only-v3.reap.json",
+    "F:\rawrxd\_calib_out\gptoss-reference-only-v4.reap.json",
+    "F:\rawrxd\_calib_out\gptoss-reference-only.reap.json"
+  ],
+  "pmi": "0"
+}

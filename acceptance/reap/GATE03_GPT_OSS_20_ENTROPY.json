@@ -1,0 +1,7 @@
+{
+  "schema": "rawrxd.reap.entropy_decoding.v1",
+  "package": "F:\\rawrxd\\_accept_tmp\\gptoss20-retainall-20261212\\gptoss20.reapsc",
+  "gate": "B1_G03_entropy_decoding",
+  "pass": false,
+  "open_error": "REAPSELF record directory invalid"
+}

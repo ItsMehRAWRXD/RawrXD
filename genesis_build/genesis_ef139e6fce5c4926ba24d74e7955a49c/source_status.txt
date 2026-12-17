@@ -1,0 +1,61 @@
+ M build_ramf.ps1
+ M genesis_core.asm
+ M ramf_proto.asm
+ M ramf_proto.exp
+ M ramf_test.c
+ M src/reap/reap_entropy_decode.cpp
+ M src/reap/reap_package_inventory.cpp
+ M src/reap/reap_tensor_metadata_validate.cpp
+?? _accept_tmp/gpt_oss_latest_20261212.reap.json
+?? _accept_tmp/gptoss20-retainall-20261212/
+?? _accept_tmp/tinyllama_gguf_runtime_1token_20261212.json
+?? _closure_wave_build_20261212/
+?? acceptance/cpu/BATCH_A_1024_TERMINAL_RECEIPT_20261212.txt
+?? acceptance/cpu/BATCH_A_BINARY_PROVENANCE_20261212.json
+?? acceptance/cpu/CPU_512_TOKEN_VALIDATED_RECEIPT.txt
+?? acceptance/cpu/CPU_SAFE_REGRESSION_8_OF_8_RECEIPT.txt
+?? acceptance/ep18/
+?? acceptance/reap/BATCH_1_G01_PACKAGE_INVENTORY_RECEIPT.json
+?? acceptance/reap/BATCH_1_G02_GPT_OSS_20_METADATA.json
+?? acceptance/reap/BATCH_1_G02_TINYLLAMA_METADATA.json
+?? acceptance/reap/BATCH_1_G02_TINYLLAMA_MINIMUM_METADATA.json
+?? acceptance/reap/BATCH_1_G03_GPT_OSS_20_ENTROPY.json
+?? acceptance/reap/BATCH_1_G03_TINYLLAMA_ENTROPY.json
+?? acceptance/reap/BATCH_1_G03_TINYLLAMA_MINIMUM_ENTROPY.json
+?? acceptance/reap/GATE01_CALIB_INVENTORY_RECEIPT.json
+?? acceptance/reap/GATE01_EVIDENCE_INVENTORY_RECEIPT.json
+?? acceptance/reap/GATE01_PACKAGE_INVENTORY_RECEIPT.json
+?? acceptance/reap/GATE02_GPT_OSS_20_METADATA.json
+?? acceptance/reap/GATE02_TENSOR_METADATA_RECEIPT.json
+?? acceptance/reap/GATE02_TINYLLAMA_METADATA.json
+?? acceptance/reap/GATE02_TINYLLAMA_MINIMUM_METADATA.json
+?? acceptance/reap/GATE03_GPT_OSS_20_ENTROPY.json
+?? acceptance/reap/GATE03_TINYLLAMA_ENTROPY.json
+?? acceptance/reap/GATE03_TINYLLAMA_MINIMUM_ENTROPY.json
+?? bin/genesis/cert_diag_20261211/
+?? bin/genesis/sha_restore_20261211/populated_milestone.ramf
+?? build_genesis_frontier.ps1
+?? compare_tensor.ps1
+?? genesis_build/
+?? genesis_cognition.asm
+?? genesis_frontier.asm
+?? genesis_frontier_b01.asm
+?? genesis_frontier_b01_test.asm
+?? genesis_frontier_b02.asm
+?? genesis_frontier_b02_test.asm
+?? genesis_frontier_b03.asm
+?? genesis_frontier_b03_test.asm
+?? genesis_frontier_b04.asm
+?? genesis_frontier_b04_test.asm
+?? parse_gguf_layout.ps1
+?? ramf_build/accept_3281b4770a4f403cafb1b7092f41f6a5/
+?? ramf_build/accept_6a440d7e703949198da6f1d70d1bfc20/
+?? ramf_build/accept_b632467824a5468594f38d87a9ee65e5/
+?? ramf_build/ramf_proto.map
+?? ramf_getapi_isolated.c
+?? ramf_test.i
+?? read_gguf_header.ps1
+?? reap_recovery_full.bundle
+?? src/deep2/Deep2Engine.cpp.dirty_backup
+?? src/reap/ReapMemoryBudget.hpp.dirty_backup
+?? test_minimal.c

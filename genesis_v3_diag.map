@@ -1,0 +1,361 @@
+ genesis_v3_diag
+
+ Timestamp is 6b21fc0f (Tue Dec 15 21:48:47 2026)
+
+ Preferred load address is 0000000140000000
+
+ Start         Length     Name                   Class
+ 0001:00000000 0000822aH .text$mn                CODE
+ 0002:00000000 00001080H .rdata                  DATA
+ 0002:00001080 00000168H .rdata$zzzdbg           DATA
+ 0002:000011e8 00000221H .xdata                  DATA
+ 0002:00001409 00000000H .edata                  DATA
+ 0003:00000000 00000350H .data                   DATA
+ 0003:00000350 003e8238H .bss                    DATA
+ 0004:00000000 00000150H .pdata                  DATA
+ 0005:00000000 00000088H .idata$5                DATA
+ 0005:00000088 00000014H .idata$2                DATA
+ 0005:0000009c 00000014H .idata$3                DATA
+ 0005:000000b0 00000088H .idata$4                DATA
+ 0005:00000138 0000015cH .idata$6                DATA
+
+  Address         Publics by Value              Rva+Base               Lib:Object
+
+ 0000:00000000       __AbsoluteZero             0000000000000000     <absolute>
+ 0000:00000000       ___safe_se_handler_count   0000000000000000     <absolute>
+ 0000:00000000       ___safe_se_handler_table   0000000000000000     <absolute>
+ 0000:00000000       __arm64x_extra_rfe_table   0000000000000000     <absolute>
+ 0000:00000000       __arm64x_extra_rfe_table_size 0000000000000000     <absolute>
+ 0000:00000000       __arm64x_native_entrypoint 0000000000000000     <absolute>
+ 0000:00000000       __arm64x_redirection_metadata 0000000000000000     <absolute>
+ 0000:00000000       __arm64x_redirection_metadata_count 0000000000000000     <absolute>
+ 0000:00000000       __dynamic_value_reloc_table 0000000000000000     <absolute>
+ 0000:00000000       __enclave_config           0000000000000000     <absolute>
+ 0000:00000000       __guard_check_icall_a64n_fptr 0000000000000000     <absolute>
+ 0000:00000000       __guard_eh_cont_count      0000000000000000     <absolute>
+ 0000:00000000       __guard_eh_cont_table      0000000000000000     <absolute>
+ 0000:00000000       __guard_fids_count         0000000000000000     <absolute>
+ 0000:00000000       __guard_fids_table         0000000000000000     <absolute>
+ 0000:00000000       __guard_flags              0000000000000000     <absolute>
+ 0000:00000000       __guard_iat_count          0000000000000000     <absolute>
+ 0000:00000000       __guard_iat_table          0000000000000000     <absolute>
+ 0000:00000000       __guard_longjmp_count      0000000000000000     <absolute>
+ 0000:00000000       __guard_longjmp_table      0000000000000000     <absolute>
+ 0000:00000000       __hybrid_auxiliary_delayload_iat 0000000000000000     <absolute>
+ 0000:00000000       __hybrid_auxiliary_delayload_iat_copy 0000000000000000     <absolute>
+ 0000:00000000       __hybrid_auxiliary_iat     0000000000000000     <absolute>
+ 0000:00000000       __hybrid_auxiliary_iat_copy 0000000000000000     <absolute>
+ 0000:00000000       __hybrid_code_map          0000000000000000     <absolute>
+ 0000:00000000       __hybrid_code_map_count    0000000000000000     <absolute>
+ 0000:00000000       __hybrid_image_info_bitfield 0000000000000000     <absolute>
+ 0000:00000000       __volatile_metadata        0000000000000000     <absolute>
+ 0000:00000000       __x64_code_ranges_to_entry_points 0000000000000000     <absolute>
+ 0000:00000000       __x64_code_ranges_to_entry_points_count 0000000000000000     <absolute>
+ 0001:00000470       PrintA                     0000000140001470 f   genesis_v3_diag.obj
+ 0001:000004bf       start                      00000001400014bf f   genesis_v3_diag.obj
+ 0001:00000810       gn_resetopt                0000000140001810 f   genesis_adaptive.obj
+ 0001:00000843       gn_init                    0000000140001843 f   genesis_adaptive.obj
+ 0001:00000902       gn_softmax                 0000000140001902 f   genesis_adaptive.obj
+ 0001:0000098c       gn_forward                 000000014000198c f   genesis_adaptive.obj
+ 0001:00000ae7       gn_measure                 0000000140001ae7 f   genesis_adaptive.obj
+ 0001:00000bd5       gn_backward                0000000140001bd5 f   genesis_adaptive.obj
+ 0001:00000ddd       gn_adam                    0000000140001ddd f   genesis_adaptive.obj
+ 0001:00000f48       gn_train                   0000000140001f48 f   genesis_adaptive.obj
+ 0001:00000fc8       gn_eval                    0000000140001fc8 f   genesis_adaptive.obj
+ 0001:0000101b       gn_predict                 000000014000201b f   genesis_adaptive.obj
+ 0001:000010e4       gn_sample                  00000001400020e4 f   genesis_adaptive.obj
+ 0001:0000114c       gn_similarity              000000014000214c f   genesis_adaptive.obj
+ 0001:0000119d       gn_model_bytes             000000014000219d f   genesis_adaptive.obj
+ 0001:000011a3       gn_export                  00000001400021a3 f   genesis_adaptive.obj
+ 0001:000011d8       gn_import                  00000001400021d8 f   genesis_adaptive.obj
+ 0001:00001244       gn_tx_begin                0000000140002244 f   genesis_adaptive.obj
+ 0001:000012c7       gn_tx_finite               00000001400022c7 f   genesis_adaptive.obj
+ 0001:000012ea       gn_tx_finish               00000001400022ea f   genesis_adaptive.obj
+ 0001:000013f7       gn_state_export            00000001400023f7 f   genesis_adaptive.obj
+ 0001:0000149e       gn_state_import            000000014000249e f   genesis_adaptive.obj
+ 0001:00001565       gn_state_validate          0000000140002565 f   genesis_adaptive.obj
+ 0001:000015e0       gn_crc64_bytes             00000001400025e0 f   genesis_adaptive.obj
+ 0001:0000161e       gn_state_crc               000000014000261e f   genesis_adaptive.obj
+ 0001:00001625       gnct_step                  0000000140002625 f   genesis_adaptive.obj
+ 0001:00001662       gnct_equal                 0000000140002662 f   genesis_adaptive.obj
+ 0001:0000167b       gn_state_selftest          000000014000267b f   genesis_adaptive.obj
+ 0001:000019dc       gn_crc64_selftest          00000001400029dc f   genesis_adaptive.obj
+ 0001:00001e90       gl_diag_write              0000000140002e90 f   genesis_semantics.obj
+ 0001:00001f64       gl_bytes                   0000000140002f64 f   genesis_semantics.obj
+ 0001:00001f6a       gl_init                    0000000140002f6a f   genesis_semantics.obj
+ 0001:00001fa1       gl_validate                0000000140002fa1 f   genesis_semantics.obj
+ 0001:00002001       gl_ruleok                  0000000140003001 f   genesis_semantics.obj
+ 0001:00002062       gl_samepattern             0000000140003062 f   genesis_semantics.obj
+ 0001:00002095       gl_teach                   0000000140003095 f   genesis_semantics.obj
+ 0001:0000230c       gl_match                   000000014000330c f   genesis_semantics.obj
+ 0001:000023d3       gl_parse                   00000001400033d3 f   genesis_semantics.obj
+ 0001:00002571       gl_selftest                0000000140003571 f   genesis_semantics.obj
+ 0001:00002b20       gh_bytes                   0000000140003b20 f   genesis_truth.obj
+ 0001:00002b26       gh_init                    0000000140003b26 f   genesis_truth.obj
+ 0001:00002b5e       gh_ruleok                  0000000140003b5e f   genesis_truth.obj
+ 0001:00002bcb       gh_find                    0000000140003bcb f   genesis_truth.obj
+ 0001:00002c17       gh_validate                0000000140003c17 f   genesis_truth.obj
+ 0001:00002cc5       gh_put                     0000000140003cc5 f   genesis_truth.obj
+ 0001:00002d7c       gh_remove                  0000000140003d7c f   genesis_truth.obj
+ 0001:00002dee       gh_recheck                 0000000140003dee f   genesis_truth.obj
+ 0001:0000304c       gh_selftest                000000014000404c f   genesis_truth.obj
+ 0001:000032f0       gq_bytes                   00000001400042f0 f   genesis_inquiry.obj
+ 0001:000032f6       gq_init                    00000001400042f6 f   genesis_inquiry.obj
+ 0001:00003390       gq_validate                0000000140004390 f   genesis_inquiry.obj
+ 0001:0000349f       gq_choose                  000000014000449f f   genesis_inquiry.obj
+ 0001:00003629       gq_observe                 0000000140004629 f   genesis_inquiry.obj
+ 0001:000036a8       gq_consensus               00000001400046a8 f   genesis_inquiry.obj
+ 0001:00003718       gq_arith_fill              0000000140004718 f   genesis_inquiry.obj
+ 0001:00003825       gq_arith_verify            0000000140004825 f   genesis_inquiry.obj
+ 0001:000038e7       gq_selftest                00000001400048e7 f   genesis_inquiry.obj
+ 0001:00003be0       gp_selftest                0000000140004be0 f   genesis_state.obj
+ 0001:00003e20       gp_v3_preflight            0000000140004e20 f   genesis_state_bridge.obj
+ 0001:00003f10       gf_truth_selftest          0000000140004f10 f   genesis_finish.obj
+ 0001:00004061       gf_media_selftest          0000000140005061 f   genesis_finish.obj
+ 0001:000041d5       gf_route_selftest          00000001400051d5 f   genesis_finish.obj
+ 0001:00004296       gf_persist_selftest        0000000140005296 f   genesis_finish.obj
+ 0001:00004500       ga_skill_bytes             0000000140005500 f   genesis_abstraction.obj
+ 0001:00004506       ga_example_bytes           0000000140005506 f   genesis_abstraction.obj
+ 0001:0000450c       ga_equal                   000000014000550c f   genesis_abstraction.obj
+ 0001:00004529       ga_validate                0000000140005529 f   genesis_abstraction.obj
+ 0001:0000457e       ga_build                   000000014000557e f   genesis_abstraction.obj
+ 0001:00004602       ga_fitpair                 0000000140005602 f   genesis_abstraction.obj
+ 0001:0000465d       ga_apply                   000000014000565d f   genesis_abstraction.obj
+ 0001:000046db       ga_checkpairs              00000001400056db f   genesis_abstraction.obj
+ 0001:00004731       ga_fit                     0000000140005731 f   genesis_abstraction.obj
+ 0001:00004934       ga_compose                 0000000140005934 f   genesis_abstraction.obj
+ 0001:00004a1b       ga_testgrid                0000000140005a1b f   genesis_abstraction.obj
+ 0001:00004a58       ga_reference               0000000140005a58 f   genesis_abstraction.obj
+ 0001:00004a88       ga_selftest                0000000140005a88 f   genesis_abstraction.obj
+ 0001:00004e60       gn_causal                  0000000140005e60 f   genesis_causal.obj
+ 0001:000050d0       sf_binary                  00000001400060d0 f   genesis_intelligence.obj
+ 0001:0000511f       sf_consider                000000014000611f f   genesis_intelligence.obj
+ 0001:00005259       sf_emit                    0000000140006259 f   genesis_intelligence.obj
+ 0001:000052b0       gs_eval                    00000001400062b0 f   genesis_intelligence.obj
+ 0001:0000538a       gs_fit                     000000014000638a f   genesis_intelligence.obj
+ 0001:00005691       gw_reset                   0000000140006691 f   genesis_intelligence.obj
+ 0001:000056b8       gw_observe                 00000001400066b8 f   genesis_intelligence.obj
+ 0001:000056fa       gw_plan                    00000001400066fa f   genesis_intelligence.obj
+ 0001:00005896       gw_model_bytes             0000000140006896 f   genesis_intelligence.obj
+ 0001:0000589c       gw_export                  000000014000689c f   genesis_intelligence.obj
+ 0001:000058c8       gw_import                  00000001400068c8 f   genesis_intelligence.obj
+ 0001:00005972       sc_world                   0000000140006972 f   genesis_intelligence.obj
+ 0001:000059bd       gc_counterfactual          00000001400069bd f   genesis_intelligence.obj
+ 0001:00005b72       genesis_intelligence_selftest 0000000140006b72 f   genesis_intelligence.obj
+ 0001:00006090       gu_checkset                0000000140007090 f   genesis_unified.obj
+ 0001:000060b6       gu_equal                   00000001400070b6 f   genesis_unified.obj
+ 0001:000060e0       gu_disjoint                00000001400070e0 f   genesis_unified.obj
+ 0001:00006145       gu_measure                 0000000140007145 f   genesis_unified.obj
+ 0001:000061d6       gu_trainone                00000001400071d6 f   genesis_unified.obj
+ 0001:00006201       gu_learn                   0000000140007201 f   genesis_unified.obj
+ 0001:00006542       gm_model_bytes             0000000140007542 f   genesis_unified.obj
+ 0001:00006548       gm_init                    0000000140007548 f   genesis_unified.obj
+ 0001:0000658c       gm_vecok                   000000014000758c f   genesis_unified.obj
+ 0001:000065b2       gm_modelok                 00000001400075b2 f   genesis_unified.obj
+ 0001:000065e1       gm_dot                     00000001400075e1 f   genesis_unified.obj
+ 0001:00006606       gm_predict                 0000000140007606 f   genesis_unified.obj
+ 0001:0000660b       gm_render                  000000014000760b f   genesis_unified.obj
+ 0001:00006613       gm_forward                 0000000140007613 f   genesis_unified.obj
+ 0001:000066c3       gm_train                   00000001400076c3 f   genesis_unified.obj
+ 0001:000066e0       gm_loss                    00000001400076e0 f   genesis_unified.obj
+ 0001:000066e5       gm_update                  00000001400076e5 f   genesis_unified.obj
+ 0001:00006854       gu_routes_reset            0000000140007854 f   genesis_unified.obj
+ 0001:00006879       gu_feedback                0000000140007879 f   genesis_unified.obj
+ 0001:000068b9       gu_wilson                  00000001400078b9 f   genesis_unified.obj
+ 0001:00006932       gu_choose                  0000000140007932 f   genesis_unified.obj
+ 0001:00006c60       genesis_solve              0000000140007c60 f   genesis_cognitive_dispatch.obj
+ 0001:000070c7       ExitProcess                00000001400080c7 f   kernel32:KERNEL32.dll
+ 0001:000070cd       GetStdHandle               00000001400080cd f   kernel32:KERNEL32.dll
+ 0001:000070d3       WriteFile                  00000001400080d3 f   kernel32:KERNEL32.dll
+ 0001:000070d9       CreateFileA                00000001400080d9 f   kernel32:KERNEL32.dll
+ 0001:000070df       CloseHandle                00000001400080df f   kernel32:KERNEL32.dll
+ 0003:00000200       gl_debug_stage             000000014000c200     genesis_semantics.obj
+ 0003:00000204       gl_debug_count             000000014000c204     genesis_semantics.obj
+ 0003:00000208       gl_debug_src               000000014000c208     genesis_semantics.obj
+ 0003:00000210       gl_debug_dst               000000014000c210     genesis_semantics.obj
+ 0005:00000000       __imp_GetStdHandle         00000001403f6000     kernel32:KERNEL32.dll
+ 0005:00000008       __imp_WriteFile            00000001403f6008     kernel32:KERNEL32.dll
+ 0005:00000010       __imp_CreateFileA          00000001403f6010     kernel32:KERNEL32.dll
+ 0005:00000018       __imp_CloseHandle          00000001403f6018     kernel32:KERNEL32.dll
+ 0005:00000020       __imp_ExitProcess          00000001403f6020     kernel32:KERNEL32.dll
+ 0005:00000028       \177KERNEL32_NULL_THUNK_DATA 00000001403f6028     kernel32:KERNEL32.dll
+ 0005:00000088       __IMPORT_DESCRIPTOR_KERNEL32 00000001403f6088     kernel32:KERNEL32.dll
+ 0005:0000009c       __NULL_IMPORT_DESCRIPTOR   00000001403f609c     kernel32:KERNEL32.dll
+
+ entry point at        0001:00000069
+
+ Static symbols
+
+ 0000:ffc08000       .debug$S                   0000000140000000     kernel32:KERNEL32.dll
+ 0000:ffc08000       .debug$S                   0000000140000000     kernel32:KERNEL32.dll
+ 0000:ffc08000       .debug$S                   0000000140000000     kernel32:KERNEL32.dll
+ 0000:ffc08000       .debug$S                   0000000140000000     kernel32:KERNEL32.dll
+ 0000:ffc08000       .debug$S                   0000000140000000     kernel32:KERNEL32.dll
+ 0002:00000000       gn_abs                     000000014000a000     genesis_adaptive.obj
+ 0002:00000010       gn_zero                    000000014000a010     genesis_adaptive.obj
+ 0002:00000014       gn_one                     000000014000a014     genesis_adaptive.obj
+ 0002:0000001c       gn_half                    000000014000a01c     genesis_adaptive.obj
+ 0002:00000020       gn_initamp                 000000014000a020     genesis_adaptive.obj
+ 0002:00000024       gn_initoff                 000000014000a024     genesis_adaptive.obj
+ 0002:00000028       gn_inv24                   000000014000a028     genesis_adaptive.obj
+ 0002:0000002c       gn_b1                      000000014000a02c     genesis_adaptive.obj
+ 0002:00000030       gn_b2                      000000014000a030     genesis_adaptive.obj
+ 0002:00000034       gn_mb1                     000000014000a034     genesis_adaptive.obj
+ 0002:00000038       gn_mb2                     000000014000a038     genesis_adaptive.obj
+ 0002:0000003c       gn_epsilon                 000000014000a03c     genesis_adaptive.obj
+ 0002:00000040       gn_clip                    000000014000a040     genesis_adaptive.obj
+ 0002:00000044       gn_maxlr                   000000014000a044     genesis_adaptive.obj
+ 0002:00000048       gn_minlogit                000000014000a048     genesis_adaptive.obj
+ 0002:0000004c       gn_error                   000000014000a04c     genesis_adaptive.obj
+ 0002:00000050       gnct_text                  000000014000a050     genesis_adaptive.obj
+ 0002:00000062       gnct_lr                    000000014000a062     genesis_adaptive.obj
+ 0002:00000066       gn_crc_test_vector         000000014000a066     genesis_adaptive.obj
+ 0002:00000090       gld_filename               000000014000a090     genesis_semantics.obj
+ 0002:0000009c       gld_hex                    000000014000a09c     genesis_semantics.obj
+ 0002:000000c0       ghs_hyp_desc               000000014000a0c0     genesis_truth.obj
+ 0002:000000e0       gps_text                   000000014000a0e0     genesis_state.obj
+ 0002:000000f2       gps_lr                     000000014000a0f2     genesis_state.obj
+ 0002:00000100       gft_hyp_desc               000000014000a100     genesis_finish.obj
+ 0002:00000118       gfm_teach_record           000000014000a118     genesis_finish.obj
+ 0002:00000138       gfm_teach_record2          000000014000a138     genesis_finish.obj
+ 0002:00000158       gfm_parse_request          000000014000a158     genesis_finish.obj
+ 0002:00000178       gfm_parse_request2         000000014000a178     genesis_finish.obj
+ 0002:00000198       gfm_parse_request3         000000014000a198     genesis_finish.obj
+ 0002:000001b8       gfr_text                   000000014000a1b8     genesis_finish.obj
+ 0002:000001ca       gfr_lr                     000000014000a1ca     genesis_finish.obj
+ 0002:000001ce       gfp_text                   000000014000a1ce     genesis_finish.obj
+ 0002:000001e3       gfp_lr                     000000014000a1e3     genesis_finish.obj
+ 0002:00000220       gc_zero                    000000014000a220     genesis_causal.obj
+ 0002:00000224       gc_one                     000000014000a224     genesis_causal.obj
+ 0002:00000228       gc_error                   000000014000a228     genesis_causal.obj
+ 0002:0000022c       gc_oned                    000000014000a22c     genesis_causal.obj
+ 0002:00000240       gx_one                     000000014000a240     genesis_intelligence.obj
+ 0002:00000248       gx_zero                    000000014000a248     genesis_intelligence.obj
+ 0002:00000250       gx_prior                   000000014000a250     genesis_intelligence.obj
+ 0002:00000258       gx_error                   000000014000a258     genesis_intelligence.obj
+ 0002:00000260       gx_fzero                   000000014000a260     genesis_intelligence.obj
+ 0002:00000264       gx_fone                    000000014000a264     genesis_intelligence.obj
+ 0002:00000268       gx_tolerance               000000014000a268     genesis_intelligence.obj
+ 0002:00000270       gx_absmask                 000000014000a270     genesis_intelligence.obj
+ 0002:00000280       gt_examples                000000014000a280     genesis_intelligence.obj
+ 0002:00000408       gt_causal                  000000014000a408     genesis_intelligence.obj
+ 0002:00000c64       gt_expectedcf              000000014000ac64     genesis_intelligence.obj
+ 0002:00000e80       gu_zero                    000000014000ae80     genesis_unified.obj
+ 0002:00000e84       gu_maxlr                   000000014000ae84     genesis_unified.obj
+ 0002:00000e88       gu_maxloss                 000000014000ae88     genesis_unified.obj
+ 0002:00000e8c       gu_error                   000000014000ae8c     genesis_unified.obj
+ 0002:00000e90       gm_zero                    000000014000ae90     genesis_unified.obj
+ 0002:00000e94       gm_one                     000000014000ae94     genesis_unified.obj
+ 0002:00000e98       gm_half                    000000014000ae98     genesis_unified.obj
+ 0002:00000e9c       gm_255                     000000014000ae9c     genesis_unified.obj
+ 0002:00000ea0       gm_maxweight               000000014000aea0     genesis_unified.obj
+ 0002:00000ea4       gm_minweight               000000014000aea4     genesis_unified.obj
+ 0002:00000ea8       gu_dzero                   000000014000aea8     genesis_unified.obj
+ 0002:00000eb0       gu_done                    000000014000aeb0     genesis_unified.obj
+ 0002:00000eb8       gu_half                    000000014000aeb8     genesis_unified.obj
+ 0002:00000ec0       gu_quarter                 000000014000aec0     genesis_unified.obj
+ 0002:00000ec8       gu_z                       000000014000aec8     genesis_unified.obj
+ 0002:00000ed0       gu_z2                      000000014000aed0     genesis_unified.obj
+ 0002:00000ed8       gu_minscore                000000014000aed8     genesis_unified.obj
+ 0002:00000f00       gd_zero32                  000000014000af00     genesis_cognitive_dispatch.obj
+ 0002:00000f04       gd_one32                   000000014000af04     genesis_cognitive_dispatch.obj
+ 0002:00000f08       gd_sumlow                  000000014000af08     genesis_cognitive_dispatch.obj
+ 0002:00000f0c       gd_sumhigh                 000000014000af0c     genesis_cognitive_dispatch.obj
+ 0002:00000f10       gd_zero64                  000000014000af10     genesis_cognitive_dispatch.obj
+ 0002:00000f18       gd_one64                   000000014000af18     genesis_cognitive_dispatch.obj
+ 0002:000011e8       $xdatasym                  000000014000b1e8     genesis_v3_diag.obj
+ 0002:00001200       $xdatasym                  000000014000b200     genesis_semantics.obj
+ 0003:00000048       hStdOut                    000000014000c048     genesis_v3_diag.obj
+ 0003:00000050       msg_ga                     000000014000c050     genesis_v3_diag.obj
+ 0003:00000061       msg_gs                     000000014000c061     genesis_v3_diag.obj
+ 0003:00000072       msg_gn                     000000014000c072     genesis_v3_diag.obj
+ 0003:0000008a       msg_crc                    000000014000c08a     genesis_v3_diag.obj
+ 0003:0000009e       msg_gl                     000000014000c09e     genesis_v3_diag.obj
+ 0003:000000b9       msg_gh                     000000014000c0b9     genesis_v3_diag.obj
+ 0003:000000d0       msg_gp                     000000014000c0d0     genesis_v3_diag.obj
+ 0003:000000e7       msg_gq                     000000014000c0e7     genesis_v3_diag.obj
+ 0003:00000100       msg_gf_t                   000000014000c100     genesis_v3_diag.obj
+ 0003:00000117       msg_gf_m                   000000014000c117     genesis_v3_diag.obj
+ 0003:0000012e       msg_gf_r                   000000014000c12e     genesis_v3_diag.obj
+ 0003:00000145       msg_gf_p                   000000014000c145     genesis_v3_diag.obj
+ 0003:0000015e       msg_disp                   000000014000c15e     genesis_v3_diag.obj
+ 0003:00000175       msg_done                   000000014000c175     genesis_v3_diag.obj
+ 0003:0000018f       msg_fail                   000000014000c18f     genesis_v3_diag.obj
+ 0003:00000224       hDiagFile                  000000014000c224     genesis_semantics.obj
+ 0003:00000350       gl_model                   000000014000c350     genesis_v3_diag.obj
+ 0003:00001b60       gh_cat                     000000014000db60     genesis_v3_diag.obj
+ 0003:00002170       gh_work                    000000014000e170     genesis_v3_diag.obj
+ 0003:0001a170       gh_report                  0000000140026170     genesis_v3_diag.obj
+ 0003:0001a190       gp_scratch                 0000000140026190     genesis_v3_diag.obj
+ 0003:000b5a40       gq_state                   00000001400c1a40     genesis_v3_diag.obj
+ 0003:000b6c98       gq_report                  00000001400c2c98     genesis_v3_diag.obj
+ 0003:000b6cb8       gf_scratch                 00000001400c2cb8     genesis_v3_diag.obj
+ 0003:00119880       gn_w                       0000000140125880     genesis_adaptive.obj
+ 0003:0012ad00       gn_g                       0000000140136d00     genesis_adaptive.obj
+ 0003:0013c180       gn_m                       0000000140148180     genesis_adaptive.obj
+ 0003:0014d600       gn_u                       0000000140159600     genesis_adaptive.obj
+ 0003:0015ea80       gn_hidden                  000000014016aa80     genesis_adaptive.obj
+ 0003:00160b00       gn_probs                   000000014016cb00     genesis_adaptive.obj
+ 0003:00170b00       gn_dh                      000000014017cb00     genesis_adaptive.obj
+ 0003:00170b80       gn_dz                      000000014017cb80     genesis_adaptive.obj
+ 0003:00170c00       gn_metrics_data            000000014017cc00     genesis_adaptive.obj
+ 0003:00170c10       gn_input                   000000014017cc10     genesis_adaptive.obj
+ 0003:00170c18       gn_steps                   000000014017cc18     genesis_adaptive.obj
+ 0003:00170c1c       gn_ready                   000000014017cc1c     genesis_adaptive.obj
+ 0003:00170c20       gn_lr                      000000014017cc20     genesis_adaptive.obj
+ 0003:00170c24       gn_scale                   000000014017cc24     genesis_adaptive.obj
+ 0003:00170c28       gn_efflr                   000000014017cc28     genesis_adaptive.obj
+ 0003:00170c2c       gn_power1                  000000014017cc2c     genesis_adaptive.obj
+ 0003:00170c30       gn_power2                  000000014017cc30     genesis_adaptive.obj
+ 0003:00170c40       gn_tx_w                    000000014017cc40     genesis_adaptive.obj
+ 0003:001820c0       gn_tx_m                    000000014018e0c0     genesis_adaptive.obj
+ 0003:00193540       gn_tx_u                    000000014019f540     genesis_adaptive.obj
+ 0003:001a49c0       gn_tx_power1               00000001401b09c0     genesis_adaptive.obj
+ 0003:001a49c4       gn_tx_power2               00000001401b09c4     genesis_adaptive.obj
+ 0003:001a49c8       gn_tx_active               00000001401b09c8     genesis_adaptive.obj
+ 0003:001a49d0       gnct_stage                 00000001401b09d0     genesis_adaptive.obj
+ 0003:001a49d4       gnct_result                00000001401b09d4     genesis_adaptive.obj
+ 0003:001a49e0       gnct_a                     00000001401b09e0     genesis_adaptive.obj
+ 0003:001d8770       gnct_b                     00000001401e4770     genesis_adaptive.obj
+ 0003:0020c500       gnct_c                     0000000140218500     genesis_adaptive.obj
+ 0003:00240290       gnct_metrics               000000014024c290     genesis_adaptive.obj
+ 0003:00316a30       gps_metrics                0000000140322a30     genesis_state.obj
+ 0003:0039f540       gfm_parse_result           00000001403ab540     genesis_finish.obj
+ 0003:0039f550       gfr_metrics                00000001403ab550     genesis_finish.obj
+ 0003:0039f560       gfp_metrics                00000001403ab560     genesis_finish.obj
+ 0003:003b4760       ga_testset                 00000001403c0760     genesis_abstraction.obj
+ 0003:003b4f68       ga_testskill               00000001403c0f68     genesis_abstraction.obj
+ 0003:003b51f0       ga_testcompose             00000001403c11f0     genesis_abstraction.obj
+ 0003:003b5478       ga_testinput               00000001403c1478     genesis_abstraction.obj
+ 0003:003b54b8       ga_testref1                00000001403c14b8     genesis_abstraction.obj
+ 0003:003b54f8       ga_testref2                00000001403c14f8     genesis_abstraction.obj
+ 0003:003b5538       ga_testoutput              00000001403c1538     genesis_abstraction.obj
+ 0003:003b5578       ga_testseed                00000001403c1578     genesis_abstraction.obj
+ 0003:003b5850       sf_nodes                   00000001403c1850     genesis_intelligence.obj
+ 0003:003dd850       sf_candidate               00000001403e9850     genesis_intelligence.obj
+ 0003:003dd8a0       sf_program                 00000001403e98a0     genesis_intelligence.obj
+ 0003:003dd8e0       sf_descriptor              00000001403e98e0     genesis_intelligence.obj
+ 0003:003dd8e8       sf_destination             00000001403e98e8     genesis_intelligence.obj
+ 0003:003dd8f0       sf_count                   00000001403e98f0     genesis_intelligence.obj
+ 0003:003dd8f4       sf_budget                  00000001403e98f4     genesis_intelligence.obj
+ 0003:003dd8f8       sf_seed                    00000001403e98f8     genesis_intelligence.obj
+ 0003:003dd8fc       sf_cost                    00000001403e98fc     genesis_intelligence.obj
+ 0003:003dd900       sf_limit                   00000001403e9900     genesis_intelligence.obj
+ 0003:003dd904       sf_i                       00000001403e9904     genesis_intelligence.obj
+ 0003:003dd908       sf_j                       00000001403e9908     genesis_intelligence.obj
+ 0003:003dd90c       sf_opcode                  00000001403e990c     genesis_intelligence.obj
+ 0003:003dd910       sf_testindex               00000001403e9910     genesis_intelligence.obj
+ 0003:003dd914       sf_result                  00000001403e9914     genesis_intelligence.obj
+ 0003:003dd920       gw_counts                  00000001403e9920     genesis_intelligence.obj
+ 0003:003df920       gw_totals                  00000001403eb920     genesis_intelligence.obj
+ 0003:003dfb20       gw_previous                00000001403ebb20     genesis_intelligence.obj
+ 0003:003dfba0       gw_next                    00000001403ebba0     genesis_intelligence.obj
+ 0003:003dfc20       gw_policy                  00000001403ebc20     genesis_intelligence.obj
+ 0003:003dfc60       gt_program                 00000001403ebc60     genesis_intelligence.obj
+ 0003:003dfca0       gt_plan                    00000001403ebca0     genesis_intelligence.obj
+ 0003:003dfd60       gt_result                  00000001403ebd60     genesis_intelligence.obj
+ 0003:003dfd68       gt_iteration               00000001403ebd68     genesis_intelligence.obj
+ 0003:003e84e0       gu_before                  00000001403f44e0     genesis_unified.obj
+ 0003:003e8520       gu_after                   00000001403f4520     genesis_unified.obj
+ 0003:003e8560       gu_metrics                 00000001403f4560     genesis_unified.obj
+ 0005:0000017e       .idata$6                   00000001403f617e     kernel32:KERNEL32.dll

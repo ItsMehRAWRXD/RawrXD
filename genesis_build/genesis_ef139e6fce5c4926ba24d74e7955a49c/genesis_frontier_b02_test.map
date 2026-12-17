@@ -1,0 +1,127 @@
+ genesis_frontier_b02_test
+
+ Timestamp is 6b20a826 (Mon Dec 14 21:38:30 2026)
+
+ Preferred load address is 0000000140000000
+
+ Start         Length     Name                   Class
+ 0001:00000000 0000261bH .text$mn                CODE
+ 0002:00000000 00000010H .idata$5                DATA
+ 0002:00000010 000002c4H .rdata                  DATA
+ 0002:000002d4 00000018H .rdata$voltmd           DATA
+ 0002:000002ec 0000018cH .rdata$zzzdbg           DATA
+ 0002:00000478 00000128H .xdata                  DATA
+ 0002:000005a0 00000000H .edata                  DATA
+ 0002:000005a0 00000014H .idata$2                DATA
+ 0002:000005b4 00000014H .idata$3                DATA
+ 0002:000005c8 00000010H .idata$4                DATA
+ 0002:000005d8 0000001cH .idata$6                DATA
+ 0003:00000000 00000000H .data                   DATA
+ 0003:00000000 0000f0e0H .bss                    DATA
+ 0004:00000000 000000d8H .pdata                  DATA
+
+  Address         Publics by Value              Rva+Base               Lib:Object
+
+ 0000:00000000       __AbsoluteZero             0000000000000000     <absolute>
+ 0000:00000000       ___safe_se_handler_count   0000000000000000     <absolute>
+ 0000:00000000       ___safe_se_handler_table   0000000000000000     <absolute>
+ 0000:00000000       __arm64x_extra_rfe_table   0000000000000000     <absolute>
+ 0000:00000000       __arm64x_extra_rfe_table_size 0000000000000000     <absolute>
+ 0000:00000000       __arm64x_native_entrypoint 0000000000000000     <absolute>
+ 0000:00000000       __arm64x_redirection_metadata 0000000000000000     <absolute>
+ 0000:00000000       __arm64x_redirection_metadata_count 0000000000000000     <absolute>
+ 0000:00000000       __dynamic_value_reloc_table 0000000000000000     <absolute>
+ 0000:00000000       __enclave_config           0000000000000000     <absolute>
+ 0000:00000000       __guard_check_icall_a64n_fptr 0000000000000000     <absolute>
+ 0000:00000000       __guard_eh_cont_count      0000000000000000     <absolute>
+ 0000:00000000       __guard_eh_cont_table      0000000000000000     <absolute>
+ 0000:00000000       __guard_fids_count         0000000000000000     <absolute>
+ 0000:00000000       __guard_fids_table         0000000000000000     <absolute>
+ 0000:00000000       __guard_flags              0000000000000000     <absolute>
+ 0000:00000000       __guard_iat_count          0000000000000000     <absolute>
+ 0000:00000000       __guard_iat_table          0000000000000000     <absolute>
+ 0000:00000000       __guard_longjmp_count      0000000000000000     <absolute>
+ 0000:00000000       __guard_longjmp_table      0000000000000000     <absolute>
+ 0000:00000000       __hybrid_auxiliary_delayload_iat 0000000000000000     <absolute>
+ 0000:00000000       __hybrid_auxiliary_delayload_iat_copy 0000000000000000     <absolute>
+ 0000:00000000       __hybrid_auxiliary_iat     0000000000000000     <absolute>
+ 0000:00000000       __hybrid_auxiliary_iat_copy 0000000000000000     <absolute>
+ 0000:00000000       __hybrid_code_map          0000000000000000     <absolute>
+ 0000:00000000       __hybrid_code_map_count    0000000000000000     <absolute>
+ 0000:00000000       __hybrid_image_info_bitfield 0000000000000000     <absolute>
+ 0000:00000000       __x64_code_ranges_to_entry_points 0000000000000000     <absolute>
+ 0000:00000000       __x64_code_ranges_to_entry_points_count 0000000000000000     <absolute>
+ 0001:00000000       CopyZ                      0000000140001000 f   genesis_frontier_b02.obj
+ 0001:00000017       ValidWord                  0000000140001017 f   genesis_frontier_b02.obj
+ 0001:00000056       ValidateFact               0000000140001056 f   genesis_frontier_b02.obj
+ 0001:000000a0       Disjoint                   00000001400010a0 f   genesis_frontier_b02.obj
+ 0001:000000ca       G2Init                     00000001400010ca f   genesis_frontier_b02.obj
+ 0001:0000010f       G2Context                  000000014000110f f   genesis_frontier_b02.obj
+ 0001:00000187       G2Bind                     0000000140001187 f   genesis_frontier_b02.obj
+ 0001:0000031d       G2Lookup                   000000014000131d f   genesis_frontier_b02.obj
+ 0001:00000464       Tokenize                   0000000140001464 f   genesis_frontier_b02.obj
+ 0001:000004da       ResolveEntity              00000001400014da f   genesis_frontier_b02.obj
+ 0001:0000050d       G2Parse                    000000014000150d f   genesis_frontier_b02.obj
+ 0001:0000071a       G2Observe                  000000014000171a f   genesis_frontier_b02.obj
+ 0001:0000085c       G2CloseFact                000000014000185c f   genesis_frontier_b02.obj
+ 0001:000008eb       G2At                       00000001400018eb f   genesis_frontier_b02.obj
+ 0001:00000a18       G2Consolidate              0000000140001a18 f   genesis_frontier_b02.obj
+ 0001:00000baa       G2Hypothesis               0000000140001baa f   genesis_frontier_b02.obj
+ 0001:00000d2f       G2Compare                  0000000140001d2f f   genesis_frontier_b02.obj
+ 0001:00000f17       G2Outcome                  0000000140001f17 f   genesis_frontier_b02.obj
+ 0001:00001045       G2Choose                   0000000140002045 f   genesis_frontier_b02.obj
+ 0001:0000117e       G2PutGoal                  000000014000217e f   genesis_frontier_b02.obj
+ 0001:00001277       G2Plan                     0000000140002277 f   genesis_frontier_b02.obj
+ 0001:00001496       FindName                   0000000140002496 f   genesis_frontier_b02.obj
+ 0001:000014c4       ComposeTriple              00000001400024c4 f   genesis_frontier_b02.obj
+ 0001:00001563       G2Render                   0000000140002563 f   genesis_frontier_b02.obj
+ 0001:00001679       G2ProofText                0000000140002679 f   genesis_frontier_b02.obj
+ 0001:00001855       G2RecordEval               0000000140002855 f   genesis_frontier_b02.obj
+ 0001:00001943       G2EvalReport               0000000140002943 f   genesis_frontier_b02.obj
+ 0001:00001a25       G2CRC64                    0000000140002a25 f   genesis_frontier_b02.obj
+ 0001:00001a5d       ValidateArena              0000000140002a5d f   genesis_frontier_b02.obj
+ 0001:00001c30       G2Pack                     0000000140002c30 f   genesis_frontier_b02.obj
+ 0001:00001ce7       G2Restore                  0000000140002ce7 f   genesis_frontier_b02.obj
+ 0001:00001dc2       G2SelfTest                 0000000140002dc2 f   genesis_frontier_b02.obj
+ 0001:000025f0       main                       00000001400035f0 f   genesis_frontier_b02_test.obj
+ 0001:00002615       ExitProcess                0000000140003615 f   kernel32:KERNEL32.dll
+ 0002:00000000       __imp_ExitProcess          0000000140004000     kernel32:KERNEL32.dll
+ 0002:00000008       \177KERNEL32_NULL_THUNK_DATA 0000000140004008     kernel32:KERNEL32.dll
+ 0002:00000010       G2ArenaBytes               0000000140004010     genesis_frontier_b02.obj
+ 0002:00000018       G2SnapshotBytes            0000000140004018     genesis_frontier_b02.obj
+ 0002:000002d4       __volatile_metadata        00000001400042d4     <linker-defined>
+ 0002:000005a0       __IMPORT_DESCRIPTOR_KERNEL32 00000001400045a0     kernel32:KERNEL32.dll
+ 0002:000005b4       __NULL_IMPORT_DESCRIPTOR   00000001400045b4     kernel32:KERNEL32.dll
+
+ entry point at        0001:000025f0
+
+ Static symbols
+
+ 0000:fffea000       .debug$S                   0000000140000000     kernel32:KERNEL32.dll
+ 0001:00000000       $$000000                   0000000140001000     genesis_frontier_b02.obj
+ 0001:000025f0       $$000000                   00000001400035f0     genesis_frontier_b02_test.obj
+ 0002:00000020       TextSupported              0000000140004020     genesis_frontier_b02.obj
+ 0002:0000002c       TextRefuted                000000014000402c     genesis_frontier_b02.obj
+ 0002:00000036       TextDisputed               0000000140004036     genesis_frontier_b02.obj
+ 0002:00000045       TextUnknown                0000000140004045     genesis_frontier_b02.obj
+ 0002:0000004f       TextSpace                  000000014000404f     genesis_frontier_b02.obj
+ 0002:00000051       TextPeriod                 0000000140004051     genesis_frontier_b02.obj
+ 0002:00000053       TextBecause                0000000140004053     genesis_frontier_b02.obj
+ 0002:0000005d       TextAnd                    000000014000405d     genesis_frontier_b02.obj
+ 0002:00000063       WordRawr                   0000000140004063     genesis_frontier_b02.obj
+ 0002:0000006a       WordMasm                   000000014000406a     genesis_frontier_b02.obj
+ 0002:0000006f       WordUses                   000000014000406f     genesis_frontier_b02.obj
+ 0002:00000074       WordRuns                   0000000140004074     genesis_frontier_b02.obj
+ 0002:00000079       WordNative                 0000000140004079     genesis_frontier_b02.obj
+ 0002:00000080       WordOther                  0000000140004080     genesis_frontier_b02.obj
+ 0002:00000086       Sentence1                  0000000140004086     genesis_frontier_b02.obj
+ 0002:00000097       Sentence2                  0000000140004097     genesis_frontier_b02.obj
+ 0002:000000a9       Sentence3                  00000001400040a9     genesis_frontier_b02.obj
+ 0002:000000bc       CRCVector                  00000001400040bc     genesis_frontier_b02.obj
+ 0002:00000260       ExpectedRender             0000000140004260     genesis_frontier_b02.obj
+ 0002:00000478       $xdatasym                  0000000140004478     genesis_frontier_b02.obj
+ 0002:00000598       $xdatasym                  0000000140004598     genesis_frontier_b02_test.obj
+ 0002:000005e6       .idata$6                   00000001400045e6     kernel32:KERNEL32.dll
+ 0003:00000000       SemanticArena              0000000140005000     genesis_frontier_b02_test.obj
+ 0003:00005040       SemanticSnapshot           000000014000a040     genesis_frontier_b02_test.obj
+ 0003:0000a0a0       RestoredArena              000000014000f0a0     genesis_frontier_b02_test.obj
