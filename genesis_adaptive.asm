@@ -1765,7 +1765,7 @@ gsimp_transaction_free:
     push rsi
     push rdi
     push rbx
-    sub rsp,20h
+    sub rsp,30h
 
     test rcx,rcx
     jz gsimp_bad
@@ -1784,13 +1784,17 @@ gsimp_transaction_free:
 
     ; Zero CRC field before computing CRC (matching export)
     mov rax, QWORD PTR [rbx+GNS_CRC_OFF]   ; Save stored CRC
-    mov r10, rax                            ; Keep copy for comparison
+    mov QWORD PTR [rsp+20h], rax            ; Keep copy for comparison (R10 is volatile)
     mov DWORD PTR [rbx+GNS_CRC_OFF], 0      ; Zero CRC field
     mov DWORD PTR [rbx+GNS_CRC_OFF+4], 0
 
     call gn_state_crc                       ; RAX = computed CRC
 
-    cmp rax, r10                            ; Compare computed CRC with stored CRC
+    mov rdx, QWORD PTR [rsp+20h]            ; Reload expected CRC
+
+    mov QWORD PTR [rbx+GNS_CRC_OFF], rdx    ; Restore caller's image immediately
+
+    cmp rax, rdx                            ; Compare computed CRC with stored CRC
 
     jne gsimp_bad
 
@@ -1856,7 +1860,7 @@ gsimp_bad:
 
 gsimp_done:
 
-    add rsp,20h
+    add rsp,30h
     pop rbx
     pop rdi
     pop rsi
@@ -1972,7 +1976,7 @@ gn_crc64_bytes PROC
     mov r8,rcx
     mov r9d,edx
 
-    mov r10,0C96C5795D7870F47h
+    mov r10,042F0E1EBA9EA3693h
 
     xor eax,eax
 
@@ -2078,16 +2082,22 @@ gnct_step PROC
 
     sub rsp,28h
 
+    mov dword ptr [gn_ckpt], 291
+
     lea rcx,gnct_a
+    mov dword ptr [gn_ckpt], 292
+
     mov edx,2
+    mov dword ptr [gn_ckpt], 293
 
     movss xmm2,DWORD PTR [gnct_lr]
+    mov dword ptr [gn_ckpt], 294
 
     lea r9,gnct_metrics
-
-    mov byte ptr [gn_ckpt], 30
+    mov dword ptr [gn_ckpt], 295
 
     call gn_train
+    mov dword ptr [gn_ckpt], 30
     mov byte ptr [gn_ckpt], 31
 
     mov dword ptr [gnct_result], eax

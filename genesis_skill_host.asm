@@ -75,8 +75,6 @@ szDbgPE2      BYTE "PE2", 13, 10, 0
 szDbgPE3      BYTE "PE3", 13, 10, 0
 szDbgPE4      BYTE "PE4", 13, 10, 0
 szDbgPRE      BYTE "PRE", 13, 10, 0
-szDbgGF0      BYTE "GF0", 13, 10, 0
-szDbgGF1      BYTE "GF1", 13, 10, 0
 szDbgPX       BYTE "PX", 13, 10, 0
 szDbgPY       BYTE "PY", 13, 10, 0
 szDbgPZ       BYTE "PZ", 13, 10, 0
@@ -825,7 +823,15 @@ ParseExamples PROC FRAME
     call    PrintA
 
 @@next_example:
-    ; Parse x
+    mov     rcx, r13
+    lea     rdx, szDbgPX
+    call    PrintA
+    mov     rcx, r13
+    mov     rdx, QWORD PTR [rbx]
+    call    PrintU64
+    mov     rcx, r13
+    lea     rdx, szNewline
+    call    PrintA
     mov     rcx, rbx
     call    ParseU64FromWStr
     test    eax, eax
@@ -911,6 +917,15 @@ ParseExamples PROC FRAME
 @@switch_mode:
     cmp     r14d, 0
     jne     @@parse_done
+    mov     rcx, r13
+    lea     rdx, szDbgPX
+    call    PrintA
+    mov     rcx, r13
+    mov     rdx, QWORD PTR [rbx]
+    call    PrintU64
+    mov     rcx, r13
+    lea     rdx, szNewline
+    call    PrintA
     mov     r14d, 1
     mov     r12d, 200
     add     rbx, 2
