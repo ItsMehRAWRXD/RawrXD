@@ -132,7 +132,7 @@ gp_state2 db GNS_BYTES dup(?)
 gp_work   db GNS_BYTES dup(?)
 gps_ckpt  dd ?
 
-gpc_test_sections GP_INPUT_SECTION <0,0,0,0,0,0,0,0>
+gpc_test_sections GP_INPUT_SECTION <0,0,0,0>
 gpc_test_data_a   db "ABC"
 gpc_test_data_b   db "DEFGH"
 gpc_buffer        db GNS_BYTES dup(?)

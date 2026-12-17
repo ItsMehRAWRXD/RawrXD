@@ -61,6 +61,7 @@ szDbgPE1      BYTE "PE1", 13, 10, 0
 szDbgPE2      BYTE "PE2", 13, 10, 0
 szDbgPE3      BYTE "PE3", 13, 10, 0
 szDbgPE4      BYTE "PE4", 13, 10, 0
+szDbgPEX      BYTE "PEX", 0
 szDbgGF0      BYTE "GF0", 13, 10, 0
 szDbgGF1      BYTE "GF1", 13, 10, 0
 szOkLoad      BYTE "Skills restored.", 13, 10, 0
@@ -446,6 +447,15 @@ mainCRTStartup PROC FRAME
     mov     rdx, QWORD PTR [rsp + 58h]
     call    ParseExamples
     test    eax, eax
+    mov     QWORD PTR [rsp + 0C0h], eax   ; save ParseExamples result
+    mov     rcx, r13
+    lea     rdx, szDbgPEX
+    call    PrintA
+    mov     rdx, QWORD PTR [rsp + 0C0h]
+    call    PrintU64
+    mov     rcx, r13
+    lea     rdx, szNewline
+    call    PrintA
     jz      @@train_fail
 
     mov     rcx, r13
@@ -813,7 +823,9 @@ ParseExamples PROC FRAME
 @@next_example:
     ; Parse x
     mov     rcx, rbx
+    mov     QWORD PTR [rsp + 28h], r10   ; save training_count
     call    ParseU64FromWStr
+    mov     r10, QWORD PTR [rsp + 28h]   ; restore training_count
     test    eax, eax
     jz      @@parse_done
     mov     QWORD PTR [rsi + r12], rax
@@ -840,7 +852,9 @@ ParseExamples PROC FRAME
     add     rbx, 2
     ; Parse y
     mov     rcx, rbx
+    mov     QWORD PTR [rsp + 28h], r10   ; save training_count
     call    ParseU64FromWStr
+    mov     r10, QWORD PTR [rsp + 28h]   ; restore training_count
     test    eax, eax
     jz      @@parse_done
     mov     QWORD PTR [rsi + r12], rax
@@ -861,7 +875,9 @@ ParseExamples PROC FRAME
     add     rbx, 2
     ; Parse z
     mov     rcx, rbx
+    mov     QWORD PTR [rsp + 28h], r10   ; save training_count
     call    ParseU64FromWStr
+    mov     r10, QWORD PTR [rsp + 28h]   ; restore training_count
     test    eax, eax
     jz      @@parse_done
     mov     QWORD PTR [rsi + r12], rax
