@@ -74,6 +74,12 @@ szDbgPE1      BYTE "PE1", 13, 10, 0
 szDbgPE2      BYTE "PE2", 13, 10, 0
 szDbgPE3      BYTE "PE3", 13, 10, 0
 szDbgPE4      BYTE "PE4", 13, 10, 0
+szDbgPRE      BYTE "PRE", 13, 10, 0
+szDbgGF0      BYTE "GF0", 13, 10, 0
+szDbgGF1      BYTE "GF1", 13, 10, 0
+szDbgPX       BYTE "PX", 13, 10, 0
+szDbgPY       BYTE "PY", 13, 10, 0
+szDbgPZ       BYTE "PZ", 13, 10, 0
 szDbgT1       BYTE "T1", 13, 10, 0
 szDbgT1b      BYTE "T1b", 13, 10, 0
 szDbgT2       BYTE "T2", 13, 10, 0
@@ -448,6 +454,31 @@ mainCRTStartup PROC FRAME
     mov     rcx, QWORD PTR [rsp + 58h]
     mov     edx, GS_DESCBYTES
     lea     r8, [rsp + 60h]
+
+    ; Print descriptor values before gs_fit
+    mov     rcx, QWORD PTR [rsp + 58h]   ; pDescriptor
+    mov     rax, QWORD PTR [rcx]          ; training_count
+    mov     rcx, r13
+    mov     rdx, rax
+    call    PrintU64
+    mov     rcx, r13
+    lea     rdx, szNewline
+    call    PrintA
+    mov     rcx, QWORD PTR [rsp + 58h]
+    mov     rax, QWORD PTR [rcx + 4]     ; validation_count
+    mov     rcx, r13
+    mov     rdx, rax
+    call    PrintU64
+    mov     rcx, r13
+    lea     rdx, szNewline
+    call    PrintA
+
+    mov     rcx, QWORD PTR [rsp + 58h]
+    mov     edx, GS_DESCBYTES
+    lea     r8, [rsp + 60h]
+    mov     rcx, r13
+    lea     rdx, szDbgPRE
+    call    PrintA
     call    gs_fit
     mov     QWORD PTR [rsp + 0B0h], rax   ; save gs_fit return value
     mov     rcx, r13
@@ -770,8 +801,6 @@ ParseExamples PROC FRAME
     .pushreg rsi
     push    rdi
     .pushreg rdi
-    push    r14
-    .pushreg r14
     sub     rsp, 20h
     .ALLOCSTACK 20h
     .endprolog
@@ -783,7 +812,6 @@ ParseExamples PROC FRAME
     mov     QWORD PTR [rsi], 0       ; training_count
     mov     QWORD PTR [rsi + 4], 0   ; validation_count
 
-    xor     r10d, r10d               ; training_count
     xor     r11d, r11d               ; validation_count
     mov     r12d, 8                  ; write offset (starts at GS_TRAIN=8)
     xor     r14d, r14d               ; r14d = mode: 0=training, 1=validation
@@ -799,9 +827,7 @@ ParseExamples PROC FRAME
 @@next_example:
     ; Parse x
     mov     rcx, rbx
-    mov     QWORD PTR [rsp + 20h], r10   ; save training_count
     call    ParseU64FromWStr
-    mov     r10, QWORD PTR [rsp + 20h]   ; restore training_count
     test    eax, eax
     jz      @@parse_done
     mov     QWORD PTR [rsi + r12], rax
@@ -828,9 +854,7 @@ ParseExamples PROC FRAME
     add     rbx, 2
     ; Parse y
     mov     rcx, rbx
-    mov     QWORD PTR [rsp + 20h], r10   ; save training_count
     call    ParseU64FromWStr
-    mov     r10, QWORD PTR [rsp + 20h]   ; restore training_count
     test    eax, eax
     jz      @@parse_done
     mov     QWORD PTR [rsi + r12], rax
@@ -851,9 +875,7 @@ ParseExamples PROC FRAME
     add     rbx, 2
     ; Parse z
     mov     rcx, rbx
-    mov     QWORD PTR [rsp + 20h], r10   ; save training_count
     call    ParseU64FromWStr
-    mov     r10, QWORD PTR [rsp + 20h]   ; restore training_count
     test    eax, eax
     jz      @@parse_done
     mov     QWORD PTR [rsi + r12], rax
@@ -870,7 +892,7 @@ ParseExamples PROC FRAME
     jmp @@example_sep
 
 @@inc_train:
-    inc     r10d
+    inc     DWORD PTR [rsi]          ; increment training_count in memory
 
 @@example_sep:
     movzx   eax, WORD PTR [rbx]
@@ -890,7 +912,6 @@ ParseExamples PROC FRAME
     cmp     r14d, 0
     jne     @@parse_done
     mov     r14d, 1
-    mov     DWORD PTR [rsi], r10d
     mov     r12d, 200
     add     rbx, 2
     jmp     @@next_example
@@ -906,10 +927,10 @@ ParseExamples PROC FRAME
     jmp @@success
 
 @@no_validation:
-    mov     DWORD PTR [rsi], r10d
+    ; training_count already in [rsi]
 
 @@success:
-    cmp     r10d, 2
+    cmp     DWORD PTR [rsi], 2         ; training_count >= 2?
     jb      @@fail
     mov     eax, 1
     jmp @@done2

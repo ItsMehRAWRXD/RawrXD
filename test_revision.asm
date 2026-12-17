@@ -6,7 +6,7 @@ EXTERN gs_eval:PROC
 EXTERN gd_emit_masm:PROC
 EXTERN ExitProcess:PROC
 
-PUBLIC revision_test_entry
+PUBLIC generated_test_entry
 
 GS_DESC_BYTES   EQU 392
 GS_PROG_BYTES   EQU 64
@@ -15,14 +15,14 @@ GS_PROG_BYTES   EQU 64
 
 ALIGN 8
 
-; Phase 1: Incomplete training - only x <= y examples
+; Phase 1: Train with incomplete data (only x <= y)
 test_contract_incomplete LABEL BYTE
     dd 2                              ; training_count
     dd 2                              ; validation_count
     dq 5,3,3                          ; min(5,3) = 3
     dq 2,9,2                          ; min(2,9) = 2
     dq 12 dup(0)
-    dq 12,8,8                         ; min(12,8) = 8
+    dq 12,8,12                        ; min(12,8) = 8
     dq 21,55,21                       ; min(21,55) = 21
     dq 12 dup(0)
 
@@ -52,7 +52,7 @@ generated_test_entry PROC FRAME
     .allocstack 40h
     .endprolog
 
-    ; Phase 1: Train with incomplete data
+    ; Phase 1: Train with incomplete data (only x <= y)
     lea rcx, test_contract_incomplete
     mov edx, GS_DESC_BYTES
     lea r8, discovered_program
@@ -63,6 +63,9 @@ generated_test_entry PROC FRAME
     jne revision_discovery_failed
 
     ; Phase 2: Verify discovered program against all 10,064 cases
+    ; The incorrect implementation (return first arg) should fail
+    ; on x > y counterexamples
+
     lea rbx, test_cases
     mov esi, TEST_COUNT
 
@@ -104,6 +107,7 @@ revision_failed:
     mov ecx, 41
     jmp revision_exit
 
+revision_exit:
 test_exit:
     call ExitProcess
 

@@ -388,8 +388,8 @@ gp_codec_selftest PROC FRAME
     .pushreg r13
     push    r15
     .pushreg r15
-    sub     rsp, 28h
-    .allocstack 28h
+    sub     rsp, 30h
+    .allocstack 30h
     .endprolog
 
     mov rbx, rcx
