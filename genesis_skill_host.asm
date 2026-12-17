@@ -29,6 +29,7 @@ EXTERN SkillLoad:PROC
 EXTERN ComposeEval:PROC
 EXTERN SkillValidated:PROC
 EXTERN gs_fit:PROC
+EXTERN gsf_checkpoint:DWORD
 
 STD_INPUT_HANDLE  EQU -10
 STD_OUTPUT_HANDLE EQU -11
@@ -50,27 +51,6 @@ szOkTrain     BYTE "Skill trained and registered.", 13, 10, 0
 szOkTrainL    EQU $ - szOkTrain
 szOkSave      BYTE "Skills persisted.", 13, 10, 0
 szOkSaveL     EQU $ - szOkSave
-szDbgT1       BYTE "T1", 13, 10, 0
-szDbgT1b      BYTE "T1b", 13, 10, 0
-szDbgT2       BYTE "T2", 13, 10, 0
-szDbgT3       BYTE "T3", 13, 10, 0
-szDbgT4       BYTE "T4", 13, 10, 0
-szDbgT5       BYTE "T5", 13, 10, 0
-szDbgPE0      BYTE "PE0", 13, 10, 0
-szDbgPE1      BYTE "PE1", 13, 10, 0
-szDbgPE2      BYTE "PE2", 13, 10, 0
-szDbgPE3      BYTE "PE3", 13, 10, 0
-szDbgPE4      BYTE "PE4", 13, 10, 0
-szDbgPEX      BYTE "PEX", 0
-szDbgGF0      BYTE "GF0", 13, 10, 0
-szDbgGF1      BYTE "GF1", 13, 10, 0
-szDbgS0       BYTE "S0", 13, 10, 0
-szDbgS1       BYTE "S1", 13, 10, 0
-szDbgS2       BYTE "S2", 13, 10, 0
-szDbgS3       BYTE "S3", 13, 10, 0
-szDbgS4       BYTE "S4", 13, 10, 0
-szDbgSCP      BYTE "SCP", 13, 10, 0
-szDbgSCF      BYTE "SCF", 13, 10, 0
 szOkLoad      BYTE "Skills restored.", 13, 10, 0
 szOkLoadL     EQU $ - szOkLoad
 szErrTrain    BYTE "Training failed.", 13, 10, 0
@@ -87,6 +67,19 @@ szResult      BYTE "Result: ", 0
 szResultL     EQU $ - szResult
 szNewline     BYTE 13, 10, 0
 szNewlineL    EQU $ - szNewline
+szDbgGF0      BYTE "GF0", 13, 10, 0
+szDbgGF1      BYTE "GF1", 13, 10, 0
+szDbgPE0      BYTE "PE0", 13, 10, 0
+szDbgPE1      BYTE "PE1", 13, 10, 0
+szDbgPE2      BYTE "PE2", 13, 10, 0
+szDbgPE3      BYTE "PE3", 13, 10, 0
+szDbgPE4      BYTE "PE4", 13, 10, 0
+szDbgT1       BYTE "T1", 13, 10, 0
+szDbgT1b      BYTE "T1b", 13, 10, 0
+szDbgT2       BYTE "T2", 13, 10, 0
+szDbgT3       BYTE "T3", 13, 10, 0
+szDbgT4       BYTE "T4", 13, 10, 0
+szDbgT5       BYTE "T5", 13, 10, 0
 
 wOptTrain     DW '-', '-', 't', 'r', 'a', 'i', 'n', 0
 wOptSave      DW '-', '-', 's', 'a', 'v', 'e', 0
@@ -271,7 +264,7 @@ PrintU64 ENDP
 ; ------------------------------------------------------------------------------
 ParseU64FromWStr PROC FRAME
     .ENDPROLOG
-    mov     r8, rcx                  ; r8 = cursor (volatile)
+    mov     r8, rcx                 ; r8 = cursor (volatile)
     xor     rax, rax                 ; rax = accumulated value
     xor     r9d, r9d                 ; r9d = digit count
 w2u_loop:
@@ -446,58 +439,23 @@ mainCRTStartup PROC FRAME
     cld
     rep     stosq
 
-    mov     rcx, r13
-    lea     rdx, szDbgT1
-    call    PrintA
-
     mov     rcx, QWORD PTR [rsp + 50h]
     mov     rdx, QWORD PTR [rsp + 58h]
-
-    mov     QWORD PTR [rsp + 0C8h], rsp   ; save RSP before ParseExamples
-
     call    ParseExamples
-
-    mov     QWORD PTR [rsp + 0D0h], rsp   ; save RSP after ParseExamples
     test    eax, eax
-    mov     DWORD PTR [rsp + 0C0h], eax   ; save ParseExamples result
-    mov     rcx, r13
-    lea     rdx, szDbgS0
-    call    PrintA
-    mov     rcx, QWORD PTR [rsp + 0C8h]
-    mov     rdx, QWORD PTR [rsp + 0D0h]
-    call    PrintU64
-    mov     rcx, r13
-    lea     rdx, szDbgS1
-    call    PrintA
-    mov     rax, QWORD PTR [rsp + 0C8h]
-    cmp     rax, QWORD PTR [rsp + 0D0h]
-    jne     @@stack_corrupt_parse
-
-    mov     rdx, QWORD PTR [rsp + 0C0h]
-    call    PrintU64
-    mov     rcx, r13
-    lea     rdx, szNewline
-    call    PrintA
     jz      @@train_fail
 
-    mov     rcx, r13
-    lea     rdx, szDbgT1b
-    call    PrintA
-
-    mov     rcx, QWORD PTR [rsp + 58h]
-    mov     edx, GS_DESCBYTES
-    lea     r8, [rsp + 60h]
-    mov     rcx, r13
-    lea     rdx, szDbgGF0
-    call    PrintA
     mov     rcx, QWORD PTR [rsp + 58h]
     mov     edx, GS_DESCBYTES
     lea     r8, [rsp + 60h]
     call    gs_fit
+    mov     QWORD PTR [rsp + 0B0h], rax   ; save gs_fit return value
+    mov     rcx, r13
+    mov     rdx, QWORD PTR [gsf_checkpoint]
+    call    PrintU64
     mov     rcx, r13
     lea     rdx, szDbgGF1
     call    PrintA
-    mov     QWORD PTR [rsp + 0B0h], rax   ; save gs_fit return value
     mov     rcx, r13
     mov     rdx, QWORD PTR [rsp + 0B0h]
     call    PrintU64
@@ -512,10 +470,6 @@ mainCRTStartup PROC FRAME
 
     mov     rcx, r13
     lea     rdx, szDbgT2
-    call    PrintA
-
-    mov     rcx, r13
-    lea     rdx, szDbgT3
     call    PrintA
 
     mov     rcx, QWORD PTR [rsp + 40h]
@@ -553,12 +507,6 @@ mainCRTStartup PROC FRAME
 
     inc     r12d
     jmp @@arg_loop
-
-@@stack_corrupt_parse:
-    mov     rcx, r13
-    lea     rdx, szDbgSCP
-    call    PrintA
-    jmp @@train_fail
 
 @@train_fail:
     mov     rcx, QWORD PTR [rsp + 58h]
@@ -832,8 +780,8 @@ ParseExamples PROC FRAME
     mov     rsi, rdx                 ; rsi = pDescriptor
     mov     QWORD PTR [rsp + 20h], r13   ; save hStdOut (nonvolatile r13)
 
-    mov     DWORD PTR [rsi], 0       ; training_count
-    mov     DWORD PTR [rsi + 4], 0   ; validation_count
+    mov     QWORD PTR [rsi], 0       ; training_count
+    mov     QWORD PTR [rsi + 4], 0   ; validation_count
 
     xor     r10d, r10d               ; training_count
     xor     r11d, r11d               ; validation_count
@@ -851,7 +799,7 @@ ParseExamples PROC FRAME
 @@next_example:
     ; Parse x
     mov     rcx, rbx
-    mov     QWORD PTR [rsp + 20h], r10   ; save training_count (valid stack slot)
+    mov     QWORD PTR [rsp + 20h], r10   ; save training_count
     call    ParseU64FromWStr
     mov     r10, QWORD PTR [rsp + 20h]   ; restore training_count
     test    eax, eax

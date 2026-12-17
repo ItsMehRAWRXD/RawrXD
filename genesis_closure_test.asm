@@ -21,25 +21,85 @@ PUBLIC start
 .const
 
 ; Closure acceptance bitmask - each bit represents one acceptance group
-CLOSURE_GA       EQU 00000001h   ; Group 1: Abstract reasoning
-CLOSURE_GN       EQU 00000002h   ; Group 2: Program synthesis / neural
-CLOSURE_GL       EQU 00000004h   ; Group 3: Conversational semantics
-CLOSURE_GH       EQU 00000008h   ; Group 7: Truth maintenance
-CLOSURE_GP       EQU 00000100h   ; Group 5: Unified checkpoint
-CLOSURE_GQ       EQU 00000040h   ; Group 9: Active inquiry
-CLOSURE_GD       EQU 00001000h   ; Group 12: GD cognitive dispatch
-CLOSURE_GF_TRUTH EQU 00000080h   ; Group 10: GF truth
-CLOSURE_GF_MEDIA EQU 00000400h   ; Group 11: GF media
-CLOSURE_GF_ROUTE EQU 00002000h   ; Group 13: GF route
-CLOSURE_GF_PERS  EQU 00001000h   ; Group 14: GF persist
+; 13 groups total, bits 0-12, mask = 0x1FFF
+CLOSURE_GA        EQU 00000001h   ; Group 1: Abstract reasoning
+CLOSURE_GN        EQU 00000002h   ; Group 2: Program synthesis / neural
+CLOSURE_GL        EQU 00000004h   ; Group 3: Conversational semantics
+CLOSURE_GH        EQU 00000008h   ; Group 4: Truth maintenance
+CLOSURE_GP        EQU 00000010h   ; Group 5: Unified checkpoint
+CLOSURE_GQ        EQU 00000020h   ; Group 6: Active inquiry
+CLOSURE_GD        EQU 00000040h   ; Group 7: Cognitive dispatch
+CLOSURE_GF_TRUTH  EQU 00000080h   ; Group 8: GF truth
+CLOSURE_GF_MEDIA  EQU 00000100h   ; Group 9: GF media
+CLOSURE_GF_ROUTE  EQU 00000200h   ; Group 10: GF route
+CLOSURE_GF_PERS   EQU 00000400h   ; Group 11: GF persist
+CLOSURE_CRC64     EQU 00000800h   ; Group 12: CRC64 checksum
+CLOSURE_GN_STATE  EQU 00001000h   ; Group 13: Continual learning / neural state
 
 CLOSURE_REQUIRED EQU CLOSURE_GA OR CLOSURE_GN OR CLOSURE_GL OR \
                      CLOSURE_GH OR CLOSURE_GP OR CLOSURE_GQ OR \
                      CLOSURE_GD OR CLOSURE_GF_TRUTH OR \
                      CLOSURE_GF_MEDIA OR CLOSURE_GF_ROUTE OR \
-                     CLOSURE_GF_PERS
+                     CLOSURE_GF_PERS OR CLOSURE_CRC64 OR \
+                     CLOSURE_GN_STATE
 
 EXPECTED_GROUPS  EQU 13
+
+; Closure tracking macros (duplicate-safe via test-and-set on bitmask)
+CLOSURE_ENTER MACRO group_id
+
+    IF group_id LT 0
+        .ERR
+    ENDIF
+
+    IF group_id GE EXPECTED_GROUPS
+        .ERR
+    ENDIF
+
+    cmp DWORD PTR [closure_active], 0
+    jne closure_failed
+
+    mov eax, group_id
+    bts DWORD PTR [closure_entered], eax
+    jc closure_failed
+
+    mov DWORD PTR [closure_active], group_id + 1
+
+ENDM
+
+CLOSURE_ACCEPT MACRO group_id
+
+    cmp DWORD PTR [closure_active], group_id + 1
+    jne closure_failed
+
+    mov eax, group_id
+    bt DWORD PTR [closure_entered], eax
+    jnc closure_failed
+
+    bts DWORD PTR [closure_mask], eax
+    jc closure_failed
+
+    inc DWORD PTR [closure_passed]
+
+    mov DWORD PTR [closure_active], 0
+
+ENDM
+
+CLOSURE_VERIFY MACRO
+
+    cmp DWORD PTR [closure_entered], CLOSURE_REQUIRED
+    jne closure_failed
+
+    cmp DWORD PTR [closure_mask], CLOSURE_REQUIRED
+    jne closure_failed
+
+    cmp DWORD PTR [closure_passed], EXPECTED_GROUPS
+    jne closure_failed
+
+    cmp DWORD PTR [closure_active], 0
+    jne closure_failed
+
+ENDM
 
 .data
 
@@ -47,8 +107,15 @@ ALIGN 16
 
 closure_mask   dd 0
 closure_passed dd 0
+closure_entered dd 0
+closure_active dd 0
 
 gp_ckpt    dd 0
+
+; Neural state sizes (must match genesis_adaptive.asm and genesis_inquiry.asm)
+GN_BYTES    EQU 70784
+GNS_BYTES   EQU GN_BYTES*3+24     ; 212376
+GQ_BYTES    EQU 4696
 
 test_request LABEL BYTE
 
@@ -95,6 +162,8 @@ start PROC FRAME
     xor     eax, eax
     mov     dword ptr [closure_mask], 0
     mov     dword ptr [closure_passed], 0
+    mov     dword ptr [closure_entered], 0
+    mov     dword ptr [closure_active], 0
 
     ; ========================================================
     ; GROUP 1: ABSTRACT REASONING AND SKILL COMPOSITION
@@ -135,7 +204,7 @@ gn_ok:
     CLOSURE_ACCEPT CLOSURE_GN
 
     ; ========================================================
-    ; GROUP 3: CONTINUAL LEARNING AND NEURAL STATE
+    ; GROUP 13: CONTINUAL LEARNING AND NEURAL STATE
     ; ========================================================
 
 test_unified:
@@ -151,10 +220,10 @@ test_unified:
 
 gn_state_ok:
 
-    CLOSURE_ACCEPT CLOSURE_GN
+    CLOSURE_ACCEPT CLOSURE_GN_STATE
 
     ; ========================================================
-    ; GROUP 3: CRC64 CHECKSUM
+    ; GROUP 12: CRC64 CHECKSUM
     ; ========================================================
 
 test_crc64:
@@ -173,7 +242,7 @@ crc64_ok:
     CLOSURE_ACCEPT CLOSURE_CRC64
 
     ; ========================================================
-    ; GROUP 6: CONVERSATIONAL SEMANTICS (GL)
+    ; GROUP 3: CONVERSATIONAL SEMANTICS (GL)
     ; Failure range: 1001-1007
     ; ========================================================
 
@@ -195,7 +264,7 @@ gl_ok:
     CLOSURE_ACCEPT CLOSURE_GL
 
     ; ========================================================
-    ; GROUP 8: UNIFIED CHECKPOINT (GP)
+    ; GROUP 5: UNIFIED CHECKPOINT (GP)
     ; Failure range: 1201-1210
     ; ========================================================
 
@@ -217,7 +286,7 @@ gp_ok:
     CLOSURE_ACCEPT CLOSURE_GP
 
     ; ========================================================
-    ; GROUP 9: ACTIVE INQUIRY (GQ)
+    ; GROUP 6: ACTIVE INQUIRY (GQ)
     ; Failure range: 1301-1312
     ; ========================================================
 
@@ -240,7 +309,7 @@ gq_ok:
     CLOSURE_ACCEPT CLOSURE_GQ
 
     ; ========================================================
-    ; GROUP 7: TRUTH MAINTENANCE (GH)
+    ; GROUP 4: TRUTH MAINTENANCE (GH)
     ; Failure range: 1101-1112
     ; ========================================================
 
@@ -264,7 +333,7 @@ gh_ok:
     CLOSURE_ACCEPT CLOSURE_GH
 
     ; ========================================================
-    ; GROUP 4: ACTUAL UNIFIED COMPUTATIONAL DISPATCH
+    ; GROUP 7: ACTUAL UNIFIED COMPUTATIONAL DISPATCH
     ; ========================================================
 
 test_dispatch:
@@ -315,7 +384,7 @@ test_dispatch:
     CLOSURE_ACCEPT CLOSURE_GD
 
     ; ========================================================
-    ; GROUP 10: EMPIRICAL ELIGIBILITY (GF truth)
+    ; GROUP 8: EMPIRICAL ELIGIBILITY (GF truth)
     ; Failure range: 1401-1409
     ; ========================================================
 
@@ -336,7 +405,7 @@ gf_truth_ok:
     CLOSURE_ACCEPT CLOSURE_GF_TRUTH
 
     ; ========================================================
-    ; GROUP 11: MULTIMODAL LEARNING (GF media)
+    ; GROUP 9: MULTIMODAL LEARNING (GF media)
     ; Failure range: 1501-1509
     ; ========================================================
 
@@ -357,7 +426,7 @@ gf_media_ok:
     CLOSURE_ACCEPT CLOSURE_GF_MEDIA
 
     ; ========================================================
-    ; GROUP 12: ADAPTIVE ROUTING (GF route)
+    ; GROUP 10: ADAPTIVE ROUTING (GF route)
     ; Failure range: 1601-1605
     ; ========================================================
 
@@ -378,7 +447,7 @@ test_route_ok:
     CLOSURE_ACCEPT CLOSURE_GF_ROUTE
 
     ; ========================================================
-    ; GROUP 13: LEARNED-STATE RESTORATION (GF persist)
+    ; GROUP 11: LEARNED-STATE RESTORATION (GF persist)
     ; Failure range: 1701-1708
     ; ========================================================
 
@@ -400,19 +469,13 @@ gf_persist_ok:
 
 test_all_pass:
 
-    cmp dword ptr [closure_entered],CLOSURE_REQUIRED
-    jne test_fail_coverage
-
-    cmp dword ptr [closure_mask],CLOSURE_REQUIRED
-    jne test_fail_coverage
-
-    cmp dword ptr [closure_passed],EXPECTED_GROUPS
-    jne test_fail_count
-
-    cmp dword ptr [closure_active],0
-    jne test_fail_active
+    CLOSURE_VERIFY
 
     xor eax,eax
+    jmp test_exit
+
+closure_failed:
+    mov eax, 999
     jmp test_exit
 
 test_fail_duplicate_ga:

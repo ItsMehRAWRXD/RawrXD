@@ -1,0 +1,243 @@
+ .gitignore                                         |    Bin [31m7599[m -> [32m7686[m bytes
+ CMakeLists.txt                                     |     40 [32m+[m
+ _accept_tmp/gpt_oss_latest_20261212.reap.json      | 652719 [32m++++++++++++++++++[m
+ .../gptoss20-retainall-20261212/gptoss20.reap.json | 652719 [32m++++++++++++++++++[m
+ .../tinyllama_gguf_runtime_1token_20261212.json    |      1 [32m+[m
+ _closure_wave_build_20261212/.ninja_deps           |    Bin [31m0[m -> [32m315332[m bytes
+ _closure_wave_build_20261212/.ninja_log            |     69 [32m+[m
+ _closure_wave_build_20261212/CTestTestfile.cmake   |     68 [32m+[m
+ .../Testing/Temporary/CTestCostData.txt            |     32 [32m+[m
+ _closure_wave_build_20261212/build.ninja           |   1502 [32m+[m
+ .../cpu/BATCH_A_1024_TERMINAL_RECEIPT_20261212.txt |     19 [32m+[m
+ .../cpu/BATCH_A_BINARY_PROVENANCE_20261212.json    |     34 [32m+[m
+ acceptance/cpu/CPU_512_TOKEN_VALIDATED_RECEIPT.txt |     23 [32m+[m
+ .../cpu/CPU_SAFE_REGRESSION_8_OF_8_RECEIPT.txt     |     13 [32m+[m
+ .../ep18/EP18_07_DISPATCH_BOUNDARY.receipt.txt     |     37 [32m+[m
+ .../reap/GATE01_CALIB_INVENTORY_RECEIPT.json       |     26 [32m+[m
+ .../reap/GATE01_EVIDENCE_INVENTORY_RECEIPT.json    |     23 [32m+[m
+ .../reap/GATE01_PACKAGE_INVENTORY_RECEIPT.json     |     46 [32m+[m
+ acceptance/reap/GATE02_GPT_OSS_20_METADATA.json    |      7 [32m+[m
+ .../reap/GATE02_TENSOR_METADATA_RECEIPT.json       |   7361 [32m+[m
+ acceptance/reap/GATE02_TINYLLAMA_METADATA.json     |     19 [32m+[m
+ .../reap/GATE02_TINYLLAMA_MINIMUM_METADATA.json    |     19 [32m+[m
+ acceptance/reap/GATE03_GPT_OSS_20_ENTROPY.json     |      7 [32m+[m
+ acceptance/reap/GATE03_TINYLLAMA_ENTROPY.json      |     12 [32m+[m
+ .../reap/GATE03_TINYLLAMA_MINIMUM_ENTROPY.json     |     12 [32m+[m
+ acceptance/reap/GATE09_TINYLLAMA_MEMORYLESS.json   |     32 [32m+[m[31m-[m
+ .../reap/GATE09_TINYLLAMA_MINIMUM_MEMORYLESS.json  |     32 [32m+[m[31m-[m
+ .../reap/GATE10_TINYLLAMA_BOUNDED_MEMORY.json      |     40 [32m+[m[31m-[m
+ .../GATE10_TINYLLAMA_MINIMUM_BOUNDED_MEMORY.json   |     40 [32m+[m[31m-[m
+ add_diag.ps1                                       |     18 [32m+[m
+ bin/genesis/cert_diag_20261211/cert_diag.map       |    335 [32m+[m
+ bin/genesis/cert_diag_20261211/cert_diag_fixed.map |    339 [32m+[m
+ bin/genesis/objs/ramf_proto.exp                    |    Bin [31m0[m -> [32m1751[m bytes
+ .../sha_restore_20261211/populated_milestone.ramf  |    Bin [31m0[m -> [32m1728[m bytes
+ bin/genesis/t_test.cmd                             |      3 [32m+[m
+ bin/genesis/test_help.cmd                          |      2 [32m+[m
+ bin/genesis/train_min.cmd                          |      3 [32m+[m
+ bin/v3/objs/gl_diag.txt                            |      0
+ build_genesis_frontier.ps1                         |    363 [32m+[m
+ compare_tensor.ps1                                 |     21 [32m+[m
+ crash_out.txt                                      |    Bin [31m38[m -> [32m2312[m bytes
+ evidence/genesis_b19/b19_t1_ask.stderr.txt         |      0
+ evidence/genesis_b19/b19_t1_ask.stdout.txt         |     70 [32m+[m
+ fix_sse.ps1                                        |    119 [32m+[m
+ genesis.lock                                       |      0
+ genesis.ramf                                       |    Bin [31m0[m -> [32m4352[m bytes
+ genesis2.lock                                      |      0
+ genesis2.ramf                                      |    Bin [31m0[m -> [32m21792[m bytes
+ genesis_abstraction_test.asm                       |     20 [32m+[m
+ genesis_adaptive.asm                               |     54 [32m+[m[31m-[m
+ genesis_adaptive.asm.pre-sse-fix.bak               |   1514 [32m+[m
+ genesis_adaptive_test.asm                          |    248 [32m+[m
+ .../artifact_sha256.csv                            |     16 [32m+[m
+ .../core_source_sha256.csv                         |      7 [32m+[m
+ .../frontier_results.csv                           |      5 [32m+[m
+ .../genesis_cognition.imports.txt                  |    Bin [31m0[m -> [32m2388[m bytes
+ .../genesis_cognition.map                          |    305 [32m+[m
+ .../genesis_cognition.symbols.txt                  |    Bin [31m0[m -> [32m43998[m bytes
+ .../genesis_frontier.symbols.txt                   |    Bin [31m0[m -> [32m16470[m bytes
+ .../genesis_frontier_b01.symbols.txt               |    Bin [31m0[m -> [32m15078[m bytes
+ .../genesis_frontier_b01_test.imports.txt          |    Bin [31m0[m -> [32m1070[m bytes
+ .../genesis_frontier_b01_test.map                  |    100 [32m+[m
+ .../genesis_frontier_b01_test.stderr.txt           |      0
+ .../genesis_frontier_b01_test.stdout.txt           |      0
+ .../genesis_frontier_b02.symbols.txt               |    Bin [31m0[m -> [32m33116[m bytes
+ .../genesis_frontier_b02_test.imports.txt          |    Bin [31m0[m -> [32m1070[m bytes
+ .../genesis_frontier_b02_test.map                  |    127 [32m+[m
+ .../genesis_frontier_b02_test.stderr.txt           |      0
+ .../genesis_frontier_b02_test.stdout.txt           |      0
+ .../genesis_frontier_b03.symbols.txt               |    Bin [31m0[m -> [32m21934[m bytes
+ .../genesis_frontier_b03_test.imports.txt          |    Bin [31m0[m -> [32m1070[m bytes
+ .../genesis_frontier_b03_test.map                  |     91 [32m+[m
+ .../genesis_frontier_b03_test.stderr.txt           |      0
+ .../genesis_frontier_b03_test.stdout.txt           |      0
+ .../genesis_frontier_b04.symbols.txt               |    Bin [31m0[m -> [32m18236[m bytes
+ .../genesis_frontier_b04_test.imports.txt          |    Bin [31m0[m -> [32m1070[m bytes
+ .../genesis_frontier_b04_test.map                  |     92 [32m+[m
+ .../genesis_frontier_b04_test.stderr.txt           |      0
+ .../genesis_frontier_b04_test.stdout.txt           |      0
+ .../source_head.txt                                |      1 [32m+[m
+ .../source_status.txt                              |     61 [32m+[m
+ genesis_causal_test.asm                            |    106 [32m+[m
+ genesis_closure_test.asm                           |    208 [32m+[m[31m-[m
+ genesis_compose.asm                                |    159 [32m+[m
+ genesis_dev.asm                                    |     52 [32m+[m[31m-[m
+ genesis_dev_codegen.asm                            |    416 [32m+[m
+ genesis_expression.asm                             |    242 [32m+[m
+ genesis_generated.asm                              |    Bin [31m0[m -> [32m946[m bytes
+ genesis_generated_clean.asm                        |     30 [32m+[m
+ genesis_gi08.ramf                                  |    Bin [31m0[m -> [32m3328[m bytes
+ genesis_gi08_test.ramf                             |    Bin [31m0[m -> [32m4352[m bytes
+ genesis_gl_diag2.asm                               |    165 [32m+[m
+ genesis_gl_parse.asm                               |    170 [32m+[m
+ genesis_gl_parse_diag.asm                          |    207 [32m+[m
+ genesis_gl_simple.asm                              |    134 [32m+[m
+ genesis_gl_two_teach.asm                           |    158 [32m+[m
+ genesis_intelligence.asm                           |     10 [32m+[m
+ genesis_intelligence_test.asm                      |     22 [32m+[m
+ genesis_intent.asm                                 |    655 [32m+[m
+ genesis_learned.ramf                               |    Bin [31m0[m -> [32m4352[m bytes
+ genesis_main.asm                                   |     60 [32m+[m[31m-[m
+ genesis_math.ramf                                  |    Bin [31m0[m -> [32m2688[m bytes
+ genesis_persist.asm                                |      1 [32m+[m
+ genesis_query_certify.asm                          |      8 [32m+[m[31m-[m
+ genesis_ramf_test.ramf                             |    Bin [31m0[m -> [32m4352[m bytes
+ genesis_revise.ramf                                |    Bin [31m0[m -> [32m2496[m bytes
+ genesis_selftest_new.asm                           |    269 [32m+[m
+ genesis_simple.ramf                                |    Bin [31m0[m -> [32m2176[m bytes
+ genesis_skill_dispatch.asm                         |    271 [32m+[m
+ genesis_skill_host.asm                             |    937 [32m+[m
+ genesis_skill_ramf.asm                             |    305 [32m+[m
+ genesis_skill_registry.asm                         |    459 [32m+[m
+ genesis_state.asm                                  |    305 [32m+[m[31m-[m
+ genesis_test.ramf                                  |    Bin [31m0[m -> [32m4352[m bytes
+ genesis_ti_test.ramf                               |    Bin [31m0[m -> [32m4352[m bytes
+ genesis_unified.asm.pre-sse-fix.bak                |   1567 [32m+[m
+ genesis_v3_diag.asm                                |    281 [32m+[m
+ genesis_v3_diag.map                                |    361 [32m+[m
+ gi08_train.txt                                     |    Bin [31m0[m -> [32m24[m bytes
+ gl_diag.txt                                        |      0
+ math_ops.cpp                                       |     12 [32m+[m
+ minimal_dll.asm                                    |     26 [32m+[m
+ minimal_test.asm                                   |     38 [32m+[m
+ minimal_test/native_loader.c                       |     18 [32m+[m
+ mock_build_driver.asm                              |     24 [32m+[m
+ mock_test_driver.asm                               |     24 [32m+[m
+ parse_gguf_layout.ps1                              |     61 [32m+[m
+ r09_badmagic.ramf                                  |      0
+ r09_cold.ramf                                      |    Bin [31m0[m -> [32m67672[m bytes
+ r09_copy.ramf                                      |    Bin [31m0[m -> [32m67672[m bytes
+ r09_corrupt.ramf                                   |      0
+ "r09_cyc0\302\2724.ramf"                           |    Bin [31m0[m -> [32m67672[m bytes
+ "r09_cyc0\313\2060.ramf"                           |    Bin [31m0[m -> [32m67672[m bytes
+ r09_keep.ramf                                      |    Bin [31m0[m -> [32m67672[m bytes
+ r09_native_build.cmd                               |     22 [32m+[m
+ r09_trunc.ramf                                     |      0
+ .../cycle_001.ramf                                 |    Bin [31m0[m -> [32m67672[m bytes
+ .../genesis_state.ramf                             |    Bin [31m0[m -> [32m67672[m bytes
+ .../genesis_state.ramf                             |    Bin [31m0[m -> [32m67672[m bytes
+ .../genesis_state.ramf                             |    Bin [31m0[m -> [32m67672[m bytes
+ .../genesis_state.ramf                             |    Bin [31m0[m -> [32m67672[m bytes
+ .../genesis_state.ramf                             |    Bin [31m0[m -> [32m67672[m bytes
+ .../genesis_state.ramf                             |    Bin [31m0[m -> [32m67672[m bytes
+ .../cycle_001.ramf                                 |    Bin [31m0[m -> [32m67672[m bytes
+ .../cycle_001.ramf                                 |    Bin [31m0[m -> [32m67672[m bytes
+ .../genesis_state.ramf                             |    Bin [31m0[m -> [32m67672[m bytes
+ .../genesis_state.ramf                             |    Bin [31m0[m -> [32m67672[m bytes
+ .../genesis_state.ramf                             |    Bin [31m0[m -> [32m67672[m bytes
+ .../cycle_001.ramf                                 |    Bin [31m0[m -> [32m67672[m bytes
+ .../cycle_001.ramf                                 |    Bin [31m0[m -> [32m67672[m bytes
+ .../cycle_001.ramf                                 |    Bin [31m0[m -> [32m67672[m bytes
+ .../genesis_state.ramf                             |    Bin [31m0[m -> [32m67672[m bytes
+ .../genesis_state.ramf                             |    Bin [31m0[m -> [32m67672[m bytes
+ .../genesis_state.ramf                             |    Bin [31m0[m -> [32m67672[m bytes
+ .../cycle_001.ramf                                 |    Bin [31m0[m -> [32m67672[m bytes
+ ramf_build/ramf_proto.exp                          |    Bin [31m1421[m -> [32m6255[m bytes
+ ramf_build/ramf_proto.map                          |    274 [32m+[m
+ ramf_getapi_isolated.c                             |      6 [32m+[m
+ ramf_load_probe.asm                                |     91 [32m+[m
+ ramf_proto.dll.locked                              |    Bin [31m0[m -> [32m151552[m bytes
+ ramf_proto.exp                                     |    Bin [31m1410[m -> [32m6606[m bytes
+ ramf_proto_minimal.exp                             |    Bin [31m0[m -> [32m1848[m bytes
+ ramf_test.c                                        |    771 [32m+[m[31m-[m
+ ramf_test.i                                        | 326296 [32m+++++++++[m
+ ramf_test_clean.c                                  |    539 [32m+[m
+ ramf_test_native.map                               |   8013 [32m+[m
+ ramf_test_proto.asm                                |     21 [32m+[m
+ ramf_test_proto.asm.genesis.asm                    |     21 [32m+[m
+ read_gguf_header.ps1                               |     29 [32m+[m
+ remove_diag.ps1                                    |      6 [32m+[m
+ replace_selftest.ps1                               |      9 [32m+[m
+ shim/errno.h                                       |      8 [32m+[m
+ shim/io.h                                          |      9 [32m+[m
+ shim/stdint.h                                      |     29 [32m+[m
+ shim/stdio.c                                       |    539 [32m+[m
+ shim/stdio.h                                       |     49 [32m+[m
+ shim/stdlib.h                                      |      6 [32m+[m
+ shim/string.c                                      |     46 [32m+[m
+ shim/string.h                                      |     10 [32m+[m
+ shim/test_write.txt                                |      1 [32m+[m
+ shim/windows.h                                     |      0
+ src/deep2/Deep2Engine.cpp.dirty_backup             |  18844 [32m+[m
+ src/reap/ReapMemoryBudget.hpp.dirty_backup         |    174 [32m+[m
+ src/reap/reap_bounded_memory.cpp                   |    182 [32m+[m
+ src/reap/reap_compress_reconstruct.cpp             |    278 [32m+[m
+ src/reap/reap_memoryless.cpp                       |    181 [32m+[m
+ src/reap/reap_retain_all.cpp                       |    311 [32m+[m
+ src/reap/reap_standalone_reconstruct.cpp           |    431 [32m+[m[31m-[m
+ sse_test.asm                                       |     13 [32m+[m
+ test_1byte.txt                                     |      1 [32m+[m
+ test_ask.cmd                                       |      2 [32m+[m
+ test_ask2.cmd                                      |      2 [32m+[m
+ test_ask3.cmd                                      |      2 [32m+[m
+ test_ask4.cmd                                      |      2 [32m+[m
+ test_ask_compiler.cmd                              |      2 [32m+[m
+ test_corpus.txt                                    |      7 [32m+[m[31m-[m
+ test_corpus2.txt                                   |    Bin [31m0[m -> [32m94[m bytes
+ test_corpus3.txt                                   |    Bin [31m0[m -> [32m214[m bytes
+ test_corrupt.ramf                                  |    Bin [31m0[m -> [32m5632[m bytes
+ test_corrupt_section.ramf                          |    Bin [31m0[m -> [32m5632[m bytes
+ test_cycle.txt                                     |      4 [32m+[m
+ test_di01.ramf                                     |    Bin [31m0[m -> [32m448[m bytes
+ test_dir/a.txt                                     |      3 [32m+[m
+ test_dir/b.txt                                     |      2 [32m+[m
+ test_ga.asm                                        |     76 [32m+[m
+ test_gen2.txt                                      |      5 [32m+[m
+ test_gen2_acceptance.txt                           |     44 [32m+[m
+ test_gen2_restore.txt                              |      7 [32m+[m
+ test_gen2_smoke.txt                                |      6 [32m+[m
+ test_generated.asm                                 |    220 [32m+[m
+ test_genesis.tmp                                   |      7 [32m+[m
+ test_genesis_GI08.txt                              |    Bin [31m0[m -> [32m108[m bytes
+ test_genesis_output.txt                            |    Bin [31m0[m -> [32m2642[m bytes
+ test_genesis_simple.txt                            |      8 [32m+[m
+ test_genesis_transfer.txt                          |      7 [32m+[m
+ test_gl.asm                                        |     82 [32m+[m
+ test_gl_init.asm                                   |    106 [32m+[m
+ test_gl_just_init.asm                              |     62 [32m+[m
+ test_gl_simple.asm                                 |     74 [32m+[m
+ test_gl_teach.asm                                  |    125 [32m+[m
+ test_gl_teach2.asm                                 |    162 [32m+[m
+ test_gl_validate.asm                               |     68 [32m+[m
+ test_gn.asm                                        |     72 [32m+[m
+ test_gn_init.asm                                   |    112 [32m+[m
+ test_gs.asm                                        |     72 [32m+[m
+ test_input.txt                                     |     13 [32m+[m
+ test_knowledge.txt                                 |    Bin [31m0[m -> [32m84[m bytes
+ test_min.asm                                       |     17 [32m+[m
+ test_minimal.c                                     |    Bin [31m0[m -> [32m130[m bytes
+ test_restore.txt                                   |      4 [32m+[m
+ test_revision.asm                                  |     60 [32m+[m
+ test_roundtrip.ramf                                |    Bin [31m0[m -> [32m1408[m bytes
+ test_simple.reaps.txt                              |      8 [32m+[m
+ test_small.txt                                     |      6 [32m+[m
+ test_state.ramf                                    |    Bin [31m0[m -> [32m448[m bytes
+ test_synthesis.asm                                 |    202 [32m+[m
+ test_truncated.ramf                                |    Bin [31m0[m -> [32m5532[m bytes
+ test_unfamiliar.ramf                               |    Bin [31m0[m -> [32m5632[m bytes
+ test_unfamiliar.txt                                |     11 [32m+[m
+ test_v3_all.asm                                    |    259 [32m+[m
+ test_vararg.c                                      |      1 [32m+[m
+ ~dev/rawr_monolith_v2.cpp                          |    106 [32m+[m[31m-[m
+ 242 files changed, 1685381 insertions(+), 484 deletions(-)

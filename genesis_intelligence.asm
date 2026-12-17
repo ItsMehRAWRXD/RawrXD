@@ -13,6 +13,7 @@ option casemap:none
 
 PUBLIC gs_fit
 PUBLIC gs_eval
+PUBLIC gsf_checkpoint
 
 PUBLIC gw_reset
 PUBLIC gw_observe
@@ -812,18 +813,22 @@ gs_fit PROC
     jne gsf_bad
 
     cmp dword ptr [rcx],2
+    mov DWORD PTR [gsf_checkpoint],201
     jb gsf_bad
 
     cmp dword ptr [rcx],GS_EXAMPLES
+    mov DWORD PTR [gsf_checkpoint],202
     ja gsf_bad
 
     cmp dword ptr [rcx+4],1
+    mov DWORD PTR [gsf_checkpoint],203
     jb gsf_bad
 
     cmp dword ptr [rcx+4],GS_EXAMPLES
+    mov DWORD PTR [gsf_checkpoint],204
     ja gsf_bad
 
-    mov DWORD PTR [gsf_checkpoint],2
+    mov DWORD PTR [gsf_checkpoint],205
 
     mov sf_descriptor,rcx
     mov sf_destination,r8
@@ -848,6 +853,8 @@ gs_fit PROC
 
 gsf_seed:
 
+    mov DWORD PTR [gsf_checkpoint],5
+
     mov eax,sf_seed
 
     cmp eax,5
@@ -871,7 +878,11 @@ gsf_seedop:
 
     mov dword ptr [sf_candidate+GS_NOP],eax
 
+    mov DWORD PTR [gsf_checkpoint],6
+
     call sf_consider
+
+    mov DWORD PTR [gsf_checkpoint],7
 
     cmp eax,1
     je gsf_found
@@ -1108,8 +1119,6 @@ gsf_limit:
     jmp gsf_done
 
 gsf_bad:
-
-    mov DWORD PTR [gsf_checkpoint],99
     mov eax,-1
 
 gsf_done:

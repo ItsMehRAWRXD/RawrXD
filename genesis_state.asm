@@ -28,19 +28,6 @@ PUBLIC gp_validate
 PUBLIC gp_section
 PUBLIC gp_extract
 
-; ============================================================
-; GENESIS STATE - UNIFIED CHECKPOINT CODEC
-; genesis_state.asm
-;
-; Native Windows x64 MASM
-; Zero imports / CRT / external runtime
-;
-; Provides gp_selftest for checkpoint integrity acceptance.
-; Delegates neural validation to gn_state_validate in
-; genesis_adaptive.asm. Does not duplicate the neural
-; validation algorithm.
-; ============================================================
-
 ; Unified checkpoint section layout (trailing-CRC format).
 ; Section 0: Neural checkpoint (212,368 bytes)
 ; Section 1-11: Reserved for semantic, truth, inquiry, etc.
@@ -132,13 +119,29 @@ gp_state2 db GNS_BYTES dup(?)
 gp_work   db GNS_BYTES dup(?)
 gps_ckpt  dd ?
 
-gpc_test_sections GP_INPUT_SECTION <0,0,0,0>
+.data
+
+ALIGN 16
+
+; Two test sections for codec selftest
+gpc_test_sections GP_INPUT_SECTION <0,0,0,0>, <0,0,0,0>
 gpc_test_data_a   db "ABC"
 gpc_test_data_b   db "DEFGH"
 gpc_buffer        db GNS_BYTES dup(?)
 gpc_view          GP_SECTION_VIEW <0,0>
 gpc_view2         GP_SECTION_VIEW <0,0>
 gpc_total_size    dq 0
+
+; gn_train parameters for gp_selftest stages 2 and 5
+gps_text  db "state training pattern"
+gps_len   EQU $-gps_text
+gps_lr    REAL4 0.01
+
+.data?
+
+ALIGN 16
+
+gps_metrics REAL4 4 dup(?)
 
 .code
 
@@ -149,9 +152,9 @@ gpc_total_size    dq 0
 ; ============================================================
 
 gp_selftest PROC FRAME
-    push rbx
+    push    rbx
     .pushreg rbx
-    sub rsp, 28h
+    sub     rsp, 28h
     .allocstack 28h
     .endprolog
 
@@ -183,9 +186,7 @@ gp_selftest PROC FRAME
 
     lea rcx, gps_text
     mov edx, gps_len
-
     movss xmm2, DWORD PTR [gps_lr]
-
     lea r9, gps_metrics
 
     call gn_train
@@ -225,9 +226,7 @@ gp_selftest PROC FRAME
 
     lea rcx, gps_text
     mov edx, gps_len
-
     movss xmm2, DWORD PTR [gps_lr]
-
     lea r9, gps_metrics
 
     call gn_train
@@ -389,8 +388,8 @@ gp_codec_selftest PROC FRAME
     .pushreg r13
     push    r15
     .pushreg r15
-    sub     rsp, 32h
-    .allocstack 32h
+    sub     rsp, 28h
+    .allocstack 28h
     .endprolog
 
     mov rbx, rcx
@@ -404,14 +403,17 @@ gp_codec_selftest PROC FRAME
     ; Section 0: "ABC" (3 bytes)
     mov DWORD PTR [rdx + GP_INPUT_SECTION.section_id], 0
     mov DWORD PTR [rdx + GP_INPUT_SECTION.flags], 0
-    mov QWORD PTR [rdx + GP_INPUT_SECTION.data_ptr], gpc_test_data_a
+    mov rax, OFFSET gpc_test_data_a
+    mov QWORD PTR [rdx + GP_INPUT_SECTION.data_ptr], rax
     mov QWORD PTR [rdx + GP_INPUT_SECTION.len], 3
 
     ; Section 1: "DEFGH" (5 bytes)
-    mov DWORD PTR [rdx + GP_INPUT_SECTION.section_id + GP_INPUT_SECTION_SIZE], 1
-    mov DWORD PTR [rdx + GP_INPUT_SECTION.flags + GP_INPUT_SECTION_SIZE], 0
-    mov QWORD PTR [rdx + GP_INPUT_SECTION.data_ptr + GP_INPUT_SECTION_SIZE], gpc_test_data_b
-    mov QWORD PTR [rdx + GP_INPUT_SECTION.len + GP_INPUT_SECTION_SIZE], 5
+    add rdx, GP_INPUT_SECTION_SIZE
+    mov DWORD PTR [rdx + GP_INPUT_SECTION.section_id], 1
+    mov DWORD PTR [rdx + GP_INPUT_SECTION.flags], 0
+    mov rax, OFFSET gpc_test_data_b
+    mov QWORD PTR [rdx + GP_INPUT_SECTION.data_ptr], rax
+    mov QWORD PTR [rdx + GP_INPUT_SECTION.len], 5
 
     ; Stage 2: Measure
     lea rcx, gpc_test_sections
@@ -422,12 +424,12 @@ gp_codec_selftest PROC FRAME
     jne gpcs_fail1
 
     mov rax, [gpc_total_size]
-    cmp rax, 104          ; 32 header + 24 + 8 + 24 + 8 + 8 = 104
+    cmp rax, 104          ; 32 header + 2*24 desc + 3 + 5 + 8 crc = 104
     jne gpcs_fail1
 
     ; Stage 3: Pack
     lea rcx, gpc_buffer
-    mov edx, [gpc_total_size]
+    mov rdx, [gpc_total_size]
     lea r8, gpc_test_sections
     mov r9d, 2
     call gp_pack
@@ -436,14 +438,14 @@ gp_codec_selftest PROC FRAME
 
     ; Stage 4: Validate
     lea rcx, gpc_buffer
-    mov edx, [gpc_total_size]
+    mov rdx, [gpc_total_size]
     call gp_validate
     test eax, eax
     jne gpcs_fail3
 
     ; Stage 5: Extract section 0
     lea rcx, gpc_buffer
-    mov edx, [gpc_total_size]
+    mov rdx, [gpc_total_size]
     mov r8d, 0
     lea r9, gpc_view
     call gp_section
@@ -451,16 +453,16 @@ gp_codec_selftest PROC FRAME
     jne gpcs_fail4
 
     mov rsi, [gpc_view.data_ptr]
-    mov r8d, [gpc_view.len]
+    mov r8d, DWORD PTR [gpc_view + GP_SECTION_VIEW.len]
     cmp r8d, 3
     jne gpcs_fail5
-    cmp DWORD PTR [rsi], 0x434241   ; "ABC"
+    cmp DWORD PTR [rsi], 0434241h   ; "ABC"
     jne gpcs_fail5
 
     ; Stage 6: Extract section 1
     mov ebx, 1
     lea rcx, gpc_buffer
-    mov edx, [gpc_total_size]
+    mov rdx, [gpc_total_size]
     mov r8d, 1
     lea r9, gpc_view2
     call gp_section
@@ -468,10 +470,10 @@ gp_codec_selftest PROC FRAME
     jne gpcs_fail6
 
     mov rsi, [gpc_view2.data_ptr]
-    mov r8d, [gpc_view2.len]
+    mov r8d, DWORD PTR [gpc_view2 + GP_SECTION_VIEW.len]
     cmp r8d, 5
     jne gpcs_fail7
-    cmp DWORD PTR [rsi], 0x47464544 ; "DEFG"
+    cmp DWORD PTR [rsi], 047464544h ; "DEFG"
     jne gpcs_fail7
     cmp BYTE PTR [rsi + 4], 48h     ; 'H'
     jne gpcs_fail7
@@ -480,7 +482,7 @@ gp_codec_selftest PROC FRAME
     mov ebx, 7
     mov byte ptr [gpc_buffer + 40], 0FFh   ; Corrupt first byte of section 0 payload
     lea rcx, gpc_buffer
-    mov edx, [gpc_total_size]
+    mov rdx, [gpc_total_size]
     call gp_validate
     test eax, eax
     jnz gpcs_fail8
@@ -509,9 +511,11 @@ gpcs_fail7: mov eax, 7; jmp gpcs_done
 gpcs_fail8: mov eax, 8; jmp gpcs_done
 gpcs_fail9: mov eax, 9; jmp gpcs_done
 
+gpcs_fail:
+    mov eax, -1
+
 gpcs_done:
     pop r15
-    pop r14
     pop r13
     pop r12
     pop rdi
@@ -795,16 +799,16 @@ gp_validate PROC FRAME
     ja      gpv_done
 
     ; Compute dataStart = header + section_count * descriptor
-    mov     rax, r8
+    mov     rax, r8                      ; r8 = section count (from eax above)
     imul    rax, GP_SECTION_DESC_SIZE
     jc      gpv_done
-    add     rcx, GP_HEADER_SIZE
+    add     rax, GP_HEADER_SIZE          ; rax = dataStart
     jc      gpv_done
-    cmp     rcx, r13
+    cmp     rax, r13
     ja      gpv_done
 
-    mov     r8d, eax                       ; section count
-    xor     ebx, ebx                       ; section index
+    mov     r8d, eax                      ; section count (re-store)
+    xor     ebx, ebx                      ; section index
 
 gpv_loop:
     cmp     ebx, r8d
@@ -817,10 +821,10 @@ gpv_loop:
     mov     rax, [r9 + GP_SECTION_DESC.pos]
     mov     rdx, [r9 + GP_SECTION_DESC.len]
 
-    cmp     rax, rcx
-    ja      gpv_done
-    cmp     rax, r13
-    ja      gpv_done
+    cmp     rax, r12                      ; pos < containerSize
+    jae     gpv_done
+    cmp     rax, r13                      ; pos < total_size
+    jae     gpv_done
     mov     rcx, r13
     sub     rcx, rax
     cmp     rdx, rcx
@@ -864,7 +868,7 @@ gp_section PROC FRAME
     .endprolog
 
     test    r9, r9
-    jz      gpv_done
+    jz      gp_section_done
 
     mov     qword ptr [r9 + GP_SECTION_VIEW.data_ptr], 0
     mov     qword ptr [r9 + GP_SECTION_VIEW.len], 0
@@ -877,7 +881,7 @@ gp_section PROC FRAME
     ; Validate container first
     call    gp_validate
     test    eax, eax
-    jz      gpv_done
+    jz      gp_section_done
 
     mov     r8d, [rsi + GP_HEADER.section_count]
     mov     r10, [rsi + GP_HEADER.total_size]
@@ -885,7 +889,7 @@ gp_section PROC FRAME
 
 gpv_scan:
     cmp     ebx, r8d
-    jae     gpv_done
+    jae     gp_section_done
 
     mov     rax, rbx
     imul    rax, GP_SECTION_DESC_SIZE
@@ -901,21 +905,21 @@ gpv_found:
     mov     rax, [r9 + GP_SECTION_DESC.pos]
     mov     rdx, [r9 + GP_SECTION_DESC.len]
 
-    cmp     rax, rcx
-    ja      gpv_done
-    cmp     rax, r13
-    ja      gpv_done
-    mov     rcx, r13
+    cmp     rax, r12                      ; pos < containerSize
+    jae     gp_section_done
+    cmp     rax, r10                      ; pos < totalSize
+    jae     gp_section_done
+    mov     rcx, r10
     sub     rcx, rax
     cmp     rdx, rcx
-    ja      gpv_done
+    ja      gp_section_done
 
     lea     rcx, [rsi + rax]
     mov     [r13 + GP_SECTION_VIEW.data_ptr], rcx
     mov     [r13 + GP_SECTION_VIEW.len], rdx
     mov     eax, 1
 
-gpv_done:
+gp_section_done:
     pop     r14
     pop     r13
     pop     r12
@@ -930,10 +934,26 @@ gp_section ENDP
 ;   RDX        = containerSize (QWORD)
 ;   R8D        = sectionId     (DWORD)
 ;   R9         = pDstBuf       (void*)
-;   [RSP+28h]  = dstCapacity   (QWORD)
-;   [RSP+30h]  = pOutBytes     (QWORD*, optional)
+;   Stack+0    = dstCapacity   (QWORD, 5th arg)
+;   Stack+8    = pOutBytes     (QWORD, 6th arg)
 ; Returns: EAX = 1 on success, 0 on failure
+;
+; Prologue: 5 register pushes (40 bytes) + sub rsp, 50h (80 bytes)
+;           = 120 bytes (78h) total displacement.
+; Arg 5 at [entry_rsp + 28h] => [rsp + 78h + 28h] = [rsp + 0A0h]
+; Arg 6 at [entry_rsp + 30h] => [rsp + 78h + 30h] = [rsp + 0A8h]
 ; ============================================================
+
+GP_SAVED_REGS   EQU 5
+GP_LOCAL_BYTES  EQU 50h
+GP_FRAME_DELTA  EQU GP_SAVED_REGS * 8 + GP_LOCAL_BYTES   ; 40 + 80 = 120 = 78h
+GP_ARG5_OFF     EQU GP_FRAME_DELTA + 28h                ; 0A0h
+GP_ARG6_OFF     EQU GP_FRAME_DELTA + 30h                ; 0A8h
+
+.ERRNZ GP_FRAME_DELTA - 78h
+.ERRNZ GP_ARG5_OFF - 0A0h
+.ERRNZ GP_ARG6_OFF - 0A8h
+.ERRNZ (GP_FRAME_DELTA AND 0Fh) - 8
 
 gp_extract PROC FRAME
     push    rsi
@@ -946,42 +966,62 @@ gp_extract PROC FRAME
     .pushreg r13
     push    r14
     .pushreg r14
-    sub     rsp, 30h
-    .allocstack 30h
+    sub     rsp, 50h
+    .allocstack 50h
     .endprolog
+
+    ; Stack layout (rsp = entry_rsp - 40 - 80 = entry_rsp - 120 = entry_rsp - 78h):
+    ; [rsp+00h]-[rsp+1Fh]: shadow space (for calls)
+    ; [rsp+20h]: dstCapacity local (QWORD)
+    ; [rsp+28h]: pOutBytes local (QWORD)
+    ; [rsp+30h]-[rsp+37h]: view.data_ptr (QWORD)
+    ; [rsp+38h]-[rsp+3Fh]: view.len (QWORD)
+    ; [rsp+40h]-[rsp+4Fh]: spare
+    ; [rsp+50h]-[rsp+57h]: r14 (saved)
+    ; [rsp+58h]-[rsp+5Fh]: r13 (saved)
+    ; [rsp+60h]-[rsp+67h]: r12 (saved)
+    ; [rsp+68h]-[rsp+6Fh]: rdi (saved)
+    ; [rsp+70h]-[rsp+77h]: rsi (saved)
+    ;
+    ; Args at entry:
+    ;   arg5 (dstCapacity): entry_rsp+28h = rsp+78h+28h = [rsp+0A0h] (= GP_ARG5_OFF)
+    ;   arg6 (pOutBytes):   entry_rsp+30h = rsp+78h+30h = [rsp+0A8h] (= GP_ARG6_OFF)
 
     xor     eax, eax
     test    r9, r9
     jz      ge_done
 
-    mov     r12, r9                         ; pDstBuf
-    mov     rax, [rsp + 78h]                ; incoming dstCapacity (5th arg)
-    mov     r10, [rsp + 88h]                ; incoming pOutBytes (6th arg)
-    mov     [rsp + 00h], rax                ; save dstCapacity at local slot [rsp+00h]
-    mov     [rsp + 08h], r10                ; save pOutBytes at local slot [rsp+08h]
+    mov     r12, r9                         ; r12 = pDstBuf (non-volatile)
 
-    test    r10, r10
+    mov     rax, [rsp + GP_ARG5_OFF]                ; arg5 = dstCapacity
+    mov     [rsp + 20h], rax                ; save in local slot
+
+    mov     rax, [rsp + GP_ARG6_OFF]                ; arg6 = pOutBytes
+    mov     [rsp + 28h], rax                ; save in local slot
+
+    test    qword ptr [rsp + 28h], 0        ; pOutBytes == 0?
     jz      ge_check_dst
-    mov     qword ptr [r10], 0
+    mov     rax, [rsp + 28h]
+    mov     qword ptr [rax], 0              ; *pOutBytes = 0
 
 ge_check_dst:
     test    r12, r12
     jz      ge_done
 
-    ; Zero local GP_SECTION_VIEW at [rsp+20h..2Fh]
-    mov     qword ptr [rsp + 20h], 0
-    mov     qword ptr [rsp + 28h], 0
+    ; Zero local GP_SECTION_VIEW at [rsp+30h..3Fh]
+    mov     qword ptr [rsp + 30h], 0
+    mov     qword ptr [rsp + 38h], 0
 
-    lea     r9, [rsp + 20h]
+    lea     r9, [rsp + 30h]
     call    gp_section
     test    eax, eax
     jz      ge_done
 
-    mov     rsi, [rsp + 20h]                ; view.data_ptr
-    mov     r8,  [rsp + 28h]                ; view.len
-    mov     rdx, [rsp + 00h]                ; dstCapacity
+    mov     rsi, [rsp + 30h]                ; view.data_ptr
+    mov     r8,  [rsp + 38h]                ; view.len
+    mov     rax, [rsp + 20h]                ; dstCapacity
 
-    cmp     rdx, r8
+    cmp     rax, r8
     jb      ge_done
 
     test    r8, r8
@@ -996,10 +1036,10 @@ ge_check_dst:
     rep     movsb
 
 ge_ok:
-    mov     r10, [rsp + 38h]                ; pOutBytes
-    test    r10, r10
+    mov     rax, [rsp + 28h]                ; pOutBytes
+    test    rax, rax
     jz      ge_done_ok
-    mov     [r10], r8
+    mov     [rax], r8
 
 ge_done_ok:
     mov     eax, 1
@@ -1008,7 +1048,7 @@ ge_done_ok:
 ge_done:
     xor     eax, eax
 
-    add     rsp, 30h
+    add     rsp, 50h
     pop     r14
     pop     r13
     pop     r12
@@ -1016,3 +1056,5 @@ ge_done:
     pop     rsi
     ret
 gp_extract ENDP
+
+END
