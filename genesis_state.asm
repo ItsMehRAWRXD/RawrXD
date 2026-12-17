@@ -74,7 +74,7 @@ GP_INPUT_SECTION STRUCT
     section_id      dd      ?
     flags           dd      ?
     data_ptr        dq      ?
-    section_len     dq      ?
+    len             dq      ?
 GP_INPUT_SECTION ENDS
 
 GP_INPUT_SECTION_SIZE EQU SIZEOF GP_INPUT_SECTION
@@ -87,7 +87,7 @@ GP_SECTION_DESC STRUCT
     section_id      dd      ?
     flags           dd      ?
     pos             dq      ?
-    sec_len         dq      ?
+    len             dq      ?
 GP_SECTION_DESC ENDS
 
 GP_SECTION_DESC_SIZE EQU SIZEOF GP_SECTION_DESC
@@ -98,7 +98,7 @@ GP_SECTION_DESC_SIZE EQU SIZEOF GP_SECTION_DESC
 
 GP_SECTION_VIEW STRUCT
     data_ptr        dq      ?
-    view_len        dq      ?
+    len             dq      ?
 GP_SECTION_VIEW ENDS
 
 GP_SECTION_VIEW_SIZE EQU SIZEOF GP_SECTION_VIEW
@@ -149,9 +149,9 @@ gpc_total_size    dq 0
 ; ============================================================
 
 gp_selftest PROC FRAME
-    push    rbx
+    push rbx
     .pushreg rbx
-    sub     rsp, 28h
+    sub rsp, 28h
     .allocstack 28h
     .endprolog
 

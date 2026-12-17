@@ -19,7 +19,7 @@ generated_test_entry PROC FRAME
     mov rdx, 3
     call genesis_generated
     cmp rax, 3
-    jne test_failed
+    jne verify_failed
 
     mov rcx, 2
     mov rdx, 9
@@ -44,10 +44,6 @@ generated_test_entry PROC FRAME
 
 verify_failed:
     mov ecx, 21
-    jmp test_exit
-
-test_failed:
-    mov ecx, 22
     jmp test_exit
 
 test_exit:
