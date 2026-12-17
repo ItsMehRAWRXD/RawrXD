@@ -2368,8 +2368,9 @@ gn_state_selftest PROC
     GNCT_STAGE 14
 
     mov byte ptr [gn_ckpt], 29
-
-    GNCT_EQUAL gnct_b,gnct_c,gnct_fail9
+    lea rcx, gnct_b
+    lea rdx, gnct_c
+    call gnct_equal
     mov byte ptr [gn_ckpt], 30
 
     ; Stage 15: Corrupt checkpoint byte
