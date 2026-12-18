@@ -31,11 +31,13 @@ struct RamfPageTransaction {
     std::size_t validBytes = 0;
     bool dirty = false;
     bool active = false;
+    bool committed = false;
     bool stageByte(std::size_t offset, std::byte value) {
         if (!active || offset >= validBytes) return false;
         staged[offset] = value; dirty = true; return true;
     }
     void rollback() { if (active) { staged = original; dirty = false; } }
+    void commitStaged() { if (active) { original = staged; dirty = false; committed = true; } }
 };
 
 /**
