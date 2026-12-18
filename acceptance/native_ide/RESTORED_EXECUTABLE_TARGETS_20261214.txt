@@ -1,0 +1,26 @@
+Native IDE restored executable targets receipt
+Date: 2026-12-14
+Source/build baseline: 4b19e1a8b28b1ddc30374fd8e32f62720b49f9bf
+
+Release compilation: 4/4 PASS
+CTest execution: 4/4 PASS, EXIT 0, 0.45 seconds
+
+Restored targets
+  deep2_gdn_reference_contract
+  deep2_qwen4exp_operator_contract
+  deep2_cpu_state_probe
+  deep2_submission_lifecycle
+
+Executable SHA-256
+  A7E470C32C38F972EFAE737EB5053D3926761E34836A5268394927FC845F7F5F deep2_gdn_parity_harness.exe
+  16E87ABC08BE7545839A0614E789518B478243172E79BFF3F9D4D9AB8C39280C deep2_qwen4exp_operator_harness.exe
+  9CFB983D6B44ACDA762F6007A124D6C5CC32F30084150E3789C4498229553A1E deep2_cpu_state_probe.exe
+  C6FE9A29D9A4F163BDA3330272647CF178944EADCAA9A036952C9C7DE502E9B2 deep2_submission_lifecycle_test.exe
+
+Result
+  All four previously unavailable registrations now have generated Release
+  executables and pass their registered CTest commands.
+
+Boundary
+  This closes the four-target executable gap. Full 127-test CTest and GPU
+  certification remain separate open gates.
