@@ -300,14 +300,14 @@ srl_scan:
     jne     srl_next
 
     mov     r8, rbx
-    lea     r9, [rax + SKILL_NAME_OFF]
+    lea     r11, [rax + SKILL_NAME_OFF]
     xor     rcx, rcx
 
 srl_name_cmp:
     cmp     rcx, rsi
     je      srl_found
     movzx   edx, BYTE PTR [r8 + rcx]
-    cmp     dl, BYTE PTR [r9 + rcx]
+    cmp     dl, BYTE PTR [r11 + rcx]
     jne     srl_next
     inc     rcx
     jmp     srl_name_cmp
@@ -341,6 +341,8 @@ SkillLookup ENDP
 SkillGetEntry PROC FRAME
     push    rdi
     .pushreg rdi
+    push    rsi
+    .pushreg rsi
     .endprolog
 
     test    r10, r10
@@ -350,11 +352,11 @@ SkillGetEntry PROC FRAME
     test    edx, edx
     jz      sge_fail
 
-    mov     r8, rax
-    imul    r8, SKILL_ENTRY_SIZE
-    add     r8, r10                  ; r8 = source entry
+    mov     esi, eax
+    imul    rsi, SKILL_ENTRY_SIZE
+    add     rsi, r10                 ; source entry
     mov     rdi, rdx                 ; dest
-    mov     rcx, SKILL_ENTRY_SIZE / 8
+    mov     ecx, SKILL_ENTRY_SIZE / 8
     cld
     rep     movsq
 
@@ -365,6 +367,7 @@ sge_fail:
     xor     eax, eax
 
 sge_done:
+    pop     rsi
     pop     rdi
     ret
 SkillGetEntry ENDP

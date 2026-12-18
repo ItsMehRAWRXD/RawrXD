@@ -1,5 +1,6 @@
 option casemap:none
 EXTERN Genesis_TestReplayCaptured:PROC
+EXTERN sf_debug_branch:DWORD
 EXTERN CreateFileA:PROC
 EXTERN ReadFile:PROC
 EXTERN CloseHandle:PROC
@@ -43,7 +44,7 @@ sf_replay_entry PROC
     jne replay_close_fail
     cmp dword ptr [snapshot+163928],4
     jne replay_close_fail
-    cmp dword ptr [snapshot+16392Ch],4
+    cmp dword ptr [snapshot+163932],4
     jne replay_close_fail
 
     lea rsi,snapshot+163928
@@ -55,10 +56,10 @@ sf_replay_entry PROC
     lea rcx,replay_descriptor
     lea rdx,snapshot+8
     lea r8,snapshot+163848
-    mov r9d,14
+    mov r9d,13
     call Genesis_TestReplayCaptured
     cmp eax,1
-    jne replay_close_fail
+    jne replay_report_fail
 
     mov rcx,qword ptr [rsp+38h]
     call CloseHandle
@@ -68,8 +69,17 @@ sf_replay_entry PROC
 replay_close_fail:
     mov rcx,qword ptr [rsp+38h]
     call CloseHandle
+replay_report_fail:
+    mov ecx,dword ptr [sf_debug_branch]
+    add ecx,10
+    mov dword ptr [rsp+20h],ecx
+    mov rdx,qword ptr [rsp+38h]
+    test rdx,rdx
+    jz replay_fail
+    mov rcx,rdx
+    call CloseHandle
+    mov ecx,dword ptr [rsp+20h]
 replay_fail:
-    mov ecx,1
     call ExitProcess
 sf_replay_entry ENDP
 END

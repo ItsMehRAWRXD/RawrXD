@@ -60,16 +60,17 @@ SkillDispatch PROC FRAME
     .pushreg r12
     push    r13
     .pushreg r13
-    sub     rsp, 20h
-    .allocstack 20h
+    sub     rsp, 0C0h
+    .allocstack 0C0h
     .endprolog
 
     mov     rbx, rcx                 ; pName
     mov     rsi, rdx                 ; nameLen
     mov     rdi, r8                  ; argCount
     mov     r12, r9                  ; pArgs
-    mov     rax, QWORD PTR [rsp + 40] ; pResult
+    mov     rax, QWORD PTR [rsp + 110h] ; pResult
     mov     QWORD PTR [rsp + 20h], rax
+    mov     QWORD PTR [rsp + 0B0h], r10
 
     test    rbx, rbx
     jz      sd_fail
@@ -83,6 +84,7 @@ SkillDispatch PROC FRAME
     ; Look up skill by name
     mov     rcx, rbx
     mov     rdx, rsi
+    mov     r10, QWORD PTR [rsp + 0B0h]
     call    SkillLookup
     test    eax, eax
     js      sd_fail                  ; -1 = not found
@@ -92,6 +94,7 @@ SkillDispatch PROC FRAME
 
     ; Check validated flag
     mov     eax, r13d
+    mov     r10, QWORD PTR [rsp + 0B0h]
     call    SkillValidated
     test    eax, eax
     jz      sd_not_validated
@@ -99,6 +102,7 @@ SkillDispatch PROC FRAME
     ; Verify signature matches stored program (recompute and compare)
     mov     eax, r13d
     lea     rdx, [rsp + 28h]         ; output signature buffer
+    mov     r10, QWORD PTR [rsp + 0B0h]
     call    SkillSignatureOf
     test    eax, eax
     jz      sd_fail
@@ -107,6 +111,7 @@ SkillDispatch PROC FRAME
     ; Get entry to read program + program_bytes
     mov     eax, r13d
     lea     rdx, [rsp + 48]          ; entry buffer (128 bytes)
+    mov     r10, QWORD PTR [rsp + 0B0h]
     call    SkillGetEntry
     test    eax, eax
     jz      sd_fail
@@ -130,6 +135,7 @@ sd_eval_2args:
     ; gs_eval(program, args[0], args[1], result)
     mov     eax, r13d
     lea     rdx, [rsp + 48]          ; entry buffer
+    mov     r10, QWORD PTR [rsp + 0B0h]
     call    SkillGetEntry
     test    eax, eax
     jz      sd_fail
@@ -166,7 +172,7 @@ sd_fail:
     jmp     sd_done
 
 sd_done:
-    add     rsp, 20h
+    add     rsp, 0C0h
     pop     r13
     pop     r12
     pop     rdi
@@ -196,20 +202,22 @@ SkillDispatchByIndex PROC FRAME
     .pushreg r12
     push    r13
     .pushreg r13
-    sub     rsp, 20h
-    .allocstack 20h
+    sub     rsp, 0C0h
+    .allocstack 0C0h
     .endprolog
 
     mov     r13d, eax                ; skill index
     mov     rbx, rdx                 ; argCount
     mov     rsi, r8                  ; pArgs
     mov     rdi, r9                  ; pResult
+    mov     QWORD PTR [rsp + 0B0h], r10
 
     test    r10, r10
     jz      sdi_fail
 
     ; Check validated flag
     mov     eax, r13d
+    mov     r10, QWORD PTR [rsp + 0B0h]
     call    SkillValidated
     test    eax, eax
     jz      sdi_fail
@@ -217,6 +225,7 @@ SkillDispatchByIndex PROC FRAME
     ; Verify signature
     mov     eax, r13d
     lea     rdx, [rsp + 28h]
+    mov     r10, QWORD PTR [rsp + 0B0h]
     call    SkillSignatureOf
     test    eax, eax
     jz      sdi_fail
@@ -224,6 +233,7 @@ SkillDispatchByIndex PROC FRAME
     ; Get entry
     mov     eax, r13d
     lea     rdx, [rsp + 48]
+    mov     r10, QWORD PTR [rsp + 0B0h]
     call    SkillGetEntry
     test    eax, eax
     jz      sdi_fail
@@ -259,7 +269,7 @@ sdi_fail:
     xor     eax, eax
 
 sdi_done:
-    add     rsp, 20h
+    add     rsp, 0C0h
     pop     r13
     pop     r12
     pop     rdi
