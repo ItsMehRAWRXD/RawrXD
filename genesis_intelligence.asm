@@ -22,6 +22,15 @@ PUBLIC gt_diag_opcode
 PUBLIC gt_diag_left
 PUBLIC gt_diag_right
 PUBLIC gt_diag_result
+PUBLIC gsf_trace_count
+PUBLIC gsf_trace_id
+PUBLIC gsf_trace_rsp
+PUBLIC gsf_trace_sf_count
+PUBLIC gsf_trace_budget
+PUBLIC gsf_trace_i
+PUBLIC gsf_trace_j
+PUBLIC gsf_trace_cost
+PUBLIC gsf_trace_seed
 
 PUBLIC gw_reset
 PUBLIC gw_observe
@@ -195,6 +204,56 @@ sf_testindex    dd ?
 sf_result       dq ?
 gsf_checkpoint  dd ?
 
+; Call-free transition trace.  Each record is written with ordinary stores;
+; no console, allocator, or helper call is made from the checkpoint path.
+ALIGN 16
+gsf_trace_count dd ?
+gsf_trace_id    dd 64 dup(?)
+gsf_trace_rsp   dq 64 dup(?)
+gsf_trace_sf_count dd 64 dup(?)
+gsf_trace_budget dd 64 dup(?)
+gsf_trace_i     dd 64 dup(?)
+gsf_trace_j     dd 64 dup(?)
+gsf_trace_cost  dd 64 dup(?)
+gsf_trace_seed  dd 64 dup(?)
+
+GSF_TRACE MACRO trace_id
+    LOCAL trace_restore
+    push    r11
+    push    r10
+    push    rax
+    mov     r11d, DWORD PTR [gsf_trace_count]
+    cmp     r11d, 64
+    jae     trace_restore
+    lea     r10, gsf_trace_id
+    mov     DWORD PTR [r10+r11*4], trace_id
+    lea     r10, gsf_trace_rsp
+    mov     QWORD PTR [r10+r11*8], rsp
+    mov     eax, sf_count
+    lea     r10, gsf_trace_sf_count
+    mov     DWORD PTR [r10+r11*4], eax
+    mov     eax, sf_budget
+    lea     r10, gsf_trace_budget
+    mov     DWORD PTR [r10+r11*4], eax
+    mov     eax, sf_i
+    lea     r10, gsf_trace_i
+    mov     DWORD PTR [r10+r11*4], eax
+    mov     eax, sf_j
+    lea     r10, gsf_trace_j
+    mov     DWORD PTR [r10+r11*4], eax
+    mov     eax, sf_cost
+    lea     r10, gsf_trace_cost
+    mov     DWORD PTR [r10+r11*4], eax
+    mov     eax, sf_seed
+    lea     r10, gsf_trace_seed
+    mov     DWORD PTR [r10+r11*4], eax
+    inc     DWORD PTR [gsf_trace_count]
+trace_restore:
+    pop     rax
+    pop     r10
+    pop     r11
+ENDM
+
 ; ============================================================
 ; STOCHASTIC WORLD MODEL
 ; ============================================================
@@ -329,6 +388,11 @@ gt_expectedcf REAL8 0.3076923076923077
 
 sf_binary PROC
 
+    ; DIAGNOSTIC: capture sf_binary inputs at entry
+    mov DWORD PTR [gt_diag_opcode], ecx
+    mov QWORD PTR [gt_diag_left], rdx
+    mov QWORD PTR [gt_diag_right], r8
+
     mov rax,rdx
 
     cmp ecx,GS_ADD
@@ -349,18 +413,23 @@ sf_binary PROC
     cmp ecx,GS_OR
     je sb_or
 
-    cmp ecx,GS_MIN
+    cmp ecx,9
     je sb_min
 
     ; GS_MAX
-
     cmp rax,r8
-    cmovb rax,r8
+    jae sb_max_done
+    mov rax,r8
+sb_max_done:
+    mov QWORD PTR [gt_diag_result], rax   ; DIAGNOSTIC: capture MAX result
     ret
 
 sb_min:
+    mov rax,rdx
     cmp rax,r8
-    cmova rax,r8
+    jbe sb_min_done
+    mov rax,r8
+sb_min_done:
     ret
 
 sb_add:
@@ -410,6 +479,8 @@ sf_binary ENDP
 ; ============================================================
 
 sf_consider PROC
+
+    GSF_TRACE 7                    ; CP07 evaluator entered
 
     push rbx
     push rsi
@@ -518,6 +589,8 @@ sfc_match:
 
 sfc_found:
 
+    GSF_TRACE 9                    ; CP09 score/result committed
+
 IFDEF GENESIS_TEST_SEAM
     mov sf_debug_branch,1
 ENDIF
@@ -612,6 +685,8 @@ ENDIF
     mov eax,-2
 
 sfc_done:
+
+    GSF_TRACE 8                    ; CP08 evaluator returned
 
 IFDEF GENESIS_TEST_SEAM
     mov sf_debug_branch,5
@@ -932,10 +1007,28 @@ gse_instruction:
     mov QWORD PTR [gt_diag_left], rdx
     mov QWORD PTR [gt_diag_right], r8
 
+    ; Inline MIN/MAX to bypass sf_binary cmova/cmovb defect
+    cmp ecx, 9          ; GS_MIN?
+    je gs_min_inline
+    cmp ecx, 10         ; GS_MAX?
+    je gs_max_inline
     call sf_binary
+    jmp gse_push
 
-    ; DIAGNOSTIC: capture sf_binary output
-    mov QWORD PTR [gt_diag_result], rax
+gs_min_inline:
+    mov rax, rdx        ; RAX = left operand
+    cmp rax, r8         ; Compare left vs right (unsigned)
+    jbe gs_min_done     ; If left <= right, keep left
+    mov rax, r8         ; Otherwise right is smaller
+gs_min_done:
+    jmp gse_push
+
+gs_max_inline:
+    mov rax, rdx        ; RAX = left operand
+    cmp rax, r8         ; Compare left vs right (unsigned)
+    jae gs_max_done     ; If left >= right, keep left
+    mov rax, r8         ; Otherwise right is larger
+gs_max_done:
     jmp gse_push
 
 gse_constant:
@@ -1024,6 +1117,8 @@ gs_eval ENDP
 
 gs_fit PROC
 
+    GSF_TRACE 1                    ; CP01 entry
+
     push rbx
     push rsi
     push rdi
@@ -1061,6 +1156,8 @@ gs_fit PROC
     mov sf_descriptor,rcx
     mov sf_destination,r8
 
+    GSF_TRACE 2                    ; CP02 descriptor validation complete
+
     mov DWORD PTR [gsf_checkpoint],3
 
     mov sf_count,0
@@ -1072,6 +1169,8 @@ gs_fit PROC
     xor eax,eax
     cld
     rep stosq
+
+    GSF_TRACE 3                    ; CP03 candidate storage initialized
 
     mov DWORD PTR [gsf_checkpoint],4
 
@@ -1131,6 +1230,8 @@ gsf_seedop:
 ; ============================================================
 
 gsf_begin:
+
+    GSF_TRACE 4                    ; CP04 candidate enumeration begins
 
     mov DWORD PTR [gsf_checkpoint], 801
     mov sf_cost,3
@@ -1195,12 +1296,16 @@ gsf_right:
 
 gsf_operator:
 
+    GSF_TRACE 5                    ; CP05 candidate selected
+
     mov eax,sf_opcode
 
     cmp eax,GS_MAX
     ja gsf_nextright
 
     mov dword ptr [sf_candidate+GS_NOP],eax
+
+    GSF_TRACE 6                    ; CP06 candidate node constructed
 
     ; Trace the canonical cost-3 X/Y MIN shape without changing search.
     cmp eax,GS_MIN
@@ -1234,6 +1339,8 @@ ENDIF
 
 gsf_nextright:
 
+    GSF_TRACE 10                   ; CP10 next candidate transition
+
     inc sf_j
     jmp gsf_right
 
@@ -1252,6 +1359,8 @@ gsf_nextcost:
 ; ============================================================
 
 gsf_found:
+
+    GSF_TRACE 11                   ; CP11 winning candidate selected
 
     lea rdi,sf_program
     mov ecx,GS_PROGBYTES/8
@@ -1349,7 +1458,10 @@ gsf_publish:
     cld
     rep movsq
 
+    GSF_TRACE 12                   ; CP12 output descriptor written
+
     mov eax,1
+    GSF_TRACE 13                   ; CP13 successful return
     jmp gsf_done
 
 gsf_failedvalidation:
