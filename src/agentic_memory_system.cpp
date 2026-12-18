@@ -30,6 +30,7 @@ std::atomic<int> g_ramf_v3_failure_after{-1};
 std::atomic<std::size_t> g_ramf_v3_max_image_bytes{0};
 std::atomic<std::size_t> g_ramf_v3_max_resident_bytes{0};
 std::atomic<bool> g_ramf_v3_commit_failure{false};
+std::mutex g_ramf_commit_mutex;
 std::mutex g_ramf_page_registry_mutex;
 std::unordered_map<std::string, std::weak_ptr<const std::array<std::byte, 4096>>> g_ramf_page_registry;
 std::size_t g_ramf_page_registry_bytes = 0;
@@ -1253,6 +1254,7 @@ bool AgenticMemorySystem::beginRamfV3PageTransaction(const std::filesystem::path
 
 bool AgenticMemorySystem::commitRamfV3PageTransaction(RamfPageTransaction& transaction)
 {
+    std::lock_guard commitLock(g_ramf_commit_mutex);
     if (!transaction.active || !transaction.dirty || transaction.validBytes == 0) return false;
     std::array<std::byte, 4096> current{}; std::size_t currentValid = 0;
     if (!readRamfV3Page(transaction.path, transaction.sectionId, transaction.pageIndex, current, currentValid) || currentValid != transaction.validBytes || current != transaction.original) return false;
