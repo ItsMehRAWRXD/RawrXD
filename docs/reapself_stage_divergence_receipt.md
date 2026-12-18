@@ -57,3 +57,13 @@ The dependency-free GGUF audit matched both layer-0 projection descriptors:
 Descriptor identity is therefore not the demonstrated cause of the Q/K
 projection divergence. Weight-byte/dequantization and projection arithmetic
 remain open for the next milestone.
+
+The follow-up Q4_0 payload audit also matched the raw bytes exactly:
+
+- Q: 36,864 blocks, 663,552 bytes,
+  `7D58BA5F0D889F69E3208DB24AD2D429C0E74ABD398B914FD00D99CCAC087763`
+- K: 9,216 blocks, 165,888 bytes,
+  `D9F77B6CCC601A14C243E629144C462813C930A411F42632E26953C923395759`
+
+This rules out Q/K package payload corruption and shifts the remaining
+investigation to dequantization or projection execution.

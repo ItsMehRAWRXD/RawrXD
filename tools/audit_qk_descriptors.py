@@ -27,7 +27,19 @@ def parse(path):
             if name in ('blk.0.attn_q.weight','blk.0.attn_k.weight'):
                 wanted[name]={'name':name,'dimensions':dims,'type':typ,'relative_offset':off}
         data_start=(f.tell()+31)&~31
-        for v in wanted.values(): v['absolute_offset']=data_start+v['relative_offset']
+        for v in wanted.values():
+            v['absolute_offset']=data_start+v['relative_offset']
+            if v['type'] == 2:  # GGML_TYPE_Q4_0: 32 values, 18 bytes per block.
+                elements=1
+                for d in v['dimensions']: elements *= d
+                if elements % 32: raise ValueError('Q4_0 tensor is not block aligned')
+                v['block_type']='Q4_0'; v['block_elements']=32; v['block_bytes']=18
+                v['block_count']=elements//32; v['payload_bytes']=v['block_count']*18
+            else: raise ValueError('Unexpected Q/K quantization type '+str(v['type']))
+            with open(path,'rb') as data:
+                data.seek(v['absolute_offset']); payload=data.read(v['payload_bytes'])
+                if len(payload)!=v['payload_bytes']: raise ValueError('truncated Q/K payload')
+                v['payload_sha256']=hashlib.sha256(payload).hexdigest().upper()
     h=hashlib.sha256();
     with open(path,'rb') as f:
         for b in iter(lambda:f.read(1<<20),b''): h.update(b)
