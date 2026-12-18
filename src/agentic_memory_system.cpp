@@ -46,7 +46,8 @@ class RamfWriterLock {
 public:
     explicit RamfWriterLock(const std::filesystem::path& path) {
 #ifdef _WIN32
-        const auto lockPath = std::filesystem::path(path.string() + ".writer.lock");
+        std::error_code ec; const auto canonical = std::filesystem::weakly_canonical(path, ec);
+        const auto lockPath = std::filesystem::path((ec ? path : canonical).string() + ".writer.lock");
         handle = CreateFileW(lockPath.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_HIDDEN, nullptr);
         owned = handle != INVALID_HANDLE_VALUE;
 #else
@@ -1326,12 +1327,22 @@ bool AgenticMemorySystem::recoverRamfV3InterruptedCommit(const std::filesystem::
 {
     RamfWriterLock writerLock(path);
     if (!writerLock) return false;
-    const auto temp = path.string() + ".fg075.tmp";
     std::error_code ec;
     if (ec || !std::filesystem::exists(path, ec) || ec) return false;
     std::array<std::byte, 4096> verified{}; std::size_t valid = 0;
     if (!readRamfV3Page(path, rawr::genesis::ramf_v3::generation, 0, verified, valid) || valid == 0) return false;
-    const bool removed = std::filesystem::exists(temp, ec) && std::filesystem::remove(temp, ec);
+    bool removed = false;
+    const auto directory = path.parent_path().empty() ? std::filesystem::current_path() : path.parent_path();
+    const auto prefix = path.filename().string() + ".fg081.";
+    for (const auto& entry : std::filesystem::directory_iterator(directory, ec)) {
+        if (ec) return false;
+        const auto name = entry.path().filename().string();
+        if (name.rfind(prefix, 0) != 0 || entry.path().extension() != ".tmp") continue;
+        removed = std::filesystem::remove(entry.path(), ec) || removed;
+        if (ec) return false;
+    }
+    const auto legacyTemp = path.string() + ".fg075.tmp";
+    if (std::filesystem::exists(legacyTemp, ec)) removed = std::filesystem::remove(legacyTemp, ec) || removed;
     if (ec) return false;
     return removed || std::filesystem::exists(path);
 }
