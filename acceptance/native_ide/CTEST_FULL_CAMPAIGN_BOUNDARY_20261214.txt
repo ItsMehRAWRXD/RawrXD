@@ -1,0 +1,27 @@
+Native IDE full CTest campaign boundary receipt
+Date: 2026-12-14
+Build: F:\rawrxd\build-current-tip-msvc, Release
+
+Full registered inventory
+  Registered tests: 127
+  CTest terminal result: 46% tests passed; 69 tests failed
+  Explicitly skipped: 2
+  CTest exit code: 8
+  Total elapsed time: 227.50 seconds
+
+Classification
+  Most failed entries are NOT RUN because their expected executables remain
+  unbuilt. Two executed tests reported failures: reap_logit_quality_regression
+  and gate2_manifest_consistency. The skipped tests were
+  deep2_h11_prefill_parity and deep2_persistent_kv_smoke.
+  This receipt preserves those outcomes without converting unavailable tests
+  into passes.
+
+Additional CPU-safe batch completed after the campaign
+  Built and executed: 8/8 PASS, CTest exit 0, 0.36 seconds.
+  reap_memory_budget_regression, quant_scalar_smoke, reap_q4k_to_q2k_test,
+  reap_quant_range_test, reap_general_encoder, reap_writer_general_convert,
+  reap_q3k_codec_test, reap_mixed_precision_plan_test.
+
+Boundary
+  Full CTest certification remains OPEN. GPU certification remains OPEN.
