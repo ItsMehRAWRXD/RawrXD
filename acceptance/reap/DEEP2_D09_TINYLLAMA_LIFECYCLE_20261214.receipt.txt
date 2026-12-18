@@ -1,0 +1,16 @@
+Deep2 repeated native GPU lifecycle receipt
+Date: 2026-12-14
+Source revision: 18ef929f3a
+Executable: rawrxd_deep2_engine.exe
+Executable size bytes: 35841536
+Executable SHA-256: 9EE1318C3C8EFAC44E2296B95A9770B94DB4484ECC04CF4D5688F369406EB0C0
+Model: F:\rawrxd\models\tinyllama.gguf
+Model SHA-256: 9FECC3B3CD76BBA89D504F29B616EEDF7DA85B96540E490CA5824D3F7D2776A0
+Runs: 3 sequential load, GPU forward, one-token generation and unload cycles
+Run 1: exit=0 real_gpu_forward=1 gpu_fallbacks=0 unload_end=1
+Run 2: exit=0 real_gpu_forward=1 gpu_fallbacks=0 unload_end=1
+Run 3: exit=0 real_gpu_forward=1 gpu_fallbacks=0 unload_end=1
+Acceptance: 3/3 clean lifecycle runs
+Numerical parity: NOT_RUN
+Sustained token tiers: NOT_RUN
+Scope: repeated single-GPU lifecycle stability only; GPT-OSS, dual-GPU, parity and full CTest remain open.
