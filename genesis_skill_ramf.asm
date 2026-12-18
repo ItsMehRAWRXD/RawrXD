@@ -58,8 +58,8 @@ SkillSave PROC FRAME
     .pushreg rdi
     push    r12
     .pushreg r12
-    sub     rsp, 40h
-    .allocstack 40h
+    sub     rsp, 88h
+    .allocstack 88h
     .endprolog
 
     mov     rbx, rcx                 ; rbx = pRegistry
@@ -89,7 +89,7 @@ sk_count_next:
     jmp     sk_count
 
 sk_count_done:
-    mov     DWORD PTR [rsp + 20h], r12d ; save skill_count
+    mov     DWORD PTR [rsp + 40h], r12d ; save skill_count
 
     ; ------------------------------------------------------------------
     ; Build header on stack at [rsp+00h..1Fh] (32 bytes, shadow space)
@@ -101,17 +101,18 @@ sk_count_done:
     ;   +18  DWORD max_skills
     ;   +1C  DWORD reserved2
     ; ------------------------------------------------------------------
-    mov     rax, SKILL_MAGIC_HI
+    mov     eax, SKILL_MAGIC_HI
     shl     rax, 32
-    mov     eax, SKILL_MAGIC_LO
-    mov     QWORD PTR [rsp + 00h], rax   ; magic
-    mov     DWORD PTR [rsp + 08h], SKILL_FILE_VERSION
-    mov     eax, DWORD PTR [rsp + 20h]
-    mov     DWORD PTR [rsp + 0Ch], eax   ; skill_count
-    mov     DWORD PTR [rsp + 10h], 0     ; reserved
-    mov     DWORD PTR [rsp + 14h], SKILL_ENTRY_SIZE
-    mov     DWORD PTR [rsp + 18h], MAX_SKILLS
-    mov     DWORD PTR [rsp + 1Ch], 0     ; reserved2
+    mov     edx, SKILL_MAGIC_LO
+    or      rax, rdx
+    mov     QWORD PTR [rsp + 50h], rax   ; magic
+    mov     DWORD PTR [rsp + 58h], SKILL_FILE_VERSION
+    mov     eax, DWORD PTR [rsp + 40h]
+    mov     DWORD PTR [rsp + 5Ch], eax   ; skill_count
+    mov     DWORD PTR [rsp + 60h], 0     ; reserved
+    mov     DWORD PTR [rsp + 64h], SKILL_ENTRY_SIZE
+    mov     DWORD PTR [rsp + 68h], MAX_SKILLS
+    mov     DWORD PTR [rsp + 6Ch], 0     ; reserved2
 
     ; ------------------------------------------------------------------
     ; Create output file
@@ -126,17 +127,17 @@ sk_count_done:
     call    CreateFileW
     cmp     rax, INVALID_HANDLE_VALUE
     je      sk_fail
-    mov     QWORD PTR [rsp + 38h], rax         ; hFile
+    mov     QWORD PTR [rsp + 48h], rax         ; hFile
 
     ; ------------------------------------------------------------------
     ; Write header (32 bytes)
     ; ------------------------------------------------------------------
-    mov     rcx, [rsp + 38h]         ; hFile
-    mov     rdx, rsp                 ; lpBuffer = header
+    mov     rcx, [rsp + 48h]         ; hFile
+    lea     rdx, [rsp + 50h]         ; lpBuffer = header
     mov     r8, SKILL_HEADER_SIZE    ; nNumberOfBytesToWrite
     mov     QWORD PTR [rsp + 20h], 0 ; lpOverlapped = NULL
-    lea     r9, [rsp + 28h]          ; lpNumberOfBytesWritten
-    mov     QWORD PTR [rsp + 28h], 0 ; storage for bytes written
+    lea     r9, [rsp + 70h]          ; lpNumberOfBytesWritten
+    mov     QWORD PTR [rsp + 70h], 0 ; storage for bytes written
     call    WriteFile
     test    eax, eax
     jz      sk_close_fail
@@ -144,12 +145,12 @@ sk_count_done:
     ; ------------------------------------------------------------------
     ; Write registry buffer (SKILL_BUFFER_SIZE bytes)
     ; ------------------------------------------------------------------
-    mov     rcx, [rsp + 38h]         ; hFile
+    mov     rcx, [rsp + 48h]         ; hFile
     mov     rdx, rbx                 ; lpBuffer = pRegistry
     mov     r8, SKILL_BUFFER_SIZE    ; nNumberOfBytesToWrite
     mov     QWORD PTR [rsp + 20h], 0 ; lpOverlapped = NULL
-    lea     r9, [rsp + 28h]          ; lpNumberOfBytesWritten
-    mov     QWORD PTR [rsp + 28h], 0 ; storage for bytes written
+    lea     r9, [rsp + 70h]          ; lpNumberOfBytesWritten
+    mov     QWORD PTR [rsp + 70h], 0 ; storage for bytes written
     call    WriteFile
     test    eax, eax
     jz      sk_close_fail
@@ -157,16 +158,16 @@ sk_count_done:
     ; ------------------------------------------------------------------
     ; Flush and close
     ; ------------------------------------------------------------------
-    mov     rcx, [rsp + 20h]
+    mov     rcx, [rsp + 48h]
     call    FlushFileBuffers
-    mov     rcx, [rsp + 20h]
+    mov     rcx, [rsp + 48h]
     call    CloseHandle
 
     mov     eax, 1
     jmp     sk_done
 
 sk_close_fail:
-    mov     rcx, [rsp + 20h]
+    mov     rcx, [rsp + 48h]
     call    CloseHandle
     jmp     sk_fail
 
@@ -174,7 +175,7 @@ sk_fail:
     xor     eax, eax
 
 sk_done:
-    add     rsp, 40h
+    add     rsp, 88h
     pop     r12
     pop     rdi
     pop     rsi
@@ -196,8 +197,8 @@ SkillLoad PROC FRAME
     .pushreg rsi
     push    rdi
     .pushreg rdi
-    sub     rsp, 40h
-    .allocstack 40h
+    sub     rsp, 80h
+    .allocstack 80h
     .endprolog
 
     mov     rbx, rcx                 ; rbx = pRegistry
@@ -220,59 +221,60 @@ SkillLoad PROC FRAME
     call    CreateFileW
     cmp     rax, INVALID_HANDLE_VALUE
     je      skl_fail
-    mov     QWORD PTR [rsp + 38h], rax         ; hFile
+    mov     QWORD PTR [rsp + 48h], rax         ; hFile
 
     ; ------------------------------------------------------------------
     ; Get file size
     ; ------------------------------------------------------------------
-    mov     rcx, [rsp + 38h]         ; hFile
-    lea     rdx, [rsp + 20h]         ; lpFileSize
+    mov     rcx, [rsp + 48h]         ; hFile
+    lea     rdx, [rsp + 40h]         ; lpFileSize
     call    GetFileSizeEx
     test    eax, eax
     jz      skl_close_fail
 
-    mov     rax, QWORD PTR [rsp + 20h]
+    mov     rax, QWORD PTR [rsp + 40h]
     cmp     rax, SKILL_HEADER_SIZE + SKILL_BUFFER_SIZE
     jne     skl_close_fail           ; size mismatch
 
     ; ------------------------------------------------------------------
     ; Read header (32 bytes)
     ; ------------------------------------------------------------------
-    mov     rcx, [rsp + 38h]         ; hFile
-    mov     rdx, rsp                 ; lpBuffer = header at rsp
+    mov     rcx, [rsp + 48h]         ; hFile
+    lea     rdx, [rsp + 50h]         ; lpBuffer = header
     mov     r8, SKILL_HEADER_SIZE    ; nNumberOfBytesToRead
-    lea     r9, [rsp + 20h]          ; lpNumberOfBytesRead
+    lea     r9, [rsp + 70h]          ; lpNumberOfBytesRead
     mov     QWORD PTR [rsp + 20h], 0 ; lpOverlapped
     call    ReadFile
     test    eax, eax
     jz      skl_close_fail
 
     ; Validate magic
-    mov     rax, SKILL_MAGIC_HI
+    mov     eax, SKILL_MAGIC_HI
     shl     rax, 32
-    mov     eax, SKILL_MAGIC_LO
-    cmp     QWORD PTR [rsp + 00h], rax
+    mov     edx, SKILL_MAGIC_LO
+    or      rax, rdx
+    cmp     QWORD PTR [rsp + 50h], rax
     jne     skl_close_fail
 
     ; Validate version
-    cmp     DWORD PTR [rsp + 08h], SKILL_FILE_VERSION
+    cmp     DWORD PTR [rsp + 58h], SKILL_FILE_VERSION
     jne     skl_close_fail
 
     ; Validate entry size
-    cmp     DWORD PTR [rsp + 14h], SKILL_ENTRY_SIZE
+    cmp     DWORD PTR [rsp + 64h], SKILL_ENTRY_SIZE
     jne     skl_close_fail
 
     ; Validate max skills
-    cmp     DWORD PTR [rsp + 18h], MAX_SKILLS
+    cmp     DWORD PTR [rsp + 68h], MAX_SKILLS
     jne     skl_close_fail
 
     ; ------------------------------------------------------------------
     ; Read registry buffer
     ; ------------------------------------------------------------------
-    mov     rcx, [rsp + 38h]         ; hFile
+    mov     rcx, [rsp + 48h]         ; hFile
     mov     rdx, rbx                 ; lpBuffer = pRegistry
     mov     r8, SKILL_BUFFER_SIZE    ; nNumberOfBytesToRead
-    lea     r9, [rsp + 20h]          ; lpNumberOfBytesRead
+    lea     r9, [rsp + 70h]          ; lpNumberOfBytesRead
     mov     QWORD PTR [rsp + 20h], 0 ; lpOverlapped
     call    ReadFile
     test    eax, eax
@@ -281,21 +283,21 @@ SkillLoad PROC FRAME
     ; ------------------------------------------------------------------
     ; Close and succeed
     ; ------------------------------------------------------------------
-    mov     rcx, [rsp + 38h]
+    mov     rcx, [rsp + 48h]
     call    CloseHandle
 
     mov     eax, 1
     jmp     skl_done
 
 skl_close_fail:
-    mov     rcx, [rsp + 38h]
+    mov     rcx, [rsp + 48h]
     call    CloseHandle
 
 skl_fail:
     xor     eax, eax
 
 skl_done:
-    add     rsp, 40h
+    add     rsp, 80h
     pop     rdi
     pop     rsi
     pop     rbx

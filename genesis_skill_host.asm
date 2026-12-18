@@ -358,6 +358,8 @@ mainCRTStartup PROC FRAME
     jz      @@repl_only
     mov     rsi, rax                     ; argvW
     mov     edi, DWORD PTR [rsp + 32]    ; argc
+    mov     DWORD PTR [rsp + 2F0h], edi  ; argc is immutable command state
+    mov     QWORD PTR [rsp + 2F8h], rsi  ; argv pointer is immutable command state
 
     ; Allocate skill registry buffer
     xor     ecx, ecx
@@ -376,10 +378,14 @@ mainCRTStartup PROC FRAME
     jz      @@fail_oom
 
     mov     r12d, 1                      ; argv index
+    mov     DWORD PTR [rsp + 2E8h], r12d ; durable argv index across native calls
 
 @@arg_loop:
+    mov     rsi, QWORD PTR [rsp + 2F8h]
+    mov     edi, DWORD PTR [rsp + 2F0h]
+    mov     r12d, DWORD PTR [rsp + 2E8h]
     cmp     r12d, edi
-    jge     @@repl_only
+    jge     @@batch_success
 
     mov     rcx, QWORD PTR [rsi + r12 * 8]
     lea     rdx, wOptTrain
@@ -433,6 +439,7 @@ mainCRTStartup PROC FRAME
     jge     @@bad_args
     mov     rcx, QWORD PTR [rsi + r12 * 8]
     mov     [rsp + 50h], rcx
+    mov     DWORD PTR [rsp + 2E8h], r12d
 
     xor     ecx, ecx
     mov     rdx, GS_DESCBYTES
@@ -443,10 +450,12 @@ mainCRTStartup PROC FRAME
     jz      @@fail_oom
     mov     [rsp + 58h], rax
     mov     rdi, rax
+    mov     r11, QWORD PTR [rsp + 2F0h]
     mov     rcx, GS_DESCBYTES / 8
     xor     rax, rax
     cld
     rep     stosq
+    mov     rdi, r11
 
     mov     rcx, QWORD PTR [rsp + 50h]
     mov     rdx, QWORD PTR [rsp + 58h]
@@ -514,9 +523,32 @@ mainCRTStartup PROC FRAME
     mov     r8d, 2
     lea     r9, [rsp + 60h]
     mov     r10, QWORD PTR [rsp + 38h]   ; pRegistry
-    mov     QWORD PTR [rsp + 0A8h], 64     ; programBytes
-    mov     QWORD PTR [rsp + 0B0h], 0      ; signature (auto)
-    mov     QWORD PTR [rsp + 0B8h], 1      ; validated
+    ; Normalize the UTF-16 training name to the ASCII representation used by lookup.
+    lea     rdi, [rsp + 120h]
+    mov     rsi, QWORD PTR [rsp + 40h]
+    mov     ecx, DWORD PTR [rsp + 48h]
+@@name_ascii_loop:
+    test    ecx, ecx
+    jz      @@name_ascii_done
+    movzx   edx, WORD PTR [rsi]
+    test    dl, dl
+    jz      @@name_ascii_done
+    mov     BYTE PTR [rdi], dl
+    inc     rdi
+    add     rsi, 2
+    dec     ecx
+    jmp     @@name_ascii_loop
+@@name_ascii_done:
+    mov     BYTE PTR [rdi], 0
+    lea     rcx, [rsp + 120h]
+    mov     rdx, rdi
+    sub     rdx, rcx
+    mov     r8d, 2
+    lea     r9, [rsp + 60h]
+    mov     r10, QWORD PTR [rsp + 38h]
+    mov     QWORD PTR [rsp + 20h], 64      ; programBytes (Win64 arg 5)
+    mov     QWORD PTR [rsp + 28h], 0       ; signature (auto)
+    mov     QWORD PTR [rsp + 30h], 1       ; validated
     call    SkillRegister
     test    eax, eax
     js      @@train_fail
@@ -542,7 +574,9 @@ mainCRTStartup PROC FRAME
     lea     rdx, szDbgT5
     call    PrintA
 
+    mov     r12d, DWORD PTR [rsp + 2E8h]
     inc     r12d
+    mov     DWORD PTR [rsp + 2E8h], r12d
     jmp @@arg_loop
 
 @@train_fail:
@@ -570,6 +604,7 @@ mainCRTStartup PROC FRAME
     lea     rdx, szOkSave
     call    PrintA
     inc     r12d
+    mov     DWORD PTR [rsp + 2E8h], r12d
     jmp @@arg_loop
 
 ; ----- --load -----
@@ -586,11 +621,13 @@ mainCRTStartup PROC FRAME
     lea     rdx, szOkLoad
     call    PrintA
     inc     r12d
+    mov     DWORD PTR [rsp + 2E8h], r12d
     jmp @@arg_loop
 
 ; ----- --eval -----
 @@do_eval:
     inc     r12d
+    mov     DWORD PTR [rsp + 2E8h], r12d
     cmp     r12d, edi
     jge     @@bad_args
     mov     rcx, QWORD PTR [rsi + r12 * 8]
@@ -794,6 +831,10 @@ mainCRTStartup PROC FRAME
     lea     rdx, szPrompt
     call    PrintA
     jmp @@cleanup
+
+@@batch_success:
+    xor     r12d, r12d
+    jmp     @@cleanup
 
 @@done:
     mov     rcx, r13

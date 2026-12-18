@@ -97,19 +97,19 @@ SkillRegister PROC FRAME
     .pushreg rdi
     push    r12
     .pushreg r12
-    sub     rsp, 20h
-    .allocstack 20h
+    sub     rsp, 48h
+    .allocstack 48h
     .endprolog
 
     mov     rbx, rcx                 ; rbx = pName
     mov     rsi, rdx                 ; rsi = nameLen
     mov     rdi, r8                  ; rdi = argCount
     mov     r12, r9                  ; r12 = pProgram
-    mov     eax, DWORD PTR [rsp + 120h] ; programBytes from host frame
+    mov     eax, DWORD PTR [rsp + 090h] ; programBytes from Win64 caller
     mov     DWORD PTR [rsp + 20h], eax
-    mov     rax, QWORD PTR [rsp + 128h] ; signature (may be 0)
+    mov     rax, QWORD PTR [rsp + 098h] ; signature (may be 0)
     mov     QWORD PTR [rsp + 28h], rax
-    mov     eax, DWORD PTR [rsp + 130h] ; validated
+    mov     eax, DWORD PTR [rsp + 0A0h] ; validated
     mov     DWORD PTR [rsp + 30h], eax
 
     test    rbx, rbx
@@ -220,9 +220,13 @@ srr_do_register:
     add     rcx, r8
     add     rcx, SKILL_PROGRAM_OFF
     mov     edx, DWORD PTR [rsp + 20h] ; programBytes
+    mov     DWORD PTR [rsp + 3Ch], r9d  ; preserve index across hash helper
+    mov     QWORD PTR [rsp + 40h], r10  ; preserve registry across hash helper
     call    Fnv1a64Hash
     mov     QWORD PTR [rsp + 28h], rax
 srr_sig_stored:
+    mov     r9d, DWORD PTR [rsp + 3Ch]
+    mov     r10, QWORD PTR [rsp + 40h]
     mov     rax, QWORD PTR [rsp + 28h]
     mov     rcx, r10
     mov     r8, r9
@@ -249,7 +253,7 @@ srr_fail:
     dec     eax                      ; -1
 
 srr_done:
-    add     rsp, 20h
+    add     rsp, 48h
     pop     r12
     pop     rdi
     pop     rsi
