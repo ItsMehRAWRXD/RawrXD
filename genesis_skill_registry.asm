@@ -97,8 +97,10 @@ SkillRegister PROC FRAME
     .pushreg rdi
     push    r12
     .pushreg r12
-    sub     rsp, 48h
-    .allocstack 48h
+    push    r13
+    .pushreg r13
+    sub     rsp, 40h
+    .allocstack 40h
     .endprolog
 
     mov     rbx, rcx                 ; rbx = pName
@@ -253,7 +255,8 @@ srr_fail:
     dec     eax                      ; -1
 
 srr_done:
-    add     rsp, 48h
+    add     rsp, 40h
+    pop     r13
     pop     r12
     pop     rdi
     pop     rsi
