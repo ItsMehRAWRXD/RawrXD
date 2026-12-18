@@ -8,6 +8,7 @@ EXTERN WriteFile:PROC
 EXTERN ExitProcess:PROC
 EXTERN CreateFileA:PROC
 EXTERN CloseHandle:PROC
+EXTERN GetLastError:PROC
 EXTERN gsf_checkpoint:DWORD
 EXTERN sf_count:DWORD
 EXTERN sf_budget:DWORD
@@ -71,7 +72,7 @@ mark_s07 db "S07_LENGTH_VALIDATED",13,10
 mark_s08 db "S08_OUTPUT_BEGIN",13,10
 mark_s09 db "S09_OUTPUT_END",13,10
 mark_s10 db "S10_CLEAN_EXIT",13,10
-snapshot_name db "genesis_sf_capture.bin",0
+snapshot_name db "F:\rawrxd\genesis_sf_capture.bin",0
 snapshot_magic db "GSFCAP01"
 
 .code
@@ -231,6 +232,13 @@ test_emit:
 
 test_discovery_failed:
     call ExportCapture
+    test eax,eax
+    jnz capture_ok
+    call GetLastError
+    add eax,200
+    mov ecx,eax
+    jmp test_exit
+capture_ok:
     ; Diagnostic exit encodes the actual search-control checkpoint.
     mov eax, DWORD PTR [gsf_checkpoint]
     and eax, 0FFh
@@ -296,13 +304,13 @@ ExportCapture PROC FRAME
     mov edx, 40000000h
     xor r8d, r8d
     xor r9d, r9d
-    mov dword ptr [rsp+28h],2
-    mov dword ptr [rsp+30h],80h
-    mov qword ptr [rsp+38h],0
+    mov dword ptr [rsp+20h],2
+    mov dword ptr [rsp+28h],80h
+    mov qword ptr [rsp+30h],0
     call CreateFileA
     cmp rax,-1
-    je ec_done
-    mov QWORD PTR [rsp+20h],rax
+    je ec_fail
+    mov QWORD PTR [rsp+48h],rax
 
     ; Fixed relocatable header: magic, version, node bytes, descriptor bytes,
     ; counters and captured return value.
@@ -311,29 +319,36 @@ ExportCapture PROC FRAME
     mov r8d, 8
     lea r9, [rsp+40h]
     mov dword ptr [rsp+40h],0
-    mov qword ptr [rsp+48h],0
+    mov qword ptr [rsp+20h],0
     call WriteFile
 
-    mov rcx,QWORD PTR [rsp+20h]
+    mov rcx,QWORD PTR [rsp+48h]
     lea rdx,genesis_capture_nodes
     mov r8d,163840
     lea r9,[rsp+40h]
+    mov qword ptr [rsp+20h],0
     call WriteFile
 
-    mov rcx,QWORD PTR [rsp+20h]
+    mov rcx,QWORD PTR [rsp+48h]
     lea rdx,genesis_capture_candidate
     mov r8d,80
     lea r9,[rsp+40h]
+    mov qword ptr [rsp+20h],0
     call WriteFile
 
-    mov rcx,QWORD PTR [rsp+20h]
+    mov rcx,QWORD PTR [rsp+48h]
     mov rdx,genesis_capture_descriptor
     mov r8d,8
     lea r9,[rsp+40h]
+    mov qword ptr [rsp+20h],0
     call WriteFile
 
-    mov rcx,QWORD PTR [rsp+20h]
+    mov rcx,QWORD PTR [rsp+48h]
     call CloseHandle
+    mov eax,1
+    jmp ec_done
+ec_fail:
+    xor eax,eax
 ec_done:
     add rsp,58h
     ret
