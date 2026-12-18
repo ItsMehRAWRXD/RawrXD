@@ -1193,6 +1193,7 @@ bool AgenticMemorySystem::acquireRamfV3PageLease(const std::filesystem::path& pa
             if (!readRamfV3Page(path, sectionId, pageIndex, probe, valid) || valid == 0) { lease = {}; return false; }
             if (std::equal(probe.begin(), probe.begin() + valid, lease.bytes->begin())) { lease.validBytes = valid; return true; }
             lease = {};
+            cached.reset();
             lock.lock();
             if (const auto current = g_ramf_page_registry.find(key); current != g_ramf_page_registry.end() && current->second.expired()) g_ramf_page_registry.erase(current);
         } else g_ramf_page_registry.erase(it);
@@ -1291,10 +1292,11 @@ bool AgenticMemorySystem::recoverRamfV3InterruptedCommit(const std::filesystem::
 {
     const auto temp = path.string() + ".fg075.tmp";
     std::error_code ec;
-    const bool removed = std::filesystem::exists(temp, ec) && std::filesystem::remove(temp, ec);
     if (ec || !std::filesystem::exists(path, ec) || ec) return false;
     std::array<std::byte, 4096> verified{}; std::size_t valid = 0;
     if (!readRamfV3Page(path, rawr::genesis::ramf_v3::generation, 0, verified, valid) || valid == 0) return false;
+    const bool removed = std::filesystem::exists(temp, ec) && std::filesystem::remove(temp, ec);
+    if (ec) return false;
     return removed || std::filesystem::exists(path);
 }
 
