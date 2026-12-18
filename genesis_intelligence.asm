@@ -30,6 +30,7 @@ PUBLIC genesis_intelligence_selftest
 
 IFDEF GENESIS_TEST_SEAM
 PUBLIC Genesis_TestConsider
+PUBLIC Genesis_TestReplayCaptured
 ENDIF
 
 IFDEF GENESIS_CAPTURE
@@ -709,6 +710,35 @@ gts_candidate:
     pop rbx
     ret
 Genesis_TestConsider ENDP
+
+; RCX=descriptor, RDX=captured nodes, R8=candidate, R9D=sf_count.
+Genesis_TestReplayCaptured PROC
+    push rbx
+    push rsi
+    push rdi
+    push r12
+    push r13
+    sub rsp,20h
+    mov sf_descriptor,rcx
+    mov sf_count,r9d
+    mov sf_budget,100000
+    lea rsi,[rdx]
+    lea rdi,sf_nodes
+    mov ecx,(GS_MAXNODE*GS_NODEBYTES)/8
+    rep movsq
+    lea rsi,[r8]
+    lea rdi,sf_candidate
+    mov ecx,GS_NODEBYTES/8
+    rep movsq
+    call sf_consider
+    add rsp,20h
+    pop r13
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+Genesis_TestReplayCaptured ENDP
 ENDIF
 
 ; ============================================================

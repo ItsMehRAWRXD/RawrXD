@@ -7,15 +7,15 @@ PUBLIC sf_consider_test_entry
 ALIGN 8
 desc LABEL BYTE
     dd 4,4
-    dq 7,3,3
-    dq 3,7,3
-    dq 9,4,4
-    dq 0,5,0
+    dq 5,3,3
+    dq 2,9,2
+    dq 7,7,7
+    dq 0,10,0
     dq 12 dup(0)
-    dq 7,3,3
-    dq 3,7,3
-    dq 9,4,4
-    dq 0,5,0
+    dq 12,8,8
+    dq 21,55,21
+    dq 0FFFFFFFFFFFFFFFFh,1,1
+    dq 08000000000000000h
 
 .code
 sf_consider_test_entry PROC
