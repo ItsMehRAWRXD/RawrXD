@@ -1,0 +1,17 @@
+Deep2 FFN down-projection Q6_K real-weight GEMV receipt
+Date: 2026-12-14
+Source revision: 18ef929f3a
+Target: gpu_quant_dot_realweights
+Model: F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+Model SHA-256: 9FECC3B3CD76BBA89D504F29B616EEDF7DA85B96540E490CA5824D3F7D2776A0
+Weight tensor: blk.0.ffn_down.weight
+Weight format: Q6_K
+Weight shape: ne=[5632,2048]
+Rows tested: 4
+Row stride bytes: 4620
+Device: AMD Radeon AI PRO R9700
+GPU vs CPU float-dequant reference: PASS; cosine=1.0000000000; rel=2.673e-09; max=3.260e-09; finite=1
+GPU vs CPU integer-lane reference: PASS; cosine=1.0000000000; rel=1.933e-09; max=2.328e-09; finite=1
+Process exit code: 0
+Disposition: generic Q6_K real-weight GEMV passes for the exact pc13 weight tensor.
+Scope: first four rows and deterministic real activation; production pc13 integration parity remains open.
