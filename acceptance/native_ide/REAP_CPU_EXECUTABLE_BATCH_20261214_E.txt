@@ -1,0 +1,24 @@
+REAP CPU executable closure receipt — batch E
+Date: 2026-12-14
+Source/build baseline: 70b1a90cc2cc29292dafac355aa0c4c7c1c2c91b
+
+Release compilation: 3/3 PASS
+CTest execution: 3/3 PASS, EXIT 0, 0.08 seconds
+
+Targets
+  reap_moe_routing_core_test
+  reap_moerouter_link_test
+  q8k_edge_tests
+
+Result
+  All three targets built as native Release executables and passed their
+  registered CTest commands.
+
+Inventory finding
+  q8k_byte_parity, quant_parity_cert, kquant_dot_parity, reap_weight_eight,
+  and ltt_q4k_gemv_proof were not built in this attempt because their requested
+  project names are not present in the generated build graph. They remain
+  explicitly unverified.
+
+Boundary
+  Full CTest and GPU certification remain open.
