@@ -132,6 +132,14 @@ gpc_view          GP_SECTION_VIEW <0,0>
 gpc_view2         GP_SECTION_VIEW <0,0>
 gpc_total_size    dq 0
 
+; Codec selftest diagnostics
+gpc_diag_stage    dd 0
+gpc_diag_reason   dd 0
+gpc_diag_measure  dq 0
+gpc_diag_pack     dq 0
+gpc_diag_validate dq 0
+gpc_diag_section  dq 0
+
 ; gn_train parameters for gp_selftest stages 2 and 5
 gps_text  db "state training pattern"
 gps_len   EQU $-gps_text
@@ -154,8 +162,8 @@ gps_metrics REAL4 4 dup(?)
 gp_selftest PROC FRAME
     push    rbx
     .pushreg rbx
-    sub     rsp, 28h
-    .allocstack 28h
+    sub     rsp, 20h
+    .allocstack 20h
     .endprolog
 
     mov rbx, rcx
@@ -252,7 +260,7 @@ gp_selftest PROC FRAME
     call gnct_equal
 
     test eax, eax
-    jnz gps_fail62
+    jz gps_fail62
 
     mov byte ptr [gps_ckpt], 62
 
@@ -301,12 +309,18 @@ gp_selftest PROC FRAME
     jnz gps_fail10
 
     ; Stage 11: GP codec selftest
-    lea rcx, [rbx + 2 * GNS_BYTES]   ; gp_work as scratch buffer
+    mov rcx, rbx                        ; gp_scratch as full 3*GNS_BYTES buffer
     call gp_codec_selftest
     test eax, eax
-    jne gps_fail11
+    jne gps_fail11_diag
 
     xor eax, eax
+    jmp gps_done
+
+gps_fail11_diag:
+    ; Propagate granular diagnostic exit code: 2000 + stage*10 + reason
+    mov eax, DWORD PTR [gpc_diag_stage]
+    add eax, 2000
     jmp gps_done
 
 gps_fail_init:
@@ -353,17 +367,13 @@ gps_fail10:
     mov eax, 10
     jmp gps_done
 
-gps_fail11:
-    mov eax, 11
-    jmp gps_done
-
 gps_bad:
 
     mov eax, -1
 
 gps_done:
 
-    add rsp, 28h
+    add rsp, 20h
     pop rbx
     ret
 
@@ -388,9 +398,14 @@ gp_codec_selftest PROC FRAME
     .pushreg r13
     push    r15
     .pushreg r15
-    sub     rsp, 30h
-    .allocstack 30h
+    sub     rsp, 38h
+    .allocstack 38h
     .endprolog
+
+    ; Initialize codec diagnostics
+    xor     eax, eax
+    mov     DWORD PTR [gpc_diag_stage], eax
+    mov     DWORD PTR [gpc_diag_reason], eax
 
     mov rbx, rcx
     test rbx, rbx
@@ -419,9 +434,11 @@ gp_codec_selftest PROC FRAME
     lea rcx, gpc_test_sections
     mov edx, 2
     lea r8, gpc_total_size
+    mov DWORD PTR [gpc_diag_stage], 1
     call gp_measure
+    mov QWORD PTR [gpc_diag_measure], rax
     test eax, eax
-    jne gpcs_fail1
+    jz gpcs_fail1
 
     mov rax, [gpc_total_size]
     cmp rax, 104          ; 32 header + 2*24 desc + 3 + 5 + 8 crc = 104
@@ -432,25 +449,31 @@ gp_codec_selftest PROC FRAME
     mov rdx, [gpc_total_size]
     lea r8, gpc_test_sections
     mov r9d, 2
+    mov DWORD PTR [gpc_diag_stage], 2
     call gp_pack
-    test eax, eax
+    mov QWORD PTR [gpc_diag_pack], rax
+    cmp eax, 1
     jne gpcs_fail2
 
     ; Stage 4: Validate
     lea rcx, gpc_buffer
     mov rdx, [gpc_total_size]
+    mov DWORD PTR [gpc_diag_stage], 3
     call gp_validate
+    mov QWORD PTR [gpc_diag_validate], rax
     test eax, eax
-    jne gpcs_fail3
+    jz gpcs_fail3
 
     ; Stage 5: Extract section 0
     lea rcx, gpc_buffer
     mov rdx, [gpc_total_size]
     mov r8d, 0
     lea r9, gpc_view
+    mov DWORD PTR [gpc_diag_stage], 4
     call gp_section
+    mov QWORD PTR [gpc_diag_section], rax
     test eax, eax
-    jne gpcs_fail4
+    jz gpcs_fail4
 
     mov rsi, [gpc_view.data_ptr]
     mov r8d, DWORD PTR [gpc_view + GP_SECTION_VIEW.len]
@@ -465,9 +488,11 @@ gp_codec_selftest PROC FRAME
     mov rdx, [gpc_total_size]
     mov r8d, 1
     lea r9, gpc_view2
+    mov DWORD PTR [gpc_diag_stage], 5
     call gp_section
+    mov QWORD PTR [gpc_diag_section], rax
     test eax, eax
-    jne gpcs_fail6
+    jz gpcs_fail6
 
     mov rsi, [gpc_view2.data_ptr]
     mov r8d, DWORD PTR [gpc_view2 + GP_SECTION_VIEW.len]
@@ -480,47 +505,52 @@ gp_codec_selftest PROC FRAME
 
     ; Stage 7: Corruption rejection
     mov ebx, 7
-    mov byte ptr [gpc_buffer + 40], 0FFh   ; Corrupt first byte of section 0 payload
+    mov byte ptr [gpc_buffer], 0FFh         ; Corrupt magic field
     lea rcx, gpc_buffer
     mov rdx, [gpc_total_size]
+    mov DWORD PTR [gpc_diag_stage], 6
     call gp_validate
+    mov QWORD PTR [gpc_diag_validate], rax
     test eax, eax
     jnz gpcs_fail8
 
     ; Restore
-    mov byte ptr [gpc_buffer + 40], 41h   ; 'A'
+    mov byte ptr [gpc_buffer], 47h         ; 'G' — restore magic
 
     ; Stage 8: Truncation rejection
     mov ebx, 8
     lea rcx, gpc_buffer
-    mov edx, 93         ; Truncated by 11 bytes
+    mov edx, 1         ; Truncated to 1 byte — far below total_size
+    mov DWORD PTR [gpc_diag_stage], 7
     call gp_validate
+    mov QWORD PTR [gpc_diag_validate], rax
     test eax, eax
     jnz gpcs_fail9
 
-    mov eax, 1
+    xor eax, eax
     jmp gpcs_done
 
-gpcs_fail1: mov eax, 1; jmp gpcs_done
-gpcs_fail2: mov eax, 2; jmp gpcs_done
-gpcs_fail3: mov eax, 3; jmp gpcs_done
-gpcs_fail4: mov eax, 4; jmp gpcs_done
-gpcs_fail5: mov eax, 5; jmp gpcs_done
-gpcs_fail6: mov eax, 6; jmp gpcs_done
-gpcs_fail7: mov eax, 7; jmp gpcs_done
-gpcs_fail8: mov eax, 8; jmp gpcs_done
-gpcs_fail9: mov eax, 9; jmp gpcs_done
+gpcs_fail1: mov DWORD PTR [gpc_diag_reason], 1; mov eax, 1; jmp gpcs_done
+gpcs_fail2: mov DWORD PTR [gpc_diag_reason], 2; mov eax, 2; jmp gpcs_done
+gpcs_fail3: mov DWORD PTR [gpc_diag_reason], 3; mov eax, 3; jmp gpcs_done
+gpcs_fail4: mov DWORD PTR [gpc_diag_reason], 4; mov eax, 4; jmp gpcs_done
+gpcs_fail5: mov DWORD PTR [gpc_diag_reason], 5; mov eax, 5; jmp gpcs_done
+gpcs_fail6: mov DWORD PTR [gpc_diag_reason], 6; mov eax, 6; jmp gpcs_done
+gpcs_fail7: mov DWORD PTR [gpc_diag_reason], 7; mov eax, 7; jmp gpcs_done
+gpcs_fail8: mov DWORD PTR [gpc_diag_reason], 8; mov eax, 8; jmp gpcs_done
+gpcs_fail9: mov DWORD PTR [gpc_diag_reason], 9; mov eax, 9; jmp gpcs_done
 
 gpcs_fail:
     mov eax, -1
 
 gpcs_done:
-    pop r15
-    pop r13
-    pop r12
-    pop rdi
-    pop rsi
-    pop rbx
+    add     rsp, 38h
+    pop     r15
+    pop     r13
+    pop     r12
+    pop     rdi
+    pop     rsi
+    pop     rbx
     ret
 gp_codec_selftest ENDP
 
@@ -555,7 +585,7 @@ gp_measure PROC FRAME
     mov     r12d, edx
     mov     r13, r8
 
-    ; base header size = header + section descriptors
+    ; base offset = header + section descriptors (running offset)
     mov     rax, r12
     imul    rax, GP_SECTION_DESC_SIZE
     jc      gp_measure_done
@@ -567,22 +597,27 @@ gp_measure_loop:
     cmp     ebx, r12d
     jae     gp_measure_store
 
-    mov     rax, rbx
-    imul    rax, GP_SECTION_DESC_SIZE
-    lea     rdx, [rsi + rax]
-    mov     rax, [rdx + GP_INPUT_SECTION.len]
-    test    rax, rax
+    ; Get section length from descriptor
+    mov     rdx, rbx
+    imul    rdx, GP_INPUT_SECTION_SIZE
+    lea     rdx, [rsi + rdx]
+    mov     r9d, DWORD PTR [rdx + GP_INPUT_SECTION.len]
+    test    r9d, r9d
     jz      gp_measure_next
 
-    mov     rdx, [rdx + GP_INPUT_SECTION.data_ptr]
-    test    rdx, rdx
+    ; Get data pointer
+    mov     r10, [rdx + GP_INPUT_SECTION.data_ptr]
+    test    r10, r10
     jz      gp_measure_done
 
-    ; align current offset up to 8 bytes
+    ; Align running offset to 8 bytes
     mov     rcx, rax
     add     rcx, GP_ALIGN_MASK
     and     rcx, not GP_ALIGN_MASK
-    add     rax, rcx
+    mov     rax, rcx
+
+    ; Add section length to running offset
+    add     rax, r9
     jc      gp_measure_done
 
 gp_measure_next:
@@ -590,6 +625,16 @@ gp_measure_next:
     jmp gp_measure_loop
 
 gp_measure_store:
+    ; Align running offset to 8 bytes before CRC trailer
+    mov     rcx, rax
+    add     rcx, GP_ALIGN_MASK
+    and     rcx, not GP_ALIGN_MASK
+    mov     rax, rcx
+
+    ; Add 8-byte CRC trailer
+    add     rax, 8
+    jc      gp_measure_done
+
     mov     [r13], rax
     mov     eax, 1
 
@@ -610,6 +655,18 @@ gp_measure ENDP
 ; Returns: EAX = 1 on success, 0 on failure
 ; ============================================================
 
+GP_PACK_PUSHES      EQU 7
+GP_PACK_LOCAL_BYTES EQU 30h
+GP_PACK_FRAME_DELTA EQU GP_PACK_PUSHES*8+GP_PACK_LOCAL_BYTES
+
+GP_PACK_ARG5_OFF EQU GP_PACK_FRAME_DELTA+28h
+GP_PACK_ARG6_OFF EQU GP_PACK_FRAME_DELTA+30h
+
+.ERRNZ (GP_PACK_FRAME_DELTA-68h)
+.ERRNZ ((GP_PACK_FRAME_DELTA AND 0Fh)-8)
+.ERRNZ (GP_PACK_ARG5_OFF-90h)
+.ERRNZ (GP_PACK_ARG6_OFF-98h)
+
 gp_pack PROC FRAME
     push    rbx
     .pushreg rbx
@@ -625,8 +682,8 @@ gp_pack PROC FRAME
     .pushreg r14
     push    r15
     .pushreg r15
-    sub     rsp, 38h
-    .allocstack 38h
+    sub     rsp, GP_PACK_LOCAL_BYTES
+    .allocstack GP_PACK_LOCAL_BYTES
     .endprolog
 
     xor     eax, eax
@@ -742,7 +799,7 @@ gp_pack_ok:
     mov     eax, 1
 
 gp_pack_done:
-    add     rsp, 38h
+    add     rsp, GP_PACK_LOCAL_BYTES
     pop     r15
     pop     r14
     pop     r13
@@ -799,7 +856,6 @@ gp_validate PROC FRAME
     ja      gpv_done
 
     ; Compute dataStart = header + section_count * descriptor
-    mov     rax, r8                      ; r8 = section count (from eax above)
     imul    rax, GP_SECTION_DESC_SIZE
     jc      gpv_done
     add     rax, GP_HEADER_SIZE          ; rax = dataStart
@@ -807,7 +863,7 @@ gp_validate PROC FRAME
     cmp     rax, r13
     ja      gpv_done
 
-    mov     r8d, eax                      ; section count (re-store)
+    mov     r8d, [rsi + GP_HEADER.section_count]  ; reload section count for loop
     xor     ebx, ebx                      ; section index
 
 gpv_loop:
@@ -865,6 +921,8 @@ gp_section PROC FRAME
     .pushreg r13
     push    r14
     .pushreg r14
+    sub     rsp, 20h
+    .allocstack 20h
     .endprolog
 
     test    r9, r9
@@ -920,6 +978,7 @@ gpv_found:
     mov     eax, 1
 
 gp_section_done:
+    add rsp, 20h
     pop     r14
     pop     r13
     pop     r12

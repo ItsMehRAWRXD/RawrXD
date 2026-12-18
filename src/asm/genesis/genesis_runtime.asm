@@ -132,6 +132,9 @@ Genesis_Create PROC FRAME
     mov     rax, QWORD PTR [rsp + 0058h]
     mov     [rbx].GENESIS_CTX.pAskQueryW, rax
 
+    ; Generation zero is reserved for an uncommitted/invalid context.
+    mov     QWORD PTR [rbx].GENESIS_CTX.authoritative_generation, 1
+
     mov     DWORD PTR [rbx].GENESIS_CTX.cap_concepts, INIT_CAP_CONCEPTS
     mov     DWORD PTR [rbx].GENESIS_CTX.cap_edges, INIT_CAP_EDGES
     mov     DWORD PTR [rbx].GENESIS_CTX.cap_prov, INIT_CAP_PROVENANCE

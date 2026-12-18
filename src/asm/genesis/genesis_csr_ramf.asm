@@ -201,6 +201,10 @@ Genesis_CompactCsr PROC FRAME
     cmp     eax, [rbx].GENESIS_CTX.edge_count
     jne     @@compact_fail
 
+    ; The CSR is now the authoritative query index.  Publish the clean
+    ; state only after the terminal geometry check succeeds.
+    mov     DWORD PTR [rbx].GENESIS_CTX.csr_dirty, 0
+
 @@done:
     xor     eax, eax
     add     rsp, 30h

@@ -257,135 +257,275 @@ InternLexiconStr ENDP
 ; Calls Fnv1a64Hash. N=6 pushes, sub rsp, 28h.
 ; ------------------------------------------------------------------------------
 InternConcept PROC FRAME
-    push    rbx
-    .PUSHREG rbx
-    push    rsi
-    .PUSHREG rsi
-    push    rdi
-    .PUSHREG rdi
-    push    r12
-    .PUSHREG r12
-    push    r13
-    .PUSHREG r13
-    push    r14
-    .PUSHREG r14
-    sub     rsp, 28h
-    .ALLOCSTACK 28h
-    .ENDPROLOG
 
-    mov     rbx, rcx                ; pCtx
-    mov     rsi, rdx                ; pTok
-    mov     r12d, r8d               ; tokLen
-    movzx   r13, r9w                ; kind
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    push r12
+    .pushreg r12
+    push r13
+    .pushreg r13
+    push r14
+    .pushreg r14
 
-    ; Compute FNV-1a hash of token
-    mov     rcx, rsi
-    mov     rdx, r12
-    call    Fnv1a64Hash
-    mov     r14, rax                ; r14 = hash64
+    sub rsp, 38h
+    .allocstack 38h
+    .endprolog
 
-    ; Open-addressed hash table probe
-    mov     rdi, [rbx].GENESIS_CTX.pConceptHashTab
-    mov     ecx, [rbx].GENESIS_CTX.hash_cap
-    dec     ecx                     ; mask
-    mov     edx, r14d
-    and     edx, ecx                ; initial bucket index
+    mov rbx, rcx
+    mov rsi, rdx
+    mov r12d, r8d
+    movzx r13d, r9w
 
-@@probe:
-    mov     eax, DWORD PTR [rdi + rdx*4]
-    cmp     eax, 0FFFFFFFFh
-    je    @@insert_new
+    test rbx, rbx
+    jz ic_fail
 
-    ; Collision check: compare hash64 + exact bytes
-    mov     r8, [rbx].GENESIS_CTX.pConcepts
-    imul    r9, rax, SIZEOF CONCEPT_REC
-    add     r8, r9
-    cmp     QWORD PTR [r8].CONCEPT_REC.hash64, r14
-    jne   @@next_bucket
-    movzx   edx, [r8].CONCEPT_REC.lex_len
-    cmp     dx, r12w
-    jne   @@next_bucket
+    test rsi, rsi
+    jz ic_fail
 
-    ; Compare exact bytes in lexicon
-    push  rcx
-    push  r8
-    mov   ecx, DWORD PTR [r8 + 8]
-    add   rcx, [rbx].GENESIS_CTX.pLexicon
-    xor   edx, edx
-@@cmp_bytes:
-    cmp   edx, r12d
-    jae   @@matched_existing
-    mov   al, BYTE PTR [rcx + rdx]
-    cmp   al, BYTE PTR [rsi + rdx]
-    jne   @@mismatch_bytes
-    inc   edx
-    jmp   @@cmp_bytes
-@@matched_existing:
-    pop   r8
-    pop   rcx
-    ; Increment saturation frequency
-    movzx eax, [r8].CONCEPT_REC.freq_sat
-    cmp   ax, 0FFFFh
-    jae   @@ret_existing
-    inc   ax
-    mov   [r8].CONCEPT_REC.freq_sat, ax
-@@ret_existing:
-    mov   eax, [r8].CONCEPT_REC.concept_id
-    jmp   @@done
-@@mismatch_bytes:
-    pop   r8
-    pop   rcx
-@@next_bucket:
-    inc   edx
-    and   edx, ecx
-    jmp   @@probe
+    test r12d, r12d
+    jz ic_fail
 
-@@insert_new:
-    mov     eax, [rbx].GENESIS_CTX.concept_count
-    cmp     eax, [rbx].GENESIS_CTX.cap_concepts
-    jae   @@cap_err
+    cmp r12d, 65535
+    ja ic_fail
 
-    ; Intern token string in lexicon
-    push  rcx                       ; save bucket index
-    mov   rcx, rbx
-    mov   rdx, rsi
-    mov   r8d, r12d
-    call  InternLexiconStr
-    pop   rcx                       ; restore bucket index
-    cmp   eax, -1
-    je    @@cap_err
+    mov rdi, [rbx].GENESIS_CTX.pConceptHashTab
 
-    mov     edx, [rbx].GENESIS_CTX.concept_count
-    mov     DWORD PTR [rdi + rdx*4], edx   ; bind bucket -> concept_id
+    test rdi, rdi
+    jz ic_fail
 
-    imul    r8, rdx, SIZEOF CONCEPT_REC
-    add     r8, [rbx].GENESIS_CTX.pConcepts
-    mov     [r8].CONCEPT_REC.concept_id, edx
-    mov     [r8].CONCEPT_REC.kind, r13w
-    mov     [r8].CONCEPT_REC.flags, 0
-    mov     [r8].CONCEPT_REC.lex_offset, eax
-    mov     [r8].CONCEPT_REC.lex_len, r12w
-    mov     [r8].CONCEPT_REC.freq_sat, 1
-    mov     [r8].CONCEPT_REC.hash64, r14
-    mov     [r8].CONCEPT_REC.first_prov_id, -1
-    mov     [r8].CONCEPT_REC.reserved0, 0
-    inc     [rbx].GENESIS_CTX.concept_count
-    mov     eax, edx
-    jmp   @@done
+    cmp QWORD PTR [rbx].GENESIS_CTX.pConcepts, 0
+    je ic_fail
 
-@@cap_err:
-    mov     eax, -1
-@@done:
-    add     rsp, 28h
-    pop     r14
-    pop     r13
-    pop     r12
-    pop     rdi
-    pop     rsi
-    pop     rbx
+    cmp QWORD PTR [rbx].GENESIS_CTX.pLexicon, 0
+    je ic_fail
+
+    mov eax, [rbx].GENESIS_CTX.concept_count
+
+    cmp eax, [rbx].GENESIS_CTX.cap_concepts
+    ja ic_fail
+
+    mov ecx, [rbx].GENESIS_CTX.hash_cap
+
+    test ecx, ecx
+    jz ic_fail
+
+    lea eax, [ecx-1]
+
+    test eax, ecx
+    jnz ic_fail
+
+    ; Persistent probe state:
+    ; [rsp+20h] current bucket
+    ; [rsp+24h] bucket mask
+    ; [rsp+28h] remaining probes
+
+    mov DWORD PTR [rsp+24h], eax
+    mov DWORD PTR [rsp+28h], ecx
+
+    mov rcx, rsi
+    mov edx, r12d
+
+    call Fnv1a64Hash
+
+    mov r14, rax
+
+    and eax, DWORD PTR [rsp+24h]
+
+    mov DWORD PTR [rsp+20h], eax
+
+ic_probe:
+
+    cmp DWORD PTR [rsp+28h], 0
+    je ic_fail
+
+    dec DWORD PTR [rsp+28h]
+
+    mov ecx, DWORD PTR [rsp+20h]
+
+    mov eax, DWORD PTR [rdi+rcx*4]
+
+    cmp eax, 0FFFFFFFFh
+    je ic_insert
+
+    cmp eax, [rbx].GENESIS_CTX.concept_count
+    jae ic_fail
+
+    mov r8d, eax
+    shl r8, 5
+
+    add r8, [rbx].GENESIS_CTX.pConcepts
+
+    cmp DWORD PTR [r8].CONCEPT_REC.concept_id, eax
+    jne ic_fail
+
+    cmp QWORD PTR [r8].CONCEPT_REC.hash64, r14
+    jne ic_next
+
+    movzx edx, WORD PTR [r8].CONCEPT_REC.lex_len
+
+    cmp edx, r12d
+    jne ic_next
+
+    mov eax, [r8].CONCEPT_REC.lex_offset
+    mov ecx, [rbx].GENESIS_CTX.lexicon_used
+
+    cmp ecx, [rbx].GENESIS_CTX.cap_lexicon
+    ja ic_fail
+
+    cmp eax, ecx
+    jae ic_fail
+
+    sub ecx, eax
+
+    cmp r12d, ecx
+    jae ic_fail
+
+    mov r9, [rbx].GENESIS_CTX.pLexicon
+    add r9, rax
+
+    cmp BYTE PTR [r9+r12], 0
+    jne ic_fail
+
+    xor ecx, ecx
+
+ic_compare:
+
+    cmp ecx, r12d
+    jae ic_existing
+
+    mov al, BYTE PTR [r9+rcx]
+
+    cmp al, BYTE PTR [rsi+rcx]
+    jne ic_next
+
+    inc ecx
+    jmp ic_compare
+
+ic_existing:
+
+    cmp WORD PTR [r8].CONCEPT_REC.freq_sat, 0FFFFh
+    je ic_return_existing
+
+    inc WORD PTR [r8].CONCEPT_REC.freq_sat
+
+ic_return_existing:
+
+    mov eax, [r8].CONCEPT_REC.concept_id
+
+    jmp ic_done
+
+ic_next:
+
+    mov eax, DWORD PTR [rsp+20h]
+
+    inc eax
+
+    and eax, DWORD PTR [rsp+24h]
+
+    mov DWORD PTR [rsp+20h], eax
+
+    jmp ic_probe
+
+ic_insert:
+
+    ; Verify capacity before modifying any state.
+
+    mov edx, [rbx].GENESIS_CTX.concept_count
+
+    cmp edx, [rbx].GENESIS_CTX.cap_concepts
+    jae ic_fail
+
+    mov r9d, [rbx].GENESIS_CTX.lexicon_used
+    mov r10d, [rbx].GENESIS_CTX.cap_lexicon
+
+    cmp r9d, r10d
+    jae ic_fail
+
+    sub r10d, r9d
+
+    ; Need token bytes plus terminating NUL.
+
+    cmp r12d, r10d
+    jae ic_fail
+
+    mov r10d, r9d
+    add r10d, r12d
+    inc r10d
+
+    mov r11, [rbx].GENESIS_CTX.pLexicon
+
+    add r11, r9
+
+    xor ecx, ecx
+
+ic_copy:
+
+    cmp ecx, r12d
+    jae ic_terminate
+
+    mov al, BYTE PTR [rsi+rcx]
+
+    mov BYTE PTR [r11+rcx], al
+
+    inc ecx
+    jmp ic_copy
+
+ic_terminate:
+
+    mov BYTE PTR [r11+r12], 0
+
+    mov r8d, edx
+    shl r8, 5
+
+    add r8, [rbx].GENESIS_CTX.pConcepts
+
+    mov [r8].CONCEPT_REC.concept_id, edx
+    mov [r8].CONCEPT_REC.kind, r13w
+    mov [r8].CONCEPT_REC.flags, 0
+    mov [r8].CONCEPT_REC.lex_offset, r9d
+    mov [r8].CONCEPT_REC.lex_len, r12w
+    mov [r8].CONCEPT_REC.freq_sat, 1
+    mov [r8].CONCEPT_REC.hash64, r14
+    mov [r8].CONCEPT_REC.first_prov_id, -1
+    mov [r8].CONCEPT_REC.reserved0, 0
+
+    mov [rbx].GENESIS_CTX.lexicon_used, r10d
+
+    inc DWORD PTR [rbx].GENESIS_CTX.concept_count
+
+    ; CRITICAL FIX:
+    ; Bind concept ID to its actual probed hash bucket.
+
+    mov ecx, DWORD PTR [rsp+20h]
+
+    mov DWORD PTR [rdi+rcx*4], edx
+
+    mov eax, edx
+
+    jmp ic_done
+
+ic_fail:
+
+    mov eax, -1
+
+ic_done:
+
+    add rsp, 38h
+
+    pop r14
+    pop r13
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+
     ret
-InternConcept ENDP
 
+InternConcept ENDP
 ; ------------------------------------------------------------------------------
 ; RecordTriple: RCX = pCtx, EDX = subj_id, R8W = rel_type, R9D = obj_id -> EAX = 0 ok
 ; Leaf: no calls
@@ -648,7 +788,7 @@ DigestBuffer PROC FRAME
     lea   r8, kwIs
     call  TokenEqualsKeyword
     test  eax, eax
-    jz    @@chk_has
+    jnz   @@chk_has
     mov   r10d, REL_IS_A
     jmp   @@role_done
 
@@ -658,7 +798,7 @@ DigestBuffer PROC FRAME
     lea   r8, kwHas
     call  TokenEqualsKeyword
     test  eax, eax
-    jz    @@chk_causes
+    jnz   @@chk_causes
     mov   r10d, REL_HAS_PART
     jmp   @@role_done
 
@@ -668,7 +808,7 @@ DigestBuffer PROC FRAME
     lea   r8, kwCauses
     call  TokenEqualsKeyword
     test  eax, eax
-    jz    @@chk_not
+    jnz   @@chk_not
     mov   r10d, REL_CAUSES
     jmp   @@role_done
 
@@ -678,7 +818,7 @@ DigestBuffer PROC FRAME
     lea   r8, kwNot
     call  TokenEqualsKeyword
     test  eax, eax
-    jz    @@chk_call
+    jnz   @@chk_call
     mov   r10d, REL_CONTRADICTS
     jmp   @@role_done
 
@@ -688,7 +828,7 @@ DigestBuffer PROC FRAME
     lea   r8, kwCall
     call  TokenEqualsKeyword
     test  eax, eax
-    jz    @@role_done
+    jnz   @@role_done
     mov   r10d, REL_CALLS
 @@role_done:
     pop   r8
@@ -1357,14 +1497,30 @@ IngestSingleFileW ENDP
 ; ------------------------------------------------------------------------------
 PUBLIC Genesis_LearnText
 Genesis_LearnText PROC FRAME
-    sub     rsp, 28h
-    .ALLOCSTACK 28h
+    push    rbx
+    .PUSHREG rbx
+    sub     rsp, 20h
+    .ALLOCSTACK 20h
     .ENDPROLOG
 
+    mov     rbx, rcx
     mov     r8w, SRC_KIND_TEXT
     call    IngestSingleFileW
 
-    add     rsp, 28h
+    test    eax, eax
+    jnz     @@learn_text_done
+    mov     rcx, rbx
+    call    Genesis_AdvanceGeneration
+    test    eax, eax
+    jz      @@learn_text_overflow
+    xor     eax, eax
+    jmp     @@learn_text_done
+@@learn_text_overflow:
+    mov     eax, GEN_ERR_CAPACITY
+@@learn_text_done:
+
+    add     rsp, 20h
+    pop     rbx
     ret
 Genesis_LearnText ENDP
 

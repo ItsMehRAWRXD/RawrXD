@@ -7173,6 +7173,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
             src/asm/genesis/genesis_csr_ramf.asm
             src/asm/genesis/genesis_persist.asm
             src/asm/genesis/genesis_query_certify.asm
+            src/asm/genesis/genesis_query_response.asm
+            src/asm/genesis/genesis_unified_bridge.asm
+            src/asm/genesis/genesis_generation.asm
+            src/asm/genesis/genesis_projection.asm
+            src/asm/genesis/genesis_unified_sync.asm
             src/asm/genesis/genesis_print_bridge.asm
         )
         set_source_files_properties(${_RAWR_GENESIS_NATIVE_MASM}
@@ -7181,6 +7186,25 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
             ${_RAWR_GENESIS_NATIVE_MASM})
         set_target_properties(rawrxd_genesis_native_masm
             PROPERTIES LINKER_LANGUAGE CXX)
+        # The VS MASM generator currently emits these objects in the binary
+        # root while the generated librarian expects the per-config IntDir.
+        # Normalize that boundary before the archive link so the production
+        # target consumes the exact objects it just assembled.
+        set(_RAWR_GENESIS_MASM_PRELINK)
+        foreach(_genesis_asm IN LISTS _RAWR_GENESIS_NATIVE_MASM)
+            get_filename_component(_genesis_name ${_genesis_asm} NAME_WE)
+            list(APPEND _RAWR_GENESIS_MASM_PRELINK
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_SOURCE_DIR}/${_genesis_name}.obj"
+                "${CMAKE_CURRENT_BINARY_DIR}/rawrxd_genesis_native_masm.dir/$<CONFIG>/${_genesis_name}.obj")
+        endforeach()
+        add_custom_command(TARGET rawrxd_genesis_native_masm PRE_LINK
+    COMMAND ${CMAKE_COMMAND} -E make_directory
+        "${CMAKE_CURRENT_BINARY_DIR}/rawrxd_genesis_native_masm.dir/$<CONFIG>"
+    COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c
+        /Fo"${CMAKE_SOURCE_DIR}/genesis_print_bridge.obj"
+        "${CMAKE_SOURCE_DIR}/src/asm/genesis/genesis_print_bridge.asm"
+            ${_RAWR_GENESIS_MASM_PRELINK})
         target_include_directories(rawrxd_genesis_native_masm PRIVATE
             ${CMAKE_SOURCE_DIR}/src/asm/genesis)
         target_link_libraries(RawrXD-CLI-V2 PRIVATE rawrxd_genesis_native_masm)

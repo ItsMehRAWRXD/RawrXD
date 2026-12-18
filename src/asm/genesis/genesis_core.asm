@@ -29,6 +29,7 @@ PUBLIC GenesisInit
 PUBLIC GenesisDictLookup
 PUBLIC GenesisDictIntern
 PUBLIC GenesisEdgeAdd
+PUBLIC GenesisEdgeAddTyped
 PUBLIC GenesisObserve
 PUBLIC GenesisAcquireRawBuffer
 PUBLIC GenesisAim
@@ -442,6 +443,55 @@ GenesisEdgeAdd PROC FRAME
     pop     rbx
     ret
 GenesisEdgeAdd ENDP
+
+; Backward-compatible typed edge insertion.
+; RCX = state, RDX = source, R8 = destination,
+; R9D = (relation_type << 16) | weight_delta.
+; The legacy GenesisEdgeAdd ABI remains unchanged.  Relation types are
+; stored in the existing 32-bit edge field; provenance remains owned by RAMF.
+GenesisEdgeAddTyped PROC FRAME
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    sub rsp, 20h
+    .allocstack 20h
+    .endprolog
+
+    mov [rsp], rcx
+    mov [rsp+8], rdx
+    mov [rsp+10h], r8
+    mov ebx, r9d
+    mov r9d, ebx
+    and r9d, 0FFFFh
+    call GenesisEdgeAdd
+    cmp rax, -1
+    je  get_done
+
+    mov r10d, ebx
+    shr r10d, 16
+    mov rbx, [rsp]
+    mov rdx, [rsp+8]
+    mov r8, [rsp+10h]
+    movzx ecx, WORD PTR [rbx + OFF_EDGE_HEAD + rdx*2]
+get_find:
+    cmp ecx, 0FFFFh
+    je  get_done
+    mov r11d, ecx
+    imul r11, 12
+    lea rsi, [rbx + OFF_EDGE_POOL + r11]
+    cmp WORD PTR [rsi], r8w
+    je  get_store
+    movzx ecx, WORD PTR [rsi+2]
+    jmp get_find
+get_store:
+    mov DWORD PTR [rsi+8], r10d
+get_done:
+    add rsp, 20h
+    pop rsi
+    pop rbx
+    ret
+GenesisEdgeAddTyped ENDP
 
 ; ============================================================================
 ; [Milestone 07 & 13] GenesisObserve / GenesisAcquireRawBuffer

@@ -101,6 +101,12 @@ gd_emit_masm PROC FRAME
     push r13
     .pushreg r13
 
+    push r14
+    .pushreg r14
+
+    push r15
+    .pushreg r15
+
     sub rsp, 38h
     .allocstack 38h
 
@@ -108,6 +114,7 @@ gd_emit_masm PROC FRAME
 
     mov rbx, rcx              ; program pointer
     mov rsi, r8               ; output buffer
+    mov r15, r8               ; output start (rsi is also the cursor)
     mov rdi, r8               ; output cursor
     mov r12d, r9d             ; output capacity
 
@@ -126,10 +133,10 @@ gd_emit_masm PROC FRAME
     jne gem_bad
 
     ; Read instruction count
-    mov eax, [rbx]
-    cmp eax, 1
+    mov r14d, [rbx]
+    cmp r14d, 1
     jb gem_bad
-    cmp eax, 7                ; GS_MAXCOST = 7
+    cmp r14d, 7                ; GS_MAXCOST = 7
     ja gem_bad
 
     ; Offset +8 must be zero (padding)
@@ -141,31 +148,33 @@ gd_emit_masm PROC FRAME
     call gem_emit_string
 
     ; Emit each instruction
-    xor r14d, r14d            ; instruction index
+    mov dword ptr [rsp + 20h], 0 ; instruction index
 
 gem_loop:
 
-    cmp r14d, eax
+    cmp dword ptr [rsp + 20h], r14d
     jae gem_footer
 
     ; opcode = [rbx + 8 + r14*8]
-    mov esi, [rbx + 8 + r14*8]
+    mov eax, [rsp + 20h]
+    mov ecx, [rbx + 8 + rax*8]
+    mov dword ptr [rsp + 24h], ecx
 
     ; operand = [rbx + 12 + r14*8]
-    mov r13d, [rbx + 12 + r14*8]
+    mov r13d, [rbx + 12 + rax*8]
 
-    cmp esi, GS_MAX
+    cmp dword ptr [rsp + 24h], GS_MAX
     ja gem_bad
 
     ; Emit based on opcode
 
-    cmp esi, GS_X
+    cmp dword ptr [rsp + 24h], GS_X
     je gem_emit_x
 
-    cmp esi, GS_Y
+    cmp dword ptr [rsp + 24h], GS_Y
     je gem_emit_y
 
-    cmp esi, GS_CONST
+    cmp dword ptr [rsp + 24h], GS_CONST
     je gem_emit_constant
 
     ; Binary operation: consume stack [rsp + r9*8], pop into r10,
@@ -175,28 +184,28 @@ gem_loop:
     call gem_emit_string
 
     ; Emit operator-specific fragment
-    cmp esi, GS_ADD
+    cmp dword ptr [rsp + 24h], GS_ADD
     je gem_emit_add
 
-    cmp esi, GS_SUB
+    cmp dword ptr [rsp + 24h], GS_SUB
     je gem_emit_sub
 
-    cmp esi, GS_MUL
+    cmp dword ptr [rsp + 24h], GS_MUL
     je gem_emit_mul
 
-    cmp esi, GS_XOR
+    cmp dword ptr [rsp + 24h], GS_XOR
     je gem_emit_xor
 
-    cmp esi, GS_AND
+    cmp dword ptr [rsp + 24h], GS_AND
     je gem_emit_and
 
-    cmp esi, GS_OR
+    cmp dword ptr [rsp + 24h], GS_OR
     je gem_emit_or
 
-    cmp esi, GS_MIN
+    cmp dword ptr [rsp + 24h], GS_MIN
     je gem_emit_min
 
-    cmp esi, GS_MAX
+    cmp dword ptr [rsp + 24h], GS_MAX
     je gem_emit_max
 
     jmp gem_bad
@@ -282,7 +291,7 @@ gem_emit_push:
     lea r10, gem_src_push
     call gem_emit_string
 
-    inc r14d
+    inc dword ptr [rsp + 20h]
     jmp gem_loop
 
 gem_footer:
@@ -294,7 +303,7 @@ gem_footer:
 
     ; Return emitted length
     mov rax, rdi
-    sub rax, rsi
+    sub rax, r15
 
     jmp gem_done
 
@@ -307,6 +316,8 @@ gem_done:
 
     add rsp, 38h
 
+    pop r15
+    pop r14
     pop r13
     pop r12
     pop rdi

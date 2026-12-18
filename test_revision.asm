@@ -15,7 +15,8 @@ GS_PROG_BYTES   EQU 64
 
 ALIGN 8
 
-; Phase 1: Train with incomplete data (only x <= y)
+; Phase 1: Train Genesis with min(x,y) where x <= y only
+; Genesis should learn: return first argument when x <= y
 test_contract_incomplete LABEL BYTE
     dd 2                              ; training_count
     dd 2                              ; validation_count
@@ -52,7 +53,7 @@ generated_test_entry PROC FRAME
     .allocstack 40h
     .endprolog
 
-    ; Phase 1: Train with incomplete data (only x <= y)
+    ; Phase 1: Train with incomplete data
     lea rcx, test_contract_incomplete
     mov edx, GS_DESC_BYTES
     lea r8, discovered_program
@@ -62,10 +63,10 @@ generated_test_entry PROC FRAME
     cmp eax, 1
     jne revision_discovery_failed
 
-    ; Phase 2: Verify discovered program against all 10,064 cases
-    ; The incorrect implementation (return first arg) should fail
-    ; on x > y counterexamples
-
+    ; Phase 2: Verify discovered program against all test cases
+    ; Genesis should have learned: return first argument when x <= y
+    ; But for x > y cases, it should return second argument (min)
+    
     lea rbx, test_cases
     mov esi, TEST_COUNT
 
@@ -107,7 +108,6 @@ revision_failed:
     mov ecx, 41
     jmp revision_exit
 
-revision_exit:
 test_exit:
     call ExitProcess
 

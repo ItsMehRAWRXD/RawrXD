@@ -18,6 +18,11 @@ PUBLIC sf_count
 PUBLIC sf_budget
 PUBLIC sf_seed
 
+PUBLIC gt_diag_opcode
+PUBLIC gt_diag_left
+PUBLIC gt_diag_right
+PUBLIC gt_diag_result
+
 PUBLIC gw_reset
 PUBLIC gw_observe
 PUBLIC gw_plan
@@ -31,6 +36,7 @@ PUBLIC genesis_intelligence_selftest
 IFDEF GENESIS_TEST_SEAM
 PUBLIC Genesis_TestConsider
 PUBLIC Genesis_TestReplayCaptured
+PUBLIC sf_debug_branch
 ENDIF
 
 IFDEF GENESIS_CAPTURE
@@ -150,6 +156,10 @@ sf_candidate    db GS_NODEBYTES dup(?)
 
 sf_program      db GS_PROGBYTES dup(?)
 
+IFDEF GENESIS_TEST_SEAM
+sf_debug_branch dd ?
+ENDIF
+
 IFDEF GENESIS_CAPTURE
 ALIGN 16
 genesis_capture_nodes      db GS_MAXNODE*GS_NODEBYTES dup(?)
@@ -210,6 +220,11 @@ gt_plan         db GW_PLANBYTES dup(?)
 
 gt_result       dq ?
 gt_iteration    dd ?
+
+gt_diag_opcode  dd ?
+gt_diag_left    dq ?
+gt_diag_right   dq ?
+gt_diag_result  dq ?
 
 .const
 
@@ -503,6 +518,10 @@ sfc_match:
 
 sfc_found:
 
+IFDEF GENESIS_TEST_SEAM
+    mov sf_debug_branch,1
+ENDIF
+
     mov r12d,1
     jmp sfc_append
 
@@ -514,6 +533,10 @@ sfc_found:
 ; ============================================================
 
 sfc_dedupinit:
+
+IFDEF GENESIS_TEST_SEAM
+    mov sf_debug_branch,2
+ENDIF
 
     lea r13,sf_nodes
     xor r12d,r12d
@@ -573,14 +596,26 @@ sfc_append:
 
 sfc_duplicate:
 
+IFDEF GENESIS_TEST_SEAM
+    mov sf_debug_branch,3
+ENDIF
+
     xor eax,eax
     jmp sfc_done
 
 sfc_limit:
 
+IFDEF GENESIS_TEST_SEAM
+    mov sf_debug_branch,4
+ENDIF
+
     mov eax,-2
 
 sfc_done:
+
+IFDEF GENESIS_TEST_SEAM
+    mov sf_debug_branch,5
+ENDIF
 
     add rsp,20h
     pop r13
@@ -720,6 +755,7 @@ Genesis_TestReplayCaptured PROC
     push r13
     sub rsp,20h
     mov sf_descriptor,rcx
+    mov sf_debug_branch,9
     mov sf_count,r9d
     mov sf_budget,100000
     lea rsi,[rdx]
@@ -828,7 +864,7 @@ gs_eval PROC
     push rdi
     push r12
     push r13
-    sub rsp,70h
+    sub rsp,01B0h
 
     test rcx,rcx
     jz gse_bad
@@ -891,7 +927,15 @@ gse_instruction:
     dec r11d
     mov rdx,[rsp+r11*8+20h]
 
+    ; DIAGNOSTIC: capture sf_binary inputs
+    mov DWORD PTR [gt_diag_opcode], ecx
+    mov QWORD PTR [gt_diag_left], rdx
+    mov QWORD PTR [gt_diag_right], r8
+
     call sf_binary
+
+    ; DIAGNOSTIC: capture sf_binary output
+    mov QWORD PTR [gt_diag_result], rax
     jmp gse_push
 
 gse_constant:
@@ -939,7 +983,7 @@ gse_bad:
 
 gse_done:
 
-    add rsp,70h
+    add rsp,01B0h
     pop r13
     pop r12
     pop rdi

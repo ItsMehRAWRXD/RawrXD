@@ -76,6 +76,12 @@ GH_REASON_SCORE    EQU 8
 .const
 
 ghs_hyp_desc dd 11, 10, 10, 12, 1, 1
+ALIGN 4
+ghs_support_facts dd 10, 1, 2, 10, 2, 3, 11, 1, 3
+GHS_SUPPORT_COUNT EQU 3
+
+.data
+ghs_stage dd 0
 
 .code
 
@@ -236,35 +242,24 @@ gh_find PROC
     cmp r10d, GH_MAXHYP
     ja ghf_bad
 
-    add rcx, GH_HEADER
+    lea rax, [rcx + GH_HEADER]
 
 ghf_scan:
 
     test r10d, r10d
     jz ghf_bad
 
-    mov ecx, DWORD PTR [rcx + GH_P]
-
-    cmp ecx, edx
+    cmp DWORD PTR [rax + GH_P], edx
     jne ghf_next
-
-    mov ecx, DWORD PTR [rcx + GH_Q]
-
-    cmp ecx, r8d
+    cmp DWORD PTR [rax + GH_Q], r8d
     jne ghf_next
-
-    mov ecx, DWORD PTR [rcx + GH_R]
-
-    cmp ecx, r9d
+    cmp DWORD PTR [rax + GH_R], r9d
     jne ghf_next
-
-    mov rax, rcx
     ret
 
 ghf_next:
 
-    add rcx, GH_ROW
-
+    add rax, GH_ROW
     dec r10d
     jmp ghf_scan
 
@@ -426,9 +421,10 @@ gh_put PROC
     mov rsi, rdx
     mov r12d, r8d
 
+    mov rcx, rsi
     mov edx, r12d
 
-    call gh_validate
+    call gh_ruleok
 
     test eax, eax
     jz ghpu_bad
@@ -914,7 +910,7 @@ ghrc_status:
     lea rsi, [rsp + 20h]
     mov rdi, r13
 
-    mov ecx, 8
+    mov ecx, 4
 
     cld
     rep movsq
@@ -959,7 +955,10 @@ gh_recheck ENDP
 
 gh_selftest PROC
 
-    sub rsp, 28h
+    push rbx
+    push rsi
+    push rdi
+    sub rsp, 30h
 
     mov rbx, rcx
     mov rsi, rdx
@@ -974,15 +973,19 @@ gh_selftest PROC
     test rdi, rdi
     jz ghs_bad
 
+    mov rcx, rbx
+    mov edx, GH_BYTES
+    mov ghs_stage, 1
     call gh_init
 
-    test eax, eax
+    cmp eax, 1
     jne ghs_fail
 
     lea rcx, ghs_hyp_desc
-    mov edx, GH_BYTES
+    mov edx, 12
 
-    call gh_validate
+    mov ghs_stage, 2
+    call gh_ruleok
 
     cmp eax, 1
     jne ghs_fail
@@ -990,6 +993,7 @@ gh_selftest PROC
     mov rcx, rbx
     mov edx, 12
 
+    mov ghs_stage, 3
     call gh_validate
 
     cmp eax, 1
@@ -999,33 +1003,56 @@ gh_selftest PROC
     lea rdx, ghs_hyp_desc
     mov r8d, GH_MAXSYM
 
+    mov ghs_stage, 4
     call gh_put
 
     cmp eax, 1
     jne ghs_fail
 
-    mov rcx, rbx
-    lea rdx, ghs_hyp_desc
-    mov r8d, GH_MAXSYM
+    cmp DWORD PTR [rbx + GH_HCOUNT], 1
+    jne ghs_fail_count
+    cmp DWORD PTR [rbx + GH_HEADER + GH_P], 11
+    jne ghs_fail_row
+    cmp DWORD PTR [rbx + GH_HEADER + GH_Q], 10
+    jne ghs_fail_row
+    cmp DWORD PTR [rbx + GH_HEADER + GH_R], 10
+    jne ghs_fail_row
 
+    mov rcx, rbx
+    mov edx, 11
+    mov r8d, 10
+    mov r9d, 10
+
+    mov ghs_stage, 5
     call gh_find
 
     test eax, eax
     jz ghs_fail
 
-    cmp QWORD PTR [rax], 11
+    lea r10, [rbx + GH_HEADER]
+    cmp rax, r10
+    jne ghs_fail
+    cmp DWORD PTR [rax + GH_P], 11
+    jne ghs_fail
+    cmp DWORD PTR [rax + GH_Q], 10
+    jne ghs_fail
+    cmp DWORD PTR [rax + GH_R], 10
+    jne ghs_fail
+    cmp DWORD PTR [rax + GH_NEG], 12
+    jne ghs_fail
+    cmp DWORD PTR [rax + GH_MIN], 1
+    jne ghs_fail
+    cmp DWORD PTR [rax + GH_THRESHOLD], 1
     jne ghs_fail
 
-    cmp QWORD PTR [rax + 8], 10
-    jne ghs_fail
+    mov QWORD PTR [rsp + 28h], rax
+    mov rcx, QWORD PTR [rsp + 28h]
+    lea rdx, ghs_support_facts
+    mov r8d, GHS_SUPPORT_COUNT
+    mov r9, rdi
+    mov QWORD PTR [rsp + 20h], rsi
 
-    cmp QWORD PTR [rax + 16], 10
-    jne ghs_fail
-
-    mov rcx, rbx
-    lea rdx, ghs_hyp_desc
-    mov r8d, GH_MAXSYM
-
+    mov ghs_stage, 6
     call gh_recheck
 
     cmp eax, 1
@@ -1034,6 +1061,7 @@ gh_selftest PROC
     mov rcx, rbx
     lea rdx, ghs_hyp_desc
 
+    mov ghs_stage, 7
     call gh_remove
 
     cmp eax, 1
@@ -1041,8 +1069,11 @@ gh_selftest PROC
 
     mov rcx, rbx
     lea rdx, ghs_hyp_desc
-    mov r8d, GH_MAXSYM
+    mov edx, 11
+    mov r8d, 10
+    mov r9d, 10
 
+    mov ghs_stage, 8
     call gh_find
 
     test eax, eax
@@ -1058,7 +1089,14 @@ ghs_pass:
 
 ghs_fail:
 
-    mov eax, 1
+    mov eax, ghs_stage
+    jmp ghs_done
+
+ghs_fail_count:
+    mov eax, 50
+    jmp ghs_done
+ghs_fail_row:
+    mov eax, 51
     jmp ghs_done
 
 ghs_bad:
@@ -1067,7 +1105,10 @@ ghs_bad:
 
 ghs_done:
 
-    add rsp, 28h
+    add rsp, 30h
+    pop rdi
+    pop rsi
+    pop rbx
 
     ret
 

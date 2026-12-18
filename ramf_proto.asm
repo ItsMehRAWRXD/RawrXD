@@ -807,6 +807,7 @@ ramf_publish_image PROC FRAME
     mov     qword ptr [rsp+PUB_ARG5], 1
     mov     qword ptr [rsp+PUB_ARG6], 80h
     mov     qword ptr [rsp+PUB_ARG7], 0
+    mov     byte ptr [gn_ckpt], 291
     call    CreateFileA
 
     mov     byte ptr [gn_ckpt], 292

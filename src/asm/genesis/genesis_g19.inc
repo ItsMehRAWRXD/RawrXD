@@ -106,6 +106,7 @@ INIT_HASH_BUCKETS               EQU 2097152     ; 2^21 open-addressed slots
 
 RAMF_MAGIC_V2                   EQU 464D4152h   ; 'RAMF' little-endian (32-bit)
 RAMF_VERSION_V2                 EQU 0002h       ; Version 2 (16-bit WORD)
+RAMF_VERSION_V3                 EQU 0003h       ; Version 3 adds generation metadata
 
 RAMF_HEADER_SIZE                EQU 64          ; 0x40
 RAMF_SECTION_DESC_SIZE          EQU 48          ; 0x30
@@ -478,7 +479,7 @@ GENESIS_CTX STRUCT 8
     pAskQueryW          DQ ?        ; A0h
     hStdOut             DQ ?        ; A8h
     hStdErr             DQ ?        ; B0h
-    reserved0           DQ ?        ; B8h: pads to exact 192 bytes (C0h)
+    authoritative_generation DQ ?    ; B8h: persisted logical source generation
 GENESIS_CTX ENDS
 
 ; ------------------------------------------------------------------------------
@@ -509,4 +510,5 @@ EXTERNDEF Genesis_Query:PROC                ; RCX = pCtx, RDX = pQueryW -> EAX =
 EXTERNDEF Genesis_Verify:PROC               ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Inspect:PROC              ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Certify:PROC              ; RCX = pCtx -> EAX = status
+EXTERNDEF Genesis_AdvanceGeneration:PROC    ; RCX = pCtx -> EAX = 1 / 0
 ENDIF ; GENESIS_G19_INC

@@ -27,6 +27,7 @@ EXTERN gnct_equal:PROC
 EXTERN gn_state_export:PROC
 EXTERN gn_state_import:PROC
 EXTERN gn_state_validate:PROC
+EXTERN gn_train_dbg_reason:DWORD
 
 PUBLIC gf_truth_selftest
 PUBLIC gf_media_selftest
@@ -64,7 +65,8 @@ gf_neural2    db GNS_BYTES dup(?)
 
 gf_truth_selftest PROC
 
-    sub rsp, 28h
+    push rbx
+    sub rsp, 20h
 
     mov rbx, rcx
 
@@ -83,6 +85,8 @@ gf_truth_selftest PROC
 
     ; Stage 1402: Validate empty catalog
 
+    mov rcx, rbx
+    mov edx, 512
     call gh_validate
 
     cmp eax, 1
@@ -113,17 +117,19 @@ gf_truth_selftest PROC
     test rax, rax
     jz gft_fail1404
 
-    cmp QWORD PTR [rax], 11
+    cmp DWORD PTR [rax + 0], 11
     jne gft_fail1404
 
-    cmp QWORD PTR [rax + 8], 10
+    cmp DWORD PTR [rax + 4], 10
     jne gft_fail1404
 
-    cmp QWORD PTR [rax + 16], 10
+    cmp DWORD PTR [rax + 8], 10
     jne gft_fail1404
 
     ; Stage 1405: Validate catalog after insertion
 
+    mov rcx, rbx
+    mov edx, 512
     call gh_validate
 
     cmp eax, 1
@@ -155,6 +161,8 @@ gf_truth_selftest PROC
 
     ; Stage 1408: Validate catalog after removal
 
+    mov rcx, rbx
+    mov edx, 512
     call gh_validate
 
     cmp eax, 1
@@ -172,6 +180,8 @@ gf_truth_selftest PROC
     cmp eax, 1
     jne gft_fail1409
 
+    mov rcx, rbx
+    mov edx, 512
     call gh_validate
 
     cmp eax, 1
@@ -226,7 +236,8 @@ gft_bad:
 
 gft_done:
 
-    add rsp, 28h
+    add rsp, 20h
+    pop rbx
     ret
 
 gf_truth_selftest ENDP
@@ -246,7 +257,8 @@ gf_truth_selftest ENDP
 
 gf_media_selftest PROC
 
-    sub rsp, 28h
+    push rbx
+    sub rsp, 20h
 
     mov rbx, rcx
 
@@ -265,6 +277,7 @@ gf_media_selftest PROC
 
     ; Stage 1502: Validate empty model
 
+    mov rcx, rbx
     call gl_validate
 
     cmp eax, 1
@@ -284,6 +297,7 @@ gf_media_selftest PROC
 
     ; Stage 1504: Validate model after teaching
 
+    mov rcx, rbx
     call gl_validate
 
     cmp eax, 1
@@ -357,6 +371,7 @@ gf_media_selftest PROC
 
     ; Stage 1509: Validate model after all teachings
 
+    mov rcx, rbx
     call gl_validate
 
     cmp eax, 1
@@ -407,7 +422,8 @@ gfm_bad:
 
 gfm_done:
 
-    add rsp, 28h
+    add rsp, 20h
+    pop rbx
     ret
 
 gf_media_selftest ENDP
@@ -545,7 +561,8 @@ gf_route_selftest ENDP
 
 gf_persist_selftest PROC
 
-    sub rsp, 28h
+    push rbx
+    sub rsp, 20h
 
     mov rbx, rcx
 
@@ -618,7 +635,7 @@ gf_persist_selftest PROC
     call gnct_equal
 
     test eax, eax
-    jz gfp_fail1706
+    jnz gfp_fail1706
 
     ; Stage 1707: Import original checkpoint (restore)
 
@@ -657,6 +674,7 @@ gfp_fail1701:
 
 gfp_fail1702:
     mov eax, 1702
+    add eax, DWORD PTR [gn_train_dbg_reason]
     jmp gfp_done
 
 gfp_fail1703:
@@ -689,7 +707,8 @@ gfp_bad:
 
 gfp_done:
 
-    add rsp, 28h
+    add rsp, 20h
+    pop rbx
     ret
 
 gf_persist_selftest ENDP
@@ -721,9 +740,11 @@ gfm_parse_request dd 3, 0, 0, 0, 0, 1, 3, 2
 
 gfm_parse_request2 dd 3, 0, 0, 0, 0, 2, 3, 1
 
-; Parse request: "unknown sees moss"
+; Parse request: "unknown sees moss".  Symbol 4 is in-range but is
+; intentionally absent from the taught model; out-of-range identifiers
+; remain invalid input and must continue to be rejected by gl_parse.
 
-gfm_parse_request3 dd 3, 0, 0, 0, 0, 99, 3, 2
+gfm_parse_request3 dd 3, 0, 0, 0, 0, 1, 512, 2
 
 ; Parse result buffer (16 bytes)
 

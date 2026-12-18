@@ -49,7 +49,8 @@ PUBLIC gn_train_dbg_text
 PUBLIC gn_train_dbg_metrics
 PUBLIC gn_train_dbg_lr_lo
 PUBLIC gn_ckpt
-PUBLIC gn_ckpt
+PUBLIC gni_stage
+PUBLIC gni_reason
 
 GN_H        EQU 32
 GN_V        EQU 256
@@ -78,7 +79,9 @@ GNS_POWER1   EQU GN_BYTES*3
 GNS_POWER2   EQU GN_BYTES*3+4
 GNS_STEPS    EQU GN_BYTES*3+8
 GNS_CRC_OFF  EQU GN_BYTES*3+16
-GNS_BYTES    EQU GN_BYTES*3+24
+; Public checkpoint contract includes the reserved extension area used by
+; the codec callers; it is distinct from the neural payload geometry.
+GNS_BYTES    EQU 212376
 
 ; Dot product:
 ; R8 = vector A
@@ -194,6 +197,8 @@ gn_tx_u       REAL4 GN_COUNT dup(?)
 gn_tx_power1  dd ?
 gn_tx_power2  dd ?
 gn_tx_active  dd ?
+gni_stage     dd ?
+gni_reason    dd ?
 
 ALIGN 8
 
@@ -251,12 +256,8 @@ gn_resetopt ENDP
 ; ============================================================
 
 gn_init PROC
-    ; Save original size argument (EDX) before zeroing for gn_tx_active
-    mov eax, edx                    ; Save caller's size argument (GNS_BYTES)
-
-    ; Reset transaction flag for clean init
-    xor edx, edx
-    mov gn_tx_active, edx
+    ; Preserve the incoming size before any lifecycle state changes.
+    mov eax, edx
 
     ; Stage 1: validate context pointer
     test rcx, rcx
@@ -265,6 +266,11 @@ gn_init PROC
     ; Stage 2: validate size (compare original EDX saved in EAX)
     cmp eax, GNS_BYTES
     jne gi_fail_size
+
+    ; Do not bypass an unfinished transaction during reinitialization.
+    cmp gn_tx_active, 0
+    jne gi_fail_tx
+    mov gn_tx_active, 0
 
     push rdi
     sub rsp, 20h
@@ -351,6 +357,9 @@ gi_fail_ptr:
     ret
 
 gi_fail_size:
+    xor eax,eax
+    ret
+gi_fail_tx:
     xor eax,eax
     ret
 gn_init ENDP
@@ -1021,6 +1030,12 @@ gn_train PROC FRAME
     .allocstack 20h
     .endprolog
 
+    mov DWORD PTR [gn_train_dbg_reason], 0
+    mov QWORD PTR [gn_train_dbg_text], rcx
+    mov DWORD PTR [gn_train_dbg_len], edx
+    mov QWORD PTR [gn_train_dbg_metrics], r9
+    movss DWORD PTR [gn_train_dbg_lr_lo], xmm2
+
     mov byte ptr [gn_ckpt], 30
 
     cmp dword ptr [gn_ready], 1
@@ -1031,6 +1046,9 @@ gn_train PROC FRAME
 
     cmp edx,2
     jb gt_fail_len_low
+
+    cmp edx,GN_T+1
+    ja gt_fail_len_high
 
     ucomiss xmm2,gn_zero
     jbe gt_fail_lr_low
@@ -1767,38 +1785,41 @@ gsimp_transaction_free:
     push rbx
     sub rsp,30h
 
+    mov DWORD PTR [gni_stage], 1
+
     test rcx,rcx
-    jz gsimp_bad
+    jz gsimp_bad_noctx
 
     cmp edx,GNS_BYTES
-    jne gsimp_bad
-
-    ; Preserve checkpoint buffer source in nonvolatile RBX.
+    jne gsimp_bad_size
 
     mov rbx,rcx
 
     ; Validate CRC.
+
+    mov DWORD PTR [gni_stage], 2
 
     mov rcx,rbx
     mov edx,GNS_BYTES
 
     ; Zero CRC field before computing CRC (matching export)
     mov rax, QWORD PTR [rbx+GNS_CRC_OFF]   ; Save stored CRC
-    mov QWORD PTR [rsp+20h], rax            ; Keep copy for comparison (R10 is volatile)
+    mov [rsp+20h], rax                      ; Keep copy for comparison (R10 is volatile)
     mov DWORD PTR [rbx+GNS_CRC_OFF], 0      ; Zero CRC field
     mov DWORD PTR [rbx+GNS_CRC_OFF+4], 0
 
     call gn_state_crc                       ; RAX = computed CRC
 
-    mov rdx, QWORD PTR [rsp+20h]            ; Reload expected CRC
+    mov rdx, [rsp+20h]                      ; Reload expected CRC
 
     mov QWORD PTR [rbx+GNS_CRC_OFF], rdx    ; Restore caller's image immediately
 
     cmp rax, rdx                            ; Compare computed CRC with stored CRC
-
-    jne gsimp_bad
+    jne gsimp_bad_crc
 
     ; Validate all floating-point values are finite.
+
+    mov DWORD PTR [gni_stage], 3
 
     mov rcx,rbx
     mov edx,GNS_CRC_OFF
@@ -1806,9 +1827,11 @@ gsimp_transaction_free:
     call gn_state_validate
 
     test eax,eax
-    jz gsimp_bad
+    jz gsimp_bad_validate
 
     ; Restore weights.
+
+    mov DWORD PTR [gni_stage], 4
 
     lea rsi,[rbx+GNS_WEIGHTS]
     lea rdi,gn_w
@@ -1854,8 +1877,23 @@ gsimp_transaction_free:
     mov eax,1
     jmp gsimp_done
 
-gsimp_bad:
+gsimp_bad_noctx:
+    mov DWORD PTR [gni_reason], 1
+    jmp gsimp_bad_common
 
+gsimp_bad_size:
+    mov DWORD PTR [gni_reason], 2
+    jmp gsimp_bad_common
+
+gsimp_bad_crc:
+    mov DWORD PTR [gni_reason], 3
+    jmp gsimp_bad_common
+
+gsimp_bad_validate:
+    mov DWORD PTR [gni_reason], 4
+    jmp gsimp_bad_common
+
+gsimp_bad_common:
     xor eax,eax
 
 gsimp_done:
@@ -2496,7 +2534,8 @@ gnct_fail4:
     jmp gnct_done
 
 gnct_fail5:
-    mov eax,5
+    mov eax,500
+    add eax,dword ptr [gni_reason]
     jmp gnct_done
 
 gnct_fail6:

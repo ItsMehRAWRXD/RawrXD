@@ -315,10 +315,41 @@ gqv_observed:
 
     bt DWORD PTR [rbx + GQ_ASKED], r8d
 
-    jc gqv_observed_skip
+    jc gqv_replay_observation
 
     cmp QWORD PTR [rbx + r8 * 8 + GQ_OBS], 0
     jne gqv_bad
+
+    jmp gqv_observed_skip
+
+gqv_replay_observation:
+
+    cmp DWORD PTR [rbx + r8 * 4 + GQ_VALID], r12d
+    jne gqv_bad
+
+    mov r10, QWORD PTR [rbx + r8 * 8 + GQ_OBS]
+    mov eax, r8d
+    shl eax, 7
+    lea r11, [rbx + rax + GQ_PRED]
+    mov ecx, r13d
+
+gqv_replay_loop:
+
+    test ecx, ecx
+    jz gqv_replay_done
+
+    bsf eax, ecx
+    btr ecx, eax
+
+    cmp QWORD PTR [r11 + rax * 8], r10
+    je gqv_replay_loop
+
+    btr r13d, eax
+    jmp gqv_replay_loop
+
+gqv_replay_done:
+    test r13d, r13d
+    jz gqv_bad
 
 gqv_observed_skip:
 
@@ -445,6 +476,7 @@ gqc_question:
 
     xor r9d, r9d
     xor r10d, r10d
+    xor r11d, r11d
 
 gqc_group:
 
@@ -476,19 +508,13 @@ gqc_member:
     cmp rax, QWORD PTR [rsp + 38h]
     jne gqc_member_next
 
-    inc esi
-    jmp gqc_member
-
-gqc_member_next:
-
     mov eax, DWORD PTR [rsp + 44h]
-
-    btr r8d, eax
-
     mov eax, DWORD PTR [rbx + rax * 4 + GQ_WEIGHT]
-
     add DWORD PTR [rsp + 40h], eax
 
+gqc_member_next:
+    mov eax, DWORD PTR [rsp + 44h]
+    btr r8d, eax
     jmp gqc_member
 
 gqc_bucket:
@@ -1086,6 +1112,8 @@ gq_arith_verify ENDP
 
 gq_selftest PROC
 
+    push rbx
+    push rsi
     sub rsp, 28h
 
     mov rbx, rcx
@@ -1099,7 +1127,8 @@ gq_selftest PROC
 
     ; Stage 1: Initialize inquiry state (2 hypotheses, 2 questions)
 
-    mov ecx, 2          ; hypothesis count
+    mov rcx, rbx        ; writable inquiry state
+    mov edx, 2          ; hypothesis count
     mov r8d, 2          ; question count
     mov r9d, GQ_BYTES   ; exact capacity
 
@@ -1118,9 +1147,8 @@ gq_selftest PROC
 
     ; Stage 3: Choose with no valid questions → -1
 
-    lea rdx, [rsp + 20h]          ; report buffer on stack
-
     mov rcx, rbx
+    mov rdx, rsi
 
     call gq_choose
 
@@ -1133,9 +1161,6 @@ gq_selftest PROC
     ; PRED[0][0] = 100 (hypothesis 0 predicts outcome 100)
     ; PRED[0][1] = 200 (hypothesis 1 predicts outcome 200)
 
-    mov DWORD PTR [rbx + r8 * 4 + GQ_VALID], 3   ; r8 = 2 from init, but we need offset for question 0
-
-    ; Actually compute offset: GQ_VALID + 0*4 = GQ_VALID
     mov DWORD PTR [rbx + GQ_VALID], 3
 
     mov QWORD PTR [rbx + GQ_PRED + 0 * 8], 100    ; hypothesis 0
@@ -1144,7 +1169,7 @@ gq_selftest PROC
     ; Stage 5: Choose → should return 0 (question 0 is informative)
 
     mov rcx, rbx
-    lea rdx, [rsp + 20h]
+    mov rdx, rsi
 
     call gq_choose
 
@@ -1153,10 +1178,10 @@ gq_selftest PROC
 
     ; Verify report: question = 0, gain = 2, cost = 1
 
-    cmp DWORD PTR [rsp + 20h + GQ_RQUESTION], 0
+    cmp DWORD PTR [rsi + GQ_RQUESTION], 0
     jne gqs_fail5
 
-    cmp DWORD PTR [rsp + 20h + GQ_RCOST], 1
+    cmp DWORD PTR [rsi + GQ_RCOST], 1
     jne gqs_fail5
 
     ; Stage 6: Observe question 0 with outcome 100 → accepts, filters to hypothesis 0
@@ -1184,7 +1209,7 @@ gq_selftest PROC
 
     mov rcx, rbx
     mov edx, 0          ; question index 0
-    lea r8, [rsp + 20h] ; output buffer
+    mov r8, rsi          ; output buffer
 
     call gq_consensus
 
@@ -1193,7 +1218,7 @@ gq_selftest PROC
 
     ; Output should be 100
 
-    cmp QWORD PTR [rsp + 20h], 100
+    cmp QWORD PTR [rsi], 100
     jne gqs_fail7
 
     xor eax, eax
@@ -1230,6 +1255,8 @@ gqs_bad:
 gqs_done:
 
     add rsp, 28h
+    pop rsi
+    pop rbx
     ret
 
 gq_selftest ENDP

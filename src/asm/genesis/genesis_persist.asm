@@ -310,7 +310,7 @@ calc_done:
     mov     rdi, [rsp + 0148h]      ; rep stosd advanced RDI past header
 
     mov     DWORD PTR [rdi + 00h], RAMF_MAGIC_V2
-    mov     WORD PTR  [rdi + 04h], RAMF_VERSION_V2
+    mov     WORD PTR  [rdi + 04h], RAMF_VERSION_V3
     mov     WORD PTR  [rdi + 06h], RAMF_SECTION_COUNT
     mov     DWORD PTR [rdi + 08h], 0               ; flags
     mov     eax, [rbx].GENESIS_CTX.concept_count
@@ -327,7 +327,8 @@ calc_done:
     mov     QWORD PTR [rdi + 28h], 0               ; file_crc64 = 0 (filled later)
     mov     DWORD PTR [rdi + 30h], RAMF_FIRST_PAYLOAD_OFFSET
     mov     DWORD PTR [rdi + 34h], 0               ; reserved0
-    ; reserved1 at +38h already zeroed by rep stosd
+    mov     rax, [rbx].GENESIS_CTX.authoritative_generation
+    mov     QWORD PTR [rdi + 38h], rax             ; authoritative generation
 
     ; ------------------------------------------------------------------
     ; Step 5: For each section, copy payload into file image and compute
@@ -698,9 +699,14 @@ load_get_size:
     lea     rdx, szMkHdrMagicOk
     call    PrintA
 
-    ; Check version
-    cmp     WORD PTR [rdi + 04h], RAMF_VERSION_V2
+    ; Check version.  V2 remains readable as a legacy snapshot; it carries
+    ; no generation and is migrated to generation 1 on successful restore.
+    movzx   eax, WORD PTR [rdi + 04h]
+    cmp     eax, RAMF_VERSION_V2
+    je      load_version_ok
+    cmp     eax, RAMF_VERSION_V3
     jne     load_version
+load_version_ok:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szMkHdrVersionOk
     call    PrintA
@@ -980,6 +986,17 @@ load_section_done:
     mov     [rbx].GENESIS_CTX.triple_count, eax
     mov     eax, DWORD PTR [rdi + 1Ch]
     mov     [rbx].GENESIS_CTX.lexicon_used, eax
+    movzx   eax, WORD PTR [rdi + 04h]
+    cmp     eax, RAMF_VERSION_V3
+    jne     load_legacy_generation
+    mov     rax, QWORD PTR [rdi + 38h]
+    test    rax, rax
+    jz      load_corrupt
+    mov     [rbx].GENESIS_CTX.authoritative_generation, rax
+    jmp     load_generation_done
+load_legacy_generation:
+    mov     QWORD PTR [rbx].GENESIS_CTX.authoritative_generation, 1
+load_generation_done:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szMkLoadCommit
     call    PrintA
