@@ -1,0 +1,49 @@
+GPT-OSS PROVIDER GPU ACTIVATION MILESTONE
+=========================================
+
+Revision: ce66b88229 (pre-receipt working tree)
+Executable: E:\ri-ownership\bin-msvc\Release\rawr-reap.exe
+Executable SHA-256: 0329008746CAA90249A916C825A0AAB0633EE7950766BDE7525B23CAAAF9E5EF
+Package: E:\reap_build\gpt_oss_latest_20261212_retry.reapsc
+Package SHA-256: 3DD526396344642077785C6FB3158392197E3EC7265DF307E0A156D9AC6CD150
+
+Purpose
+-------
+Close the non-certifying GPU activation milestone for the genuine package-backed
+production path. This receipt does not certify token output, numerical parity,
+residency, teardown, or full inference completion.
+
+Invocation policy
+-----------------
+RAWRXD_WHA_VULKAN=1
+RAWRXD_GPU_POLICY=SOLO
+RAWRXD_GPU_SINGLE=1
+DEEP2_GPU_FORWARD_TRACE=1
+Command: rawr-reap reapself forward <package> --tokens 1 --greedy
+
+Observed evidence
+-----------------
+- The earlier probe without RAWRXD_WHA_VULKAN reported allow=0 and used the
+  host linear path; it was not a GPU certification attempt.
+- With the explicit production GPU policy above, the trace entered the Vulkan
+  forward path and emitted GPU_FORWARD_TRACE layer transitions.
+- The trace reached GPT-OSS layers 17, 18 and 19, with package-backed deferred
+  weights and repeated successful fence waits.
+- Representative evidence included output_gemv_begin/output_gemv_complete,
+  attention_residual_complete, router_complete and MLA_Q_DISPATCH_BACKEND
+  WEIGHT_READY events.
+- No CPU-only policy was set and no synthetic output or fallback result was
+  accepted.
+
+Disposition
+-----------
+ACTIVATION = PASS
+GPU_FORWARD_COMPLETION = PENDING
+TOKEN_SURVIVAL = PENDING
+NUMERICAL_PARITY = PENDING
+RESIDENCY_CERTIFICATION = PENDING
+TEARDOWN_CERTIFICATION = PENDING
+
+The bounded probe was stopped after 120 seconds before a terminal receipt.
+This is an activation-path milestone only; it must not be relabeled as an
+end-to-end inference PASS.
