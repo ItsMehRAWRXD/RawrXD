@@ -22,6 +22,22 @@ struct RamfPageLease {
     std::size_t useCount() const { return bytes ? bytes.use_count() : 0; }
 };
 
+struct RamfPageTransaction {
+    std::filesystem::path path;
+    std::uint32_t sectionId = 0;
+    std::uint64_t pageIndex = 0;
+    std::array<std::byte, 4096> original{};
+    std::array<std::byte, 4096> staged{};
+    std::size_t validBytes = 0;
+    bool dirty = false;
+    bool active = false;
+    bool stageByte(std::size_t offset, std::byte value) {
+        if (!active || offset >= validBytes) return false;
+        staged[offset] = value; dirty = true; return true;
+    }
+    void rollback() { if (active) { staged = original; dirty = false; } }
+};
+
 /**
  * @class AgenticMemorySystem
  * @brief Persistent memory for agents with learning, recall, and pattern recognition
@@ -206,6 +222,7 @@ public:
     static void setRamfV3PageCacheBudget(std::size_t bytes);
     static std::size_t ramfV3ResidentPageBytes();
     static std::size_t evictRamfV3UnleasedPages();
+    static bool beginRamfV3PageTransaction(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t pageIndex, RamfPageTransaction& transaction);
     
     // ===== CONFIGURATION =====
     void setRetentionPolicy(int maxMemories);

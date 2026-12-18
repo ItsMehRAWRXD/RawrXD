@@ -1233,6 +1233,20 @@ std::size_t AgenticMemorySystem::evictRamfV3UnleasedPages()
     return evicted;
 }
 
+bool AgenticMemorySystem::beginRamfV3PageTransaction(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t pageIndex, RamfPageTransaction& transaction)
+{
+    transaction = {};
+    std::size_t valid = 0;
+    if (!readRamfV3Page(path, sectionId, pageIndex, transaction.original, valid) || valid == 0) return false;
+    transaction.path = path;
+    transaction.sectionId = sectionId;
+    transaction.pageIndex = pageIndex;
+    transaction.validBytes = valid;
+    transaction.staged = transaction.original;
+    transaction.active = true;
+    return true;
+}
+
 bool AgenticMemorySystem::importMemories(const std::string& jsonData)
 {
     json doc = json::parse(jsonData, nullptr, false);
