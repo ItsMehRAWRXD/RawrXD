@@ -24,6 +24,7 @@ struct RamfPageLease {
 
 struct RamfPageTransaction {
     std::filesystem::path path;
+    std::filesystem::path tempPath;
     std::uint32_t sectionId = 0;
     std::uint64_t pageIndex = 0;
     std::array<std::byte, 4096> original{};

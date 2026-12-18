@@ -42,6 +42,35 @@ std::string ramfPageKey(const std::filesystem::path& path, std::uint32_t section
     return (ec ? path.lexically_normal() : canonical).string() + ":" + std::to_string(sectionId) + ":" + std::to_string(pageIndex);
 }
 
+class RamfWriterLock {
+public:
+    explicit RamfWriterLock(const std::filesystem::path& path) {
+#ifdef _WIN32
+        const auto lockPath = std::filesystem::path(path.string() + ".writer.lock");
+        handle = CreateFileW(lockPath.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_HIDDEN, nullptr);
+        owned = handle != INVALID_HANDLE_VALUE;
+#else
+        stream.open(path.string() + ".writer.lock", std::ios::out | std::ios::app);
+        owned = stream.good();
+#endif
+    }
+    ~RamfWriterLock() {
+#ifdef _WIN32
+        if (owned) CloseHandle(handle);
+#else
+        if (stream.is_open()) stream.close();
+#endif
+    }
+    explicit operator bool() const { return owned; }
+private:
+#ifdef _WIN32
+    HANDLE handle = INVALID_HANDLE_VALUE;
+#else
+    std::ofstream stream;
+#endif
+    bool owned = false;
+};
+
 // Simple UUID v4 generator
 std::string generateUuid() {
     static std::random_device rd;
@@ -1244,6 +1273,7 @@ bool AgenticMemorySystem::beginRamfV3PageTransaction(const std::filesystem::path
     std::size_t valid = 0;
     if (!readRamfV3Page(path, sectionId, pageIndex, transaction.original, valid) || valid == 0) return false;
     transaction.path = path;
+    transaction.tempPath = std::filesystem::path(path.string() + ".fg081." + generateUuid() + ".tmp");
     transaction.sectionId = sectionId;
     transaction.pageIndex = pageIndex;
     transaction.validBytes = valid;
@@ -1255,6 +1285,8 @@ bool AgenticMemorySystem::beginRamfV3PageTransaction(const std::filesystem::path
 bool AgenticMemorySystem::commitRamfV3PageTransaction(RamfPageTransaction& transaction)
 {
     std::lock_guard commitLock(g_ramf_commit_mutex);
+    RamfWriterLock writerLock(transaction.path);
+    if (!writerLock) return false;
     if (!transaction.active || !transaction.dirty || transaction.validBytes == 0) return false;
     std::array<std::byte, 4096> current{}; std::size_t currentValid = 0;
     if (!readRamfV3Page(transaction.path, transaction.sectionId, transaction.pageIndex, current, currentValid) || currentValid != transaction.validBytes || current != transaction.original) return false;
@@ -1273,7 +1305,7 @@ bool AgenticMemorySystem::commitRamfV3PageTransaction(RamfPageTransaction& trans
     rawr::genesis::Crc64StreamContext crc{}; std::array<std::byte, 8> zero{};
     if (rawr::genesis::Genesis_RamfCrc64StreamInit(&crc) || rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc, image.data(), 36) || rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc, zero.data(), zero.size()) || rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc, image.data() + 44, image.size() - 44)) return false;
     header->file_crc64 = rawr::genesis::Genesis_RamfCrc64StreamFinal(&crc);
-    const auto temp = transaction.path.string() + ".fg075.tmp";
+    const auto temp = transaction.tempPath.empty() ? std::filesystem::path(transaction.path.string() + ".fg081." + generateUuid() + ".tmp") : transaction.tempPath;
     { std::ofstream output(temp, std::ios::binary | std::ios::trunc); if (!output) return false; output.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size())); output.flush(); if (!output) return false; }
     input.close();
     if (g_ramf_v3_commit_failure.exchange(false, std::memory_order_acq_rel)) { std::error_code ec; std::filesystem::remove(temp, ec); return false; }
@@ -1292,6 +1324,8 @@ void AgenticMemorySystem::setRamfV3CommitFailureInjection(bool enabled)
 
 bool AgenticMemorySystem::recoverRamfV3InterruptedCommit(const std::filesystem::path& path)
 {
+    RamfWriterLock writerLock(path);
+    if (!writerLock) return false;
     const auto temp = path.string() + ".fg075.tmp";
     std::error_code ec;
     if (ec || !std::filesystem::exists(path, ec) || ec) return false;
