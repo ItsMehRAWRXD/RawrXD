@@ -37,6 +37,10 @@ STD_ERROR_HANDLE  EQU -12
 
 SKILL_BUFFER_SIZE EQU (256 * 128)
 GS_DESCBYTES      EQU 392
+EVAL_INPUT_OFF    EQU 120h
+EVAL_EXPR_OFF     EQU 220h
+EVAL_RESULT_OFF   EQU 288h
+EVAL_INDEX_OFF    EQU 290h
 
 .DATA
 ALIGN 8
@@ -298,7 +302,7 @@ ParseU64FromWStr ENDP
 
 ; ==============================================================================
 ; mainCRTStartup
-; Stack layout (0x120 bytes allocated):
+; Stack layout (0x300 bytes allocated):
 ;   [rsp+00..1F]  shadow
 ;   [rsp+20]      hStdOut
 ;   [rsp+28]      hStdErr
@@ -309,9 +313,10 @@ ParseU64FromWStr ENDP
 ;   [rsp+50]      pExamples / pNameB (compose B)
 ;   [rsp+58]      pDescriptor / nameLenB (compose B)
 ;   [rsp+60]      pProgram (gs_fit output, 64 bytes: 60..9F)
-;   [rsp+A0]      expr output buffer (104 bytes: A0..107)
-;   [rsp+108]     result value (8 bytes)
-;   [rsp+110]     skill index (4 bytes)
+;   [rsp+120..21F] bounded UTF-16-to-ASCII input buffer (256 bytes)
+;   [rsp+220]     expr output buffer (104 bytes: 220..287)
+;   [rsp+288]     result value (8 bytes)
+;   [rsp+290]     skill index (4 bytes)
 ; ==============================================================================
 
 mainCRTStartup PROC FRAME
@@ -325,8 +330,8 @@ mainCRTStartup PROC FRAME
     .pushreg r12
     push    r13
     .pushreg r13
-    sub     rsp, 0120h
-    .ALLOCSTACK 0120h
+    sub     rsp, 0300h
+    .ALLOCSTACK 0300h
     .endprolog
 
     mov     ecx, STD_OUTPUT_HANDLE
@@ -477,6 +482,11 @@ mainCRTStartup PROC FRAME
     mov     rcx, r13
     lea     rdx, szDbgPRE
     call    PrintA
+
+    ; Restore gs_fit arguments after diagnostic output calls.
+    mov     rcx, QWORD PTR [rsp + 58h]
+    mov     edx, GS_DESCBYTES
+    lea     r8, [rsp + 60h]
     call    gs_fit
     mov     QWORD PTR [rsp + 0B0h], rax   ; save gs_fit return value
     mov     rcx, r13
@@ -586,53 +596,59 @@ mainCRTStartup PROC FRAME
     cmp     r12d, edi
     jge     @@bad_args
     mov     rcx, QWORD PTR [rsi + r12 * 8]
-    lea     r11, [rsp + 80h]
+    lea     r11, [rsp + EVAL_INPUT_OFF]
+    xor     r10d, r10d
     xor     eax, eax
 @@eval_ascii:
     movzx   edx, WORD PTR [rcx]
     test    dx, dx
     jz      @@eval_ascii_done
+    test    edx, 0FF00h
+    jnz     @@eval_fail
+    cmp     r10d, 0FFh
+    jae     @@eval_fail
     mov     BYTE PTR [r11], dl
     add     rcx, 2
     inc     r11
+    inc     r10d
     jmp     @@eval_ascii
 @@eval_ascii_done:
     mov     BYTE PTR [r11], 0
-    lea     rcx, [rsp + 80h]
-    lea     rdx, [rsp + 0A0h]
+    lea     rcx, [rsp + EVAL_INPUT_OFF]
+    lea     rdx, [rsp + EVAL_EXPR_OFF]
     mov     r8d, 104
     call    ExprParse
     test    eax, eax
     jz      @@eval_fail
 
-    movzx   ecx, WORD PTR [rsp + 0A0h + 32]  ; op_len
+    movzx   ecx, WORD PTR [rsp + EVAL_EXPR_OFF + 32]  ; op_len
     test    ecx, ecx
     jz      @@eval_fail
 
     mov     rcx, rsp
-    add     rcx, 0A0h
-    movzx   rdx, WORD PTR [rsp + 0A0h + 32] ; nameLen
+    add     rcx, EVAL_EXPR_OFF
+    movzx   rdx, WORD PTR [rsp + EVAL_EXPR_OFF + 32] ; nameLen
     mov     r10, QWORD PTR [rsp + 38h]      ; pRegistry
     call    SkillLookup
     test    eax, eax
     js      @@eval_fail
 
-    mov     [rsp + 110h], eax             ; save skill index
+    mov     [rsp + EVAL_INDEX_OFF], eax             ; save skill index
 
     mov     r10, QWORD PTR [rsp + 38h]    ; pRegistry
-    mov     eax, [rsp + 110h]             ; skill index
+    mov     eax, [rsp + EVAL_INDEX_OFF]             ; skill index
     call    SkillValidated
     test    eax, eax
     jz      @@not_valid
 
-    movzx   ecx, WORD PTR [rsp + 0A0h + 34] ; arg_count
+    movzx   ecx, WORD PTR [rsp + EVAL_EXPR_OFF + 34] ; arg_count
     cmp     ecx, 2
     jne     @@eval_fail
 
     mov     edx, 2                            ; argCount
-    lea     r8, [rsp + 0A0h + 36]             ; pArgs
-    lea     r9, [rsp + 108h]                 ; pResult
-    mov     eax, [rsp + 110h]                ; skill index
+    lea     r8, [rsp + EVAL_EXPR_OFF + 36]             ; pArgs
+    lea     r9, [rsp + EVAL_RESULT_OFF]                 ; pResult
+    mov     eax, [rsp + EVAL_INDEX_OFF]                ; skill index
     mov     r10, QWORD PTR [rsp + 38h]       ; pRegistry
     call    SkillDispatchByIndex
     test    eax, eax
@@ -641,7 +657,7 @@ mainCRTStartup PROC FRAME
     mov     rcx, r13
     lea     rdx, szResult
     call    PrintA
-    mov     rdx, QWORD PTR [rsp + 108h]
+    mov     rdx, QWORD PTR [rsp + EVAL_RESULT_OFF]
     mov     rcx, r13
     call    PrintU64
     mov     rcx, r13
@@ -819,6 +835,8 @@ ParseExamples PROC FRAME
     mov     rbx, rcx                 ; rbx = cursor (pExamples)
     mov     rsi, rdx                 ; rsi = pDescriptor
     mov     QWORD PTR [rsp + 20h], r13   ; save hStdOut (nonvolatile r13)
+    mov     QWORD PTR [rsp + 28h], r12   ; preserve caller cursor/index
+    mov     QWORD PTR [rsp + 30h], r14   ; preserve caller mode register
 
     mov     QWORD PTR [rsi], 0       ; training_count
     mov     QWORD PTR [rsi + 4], 0   ; validation_count
@@ -967,6 +985,8 @@ ParseExamples PROC FRAME
     xor     eax, eax
 
 @@done2:
+    mov     r12, QWORD PTR [rsp + 28h]
+    mov     r14, QWORD PTR [rsp + 30h]
     add     rsp, 20h
     pop     r14
     pop     rdi
