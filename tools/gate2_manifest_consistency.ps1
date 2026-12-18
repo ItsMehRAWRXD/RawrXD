@@ -73,7 +73,11 @@ $reg = Get-Content $registryJson -Raw | ConvertFrom-Json
 
 # ---- C2: CLI manifest ---------------------------------------------------------
 $cliJson = Join-Path $EvidenceDir "cli_manifest.json"
-& $CliExe capabilities --json --out $cliJson | Out-Null
+# Bind the CLI's workspace-sensitive provenance lookup to the same source
+# checkout used by this gate.  The CLI otherwise uses its persisted interactive
+# workspace (which may be a different checkout) and can report a valid but
+# unrelated revision.
+& $CliExe --root $RepoRoot capabilities --json --out $cliJson | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail "rawr capabilities exited $LASTEXITCODE" }
 $cli = Get-Content $cliJson -Raw | ConvertFrom-Json
 Say "C2 rawr capabilities           PASS (exit 0, tools=$($cli.tool_count), revision=$($cli.source_revision))"

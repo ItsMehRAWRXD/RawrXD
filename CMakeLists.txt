@@ -7016,7 +7016,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/Q8KParity.cpp")
              powershell -ExecutionPolicy Bypass -NoProfile -File
              "${CMAKE_SOURCE_DIR}/tools/gate2_manifest_consistency.ps1"
              -BuildDir "${CMAKE_BINARY_DIR}"
-              -CliExe "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}/rawr.exe"
+              # The CLI is configuration-specific under the MSVC generator.
+              # Keep the test bound to the active Release/Debug directory;
+              # passing bin-msvc/rawr.exe silently points at a nonexistent file.
+              -CliExe "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}/$<CONFIG>/rawr.exe"
              -RepoRoot "${CMAKE_SOURCE_DIR}"
              -EvidenceDir "${CMAKE_BINARY_DIR}/gate2_manifest_evidence")
     message(STATUS "q8k parity harness: Q8_K byte-level verification targets enabled")
