@@ -1247,6 +1247,37 @@ bool AgenticMemorySystem::beginRamfV3PageTransaction(const std::filesystem::path
     return true;
 }
 
+bool AgenticMemorySystem::commitRamfV3PageTransaction(RamfPageTransaction& transaction)
+{
+    if (!transaction.active || !transaction.dirty || transaction.validBytes == 0) return false;
+    std::array<std::byte, 4096> current{}; std::size_t currentValid = 0;
+    if (!readRamfV3Page(transaction.path, transaction.sectionId, transaction.pageIndex, current, currentValid) || currentValid != transaction.validBytes || current != transaction.original) return false;
+    std::ifstream input(transaction.path, std::ios::binary | std::ios::ate); if (!input) return false;
+    const auto end = input.tellg(); if (end <= 0) return false; const auto size = static_cast<std::size_t>(end); input.seekg(0, std::ios::beg);
+    std::vector<std::byte> image(size); input.read(reinterpret_cast<char*>(image.data()), static_cast<std::streamsize>(size)); if (!input) return false;
+    auto* header = reinterpret_cast<rawr::genesis::ramf_v3::Header*>(image.data());
+    if (header->total_file_size != size || header->directory_offset > size || header->section_count == 0 || header->section_count > (size - header->directory_offset) / header->descriptor_size) return false;
+    auto* dirs = reinterpret_cast<rawr::genesis::ramf_v3::SectionDescriptor*>(image.data() + header->directory_offset);
+    rawr::genesis::ramf_v3::SectionDescriptor* target = nullptr;
+    for (std::uint32_t i = 0; i < header->section_count; ++i) if (dirs[i].id == transaction.sectionId) { target = &dirs[i]; break; }
+    if (!target || target->file_offset > size || target->byte_length > size - target->file_offset) return false;
+    const auto offset = transaction.pageIndex * std::uint64_t(4096); if (offset >= target->byte_length || transaction.validBytes > target->byte_length - offset) return false;
+    std::memcpy(image.data() + target->file_offset + offset, transaction.staged.data(), transaction.validBytes);
+    target->section_crc64 = rawr::genesis::RamfCrc64Xz(image.data() + target->file_offset, static_cast<std::size_t>(target->byte_length));
+    rawr::genesis::Crc64StreamContext crc{}; std::array<std::byte, 8> zero{};
+    if (rawr::genesis::Genesis_RamfCrc64StreamInit(&crc) || rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc, image.data(), 36) || rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc, zero.data(), zero.size()) || rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc, image.data() + 44, image.size() - 44)) return false;
+    header->file_crc64 = rawr::genesis::Genesis_RamfCrc64StreamFinal(&crc);
+    const auto temp = transaction.path.string() + ".fg075.tmp";
+    { std::ofstream output(temp, std::ios::binary | std::ios::trunc); if (!output) return false; output.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size())); output.flush(); if (!output) return false; }
+    input.close();
+#ifdef _WIN32
+    if (!MoveFileExW(std::filesystem::path(temp).c_str(), transaction.path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { std::error_code ec; std::filesystem::remove(temp, ec); return false; }
+#else
+    std::error_code ec; std::filesystem::rename(temp, transaction.path, ec); if (ec) { std::filesystem::remove(temp, ec); return false; }
+#endif
+    transaction.original = transaction.staged; transaction.dirty = false; transaction.committed = true; return true;
+}
+
 bool AgenticMemorySystem::importMemories(const std::string& jsonData)
 {
     json doc = json::parse(jsonData, nullptr, false);
