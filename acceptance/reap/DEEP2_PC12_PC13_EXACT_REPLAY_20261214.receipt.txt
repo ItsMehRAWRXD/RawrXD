@@ -1,0 +1,15 @@
+Deep2 exact production pc12-to-pc13 replay diagnostic
+Date: 2026-12-14
+Source revision: 18ef929f3a
+Model: F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+Model SHA-256: 9FECC3B3CD76BBA89D504F29B616EEDF7DA85B96540E490CA5824D3F7D2776A0
+Input capture: d2_pos0_blk0_pc12_swiglu.bin; 5632 float32 elements
+Weight tensor: blk.0.ffn_down.weight; Q6_K; shape [5632,2048]; row stride 4620
+Weight bytes extracted: 9461760
+Output capture: d2_pos0_blk0_pc13_ffn_out.bin; 2048 float32 elements
+Independent oracle: scalar Q6_K dequantized GEMV; 2048 rows
+Scalar oracle vs captured GPU pc13: maxAbs=0.00207475160153647; worstRow=1349; firstAbove1e-5=0
+Scalar oracle vs captured CPU pc13: maxAbs=0.0020894515970542; worstRow=1349; firstAbove1e-5=0
+Captured CPU vs GPU pc13 remains: maxAbs=7.50049948692322e-05; worstIndex=932
+Disposition: EXACT_REPLAY_DIAGNOSTIC_INCONCLUSIVE_FOR_KERNEL; common-mode oracle mismatch requires Q6_K production contract reconciliation before attributing pc13 to GPU binding.
+Scope: no parity pass and no source correction claimed.
