@@ -1222,6 +1222,17 @@ std::size_t AgenticMemorySystem::ramfV3ResidentPageBytes()
     return g_ramf_page_registry_bytes;
 }
 
+std::size_t AgenticMemorySystem::evictRamfV3UnleasedPages()
+{
+    std::lock_guard lock(g_ramf_page_registry_mutex);
+    std::size_t evicted = 0;
+    for (auto it = g_ramf_page_registry.begin(); it != g_ramf_page_registry.end();) {
+        if (it->second.expired()) { it = g_ramf_page_registry.erase(it); ++evicted; }
+        else ++it;
+    }
+    return evicted;
+}
+
 bool AgenticMemorySystem::importMemories(const std::string& jsonData)
 {
     json doc = json::parse(jsonData, nullptr, false);

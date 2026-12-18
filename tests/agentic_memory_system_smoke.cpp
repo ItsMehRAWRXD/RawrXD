@@ -338,7 +338,7 @@ int main(int argc,char**argv){
         RamfPageLease first; if(!AgenticMemorySystem::acquireRamfV3PageLease(argv[2],rawr::genesis::ramf_v3::generation,0,first) || !first.valid() || first.useCount()!=1) return 180;
         RamfPageLease deduplicated; if(!AgenticMemorySystem::acquireRamfV3PageLease(argv[2],rawr::genesis::ramf_v3::generation,0,deduplicated) || deduplicated.bytes.get()!=first.bytes.get() || AgenticMemorySystem::ramfV3ResidentPageBytes()!=4096) return 185;
         { auto second=first; if(second.useCount()!=3 || second.validBytes!=first.validBytes) return 181; }
-        if(first.useCount()!=2) return 182; first={}; deduplicated={}; if(AgenticMemorySystem::ramfV3ResidentPageBytes()!=0) return 186; RamfPageLease rejected; if(AgenticMemorySystem::acquireRamfV3PageLease(argv[2],rawr::genesis::ramf_v3::generation,UINT64_MAX/4096,rejected) || rejected.valid()) return 183; std::cout<<"GENESIS_RAMF_PAGE_LEASE=PASS\n"; return 0;
+        if(first.useCount()!=2) return 182; first={}; deduplicated={}; if(AgenticMemorySystem::ramfV3ResidentPageBytes()!=0 || AgenticMemorySystem::evictRamfV3UnleasedPages()!=1) return 186; RamfPageLease rejected; if(AgenticMemorySystem::acquireRamfV3PageLease(argv[2],rawr::genesis::ramf_v3::generation,UINT64_MAX/4096,rejected) || rejected.valid()) return 183; std::cout<<"GENESIS_RAMF_PAGE_LEASE=PASS\n"; return 0;
     }
     if(argc > 2 && std::string(argv[1]) == "source-reader-v3"){
         AgenticMemorySystem reader;

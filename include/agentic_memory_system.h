@@ -205,6 +205,7 @@ public:
     static bool acquireRamfV3PageLease(const std::filesystem::path& path, std::uint32_t sectionId, std::uint64_t pageIndex, RamfPageLease& lease);
     static void setRamfV3PageCacheBudget(std::size_t bytes);
     static std::size_t ramfV3ResidentPageBytes();
+    static std::size_t evictRamfV3UnleasedPages();
     
     // ===== CONFIGURATION =====
     void setRetentionPolicy(int maxMemories);
