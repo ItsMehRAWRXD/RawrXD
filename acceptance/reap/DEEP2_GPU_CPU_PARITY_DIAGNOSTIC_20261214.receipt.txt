@@ -1,0 +1,17 @@
+Deep2 GPU-vs-CPU parity diagnostic receipt
+Date: 2026-12-14
+Source revision: 18ef929f3a
+Executable: rawrxd_deep2_engine.exe
+Executable size bytes: 35841536
+Executable SHA-256: 9EE1318C3C8EFAC44E2296B95A9770B94DB4484ECC04CF4D5688F369406EB0C0
+Model: F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+Model SHA-256: 9FECC3B3CD76BBA89D504F29B616EEDF7DA85B96540E490CA5824D3F7D2776A0
+Prompt: The capital of France is
+CPU reference tokens: 263 4272 393 756 1063 528 10501 491
+GPU tokens: 278 1556 13988 4272 297 278 3186 29892
+Earliest divergence: generated position 0; CPU=263 GPU=278
+GPU generation: 8 tokens completed; real GPU forward=1; GPU fallbacks=0
+GPU dispatches completed: GPU0=132, GPU1=132
+Process exit code: 0
+Disposition: PARITY_BLOCKED; earliest divergence isolated to first generated token.
+Scope: diagnostic only; no parity pass claimed and no source correction inferred from this receipt.
