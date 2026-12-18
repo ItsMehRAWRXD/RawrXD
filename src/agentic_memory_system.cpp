@@ -1190,10 +1190,15 @@ bool AgenticMemorySystem::acquireRamfV3PageLease(const std::filesystem::path& pa
             lease.bytes = std::move(cached);
             std::array<std::byte, 4096> probe{}; std::size_t valid = 0;
             if (!readRamfV3Page(path, sectionId, pageIndex, probe, valid) || valid == 0) { lease = {}; return false; }
-            lease.validBytes = valid;
-            return true;
+            if (!std::equal(probe.begin(), probe.begin() + valid, lease.bytes->begin())) {
+                lease = {};
+                g_ramf_page_registry.erase(it);
+            } else {
+                lease.validBytes = valid;
+                return true;
+            }
         }
-        g_ramf_page_registry.erase(it);
+        else g_ramf_page_registry.erase(it);
     }
     if (g_ramf_page_registry_budget != 0 && g_ramf_page_registry_bytes + 4096 > g_ramf_page_registry_budget) return false;
     auto mutableBytes = std::unique_ptr<std::array<std::byte, 4096>>(new std::array<std::byte, 4096>);
@@ -1283,6 +1288,15 @@ bool AgenticMemorySystem::commitRamfV3PageTransaction(RamfPageTransaction& trans
 void AgenticMemorySystem::setRamfV3CommitFailureInjection(bool enabled)
 {
     g_ramf_v3_commit_failure.store(enabled, std::memory_order_release);
+}
+
+bool AgenticMemorySystem::recoverRamfV3InterruptedCommit(const std::filesystem::path& path)
+{
+    const auto temp = path.string() + ".fg075.tmp";
+    std::error_code ec;
+    const bool removed = std::filesystem::exists(temp, ec) && std::filesystem::remove(temp, ec);
+    if (ec || !std::filesystem::exists(path, ec) || ec) return false;
+    return removed || std::filesystem::exists(path);
 }
 
 bool AgenticMemorySystem::importMemories(const std::string& jsonData)
