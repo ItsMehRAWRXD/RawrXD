@@ -1,0 +1,15 @@
+Deep2 Q4_K real-weight GEMV parity receipt
+Date: 2026-12-14
+Source revision: 18ef929f3a
+Target: gpu_quant_dot_realweights
+Model: F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+Model SHA-256: 9FECC3B3CD76BBA89D504F29B616EEDF7DA85B96540E490CA5824D3F7D2776A0
+Weight tensor: token_embd.weight; Q4_K; rows=4; row_stride=1152
+Executable size bytes: 275968
+Executable SHA-256: 7F8849EA7C441F0A0C5295CC6CEAACA90BE03C6D9FC939A933557F7A6AF915BA
+Shader: quant_dot.spv.bak; SHA-256: 3B0259A0024787FFDBB0DC2F10A8FB8F8F3CF209CBBE65FC57126291CC9C0DA9
+Device: AMD Radeon AI PRO R9700
+GPU vs CPU float-dequant reference: PASS; cosine=1.0000000000; rel=2.157e-07; max=1.364e-12; finite=1
+GPU vs CPU integer-lane reference: PASS; cosine=1.0000000000; rel=7.536e-08; max=4.547e-13; finite=1
+Process exit code: 0
+Scope: real-weight generic Q4_K GEMV parity only; FFN pc13 projection parity and full GPU model parity remain open.
