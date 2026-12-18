@@ -1,0 +1,42 @@
+GPT-OSS GPU ROUTING / SUSTAINED PREFIX MILESTONE
+================================================
+
+Source executable: E:\ri-ownership\bin-msvc\Release\rawr-reap.exe
+Executable SHA-256: 0329008746CAA90249A916C825A0AAB0633EE7950766BDE7525B23CAAAF9E5EF
+Package: E:\reap_build\gpt_oss_latest_20261212_retry.reapsc
+Package SHA-256: 3DD526396344642077785C6FB3158392197E3EC7265DF307E0A156D9AC6CD150
+
+Activation policy
+-----------------
+RAWRXD_WHA_VULKAN=1
+RAWRXD_WHA_VULKAN_MOE=1
+RAWRXD_GPU_POLICY=SOLO
+RAWRXD_GPU_SINGLE=1
+DEEP2_GPU_FORWARD_TRACE=1
+
+Observed production-path progress
+----------------------------------
+- forwardTokenAllLayers reported vulkan=1 and initialized=1.
+- GPU arena upload completed before layer execution.
+- The genuine package-backed forward entered layer 0 and progressed through
+  layers 0..16 during the bounded run.
+- Each observed layer reached output GEMV completion, attention residual
+  completion, MoE router completion, and subsequent deferred package weight
+  dispatches with successful fence waits.
+- The R9700 was the selected single GPU; no CPU-only policy or synthetic result
+  was used.
+
+Bounded-run disposition
+-----------------------
+The 120-second probe was stopped while layer 16 was active. No terminal token,
+full 24-layer completion, numerical parity, residency ceiling, or teardown PASS
+is claimed by this receipt. The run establishes sustained GPU routing through a
+substantial prefix of the real GPT-OSS MoE graph.
+
+GPU_ROUTING = OBSERVED
+GPU_PREFIX_LAYERS = 0..16
+FULL_FORWARD = PENDING
+TOKEN_DELIVERY = PENDING
+NUMERICAL_PARITY = PENDING
+RESIDENCY = PENDING
+TEARDOWN = PENDING
