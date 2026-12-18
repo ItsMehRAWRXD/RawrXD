@@ -1,0 +1,33 @@
+Native IDE executable completion receipt — batch C
+Date: 2026-12-14
+Source/build baseline: 94647ec046b7e49b5d1ece75071246c5edffb602
+
+Release compilation: 8/8 PASS
+CTest execution: 8/8 PASS, EXIT 0, 0.54 seconds
+
+Targets
+  reap_layout_overflow_regression
+  entropy_ticket_identity_regression
+  deep2_mla_geometry_test
+  deep2_download_ownership_test
+  deep2_ring_ownership_test
+  deep2_oneshot_ownership_test
+  deep2_transfer_preflight_test
+  deep2_submission_completion_test
+
+Executable SHA-256
+  0824A50F7A8FCB5EC5952109BCE242689D8EE141DD3D6BD26FE3959B59F56B38 reap_layout_overflow_regression.exe
+  012B1884E8BEB330BDF586210FAAC5998606E423D16E9F357B80141CBF0AC769 entropy_ticket_identity_regression.exe
+  4A3BDE6063BEFADC3296C6D32E8ED3C6DB934649454431836A97A109486FCB04 deep2_mla_geometry_test.exe
+  EABEC21A30F8530340B5B6B2D3F3A38D1E99D084A8E2F386E9F099BFD0683C87 deep2_download_ownership_test.exe
+  AB8136AC1A67728ABCD044317AFFD4ACB1B312C3AD5BAA92BD8C60C70D210577 deep2_ring_ownership_test.exe
+  03D5B2971C3BBB104AB7D481AF7C9E3DB6F9AB7343D23C979FADDE768182E156 deep2_oneshot_ownership_test.exe
+  EFBDFCB1310ABC58C8D58E4F69A6F25FD06722DEC4AD6A5DDD039F95135E829F deep2_transfer_preflight_test.exe
+  CE3234DD458049A741DBA3CA20C6689AAEEBE907AF15A341D640405EA116251E deep2_submission_completion_test.exe
+
+Inventory finding
+  deep2_submission_lifecycle remains a registered name without a generated
+  project in this build and is not counted as a pass.
+
+Boundary
+  Full CTest and GPU certification remain open.
