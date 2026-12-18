@@ -44,6 +44,10 @@ ExprParse PROC FRAME
     .pushreg r12
     push    r13
     .pushreg r13
+    push    r14
+    .pushreg r14
+    push    r15
+    .pushreg r15
     sub     rsp, 20h
     .allocstack 20h
     .endprolog
@@ -57,7 +61,7 @@ ExprParse PROC FRAME
     ; Zero the output buffer.
     mov     rdi, rsi
     mov     ecx, EXPR_OUT_SIZE / 8
-    xor     rdx, rdx
+    xor     eax, eax
     cld
     rep     stosq
 
@@ -94,6 +98,8 @@ ep_read_op:
 
 ep_op_char:
     movzx   eax, BYTE PTR [rbx]
+    cmp     al, '_'
+    je      ep_op_store
     cmp     al, 'A'
     jb      ep_op_done
     cmp     al, 'Z'
@@ -102,8 +108,6 @@ ep_op_char:
     jb      ep_op_done
     cmp     al, 'z'
     jbe     ep_op_store
-    cmp     al, '_'
-    je      ep_op_store
     jmp     ep_op_done
 
 ep_op_store:
@@ -162,6 +166,7 @@ ep_parse_args:
     mov     rdi, rsi                 ; rdi = output buffer base
     add     rdi, 36                  ; rdi = &args[0]
     xor     r13d, r13d               ; r13d = arg_count
+    xor     r12d, r12d               ; r12d = comma was most recently seen
 
     ; Skip leading separators before the first number.
     jmp     ep_arg_sep
@@ -181,19 +186,45 @@ ep_arg_sep:
     cmp     al, 13
     je      ep_arg_ws
     cmp     al, ','
-    je      ep_arg_ws
+    je      ep_arg_comma
     cmp     al, ')'
-    je      ep_done                  ; closing paren -> done
+    je      ep_arg_close
     cmp     al, 0
-    je      ep_done                  ; end of string -> done
+    je      ep_arg_end
+    cmp     r13d, MAX_EXPR_ARGS
+    jae     ep_fail                  ; ninth argument is a hard rejection
     jmp     ep_arg_number
 
 ep_arg_ws:
     inc     rbx
     jmp     ep_arg_sep
 
+ep_arg_comma:
+    cmp     r12d, 0
+    jne     ep_fail                  ; repeated/leading comma
+    mov     r12d, 1
+    inc     rbx
+    jmp     ep_arg_sep
+
+ep_arg_close:
+    cmp     r12d, 0
+    jne     ep_fail                  ; trailing comma / missing argument
+    cmp     r13d, 0
+    je      ep_fail
+    inc     rbx
+    cmp     BYTE PTR [rbx], 0
+    jne     ep_fail                  ; reject trailing syntax after ')'
+    jmp     ep_done
+
+ep_arg_end:
+    cmp     r12d, 0
+    jne     ep_fail
+    cmp     r13d, 0
+    je      ep_fail
+    jmp     ep_done
+
 ep_arg_number:
-    ; Parse unsigned 64-bit decimal number at [rbx] (wraps mod 2^64).
+    ; Parse unsigned 64-bit decimal number at [rbx] with overflow rejection.
     xor     rax, rax                 ; rax = accumulated value
     xor     r14d, r14d               ; r14d = digits seen
 
@@ -205,6 +236,13 @@ ep_num_loop:
     ja      ep_num_done
     sub     r15b, '0'                ; r15b = digit value 0-9
     movzx   r15, r15b                ; zero-extend digit
+    mov     rdx, 1844674407370955161 ; UINT64_MAX / 10
+    cmp     rax, rdx
+    ja      ep_fail
+    jne     ep_num_accumulate
+    cmp     r15d, 5                  ; UINT64_MAX remainder
+    ja      ep_fail
+ep_num_accumulate:
     imul    rax, 10                  ; rax = rax * 10 (mod 2^64)
     add     rax, r15                 ; rax = rax + digit
     inc     rbx
@@ -213,7 +251,8 @@ ep_num_loop:
 
 ep_num_done:
     cmp     r14d, 0
-    je      ep_done                  ; no digits -> end of arguments
+    je      ep_fail                  ; a separator cannot terminate a number
+    xor     r12d, r12d
     mov     QWORD PTR [rdi + r13*8], rax
     inc     r13d
     jmp     ep_arg_sep
@@ -231,6 +270,8 @@ ep_fail:
 
 ep_exit:
     add     rsp, 20h
+    pop     r15
+    pop     r14
     pop     r13
     pop     r12
     pop     rdi
