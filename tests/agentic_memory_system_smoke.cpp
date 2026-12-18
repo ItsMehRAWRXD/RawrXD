@@ -340,6 +340,12 @@ int main(int argc,char**argv){
         AgenticMemorySystem reader; if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("independent recovery fact","recovery").empty()) return 200;
         std::cout<<"GENESIS_RAMF_RECOVERY=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "ramf-replay-v3"){
+        AgenticMemorySystem source; source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"durable replay fact",{{"scope","replay"}}); if(!source.persistRamfV3(argv[2])) return 201;
+        const auto ledger=std::filesystem::path(std::string(argv[2])+".fg083.replay"); std::filesystem::remove(ledger);
+        if(!AgenticMemorySystem::claimRamfV3RequestId(argv[2],"request-001") || AgenticMemorySystem::claimRamfV3RequestId(argv[2],"request-001") || !AgenticMemorySystem::claimRamfV3RequestId(argv[2],"request-002")) return 202;
+        if(!std::filesystem::exists(ledger)) return 203; std::cout<<"GENESIS_RAMF_REPLAY_GUARD=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "ramf-page-lease-v3"){
         AgenticMemorySystem source; source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"leased page fact",{{"scope","lease"}}); if(!source.persistRamfV3(argv[2])) return 179;
         RamfPageLease first; if(!AgenticMemorySystem::acquireRamfV3PageLease(argv[2],rawr::genesis::ramf_v3::generation,0,first) || !first.valid() || first.useCount()!=1) return 180;

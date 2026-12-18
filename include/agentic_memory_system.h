@@ -229,6 +229,7 @@ public:
     static bool commitRamfV3PageTransaction(RamfPageTransaction& transaction);
     static void setRamfV3CommitFailureInjection(bool enabled);
     static bool recoverRamfV3InterruptedCommit(const std::filesystem::path& path);
+    static bool claimRamfV3RequestId(const std::filesystem::path& path, const std::string& requestId);
     
     // ===== CONFIGURATION =====
     void setRetentionPolicy(int maxMemories);

@@ -31,6 +31,7 @@ std::atomic<std::size_t> g_ramf_v3_max_image_bytes{0};
 std::atomic<std::size_t> g_ramf_v3_max_resident_bytes{0};
 std::atomic<bool> g_ramf_v3_commit_failure{false};
 std::mutex g_ramf_commit_mutex;
+std::mutex g_ramf_replay_mutex;
 std::mutex g_ramf_page_registry_mutex;
 std::unordered_map<std::string, std::weak_ptr<const std::array<std::byte, 4096>>> g_ramf_page_registry;
 std::size_t g_ramf_page_registry_bytes = 0;
@@ -1329,6 +1330,32 @@ bool AgenticMemorySystem::commitRamfV3PageTransaction(RamfPageTransaction& trans
 void AgenticMemorySystem::setRamfV3CommitFailureInjection(bool enabled)
 {
     g_ramf_v3_commit_failure.store(enabled, std::memory_order_release);
+}
+
+bool AgenticMemorySystem::claimRamfV3RequestId(const std::filesystem::path& path, const std::string& requestId)
+{
+    if (requestId.empty() || !std::filesystem::exists(path)) return false;
+    std::lock_guard localLock(g_ramf_replay_mutex);
+    const auto lockPath = std::filesystem::path(path.string() + ".writer.lock");
+#ifdef _WIN32
+    HANDLE handle = CreateFileW(lockPath.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_HIDDEN, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return false;
+#else
+    std::ofstream lockFile(lockPath, std::ios::out | std::ios::app); if (!lockFile) return false;
+#endif
+    const auto ledger = std::filesystem::path(path.string() + ".fg083.replay");
+    bool duplicate = false; std::string line;
+    { std::ifstream input(ledger); while (std::getline(input, line)) if (line == requestId) { duplicate = true; break; } }
+    if (!duplicate) { std::ofstream output(ledger, std::ios::out | std::ios::app); if (!output) {
+#ifdef _WIN32
+            CloseHandle(handle);
+#endif
+            return false;
+        } output << requestId << '\n'; output.flush(); duplicate = !output.good(); }
+#ifdef _WIN32
+    CloseHandle(handle);
+#endif
+    return !duplicate;
 }
 
 bool AgenticMemorySystem::recoverRamfV3InterruptedCommit(const std::filesystem::path& path)
