@@ -38,6 +38,13 @@ MAX_COMPOSE_ARGS EQU 3
 
 .code
 
+IFDEF COMPOSE_DIAGNOSTICS
+EXTERN g_compose_diag:QWORD
+.data
+; diagnostic storage is defined by genesis_compose.asm
+.code
+ENDIF
+
 ; ------------------------------------------------------------------------------
 ; SkillDispatch
 ; RCX = pName (ASCII, NUL-terminated)
@@ -205,6 +212,16 @@ SkillDispatchByIndex PROC FRAME
     sub     rsp, 0C0h
     .allocstack 0C0h
     .endprolog
+
+IFDEF COMPOSE_DIAGNOSTICS
+    mov     QWORD PTR [g_compose_diag+78h], rsp
+    mov     QWORD PTR [g_compose_diag+80h], rax
+    mov     QWORD PTR [g_compose_diag+88h], rdx
+    mov     QWORD PTR [g_compose_diag+90h], r8
+    mov     QWORD PTR [g_compose_diag+98h], r9
+    mov     QWORD PTR [g_compose_diag+0A0h], r10
+    mov     QWORD PTR [g_compose_diag+0A8h], 0A11CE003h
+ENDIF
 
     mov     r13d, eax                ; skill index
     mov     rbx, rdx                 ; argCount

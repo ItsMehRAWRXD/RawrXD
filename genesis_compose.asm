@@ -46,6 +46,14 @@ EXTERN SkillDispatchByIndex:PROC
 
 .code
 
+IFDEF COMPOSE_DIAGNOSTICS
+.data
+PUBLIC g_compose_diag
+g_compose_diag LABEL BYTE
+    dq 24 dup (0)
+.code
+ENDIF
+
 ; ------------------------------------------------------------------------------
 ; ComposeEval
 ; Prologue: 5 pushes (40 bytes) + sub rsp, 60h (96 bytes) = 0x88 adjustment.
@@ -109,6 +117,14 @@ ComposeEval PROC FRAME
     mov     edx, 2                   ; argCount = 2
     mov     r8, QWORD PTR [rsp + 20h] ; pArgs -> args[0] at [r8], args[1] at [r8+8]
     lea     r9, [rsp + 30h]          ; tmp on stack
+IFDEF COMPOSE_DIAGNOSTICS
+    mov     QWORD PTR [g_compose_diag+00h], rsp
+    mov     QWORD PTR [g_compose_diag+08h], r13
+    mov     QWORD PTR [g_compose_diag+10h], r10
+    mov     QWORD PTR [g_compose_diag+18h], r8
+    mov     QWORD PTR [g_compose_diag+20h], r9
+    mov     QWORD PTR [g_compose_diag+28h], 0A11CE001h
+ENDIF
     call    SkillDispatchByIndex
     test    eax, eax
     jz      ce_fail
@@ -136,6 +152,15 @@ ComposeEval PROC FRAME
     mov     QWORD PTR [rsp + 40h], rax      ; composed[1] = args[2]
     lea     r8, [rsp + 38h]                 ; r8 = pointer to {tmp, args[2]}
     mov     r9, QWORD PTR [rsp + 28h]       ; pResult
+IFDEF COMPOSE_DIAGNOSTICS
+    mov     QWORD PTR [g_compose_diag+40h], rsp
+    mov     QWORD PTR [g_compose_diag+48h], r13
+    mov     QWORD PTR [g_compose_diag+50h], r10
+    mov     QWORD PTR [g_compose_diag+58h], r8
+    mov     QWORD PTR [g_compose_diag+60h], r9
+    mov     QWORD PTR [g_compose_diag+68h], rax
+    mov     QWORD PTR [g_compose_diag+70h], 0A11CE002h
+ENDIF
     call    SkillDispatchByIndex
     test    eax, eax
     jz      ce_fail
