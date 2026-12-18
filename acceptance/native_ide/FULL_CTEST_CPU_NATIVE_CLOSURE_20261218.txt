@@ -1,0 +1,33 @@
+RawrXD Native IDE — full CTest CPU/native closure baseline
+
+SOURCE_COMMIT=5726bfcd9a
+CONFIGURATION=Release
+FULL_CTEST_REGISTERED=127
+FULL_CTEST_PASSED=123
+FULL_CTEST_NOT_RUN=4
+FULL_CTEST_EXPLICITLY_SKIPPED=3
+FULL_CTEST_PASS_PERCENT=97
+FULL_CTEST_EXIT_CODE=8
+FULL_CTEST_REAL_TIME_SECONDS=231.33
+
+CPU_NATIVE_MISSING_EXECUTABLES=0
+CPU_NATIVE_UNEXPECTED_RUNTIME_FAILURES=0
+KNOWN_CPU_BEHAVIORAL_REGRESSIONS=0
+
+GPU_NOT_RUN=4
+GPU_ENTROPY_SHARED_EXECUTABLE=reap_vulkan_dual_gpu_entropy_parity
+GPU_ENTRIES:
+reap_vulkan_dual_gpu_entropy_parity=NOT_RUN
+reap_entropy_parity_r9700_sequential=NOT_RUN
+reap_entropy_parity_rx7800xt_sequential=NOT_RUN
+reap_entropy_parity_dual_concurrent=NOT_RUN
+
+EXPLICIT_SKIPS=3
+deep2_h11_prefill_parity=SKIPPED
+deep2_persistent_kv_smoke=SKIPPED
+strata_chat_smoke=SKIPPED
+
+RESULT=CPU_NATIVE_REPOSITORY_CLOSURE
+FULL_CERTIFICATION=OPEN
+GPU_CERTIFICATION=OPEN
+NOTES=All four remaining non-passes are GPU-gated entries sharing one unavailable executable. No unavailable test is counted as passing.
