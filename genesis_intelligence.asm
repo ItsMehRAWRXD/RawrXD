@@ -223,8 +223,7 @@ GSF_TRACE MACRO trace_id
     push    r10
     push    rax
     mov     r11d, DWORD PTR [gsf_trace_count]
-    cmp     r11d, 64
-    jae     trace_restore
+    and     r11d, 63              ; circular slot: retain the latest 64 records
     lea     r10, gsf_trace_id
     mov     DWORD PTR [r10+r11*4], trace_id
     lea     r10, gsf_trace_rsp

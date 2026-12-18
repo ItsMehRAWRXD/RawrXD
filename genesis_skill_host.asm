@@ -27,9 +27,31 @@ EXTERN SkillDispatchByIndex:PROC
 EXTERN SkillSave:PROC
 EXTERN SkillLoad:PROC
 EXTERN ComposeEval:PROC
+IFDEF GI09_PROBE
+EXTERN CreateFileA:PROC
+EXTERN WriteFile:PROC
+EXTERN CloseHandle:PROC
+ENDIF
+
+IFDEF COMPOSE_DIAGNOSTICS
+EXTERN g_compose_diag:QWORD
+ENDIF
 EXTERN SkillValidated:PROC
 EXTERN gs_fit:PROC
 EXTERN gsf_checkpoint:DWORD
+EXTERN gsf_trace_count:DWORD
+EXTERN gsf_trace_id:DWORD
+EXTERN gsf_trace_rsp:QWORD
+EXTERN gsf_trace_sf_count:DWORD
+EXTERN gsf_trace_budget:DWORD
+EXTERN gsf_trace_i:DWORD
+EXTERN gsf_trace_j:DWORD
+EXTERN gsf_trace_cost:DWORD
+EXTERN gsf_trace_seed:DWORD
+EXTERN SetUnhandledExceptionFilter:PROC
+EXTERN CreateFileA:PROC
+EXTERN WriteFile:PROC
+EXTERN CloseHandle:PROC
 
 STD_INPUT_HANDLE  EQU -10
 STD_OUTPUT_HANDLE EQU -11
@@ -41,9 +63,21 @@ EVAL_INPUT_OFF    EQU 120h
 EVAL_EXPR_OFF     EQU 220h
 EVAL_RESULT_OFF   EQU 288h
 EVAL_INDEX_OFF    EQU 290h
+TRACE_RECORDS     EQU 64
 
 .DATA
 ALIGN 8
+
+IFDEF GI09_PROBE
+szGI09ProbePath BYTE "gi09_probe.bin",0
+ALIGN 16
+g_gi09_probe BYTE 400h DUP (0)
+g_gi09_probe_count DWORD 0
+ENDIF
+IFDEF GI09_STAGE_ONLY
+g_gi09_stage DWORD 0
+g_gi09_stage_count DWORD 0
+ENDIF
 
 szBanner      BYTE "Genesis Native Skill Runtime", 13, 10, 0
 szBannerL     EQU $ - szBanner
@@ -70,6 +104,7 @@ szNotValidL   EQU $ - szNotValid
 szResult      BYTE "Result: ", 0
 szResultL     EQU $ - szResult
 szNewline     BYTE 13, 10, 0
+szGsFitTracePath BYTE "gsfit_trace.bin", 0
 szNewlineL    EQU $ - szNewline
 szDbgGF0      BYTE "GF0", 13, 10, 0
 szDbgGF1      BYTE "GF1", 13, 10, 0
@@ -97,6 +132,136 @@ wOptCompose   DW '-', '-', 'c', 'o', 'm', 'p', 'o', 's', 'e', 0
 wOptHelp      DW '-', '-', 'h', 'e', 'l', 'p', 0
 
 .CODE
+
+; Unhandled-exception export. The checkpoint path remains call-free; this
+; handler only surfaces the already-written static ring after an AV.
+GenesisUnhandledException PROC FRAME
+    push    rbx
+    push    rsi
+    push    rdi
+    sub     rsp, 40h
+    .allocstack 40h
+    .endprolog
+    mov     rsi, rcx
+    lea     rcx, szGsFitTracePath
+    mov     edx, 40000000h
+    xor     r8d, r8d
+    xor     r9d, r9d
+    mov     QWORD PTR [rsp+20h], 2
+    mov     QWORD PTR [rsp+28h], 80h
+    mov     QWORD PTR [rsp+30h], 0
+    call    CreateFileA
+    cmp     rax, -1
+    je      gut_done
+    mov     rbx, rax
+    mov     rcx, rbx
+    lea     rdx, gsf_trace_count
+    mov     r8d, 4
+    lea     r9, [rsp+38h]
+    mov     QWORD PTR [rsp+20h], 0
+    call    WriteFile
+    mov     rcx, rbx
+    lea     rdx, gsf_trace_id
+    mov     r8d, TRACE_RECORDS*4
+    lea     r9, [rsp+38h]
+    mov     QWORD PTR [rsp+20h], 0
+    call    WriteFile
+    mov     rcx, rbx
+    lea     rdx, gsf_trace_rsp
+    mov     r8d, TRACE_RECORDS*8
+    lea     r9, [rsp+38h]
+    mov     QWORD PTR [rsp+20h], 0
+    call    WriteFile
+    mov     rcx, rbx
+    lea     rdx, gsf_trace_sf_count
+    mov     r8d, TRACE_RECORDS*4*6
+    lea     r9, [rsp+38h]
+    mov     QWORD PTR [rsp+20h], 0
+    call    WriteFile
+    mov     rcx, rbx
+    call    CloseHandle
+gut_done:
+    xor     eax, eax
+    add     rsp, 40h
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+GenesisUnhandledException ENDP
+
+IFDEF GI09_PROBE
+GI09Export PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 48h
+    .allocstack 48h
+    .endprolog
+    lea     rcx, szGI09ProbePath
+    mov     edx, 40000000h
+    mov     r8d, 1
+    xor     r9d, r9d
+    mov     QWORD PTR [rsp+20h], 2
+    mov     QWORD PTR [rsp+28h], 80h
+    mov     QWORD PTR [rsp+30h], 0
+    call    CreateFileA
+    cmp     rax, -1
+    je      gi09_export_done
+    mov     rbx, rax
+    mov     rcx, rbx
+    lea     rdx, g_gi09_probe
+    mov     r8d, 400h
+    lea     r9, [rsp+40h]
+    mov     QWORD PTR [rsp+20h], 0
+    call    WriteFile
+    mov     rcx, rbx
+    call    CloseHandle
+gi09_export_done:
+    add     rsp, 48h
+    pop     rbx
+    ret
+GI09Export ENDP
+ENDIF
+
+IFDEF GI09_PROBE
+GI09_CAPTURE_PRE MACRO base, checkpoint
+    lea     r11, base
+    mov     DWORD PTR [r11+00h], 55667788h
+    mov     DWORD PTR [r11+04h], 11223344h
+    mov     DWORD PTR [r11+08h], checkpoint
+    mov     QWORD PTR [r11+10h], rbx
+    mov     QWORD PTR [r11+18h], rsp
+    mov     rax, rsp
+    and     eax, 0Fh
+    mov     QWORD PTR [r11+20h], rax
+    mov     QWORD PTR [r11+28h], rcx
+    mov     QWORD PTR [r11+30h], rdx
+    mov     QWORD PTR [r11+38h], r8
+    mov     QWORD PTR [r11+40h], r9
+    mov     rax, QWORD PTR [rsp+20h]
+    mov     QWORD PTR [r11+78h], rax
+    mov     rax, QWORD PTR [rsp+28h]
+    mov     QWORD PTR [r11+80h], rax
+    mov     rax, QWORD PTR [rsp+30h]
+    mov     QWORD PTR [r11+88h], rax
+ENDM
+GI09_CAPTURE_POST MACRO base, checkpoint
+    lea     r11, base
+    mov     DWORD PTR [r11+00h], 55667788h
+    mov     DWORD PTR [r11+04h], 11223344h
+    mov     DWORD PTR [r11+08h], checkpoint
+    mov     DWORD PTR [r11+70h], eax
+    mov     QWORD PTR [r11+10h], rbx
+    mov     rax, QWORD PTR [rsp+38h]
+    mov     QWORD PTR [r11+48h], rax
+    mov     rcx, QWORD PTR [rsp+38h]
+    mov     rax, QWORD PTR [rcx+36h]
+    mov     QWORD PTR [r11+58h], rax
+    mov     rax, QWORD PTR [rcx+64h]
+    mov     QWORD PTR [r11+60h], rax
+    mov     rax, QWORD PTR [rcx+112]
+    mov     QWORD PTR [r11+68h], rax
+ENDM
+ENDIF
 
 ; ------------------------------------------------------------------------------
 ; StrCmpW: RCX = pW1, RDX = pW2 -> EAX = 0 if equal
@@ -334,6 +499,9 @@ mainCRTStartup PROC FRAME
     .ALLOCSTACK 0300h
     .endprolog
 
+    lea     rcx, GenesisUnhandledException
+    call    SetUnhandledExceptionFilter
+
     mov     ecx, STD_OUTPUT_HANDLE
     call    GetStdHandle
     mov     [rsp + 20h], rax
@@ -370,6 +538,7 @@ mainCRTStartup PROC FRAME
     test    rax, rax
     jz      @@fail_oom
     mov     [rsp + 38h], rax
+    mov     rbx, rax                ; authoritative registry owner for session
     mov     r10, rax
 
     mov     rcx, QWORD PTR [rsp + 38h]   ; pRegistry for SkillRegistryInit
@@ -545,11 +714,53 @@ mainCRTStartup PROC FRAME
     sub     rdx, rcx
     mov     r8d, 2
     lea     r9, [rsp + 60h]
-    mov     r10, QWORD PTR [rsp + 38h]
+    mov     r10, rbx
     mov     QWORD PTR [rsp + 20h], 64      ; programBytes (Win64 arg 5)
     mov     QWORD PTR [rsp + 28h], 0       ; signature (auto)
     mov     QWORD PTR [rsp + 30h], 1       ; validated
+IFDEF GI09_PROBE
+    cmp     DWORD PTR [g_gi09_stage_count], 0
+    jne     gi09_call2
+    GI09_CAPTURE_PRE g_gi09_probe, 31524550h
+    jmp     gi09_call
+gi09_call2:
+    GI09_CAPTURE_PRE g_gi09_probe+200h, 32524550h
+gi09_call:
+ENDIF
+IFDEF GI09_STAGE_ONLY
+    cmp     DWORD PTR [g_gi09_stage_count], 0
+    jne     gi09_stage_pre2
+    mov     DWORD PTR [g_gi09_stage], 1
+    jmp     gi09_stage_pre_done
+gi09_stage_pre2:
+    mov     DWORD PTR [g_gi09_stage], 3
+gi09_stage_pre_done:
+ENDIF
     call    SkillRegister
+IFDEF GI09_STAGE_ONLY
+    cmp     DWORD PTR [g_gi09_stage_count], 0
+    jne     gi09_stage_post2
+    mov     DWORD PTR [g_gi09_stage], 2
+    jmp     gi09_stage_post_done
+gi09_stage_post2:
+    mov     DWORD PTR [g_gi09_stage], 4
+gi09_stage_post_done:
+    inc     DWORD PTR [g_gi09_stage_count]
+ENDIF
+IFDEF GI09_PROBE
+    cmp     DWORD PTR [g_gi09_probe_count], 0
+    jne     gi09_post_call2
+    GI09_CAPTURE_POST g_gi09_probe+100h, 31545350h
+    jmp     gi09_post_call
+gi09_post_call2:
+    GI09_CAPTURE_POST g_gi09_probe+300h, 32545350h
+gi09_post_call:
+    inc     DWORD PTR [g_gi09_probe_count]
+    cmp     DWORD PTR [g_gi09_probe_count], 2
+    jb      gi09_export_skip
+    call    GI09Export
+gi09_export_skip:
+ENDIF
     test    eax, eax
     js      @@train_fail
 
@@ -736,7 +947,7 @@ mainCRTStartup PROC FRAME
     mov     eax, r12d
     add     eax, 2
     cmp     eax, edi
-    jl      @@bad_args
+    jge     @@bad_args
 
     ; Parse v1, v2, v3
     mov     rcx, QWORD PTR [rsi + r12 * 8]
@@ -759,11 +970,41 @@ mainCRTStartup PROC FRAME
     jz      @@bad_args
     mov     QWORD PTR [rsp + 70h], rax       ; v3
 
-    ; ComposeEval(nameA, nameLenA, nameB, nameLenB, pArgs[3], &result)
-    mov     rcx, QWORD PTR [rsp + 40h]
-    mov     rdx, QWORD PTR [rsp + 48h]
-    mov     r8, QWORD PTR [rsp + 50h]
-    mov     r9, QWORD PTR [rsp + 58h]
+    ; ComposeEval uses bounded ASCII names; convert the UTF-16 argv names.
+    lea     rdi, [rsp + 120h]
+    mov     rsi, QWORD PTR [rsp + 40h]
+    mov     ecx, DWORD PTR [rsp + 48h]
+@@compose_a_loop:
+    test    ecx, ecx
+    jz      @@compose_a_done
+    movzx   edx, WORD PTR [rsi]
+    mov     BYTE PTR [rdi], dl
+    inc     rdi
+    add     rsi, 2
+    dec     ecx
+    jmp     @@compose_a_loop
+@@compose_a_done:
+    mov     BYTE PTR [rdi], 0
+    lea     r11, [rsp + 140h]
+    mov     rsi, QWORD PTR [rsp + 50h]
+    mov     ecx, DWORD PTR [rsp + 58h]
+@@compose_b_loop:
+    test    ecx, ecx
+    jz      @@compose_b_done
+    movzx   edx, WORD PTR [rsi]
+    mov     BYTE PTR [r11], dl
+    inc     r11
+    add     rsi, 2
+    dec     ecx
+    jmp     @@compose_b_loop
+@@compose_b_done:
+    mov     BYTE PTR [r11], 0
+    lea     rcx, [rsp + 120h]
+    mov     rdx, rdi
+    sub     rdx, rcx
+    lea     r8, [rsp + 140h]
+    mov     r9, r11
+    sub     r9, r8
     mov     r10, QWORD PTR [rsp + 38h]       ; pRegistry
 
     lea     rax, [rsp + 60h]                 ; pArgs -> v1,v2,v3
@@ -772,6 +1013,11 @@ mainCRTStartup PROC FRAME
     mov     QWORD PTR [rsp + 08h], rax       ; arg6 storage at [old_rsp+8]
 
     sub     rsp, 20h                         ; create shadow space
+IFDEF COMPOSE_DIAGNOSTICS
+    lea     r11, g_compose_diag
+    mov     QWORD PTR [r11+0B0h], 0A11CE100h
+    mov     QWORD PTR [r11+0B8h], rsp
+ENDIF
     call    ComposeEval
     add     rsp, 20h
 
