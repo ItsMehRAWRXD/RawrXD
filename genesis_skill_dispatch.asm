@@ -25,6 +25,12 @@ EXTERN SkillGetEntry:PROC
 EXTERN SkillValidated:PROC
 EXTERN SkillSignatureOf:PROC
 EXTERN Fnv1a64Hash:PROC
+IFDEF COMPOSE_DIAGNOSTICS
+EXTERN CreateFileA:PROC
+EXTERN WriteFile:PROC
+EXTERN CloseHandle:PROC
+PUBLIC ComposeDiagExport
+ENDIF
 
 MAX_SKILLS      EQU 256
 SKILL_ENTRY_SIZE EQU 128
@@ -41,8 +47,39 @@ MAX_COMPOSE_ARGS EQU 3
 IFDEF COMPOSE_DIAGNOSTICS
 EXTERN g_compose_diag:QWORD
 .data
+COMPOSE_DIAG_PATH BYTE "compose_diag.bin",0
 ; diagnostic storage is defined by genesis_compose.asm
 .code
+ComposeDiagExport PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 48h
+    .allocstack 48h
+    .endprolog
+    lea     rcx, COMPOSE_DIAG_PATH
+    mov     edx, 40000000h
+    mov     r8d, 1
+    xor     r9d, r9d
+    mov     QWORD PTR [rsp+20h], 2
+    mov     QWORD PTR [rsp+28h], 80h
+    mov     QWORD PTR [rsp+30h], 0
+    call    CreateFileA
+    cmp     rax, -1
+    je      cde_done
+    mov     rbx, rax
+    mov     rcx, rbx
+    lea     rdx, g_compose_diag
+    mov     r8d, 0B0h
+    lea     r9, [rsp+40h]
+    mov     QWORD PTR [rsp+20h], 0
+    call    WriteFile
+    mov     rcx, rbx
+    call    CloseHandle
+cde_done:
+    add     rsp, 48h
+    pop     rbx
+    ret
+ComposeDiagExport ENDP
 ENDIF
 
 ; ------------------------------------------------------------------------------
@@ -221,6 +258,7 @@ IFDEF COMPOSE_DIAGNOSTICS
     mov     QWORD PTR [g_compose_diag+98h], r9
     mov     QWORD PTR [g_compose_diag+0A0h], r10
     mov     QWORD PTR [g_compose_diag+0A8h], 0A11CE003h
+    call    ComposeDiagExport
 ENDIF
 
     mov     r13d, eax                ; skill index
