@@ -14,6 +14,9 @@ option casemap:none
 PUBLIC gs_fit
 PUBLIC gs_eval
 PUBLIC gsf_checkpoint
+PUBLIC sf_count
+PUBLIC sf_budget
+PUBLIC sf_seed
 
 PUBLIC gw_reset
 PUBLIC gw_observe
@@ -24,6 +27,23 @@ PUBLIC gw_model_bytes
 
 PUBLIC gc_counterfactual
 PUBLIC genesis_intelligence_selftest
+
+IFDEF GENESIS_TEST_SEAM
+PUBLIC Genesis_TestConsider
+ENDIF
+
+IFDEF GENESIS_CAPTURE
+PUBLIC genesis_capture_nodes
+PUBLIC genesis_capture_candidate
+PUBLIC genesis_capture_descriptor
+PUBLIC genesis_capture_sf_count
+PUBLIC genesis_capture_sf_limit
+PUBLIC genesis_capture_sf_cost
+PUBLIC genesis_capture_sf_opcode
+PUBLIC genesis_capture_sf_i
+PUBLIC genesis_capture_sf_j
+PUBLIC genesis_capture_return
+ENDIF
 
 ; ============================================================
 ; SYNTHESIS CONFIGURATION
@@ -128,6 +148,20 @@ sf_nodes        db GS_MAXNODE*GS_NODEBYTES dup(?)
 sf_candidate    db GS_NODEBYTES dup(?)
 
 sf_program      db GS_PROGBYTES dup(?)
+
+IFDEF GENESIS_CAPTURE
+ALIGN 16
+genesis_capture_nodes      db GS_MAXNODE*GS_NODEBYTES dup(?)
+genesis_capture_candidate  db GS_NODEBYTES dup(?)
+genesis_capture_descriptor dq ?
+genesis_capture_sf_count   dd ?
+genesis_capture_sf_limit   dd ?
+genesis_capture_sf_cost    dd ?
+genesis_capture_sf_opcode  dd ?
+genesis_capture_sf_i       dd ?
+genesis_capture_sf_j       dd ?
+genesis_capture_return     dq ?
+ENDIF
 
 ALIGN 8
 
@@ -557,6 +591,126 @@ sfc_done:
 
 sf_consider ENDP
 
+IFDEF GENESIS_CAPTURE
+; Test-build-only immutable snapshot. No allocation, calls, or console I/O.
+; The caller invokes this immediately before the live sf_consider call.
+genesis_capture_state PROC
+    pushfq
+    push rax
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+
+    lea rsi,sf_nodes
+    lea rdi,genesis_capture_nodes
+    mov ecx,(GS_MAXNODE*GS_NODEBYTES)/8
+    rep movsq
+
+    lea rsi,sf_candidate
+    lea rdi,genesis_capture_candidate
+    mov ecx,GS_NODEBYTES/8
+    rep movsq
+
+    mov rax,sf_descriptor
+    mov genesis_capture_descriptor,rax
+    mov eax,sf_count
+    mov genesis_capture_sf_count,eax
+    mov eax,sf_limit
+    mov genesis_capture_sf_limit,eax
+    mov eax,sf_cost
+    mov genesis_capture_sf_cost,eax
+    mov eax,sf_opcode
+    mov genesis_capture_sf_opcode,eax
+    mov eax,sf_i
+    mov genesis_capture_sf_i,eax
+    mov eax,sf_j
+    mov genesis_capture_sf_j,eax
+
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rax
+    popfq
+    ret
+genesis_capture_state ENDP
+ENDIF
+
+IFDEF GENESIS_TEST_SEAM
+; Focused acceptance seam.  It initializes two production seed nodes (X/Y),
+; installs one candidate, and invokes the real sf_consider implementation.
+; RCX=descriptor, EDX=opcode, R8D=left node, R9D=right node.
+Genesis_TestConsider PROC
+    push rbx
+    push rsi
+    push rdi
+    sub rsp,20h
+
+    mov sf_descriptor,rcx
+    mov sf_count,5
+    mov sf_budget,100000
+
+    ; Seed node 0 = X and node 1 = Y, including independent signatures.
+    lea rbx,sf_nodes
+    mov dword ptr [rbx+GS_NOP],GS_X
+    mov dword ptr [rbx+GS_NCOST],1
+    mov dword ptr [rbx+GS_NOP+GS_NODEBYTES],GS_Y
+    mov dword ptr [rbx+GS_NCOST+GS_NODEBYTES],1
+
+    ; Complete production seed population: CONST 0, 1 and 2.
+    mov dword ptr [rbx+GS_NOP+GS_NODEBYTES*2],GS_CONST
+    mov dword ptr [rbx+GS_NLEFT+GS_NODEBYTES*2],0
+    mov dword ptr [rbx+GS_NCOST+GS_NODEBYTES*2],1
+    mov dword ptr [rbx+GS_NOP+GS_NODEBYTES*3],GS_CONST
+    mov dword ptr [rbx+GS_NLEFT+GS_NODEBYTES*3],1
+    mov dword ptr [rbx+GS_NCOST+GS_NODEBYTES*3],1
+    mov dword ptr [rbx+GS_NOP+GS_NODEBYTES*4],GS_CONST
+    mov dword ptr [rbx+GS_NLEFT+GS_NODEBYTES*4],2
+    mov dword ptr [rbx+GS_NCOST+GS_NODEBYTES*4],1
+
+    xor esi,esi
+gts_seed:
+    cmp esi,[rcx]
+    jae gts_candidate
+    mov eax,esi
+    imul eax,24
+    mov rax,[rcx+rax+GS_TRAIN]
+    mov [rbx+GS_NSIG+rsi*8],rax
+    mov eax,esi
+    imul eax,24
+    mov rax,[rcx+rax+GS_TRAIN+8]
+    mov [rbx+GS_NSIG+GS_NODEBYTES+rsi*8],rax
+    mov qword ptr [rbx+GS_NSIG+GS_NODEBYTES*2+rsi*8],0
+    mov qword ptr [rbx+GS_NSIG+GS_NODEBYTES*3+rsi*8],1
+    mov qword ptr [rbx+GS_NSIG+GS_NODEBYTES*4+rsi*8],2
+    inc esi
+    jmp gts_seed
+
+gts_candidate:
+    lea rdi,sf_candidate
+    mov dword ptr [rdi+GS_NOP],edx
+    mov dword ptr [rdi+GS_NLEFT],r8d
+    mov dword ptr [rdi+GS_NRIGHT],r9d
+    mov dword ptr [rdi+GS_NCOST],3
+    call sf_consider
+
+    add rsp,20h
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+Genesis_TestConsider ENDP
+ENDIF
+
 ; ============================================================
 ; COMPILE EXPRESSION TREE TO POSTFIX BYTECODE
 ;
@@ -904,10 +1058,12 @@ gsf_seedop:
 
 gsf_begin:
 
+    mov DWORD PTR [gsf_checkpoint], 801
     mov sf_cost,3
 
 gsf_costloop:
 
+    mov DWORD PTR [gsf_checkpoint], 802
     mov eax,sf_cost
     cmp eax,GS_MAXCOST
     ja gsf_none
@@ -972,7 +1128,26 @@ gsf_operator:
 
     mov dword ptr [sf_candidate+GS_NOP],eax
 
+    ; Trace the canonical cost-3 X/Y MIN shape without changing search.
+    cmp eax,GS_MIN
+    jne gsf_trace_done
+    cmp sf_i,0
+    jne gsf_trace_done
+    cmp sf_j,1
+    jne gsf_trace_done
+    mov DWORD PTR [gsf_checkpoint], 901
+gsf_trace_done:
+
+IFDEF GENESIS_CAPTURE
+    call genesis_capture_state
+ENDIF
+
     call sf_consider
+
+IFDEF GENESIS_CAPTURE
+    movsxd rax,eax
+    mov genesis_capture_return,rax
+ENDIF
 
     cmp eax,1
     je gsf_found
@@ -1105,11 +1280,13 @@ gsf_publish:
 
 gsf_failedvalidation:
 
+    mov DWORD PTR [gsf_checkpoint], 804
     mov eax,2
     jmp gsf_done
 
 gsf_none:
 
+    mov DWORD PTR [gsf_checkpoint], 803
     xor eax,eax
     jmp gsf_done
 
