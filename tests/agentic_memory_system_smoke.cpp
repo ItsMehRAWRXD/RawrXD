@@ -333,6 +333,13 @@ int main(int argc,char**argv){
         const auto truncated=std::filesystem::path(argv[2]).replace_filename("ramf_page_truncated_v3.ramf"); std::filesystem::copy_file(argv[2],truncated,std::filesystem::copy_options::overwrite_existing); std::filesystem::resize_file(truncated,std::filesystem::file_size(truncated)-1); if(AgenticMemorySystem::readRamfV3Page(truncated,rawr::genesis::ramf_v3::generation,0,page,invalid)) return 184; std::filesystem::remove(truncated);
         std::cout<<"GENESIS_RAMF_PAGE_BUFFER=PASS\n"; return 0;
     }
+    if(argc > 2 && std::string(argv[1]) == "ramf-recovery-v3"){
+        AgenticMemorySystem source; source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"independent recovery fact",{{"scope","recovery"}}); if(!source.persistRamfV3(argv[2])) return 198;
+        const auto candidate=std::filesystem::path(std::string(argv[2])+".fg081.recovery.tmp"); { std::ofstream out(candidate,std::ios::binary); out << "abandoned"; }
+        if(!AgenticMemorySystem::recoverRamfV3InterruptedCommit(argv[2]) || std::filesystem::exists(candidate)) return 199;
+        AgenticMemorySystem reader; if(!reader.restoreRamfV3(argv[2]) || reader.searchMemoriesInScope("independent recovery fact","recovery").empty()) return 200;
+        std::cout<<"GENESIS_RAMF_RECOVERY=PASS\n"; return 0;
+    }
     if(argc > 2 && std::string(argv[1]) == "ramf-page-lease-v3"){
         AgenticMemorySystem source; source.storeMemory(AgenticMemorySystem::MemoryType::Semantic,"leased page fact",{{"scope","lease"}}); if(!source.persistRamfV3(argv[2])) return 179;
         RamfPageLease first; if(!AgenticMemorySystem::acquireRamfV3PageLease(argv[2],rawr::genesis::ramf_v3::generation,0,first) || !first.valid() || first.useCount()!=1) return 180;
