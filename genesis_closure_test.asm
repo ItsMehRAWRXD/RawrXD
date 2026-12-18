@@ -20,33 +20,43 @@ PUBLIC start
 
 .const
 
-; Closure acceptance bitmask - each bit represents one acceptance group
-; 13 groups total, bits 0-12, mask = 0x1FFF
-CLOSURE_GA        EQU 00000001h   ; Group 1: Abstract reasoning
-CLOSURE_GN        EQU 00000002h   ; Group 2: Program synthesis / neural
-CLOSURE_GL        EQU 00000004h   ; Group 3: Conversational semantics
-CLOSURE_GH        EQU 00000008h   ; Group 4: Truth maintenance
-CLOSURE_GP        EQU 00000010h   ; Group 5: Unified checkpoint
-CLOSURE_GQ        EQU 00000020h   ; Group 6: Active inquiry
-CLOSURE_GD        EQU 00000040h   ; Group 7: Cognitive dispatch
-CLOSURE_GF_TRUTH  EQU 00000080h   ; Group 8: GF truth
-CLOSURE_GF_MEDIA  EQU 00000100h   ; Group 9: GF media
-CLOSURE_GF_ROUTE  EQU 00000200h   ; Group 10: GF route
-CLOSURE_GF_PERS   EQU 00000400h   ; Group 11: GF persist
-CLOSURE_CRC64     EQU 00000800h   ; Group 12: CRC64 checksum
-CLOSURE_GN_STATE  EQU 00001000h   ; Group 13: Continual learning / neural state
+; Closure acceptance bit indices (0-12, 13 groups total)
+; These are bit indices for BTS/BT instructions, not mask values.
+CLOSURE_GA        EQU 0           ; Group 1: Abstract reasoning
+CLOSURE_GN        EQU 1           ; Group 2: Program synthesis / neural
+CLOSURE_GL        EQU 2           ; Group 3: Conversational semantics
+CLOSURE_GH        EQU 3           ; Group 4: Truth maintenance
+CLOSURE_GP        EQU 4           ; Group 5: Unified checkpoint
+CLOSURE_GQ        EQU 5           ; Group 6: Active inquiry
+CLOSURE_GD        EQU 6           ; Group 7: Cognitive dispatch
+CLOSURE_GF_TRUTH  EQU 7           ; Group 8: GF truth
+CLOSURE_GF_MEDIA  EQU 8           ; Group 9: GF media
+CLOSURE_GF_ROUTE  EQU 9           ; Group 10: GF route
+CLOSURE_GF_PERS   EQU 10          ; Group 11: GF persist
+CLOSURE_CRC64     EQU 11          ; Group 12: CRC64 checksum
+CLOSURE_GN_STATE  EQU 12          ; Group 13: Continual learning / neural state
 
-CLOSURE_REQUIRED EQU CLOSURE_GA OR CLOSURE_GN OR CLOSURE_GL OR \
-                     CLOSURE_GH OR CLOSURE_GP OR CLOSURE_GQ OR \
-                     CLOSURE_GD OR CLOSURE_GF_TRUTH OR \
-                     CLOSURE_GF_MEDIA OR CLOSURE_GF_ROUTE OR \
-                     CLOSURE_GF_PERS OR CLOSURE_CRC64 OR \
-                     CLOSURE_GN_STATE
+; Closure acceptance bitmasks (derived from indices via 1 shl index)
+CLOSURE_MASK_GA        EQU (1 shl CLOSURE_GA)
+CLOSURE_MASK_GN        EQU (1 shl CLOSURE_GN)
+CLOSURE_MASK_GL        EQU (1 shl CLOSURE_GL)
+CLOSURE_MASK_GH        EQU (1 shl CLOSURE_GH)
+CLOSURE_MASK_GP        EQU (1 shl CLOSURE_GP)
+CLOSURE_MASK_GQ        EQU (1 shl CLOSURE_GQ)
+CLOSURE_MASK_GD        EQU (1 shl CLOSURE_GD)
+CLOSURE_MASK_GF_TRUTH  EQU (1 shl CLOSURE_GF_TRUTH)
+CLOSURE_MASK_GF_MEDIA  EQU (1 shl CLOSURE_GF_MEDIA)
+CLOSURE_MASK_GF_ROUTE  EQU (1 shl CLOSURE_GF_ROUTE)
+CLOSURE_MASK_GF_PERS   EQU (1 shl CLOSURE_GF_PERS)
+CLOSURE_MASK_CRC64     EQU (1 shl CLOSURE_CRC64)
+CLOSURE_MASK_GN_STATE  EQU (1 shl CLOSURE_GN_STATE)
 
+CLOSURE_REQUIRED EQU 01FFFh       ; Bits 0-12 all set = 13 groups
 EXPECTED_GROUPS  EQU 13
 
-; Closure tracking macros (duplicate-safe via test-and-set on bitmask)
-CLOSURE_ENTER MACRO group_id
+; Closure tracking macros (atomic test-and-set per group)
+; Each group calls CLOSURE_ACCEPT exactly once after its selftest passes.
+CLOSURE_ACCEPT MACRO group_id
 
     IF group_id LT 0
         .ERR
@@ -63,25 +73,10 @@ CLOSURE_ENTER MACRO group_id
     bts DWORD PTR [closure_entered], eax
     jc closure_failed
 
-    mov DWORD PTR [closure_active], group_id + 1
-
-ENDM
-
-CLOSURE_ACCEPT MACRO group_id
-
-    cmp DWORD PTR [closure_active], group_id + 1
-    jne closure_failed
-
-    mov eax, group_id
-    bt DWORD PTR [closure_entered], eax
-    jnc closure_failed
-
     bts DWORD PTR [closure_mask], eax
     jc closure_failed
 
     inc DWORD PTR [closure_passed]
-
-    mov DWORD PTR [closure_active], 0
 
 ENDM
 
@@ -145,6 +140,10 @@ gl_model    db 6160 dup(0)        ; GL_BYTES
 gh_cat      db 1552 dup(0)         ; GH_BYTES
 gh_work     db 98304 dup(0)        ; GH_BITMAP*3
 gh_report   db 32 dup(0)           ; GX_REPORT_BYTES
+ALIGN 16
+gh_closure_cat db 1552 dup(0)
+gh_closure_work db 98304 dup(0)
+gh_closure_report db 32 dup(0)
 
 gp_scratch  db GNS_BYTES*3 dup(?)    ; 3 * GNS_BYTES (3 * 212376)
 
@@ -182,7 +181,7 @@ test_group1:
 
 ga_ok:
 
-    CLOSURE_ENTER CLOSURE_GA
+    CLOSURE_ACCEPT CLOSURE_GA
 
     ; ========================================================
     ; GROUP 2: PROGRAM SYNTHESIS, WORLD MODELS, COUNTERFACTUALS
@@ -278,8 +277,7 @@ test_truth:
     test eax,eax
     jz gp_ok
 
-    add eax,1200
-    jmp test_exit
+    jmp test_exit   ; gp_selftest returns 2000+diagnostic code directly
 
 gp_ok:
 
@@ -316,9 +314,9 @@ gq_ok:
 test_truth_maint:
 
     mov byte ptr [gp_ckpt], 8
-    lea rcx,gh_cat
-    lea rdx,gh_work
-    lea r8,gh_report
+    lea rcx,gh_closure_cat
+    lea rdx,gh_closure_work
+    lea r8,gh_closure_report
 
     call gh_selftest
 

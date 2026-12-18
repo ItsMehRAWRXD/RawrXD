@@ -35,7 +35,6 @@ EXTERN ReleaseSRWLockExclusive:PROC
 EXTERN GetFileSizeEx:PROC
 EXTERN SetFilePointerEx:PROC
 EXTERN GetFileSizeEx:PROC
-EXTERN gn_ckpt:DWORD
 EXTERN SetFilePointerEx:PROC
 
 ; ----------------------------------------------------------------------------
@@ -753,8 +752,6 @@ ramf_publish_image PROC FRAME
 
     mov     dword ptr [g_RamfStage], 100
 
-    mov     byte ptr [gn_ckpt], 29
-
     mov     rax, [rsp+PUB_FRAME]
     mov     [g_RamfEntryRet], rax
 
@@ -809,11 +806,9 @@ ramf_publish_image PROC FRAME
     mov     qword ptr [rsp+PUB_ARG7], 0
     call    CreateFileA
 
-    mov     byte ptr [gn_ckpt], 292
-
     mov     dword ptr [g_RamfStage], 111
 
-    test    eax, -1
+    cmp     rax, -1
     je      r09_pub_capture_error
 
     mov     [rsp+PUB_HANDLE], rax
@@ -839,7 +834,6 @@ ramf_publish_image PROC FRAME
 
     test    eax, eax
     jz      r09_pub_capture_error
-    mov     byte ptr [gn_ckpt], 293
 
     mov     eax, [rsp+PUB_WRITTEN]
     cmp     eax, dword ptr [rsp+PUB_SIZE]
