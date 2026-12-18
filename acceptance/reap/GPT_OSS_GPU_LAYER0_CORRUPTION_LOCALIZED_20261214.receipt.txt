@@ -1,0 +1,41 @@
+GPT-OSS GPU LAYER-0 CORRUPTION LOCALIZATION
+============================================
+
+Executable: E:\ri-ownership\bin-msvc\Release\rawr-reap.exe
+Executable SHA-256: 0329008746CAA90249A916C825A0AAB0633EE7950766BDE7525B23CAAAF9E5EF
+Package SHA-256: 3DD526396344642077785C6FB3158392197E3EC7265DF307E0A156D9AC6CD150
+Device: AMD Radeon AI PRO R9700
+Probe: RAWRXD_GPU_PROBE_UPTO=0, RAWRXD_SNAPSHOT_LAYERS=1,
+       RAWRXD_WHA_VULKAN=1, RAWRXD_WHA_VULKAN_MOE=1,
+       RAWRXD_GPU_POLICY=SOLO, RAWRXD_GPU_SINGLE=1
+
+Boundary result
+---------------
+The first invalid state occurs in layer 0, not at final layer 23.
+
+Finite checkpoints
+------------------
+- Layer-0 normed vector: 2,880/2,880 finite; norm 36.4722626492.
+- Layer-0 Q vector: 2,880/2,880 finite; norm 32.1026867632.
+- Layer-0 residual snapshot: 2,880/2,880 finite; norm 217.3868781449.
+
+Corrupt checkpoint
+------------------
+- Layer-0 FFN-down arena: 2,880/2,880 NaN; no finite values.
+- Post-layer hidden download: 2,880/2,880 non-finite; first index 0.
+- Trace: `GEMV_TRACE reason=tiled_dispatch_failed name=blk.0.attn_out.weight`
+- Attention and router completed before the invalid output was observed.
+
+Disposition
+-----------
+LAYER0_INPUT_AND_NORM = FINITE
+LAYER0_Q = FINITE
+LAYER0_RESIDUAL = FINITE
+LAYER0_FFN_DOWN = ALL_NAN
+FIRST_CORRUPTING_BOUNDARY = LAYER0_OUTPUT_GEMV_OR_FFN_TRANSITION
+FULL_GPU_INFERENCE = HELD
+FIRST_TOKEN = PENDING
+CPU_GPU_PARITY = PENDING
+
+This receipt localizes the next implementation task to the layer-0 output GEMV
+failure / FFN transition. It does not claim a correction or inference PASS.
