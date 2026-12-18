@@ -105,11 +105,11 @@ SkillRegister PROC FRAME
     mov     rsi, rdx                 ; rsi = nameLen
     mov     rdi, r8                  ; rdi = argCount
     mov     r12, r9                  ; r12 = pProgram
-    mov     eax, DWORD PTR [rsp + 40] ; programBytes
+    mov     eax, DWORD PTR [rsp + 120h] ; programBytes from host frame
     mov     DWORD PTR [rsp + 20h], eax
-    mov     rax, QWORD PTR [rsp + 48] ; signature (may be 0)
+    mov     rax, QWORD PTR [rsp + 128h] ; signature (may be 0)
     mov     QWORD PTR [rsp + 28h], rax
-    mov     eax, DWORD PTR [rsp + 56] ; validated
+    mov     eax, DWORD PTR [rsp + 130h] ; validated
     mov     DWORD PTR [rsp + 30h], eax
 
     test    rbx, rbx
@@ -183,18 +183,19 @@ srr_do_register:
     ; Copy name (nameLen bytes + NUL terminator)
     mov     rdx, rax
     add     rdx, SKILL_NAME_OFF
-    mov     rcx, rbx                 ; source name
     mov     rdi, rdx                 ; dest
     mov     rsi, rbx                 ; source
-    mov     ecx, esi                 ; byte count
+    movzx   ecx, WORD PTR [rsp + 38h] ; byte count
     rep     movsb
     mov     BYTE PTR [rdi], 0        ; NUL-terminate (rdi = dest + nameLen)
 
     ; Store name_len
-    mov     WORD PTR [rax + SKILL_NAME_LEN_OFF], si
+    movzx   ecx, WORD PTR [rsp + 38h]
+    mov     WORD PTR [rax + SKILL_NAME_LEN_OFF], cx
 
     ; Store arg_count
-    mov     WORD PTR [rax + SKILL_ARG_COUNT_OFF], di
+    movzx   ecx, WORD PTR [rsp + 3Ah]
+    mov     WORD PTR [rax + SKILL_ARG_COUNT_OFF], cx
 
     ; Copy program bytes
     mov     rdx, rax
