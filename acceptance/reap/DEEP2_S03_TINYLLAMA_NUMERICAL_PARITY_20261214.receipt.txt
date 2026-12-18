@@ -1,0 +1,19 @@
+Deep2 S03 TinyLlama numerical parity receipt
+Date: 2026-12-14
+Source revision: 18ef929f3a
+Target: deep2_multitoken_decode_parity
+Test executable size bytes: 35598336
+Test executable SHA-256: E7CF57C46A6A6EE3F634D84F16E2478D3CF55A6AD3BD32A173752E9036176FE2
+Model: F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+Model size bytes: 668788096
+Model SHA-256: 9FECC3B3CD76BBA89D504F29B616EEDF7DA85B96540E490CA5824D3F7D2776A0
+Execution mode: CPU_ONLY reference path
+Prefill parity: PASS; 5 positions; maxAbs=0; maxRel=0; nonFinite=0
+Hidden-state parity: PASS; all 5 positions within 1e-3
+Decode logit parity: PASS; 8 steps; maxAbs=0; maxRel=0; nonFinite=0
+Token parity: PASS; 8/8 tokens matched
+Minimum top-1 margin: 3.523731232e-02
+Failures: 0
+Process exit code: 0
+Summary: prefill_parity=PASS decode_parity=PASS decode_logit_parity=PASS
+Scope: model-level CPU serial/batched and incremental decode parity for TinyLlama; GPU-vs-CPU parity, GPT-OSS, sustained tiers and full CTest remain open.
