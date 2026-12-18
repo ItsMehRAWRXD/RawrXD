@@ -826,20 +826,24 @@ ParseExamples PROC FRAME
     .pushreg rsi
     push    rdi
     .pushreg rdi
-    sub     rsp, 20h
-    .ALLOCSTACK 20h
+    push    r12
+    .pushreg r12
+    push    r13
+    .pushreg r13
+    push    r14
+    .pushreg r14
+    sub     rsp, 38h
+    .ALLOCSTACK 38h
     .endprolog
 
     mov     rbx, rcx                 ; rbx = cursor (pExamples)
     mov     rsi, rdx                 ; rsi = pDescriptor
     mov     QWORD PTR [rsp + 20h], r13   ; save hStdOut (nonvolatile r13)
-    mov     QWORD PTR [rsp + 28h], r12   ; preserve caller cursor/index
-    mov     QWORD PTR [rsp + 30h], r14   ; preserve caller mode register
+    mov     DWORD PTR [rsp + 28h], 0    ; validation counter
 
     mov     QWORD PTR [rsi], 0       ; training_count
     mov     QWORD PTR [rsi + 4], 0   ; validation_count
 
-    xor     r11d, r11d               ; validation_count
     mov     r12d, 8                  ; write offset (starts at GS_TRAIN=8)
     xor     r14d, r14d               ; r14d = mode: 0=training, 1=validation
 
@@ -863,7 +867,7 @@ ParseExamples PROC FRAME
     call    PrintA
     mov     rcx, rbx
     call    ParseU64FromWStr
-    test    eax, eax
+    test    edx, edx
     jz      @@parse_done
     mov     QWORD PTR [rsi + r12], rax
     add     r12, 8
@@ -890,7 +894,7 @@ ParseExamples PROC FRAME
     ; Parse y
     mov     rcx, rbx
     call    ParseU64FromWStr
-    test    eax, eax
+    test    edx, edx
     jz      @@parse_done
     mov     QWORD PTR [rsi + r12], rax
     add     r12, 8
@@ -911,7 +915,7 @@ ParseExamples PROC FRAME
     ; Parse z
     mov     rcx, rbx
     call    ParseU64FromWStr
-    test    eax, eax
+    test    edx, edx
     jz      @@parse_done
     mov     QWORD PTR [rsi + r12], rax
     add     r12, 8
@@ -923,7 +927,7 @@ ParseExamples PROC FRAME
 
     cmp     r14d, 0
     je      @@inc_train
-    inc     r11d
+    inc     DWORD PTR [rsp + 28h]
     jmp @@example_sep
 
 @@inc_train:
@@ -967,7 +971,8 @@ ParseExamples PROC FRAME
 
     cmp     r14d, 0
     je      @@no_validation
-    mov     DWORD PTR [rsi + 4], r11d
+    mov     eax, DWORD PTR [rsp + 28h]
+    mov     DWORD PTR [rsi + 4], eax
     jmp @@success
 
 @@no_validation:
@@ -983,10 +988,10 @@ ParseExamples PROC FRAME
     xor     eax, eax
 
 @@done2:
-    mov     r12, QWORD PTR [rsp + 28h]
-    mov     r14, QWORD PTR [rsp + 30h]
-    add     rsp, 20h
+    add     rsp, 38h
     pop     r14
+    pop     r13
+    pop     r12
     pop     rdi
     pop     rsi
     pop     rbx
