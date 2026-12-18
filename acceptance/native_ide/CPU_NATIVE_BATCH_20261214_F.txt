@@ -1,0 +1,26 @@
+Native IDE CPU executable closure receipt — batch F
+Date: 2026-12-14
+Source/build baseline: f86cbb23183923dd7ffee0dadbb405659d85269c
+
+Release compilation: 9/9 PASS including rawr_native_debuggee fixture
+CTest execution: 8/8 PASS, EXIT 0, 0.38 seconds
+
+Targets
+  native_debug_session (after building rawr_native_debuggee fixture)
+  quarantine_registry_test
+  reap_cpu_capture_test
+  reap_visit_schedule_test
+  reap_partial_loop_graph_test
+  reap_canonical_ir_test
+  reap_graph_compile_test
+  native_tool_protocol_smoke
+
+Result
+  The initial debug-session launch failed with DEBUG_LAUNCH_FAILED=2 because
+  its native debuggee fixture was not built. Building rawr_native_debuggee and
+  rerunning the registered test produced PASS. The other seven tests passed on
+  their first execution.
+
+Boundary
+  This closes the listed CPU/native batch. Full CTest and GPU certification
+  remain open.
