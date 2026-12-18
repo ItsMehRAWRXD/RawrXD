@@ -1,0 +1,31 @@
+Native IDE full CTest rerun receipt
+Date: 2026-12-14
+Build: F:\rawrxd\build-current-tip-msvc, Release
+
+Full inventory
+  Registered tests: 127
+  Passed percentage: 67%
+  Failed entries: 42
+  Explicitly skipped: 2
+  CTest exit code: 8
+  Total elapsed time: 222.64 seconds
+
+Delta from prior campaign
+  Prior passed percentage: 46%
+  Prior failed entries: 69
+  Current passed percentage: 67%
+  Current failed entries: 42
+  Reduction in failed entries: 27
+
+Functional regressions still present
+  reap_logit_quality_regression
+  gate2_manifest_consistency
+
+Classification
+  The remaining failed list is predominantly NOT RUN due to unavailable
+  executables, plus GPU-dependent entries. deep2_h11_prefill_parity and
+  deep2_persistent_kv_smoke remain explicitly skipped. No unavailable or
+  skipped test is counted as a pass.
+
+Boundary
+  Full CTest certification remains OPEN. GPU certification remains OPEN.
