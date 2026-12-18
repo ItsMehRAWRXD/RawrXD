@@ -1184,21 +1184,18 @@ bool AgenticMemorySystem::acquireRamfV3PageLease(const std::filesystem::path& pa
 {
     lease = {};
     const auto key = ramfPageKey(path, sectionId, pageIndex);
-    std::lock_guard lock(g_ramf_page_registry_mutex);
+    std::unique_lock lock(g_ramf_page_registry_mutex);
     if (const auto it = g_ramf_page_registry.find(key); it != g_ramf_page_registry.end()) {
         if (auto cached = it->second.lock()) {
-            lease.bytes = std::move(cached);
+            lease.bytes = cached;
+            lock.unlock();
             std::array<std::byte, 4096> probe{}; std::size_t valid = 0;
             if (!readRamfV3Page(path, sectionId, pageIndex, probe, valid) || valid == 0) { lease = {}; return false; }
-            if (!std::equal(probe.begin(), probe.begin() + valid, lease.bytes->begin())) {
-                lease = {};
-                g_ramf_page_registry.erase(it);
-            } else {
-                lease.validBytes = valid;
-                return true;
-            }
-        }
-        else g_ramf_page_registry.erase(it);
+            if (std::equal(probe.begin(), probe.begin() + valid, lease.bytes->begin())) { lease.validBytes = valid; return true; }
+            lease = {};
+            lock.lock();
+            if (const auto current = g_ramf_page_registry.find(key); current != g_ramf_page_registry.end() && current->second.expired()) g_ramf_page_registry.erase(current);
+        } else g_ramf_page_registry.erase(it);
     }
     if (g_ramf_page_registry_budget != 0 && g_ramf_page_registry_bytes + 4096 > g_ramf_page_registry_budget) return false;
     auto mutableBytes = std::unique_ptr<std::array<std::byte, 4096>>(new std::array<std::byte, 4096>);
@@ -1296,6 +1293,8 @@ bool AgenticMemorySystem::recoverRamfV3InterruptedCommit(const std::filesystem::
     std::error_code ec;
     const bool removed = std::filesystem::exists(temp, ec) && std::filesystem::remove(temp, ec);
     if (ec || !std::filesystem::exists(path, ec) || ec) return false;
+    std::array<std::byte, 4096> verified{}; std::size_t valid = 0;
+    if (!readRamfV3Page(path, rawr::genesis::ramf_v3::generation, 0, verified, valid) || valid == 0) return false;
     return removed || std::filesystem::exists(path);
 }
 
