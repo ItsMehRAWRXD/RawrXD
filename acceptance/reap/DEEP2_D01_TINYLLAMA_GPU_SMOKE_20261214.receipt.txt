@@ -1,0 +1,19 @@
+Deep2 D01 native model-loading and GPU smoke receipt
+Date: 2026-12-14
+Source revision: 18ef929f3a
+Executable: rawrxd_deep2_engine.exe
+Executable size bytes: 35841536
+Executable SHA-256: 9EE1318C3C8EFAC44E2296B95A9770B94DB4484ECC04CF4D5688F369406EB0C0
+Model: F:\rawrxd\models\tinyllama.gguf
+Model size bytes: 668788096
+Model SHA-256: 9FECC3B3CD76BBA89D504F29B616EEDF7DA85B96540E490CA5824D3F7D2776A0
+Model load: PASS; 201 tensors
+GPU mode: GPU_SINGLE
+GPU forward: PASS; DEEP2_REAL_GPU_FORWARD=1
+GPU fallbacks: 0
+Generated tokens: 1
+Generation receipt: prompt=2 generated=1 completed=1 cancelled=0 stop=COMPLETED
+Process exit code: 0
+Teardown: completed; model unload and residency shutdown observed
+Numerical parity: NOT_RUN
+Scope: native model loading and one-token GPU smoke only; GPT-OSS, dual-GPU, sustained parity and full CTest remain open.
