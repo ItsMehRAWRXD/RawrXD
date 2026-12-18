@@ -1,0 +1,12 @@
+Deep2 native logit parity harness receipt
+Date: 2026-12-14
+Source revision: 18ef929f3a
+Target: native_logit_parity_test
+Executable size bytes: 117760
+Executable SHA-256: 191F765565699E408F71BA967F263EC8E5A2A991266130231DAE520D46450506
+Build configuration: Release x64
+Build exit code: 0
+Runtime result: NATIVE_LOGIT_PARITY_TEST=PASS
+Runtime exit code: 0
+Coverage: exact vectors, strict drift rejection, nonfinite rejection, deterministic top-k, sequence comparison, capture publication, truncation rejection, geometry validation, collision protection and streaming comparison.
+Scope limitation: this certifies the parity capture/comparison infrastructure only. It does not certify model GPU-vs-CPU logits; the Deep2 N02 prefill parity test remains blocked by its recorded numerical divergence.
