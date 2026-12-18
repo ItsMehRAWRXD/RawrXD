@@ -1,0 +1,20 @@
+Deep2 GPU/CPU first-divergent-tensor receipt
+Date: 2026-12-14
+Source revision: 18ef929f3a
+Trace target: deep2_parity_trace
+Trace executable: deep2_parity_trace.exe
+Model: F:\rawrxd\models\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf
+Model SHA-256: 9FECC3B3CD76BBA89D504F29B616EEDF7DA85B96540E490CA5824D3F7D2776A0
+Teacher-forced tokens: 1 185
+CPU trace exit code: 0
+GPU trace exit code: 0
+GPU dispatches: 310; CPU calls: 0; fallback: none
+Matching prefix: token embedding through block 0 pc12_swiglu
+First divergent tensor: d2_pos0_blk0_pc13_ffn_out.bin
+First divergent element: index 0 at tolerance 1e-5
+Maximum absolute error at first divergent tensor: 7.50049948692322e-05
+Worst-error element index: 932
+Prior-stage maxima: pc1=0; pc2=0; pc3=5.96046447753906e-08; pc4=5.96046447753906e-08; pc5=0; pc6=0; pc7=3.72529029846191e-09; pc8=3.72529029846191e-09; pc9=5.96046447753906e-07; pc10=2.38418579101562e-07; pc11=1.49011611938477e-07; pc12=7.77654349803925e-08
+Disposition: FIRST_DIVERGENT_TENSOR_ISOLATED
+Next owner: block-0 FFN output projection / quantized GEMV boundary
+Scope: diagnostic localization only; no source correction or parity pass claimed.
