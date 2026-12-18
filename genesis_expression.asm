@@ -55,8 +55,8 @@ ExprParse PROC FRAME
     jb      ep_fail                  ; insufficient capacity
 
     ; Zero the output buffer.
-    mov     rcx, rsi
-    mov     rax, EXPR_OUT_SIZE / 8
+    mov     rdi, rsi
+    mov     ecx, EXPR_OUT_SIZE / 8
     xor     rdx, rdx
     cld
     rep     stosq

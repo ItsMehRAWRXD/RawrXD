@@ -586,6 +586,19 @@ mainCRTStartup PROC FRAME
     cmp     r12d, edi
     jge     @@bad_args
     mov     rcx, QWORD PTR [rsi + r12 * 8]
+    lea     r11, [rsp + 80h]
+    xor     eax, eax
+@@eval_ascii:
+    movzx   edx, WORD PTR [rcx]
+    test    dx, dx
+    jz      @@eval_ascii_done
+    mov     BYTE PTR [r11], dl
+    add     rcx, 2
+    inc     r11
+    jmp     @@eval_ascii
+@@eval_ascii_done:
+    mov     BYTE PTR [r11], 0
+    lea     rcx, [rsp + 80h]
     lea     rdx, [rsp + 0A0h]
     mov     r8d, 104
     call    ExprParse
@@ -616,9 +629,9 @@ mainCRTStartup PROC FRAME
     cmp     ecx, 2
     jne     @@eval_fail
 
-    mov     rdx, QWORD PTR [rsp + 0A0h + 36] ; args[0]
-    mov     r8, QWORD PTR [rsp + 0A0h + 44]  ; args[1]
-    lea     r9, [rsp + 108h]                 ; result
+    mov     edx, 2                            ; argCount
+    lea     r8, [rsp + 0A0h + 36]             ; pArgs
+    lea     r9, [rsp + 108h]                 ; pResult
     mov     eax, [rsp + 110h]                ; skill index
     mov     r10, QWORD PTR [rsp + 38h]       ; pRegistry
     call    SkillDispatchByIndex
