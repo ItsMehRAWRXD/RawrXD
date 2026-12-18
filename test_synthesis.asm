@@ -337,8 +337,8 @@ ExportCapture PROC FRAME
     call WriteFile
 
     mov rcx,QWORD PTR [rsp+48h]
-    mov rdx,genesis_capture_descriptor
-    mov r8d,8
+    mov rdx,QWORD PTR [genesis_capture_descriptor]
+    mov r8d,392
     lea r9,[rsp+40h]
     mov qword ptr [rsp+20h],0
     call WriteFile
