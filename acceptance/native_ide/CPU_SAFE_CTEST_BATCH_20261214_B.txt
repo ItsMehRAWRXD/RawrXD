@@ -1,0 +1,24 @@
+Native IDE executable completion receipt — batch B
+Date: 2026-12-14
+Source/build baseline: df4db8723d4a7379244087231c372f47792aa9b0
+
+Release compilation: 2/2 PASS
+CTest execution: 2/2 PASS, EXIT 0, 3.33 seconds
+
+Targets
+  compression_roundtrip_test
+  deep2_argmax_fixtures
+
+Executable SHA-256
+  6AC2C85D11655680892EB1E61ED84DFDB15A2DFBE90C421F0C35CAB8894E8300 compression_roundtrip_test.exe
+  D0A65A8BFD825B56DF417ACC0CDB24A9F0979B3FF0EF2E8DFAF1D6DE0E5F4828 deep2_argmax_fixtures.exe
+
+Inventory finding
+  The attempted names deep2_gdn_reference_contract,
+  deep2_qwen4exp_operator_contract and deep2_cpu_state_probe are registered
+  test names but do not have generated CMake project files in this build.
+  They remain unavailable and are not counted as passes.
+
+Boundary
+  This receipt certifies only the two listed targets. Full CTest and GPU
+  certification remain open.
