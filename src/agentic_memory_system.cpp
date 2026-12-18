@@ -1307,7 +1307,15 @@ bool AgenticMemorySystem::commitRamfV3PageTransaction(RamfPageTransaction& trans
     if (rawr::genesis::Genesis_RamfCrc64StreamInit(&crc) || rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc, image.data(), 36) || rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc, zero.data(), zero.size()) || rawr::genesis::Genesis_RamfCrc64StreamUpdate(&crc, image.data() + 44, image.size() - 44)) return false;
     header->file_crc64 = rawr::genesis::Genesis_RamfCrc64StreamFinal(&crc);
     const auto temp = transaction.tempPath.empty() ? std::filesystem::path(transaction.path.string() + ".fg081." + generateUuid() + ".tmp") : transaction.tempPath;
-    { std::ofstream output(temp, std::ios::binary | std::ios::trunc); if (!output) return false; output.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size())); output.flush(); if (!output) return false; }
+    const auto tempPath = std::filesystem::path(temp);
+#ifdef _WIN32
+    HANDLE candidate = CreateFileW(tempPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY, nullptr);
+    if (candidate == INVALID_HANDLE_VALUE) return false;
+    CloseHandle(candidate);
+#else
+    { std::error_code createEc; if (std::filesystem::exists(tempPath, createEc) || createEc) return false; }
+#endif
+    { std::ofstream output(tempPath, std::ios::binary | std::ios::trunc); if (!output) return false; output.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size())); output.flush(); if (!output) return false; }
     input.close();
     if (g_ramf_v3_commit_failure.exchange(false, std::memory_order_acq_rel)) { std::error_code ec; std::filesystem::remove(temp, ec); return false; }
 #ifdef _WIN32
@@ -1331,6 +1339,9 @@ bool AgenticMemorySystem::recoverRamfV3InterruptedCommit(const std::filesystem::
     if (ec || !std::filesystem::exists(path, ec) || ec) return false;
     std::array<std::byte, 4096> verified{}; std::size_t valid = 0;
     if (!readRamfV3Page(path, rawr::genesis::ramf_v3::generation, 0, verified, valid) || valid == 0) return false;
+    std::ifstream input(path, std::ios::binary | std::ios::ate); if (!input) return false;
+    const auto end = input.tellg(); if (end <= 0) return false; const auto size = static_cast<std::size_t>(end); input.seekg(0, std::ios::beg);
+    std::vector<std::byte> image(size); input.read(reinterpret_cast<char*>(image.data()), static_cast<std::streamsize>(size)); if (!input || rawr::genesis::VerifyRamfV3(image.data(), image.size()) != rawr::genesis::RamfIntegrityStatus::ok) return false;
     bool removed = false;
     const auto directory = path.parent_path().empty() ? std::filesystem::current_path() : path.parent_path();
     const auto prefix = path.filename().string() + ".fg081.";
