@@ -502,10 +502,8 @@ mainCRTStartup PROC FRAME
     lea     rdx, szNewline
     call    PrintA
     mov     eax, DWORD PTR [rsp + 0B0h]   ; reload gs_fit return value
-    test    eax, eax
-    jz      @@train_fail
-    cmp     eax, 2
-    je      @@train_fail
+    cmp     eax, 1
+    jne     @@train_fail
 
     mov     rcx, r13
     lea     rdx, szDbgT2
@@ -514,7 +512,7 @@ mainCRTStartup PROC FRAME
     mov     rcx, QWORD PTR [rsp + 40h]
     mov     rdx, QWORD PTR [rsp + 48h]
     mov     r8d, 2
-    mov     r9, QWORD PTR [rsp + 60h]
+    lea     r9, [rsp + 60h]
     mov     r10, QWORD PTR [rsp + 38h]   ; pRegistry
     mov     QWORD PTR [rsp + 0A8h], 64     ; programBytes
     mov     QWORD PTR [rsp + 0B0h], 0      ; signature (auto)

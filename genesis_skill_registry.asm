@@ -206,8 +206,8 @@ srr_do_register:
     rep     movsb
 
     ; Store program_bytes
-    mov     eax, DWORD PTR [rsp + 20h]
-    mov     DWORD PTR [rax + SKILL_PROGRAM_BYTES_OFF], eax
+    mov     ecx, DWORD PTR [rsp + 20h]
+    mov     DWORD PTR [rax + SKILL_PROGRAM_BYTES_OFF], ecx
 
     ; Store signature (auto-compute if 0)
     mov     rax, QWORD PTR [rsp + 28h]
