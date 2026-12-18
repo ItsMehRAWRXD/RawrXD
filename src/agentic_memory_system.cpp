@@ -29,6 +29,7 @@ namespace {
 std::atomic<int> g_ramf_v3_failure_after{-1};
 std::atomic<std::size_t> g_ramf_v3_max_image_bytes{0};
 std::atomic<std::size_t> g_ramf_v3_max_resident_bytes{0};
+std::atomic<bool> g_ramf_v3_commit_failure{false};
 std::mutex g_ramf_page_registry_mutex;
 std::unordered_map<std::string, std::weak_ptr<const std::array<std::byte, 4096>>> g_ramf_page_registry;
 std::size_t g_ramf_page_registry_bytes = 0;
@@ -1270,12 +1271,18 @@ bool AgenticMemorySystem::commitRamfV3PageTransaction(RamfPageTransaction& trans
     const auto temp = transaction.path.string() + ".fg075.tmp";
     { std::ofstream output(temp, std::ios::binary | std::ios::trunc); if (!output) return false; output.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size())); output.flush(); if (!output) return false; }
     input.close();
+    if (g_ramf_v3_commit_failure.exchange(false, std::memory_order_acq_rel)) { std::error_code ec; std::filesystem::remove(temp, ec); return false; }
 #ifdef _WIN32
     if (!MoveFileExW(std::filesystem::path(temp).c_str(), transaction.path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { std::error_code ec; std::filesystem::remove(temp, ec); return false; }
 #else
     std::error_code ec; std::filesystem::rename(temp, transaction.path, ec); if (ec) { std::filesystem::remove(temp, ec); return false; }
 #endif
     transaction.original = transaction.staged; transaction.dirty = false; transaction.committed = true; return true;
+}
+
+void AgenticMemorySystem::setRamfV3CommitFailureInjection(bool enabled)
+{
+    g_ramf_v3_commit_failure.store(enabled, std::memory_order_release);
 }
 
 bool AgenticMemorySystem::importMemories(const std::string& jsonData)
