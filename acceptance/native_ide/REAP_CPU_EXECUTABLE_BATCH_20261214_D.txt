@@ -1,0 +1,23 @@
+REAP CPU executable closure receipt — batch D
+Date: 2026-12-14
+Source/build baseline: 42597cf627f94b45fc4c3f2011f4b76cf6bc77dd
+
+Release compilation: 8/8 PASS
+CTest execution: 8/8 PASS, EXIT 0, 0.40 seconds
+
+Targets
+  reap_activation_optimizer_test
+  reap_export_budget_test
+  reap_saliency_accumulator_test
+  reap_calibration_state_test
+  reap_resume_integration_test
+  reap_capture_policy_test
+  reap_bank_contract_test
+  reap_transfer_failure_injection_test
+
+Result
+  Every target built as a native Release executable and passed its registered
+  CTest command. No unavailable entry was counted as a pass.
+
+Boundary
+  Full CTest and GPU certification remain open.
