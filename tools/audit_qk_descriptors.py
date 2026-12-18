@@ -2,6 +2,15 @@
 """Dependency-free GGUF descriptor audit for the first Gemma Q/K tensors."""
 import argparse, hashlib, json, struct, sys
 
+def decode_q4_0(payload):
+    out=[]
+    for p in range(0,len(payload),18):
+        d=struct.unpack('<e',payload[p:p+2])[0]
+        qs=payload[p+2:p+18]
+        out.extend(d*((q & 0x0f)-8) for q in qs)
+        out.extend(d*((q >> 4)-8) for q in qs)
+    return out
+
 def s(f):
     n=struct.unpack('<Q', f.read(8))[0]; b=f.read(n)
     if len(b)!=n: raise ValueError('truncated GGUF string')
@@ -40,6 +49,10 @@ def parse(path):
                 data.seek(v['absolute_offset']); payload=data.read(v['payload_bytes'])
                 if len(payload)!=v['payload_bytes']: raise ValueError('truncated Q/K payload')
                 v['payload_sha256']=hashlib.sha256(payload).hexdigest().upper()
+                decoded=decode_q4_0(payload)
+                packed=struct.pack('<'+'f'*len(decoded),*decoded)
+                v['decoded_values']=len(decoded)
+                v['decoded_sha256']=hashlib.sha256(packed).hexdigest().upper()
     h=hashlib.sha256();
     with open(path,'rb') as f:
         for b in iter(lambda:f.read(1<<20),b''): h.update(b)
@@ -51,7 +64,7 @@ def main():
         for name in ('blk.0.attn_q.weight','blk.0.attn_k.weight'):
             x,y=r['tensors'].get(name),c['tensors'].get(name); ok=x is not None and x==y
             bad |= not ok; rows.append({'name':name,'reference':x,'candidate':y,'result':'MATCH' if ok else 'MISMATCH'})
-        out={'receipt':'REAPSELF_QK_DESCRIPTOR_AUDIT','run_id':a.run_id,'reference':r,'candidate':c,'comparisons':rows,'verdict':'DESCRIPTOR_MISMATCH' if bad else 'DESCRIPTORS_MATCH','fail_closed':True}
+        out={'receipt':'REAPSELF_QK_DEQUANTIZATION_AUDIT','run_id':a.run_id,'reference':r,'candidate':c,'comparisons':rows,'verdict':'DEQUANTIZATION_MISMATCH' if bad else 'DEQUANTIZATION_MATCH','fail_closed':True}
     except Exception as e:
         out={'receipt':'REAPSELF_QK_DESCRIPTOR_AUDIT','run_id':a.run_id,'verdict':'INPUT_REJECTED','error':str(e),'fail_closed':True}; bad=True
     with open(a.receipt,'w',encoding='utf-8') as f: json.dump(out,f,indent=2)

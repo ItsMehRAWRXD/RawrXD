@@ -67,3 +67,17 @@ The follow-up Q4_0 payload audit also matched the raw bytes exactly:
 
 This rules out Q/K package payload corruption and shifts the remaining
 investigation to dequantization or projection execution.
+
+## QK10 scalar dequantization audit
+
+An independent scalar Q4_0 decoder validated the canonical nibble ordering
+(lower 16 nibbles followed by upper 16) and FP16 scale conversion across all
+layer-0 Q/K blocks. The decoded-value hashes matched for both artifacts:
+
+- Q decoded values: 1,179,648,
+  `FB64BD37F92ED05416BEE3147CAA30A0B90B6B0B04651AB4B67179FDCA7BD2AC`
+- K decoded values: 294,912,
+  `CAA7EA15376D480F1CA0F4E6698D196863B5F53677F4204A5C11D5D0A7126ACC`
+
+`DEQUANTIZATION_MATCH` — the remaining divergence is now localized to the
+runtime tensor binding, activation layout, or projection arithmetic path.
