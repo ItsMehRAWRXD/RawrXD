@@ -7,7 +7,7 @@
 ; Design constraints (B18):
 ;   - Query is READ-ONLY: never inserts concepts into learned state.
 ;   - Lookup-only concept resolution via hash-table probe (no InternConcept).
-;   - Bounded BFS: max 2 hops, queue capped at 16, visited bitmap 128 bits.
+;   - Bounded BFS: max 2 hops, queue capped at 16, visited bitmap 2048 bits.
 ;   - CSR_EDGE is 24 bytes; scale via imul (no invalid *24 addressing).
 ;   - Genesis_Certify runs behavioral acceptance tests, not just Verify+Inspect.
 ;   - All SHL instructions use CL as shift count (not dl/r11b).
@@ -332,6 +332,10 @@ q_advance_tok:
 q_tok_done:
     cmp     r10d, 0
     je      q_err_args              ; no tokens
+    ; The bitmap is a deliberate bounded resource.  Refuse contexts larger
+    ; than its addressable domain instead of returning a partial traversal.
+    cmp     DWORD PTR [rbx].GENESIS_CTX.concept_count, 2048
+    ja      q_err_capacity
 
     ; ----------------------------------------------------------
     ; Phase 3: Bounded BFS traversal over CSR graph
@@ -562,6 +566,10 @@ q_output_done:
 
 q_err_args:
     mov     eax, GEN_ERR_ARGS
+    jmp     q_done
+
+q_err_capacity:
+    mov     eax, GEN_ERR_CAPACITY
 
 q_done:
     add     rsp, 02A0h
