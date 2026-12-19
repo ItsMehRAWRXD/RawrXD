@@ -425,6 +425,10 @@ q_edge_loop:
     mov     rax, rcx
     imul    rax, SIZEOF CSR_EDGE
     lea     r11, [rdi + rax]
+    ; REL_TRANSITION edges are tokenizer bookkeeping, not semantic graph
+    ; relations.  Do not let them create shortcut paths during BFS.
+    cmp     WORD PTR [r11 + CSR_EDGE.rel_type], REL_TRANSITION
+    je      q_edge_next
     mov     r9d, DWORD PTR [r11 + CSR_EDGE.dst_concept_id]
     cmp     r9d, [rbx].GENESIS_CTX.concept_count
     jae     q_err_args             ; dst out of bounds
