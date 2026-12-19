@@ -7,13 +7,10 @@
 #define RESIDENCY_MANAGER_HPP
 
 #include <cstdint>
-#include <cstdio>
 #include <cstddef>
 #include <string>
 #include <vector>
 #include <map>
-#include <set>
-#include <utility>
 #include <memory>
 #include <mutex>
 #include <functional>
@@ -146,8 +143,7 @@ public:
     // Initialize with configuration
     bool Initialize(const ResidencyConfig& config);
 
-    // Shutdown: joins asynchronous workers before releasing mappings.
-    // Outstanding caller-owned leases block the operation without invalidation.
+    // Shutdown: release all mappings, assert clean state
     void Shutdown();
 
     // Reset for new sequence (keeps config)
@@ -167,13 +163,8 @@ public:
 
     // Register a file-backed tensor. The open read-only stream is retained
     // until shutdown; the caller must not modify its backing file.
-    // When logicalExtent is non-zero (REAPSELF package backing), validation
-    // uses the package's logical address-space extent instead of the physical
-    // file size, enabling deferred descriptors whose offsets point into the
-    // logical GGUF coordinate space.
     bool RegisterFileTensor(const std::string& name, const std::string& path,
-                            size_t fileOffset, size_t tensorBytes, uint32_t shardId = 0,
-                            uint64_t logicalExtent = 0);
+                            size_t fileOffset, size_t tensorBytes, uint32_t shardId = 0);
 
     // Remove an unpinned descriptor and its resident allocation, if any.
     bool UnregisterTensor(const std::string& name);
@@ -189,8 +180,8 @@ public:
     // Acquire a lease as RAII wrapper (preferred API).
     ResidencyLease AcquireLease(const std::string& name);
 
-    // Async acquisition uses manager-owned bounded workers. A rejected request
-    // returns an invalid lease. Release live leases before explicit Shutdown().
+    // Async acquisition for prefetch / overlap. The caller must consume or
+    // discard the result and release any lease before destroying the manager.
     std::future<ResidencyLease> AcquireAsync(const std::string& name);
 
     // Prefetch a tensor into residency without acquiring a lease.
@@ -284,8 +275,6 @@ private:
     std::shared_ptr<ResidencyLifetime> lifetime_ = std::make_shared<ResidencyLifetime>();
     ResidencyConfig config_;
     bool initialized_ = false;
-    // mutex_ protects admission closure while Shutdown() drains workers.
-    bool shutdownAdmissionClosed_ = false;
 
     // Resident tensor registry
     std::map<std::string, ResidentTensor> residents_;
@@ -319,15 +308,14 @@ private:
 
     // Thread safety
     mutable std::mutex mutex_;
-    // A second or reentrant shutdown must not race unmapping and joining.
-    std::mutex shutdownMutex_;
     std::mutex prefetchMutex_;
-    std::vector<std::future<void>> prefetchFutures_;
-    std::set<std::pair<std::string, uint64_t>> pendingPrefetchKeys_; // prefetchMutex_ held
 
-    // Instance-owned async acquire futures. Teardown drains these before
-    // releasing mappings so in-flight acquisitions cannot publish to a destroyed manager.
+    // Instance-owned prefetch futures. Teardown drains these before releasing
+    // mappings so in-flight async acquisitions cannot publish to a destroyed manager.
+    std::vector<std::future<void>> pendingPrefetches_;
     std::deque<std::shared_future<ResidencyLease>> pendingAcquires_;
+
+    // Prefetch control
     bool prefetchClosing_ = false;
     static constexpr size_t MaxPrefetchTasks = 64;
 
@@ -403,42 +391,5 @@ inline ResidencyLease& ResidencyLease::operator=(ResidencyLease&& other) noexcep
     }
     return *this;
 }
-
-inline void ResidencyLease::release() {
-    // Invalidate before notifying release observers; a callback may re-enter
-    // release() on this very lease.
-    auto* manager = mgr_;
-    auto lifetime = std::move(lifetime_);
-    const auto generation = generation_;
-    std::string name = std::move(name_);
-    mgr_ = nullptr;
-    data_ = nullptr;
-    bytes_ = 0;
-    generation_ = 0;
-    if (manager && lifetime && !name.empty()) {
-        std::lock_guard<std::recursive_mutex> guard(lifetime->mutex);
-        if (lifetime->alive.load()) manager->ReleaseTensor(name, generation);
-    }
-}
-
-// ============================================================================
-// ResidencyManager inline helpers (header-only implementation)
-// ============================================================================
-inline ResidencyLease ResidencyManager::AcquireLease(const std::string& name) {
-    std::string ownedName(name); // allocate before acquiring a pin
-    void* data = nullptr;
-    size_t bytes = 0;
-    uint64_t generation = 0;
-    if (AcquireTensor(ownedName, data, bytes, generation)) {
-        return ResidencyLease(this, std::move(ownedName), data, bytes, generation);
-    }
-    return ResidencyLease();
-}
-
-// AcquireAsync is intentionally defined only in ResidencyManager.cpp.
-// Having a second inline body here causes redefinition in the native
-// residency regression and diverging worker/shutdown behavior.
-
-} // namespace Deep2
 
 #endif // RESIDENCY_MANAGER_HPP
