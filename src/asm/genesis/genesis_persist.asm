@@ -294,7 +294,8 @@ calc_done:
     call    AlignUp64
     ; WriteFile's byte-count parameter is DWORD-sized on Win32.  Reject an
     ; unrepresentable image rather than truncating the requested write.
-    cmp     rax, 0FFFFFFFFh
+    mov     rdx, 0FFFFFFFFh
+    cmp     rax, rdx
     ja      save_overflow
     mov     [rsp + 0150h], rax       ; total_file_size
     mov     r14, rax                ; r14 = total_file_size (nonvolatile)
