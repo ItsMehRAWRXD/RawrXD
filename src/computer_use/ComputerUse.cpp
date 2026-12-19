@@ -54,6 +54,13 @@ bool ComputerUseEngine::IsProcessAllowlisted(HWND window) const {
 bool ComputerUseEngine::IsTargetAllowed(HWND window) const {
     // Interactive input still requires allowlisted PID + optional foreground.
     if(!IsProcessAllowlisted(window)) return false;
+    // A process may always drive its own windows: input to a window owned by
+    // the caller cannot cross a privilege boundary, and requiring foreground
+    // here makes own-window automation fail whenever the OS foreground lock
+    // blocks SetForegroundWindow. Other processes' windows still require the
+    // foreground check below.
+    DWORD ownerPid=0; GetWindowThreadProcessId(window,&ownerPid);
+    if(ownerPid == GetCurrentProcessId()) return true;
     return !policy_.requireForeground ||
            GetForegroundWindow()==window ||
            GetAncestor(GetForegroundWindow(),GA_ROOT)==window;
@@ -88,7 +95,20 @@ ActionResult ComputerUseEngine::Input(const ComputerAction& a) {
         if(!ClientToScreen(a.targetWindow,&pt)) return Fail(GetLastError(),L"ClientToScreen failed");
         RECT bounds{}; GetWindowRect(a.targetWindow,&bounds);
         if(pt.x<bounds.left || pt.x>=bounds.right || pt.y<bounds.top || pt.y>=bounds.bottom) return Fail(ERROR_INVALID_PARAMETER,L"Point outside target window");
-        if(!SetCursorPos(pt.x,pt.y)) return Fail(GetLastError(),L"SetCursorPos failed");
+        // Use SendInput absolute move rather than SetCursorPos: the latter can
+        // fail with ERROR_ACCESS_DENIED in locked/non-interactive sessions even
+        // though SendInput (used for typing/clicks) is permitted. Normalize the
+        // target screen pixel to the 0..65535 absolute range.
+        {
+            const int sw = GetSystemMetrics(SM_CXSCREEN);
+            const int sh = GetSystemMetrics(SM_CYSCREEN);
+            if(sw<=0 || sh<=0) return Fail(ERROR_INVALID_PARAMETER,L"Invalid screen metrics");
+            INPUT in{}; in.type=INPUT_MOUSE;
+            in.mi.dwFlags=MOUSEEVENTF_MOVE|MOUSEEVENTF_ABSOLUTE;
+            in.mi.dx=static_cast<LONG>(MulDiv(pt.x,65535,sw));
+            in.mi.dy=static_cast<LONG>(MulDiv(pt.y,65535,sh));
+            if(!Send({in})) return Fail(GetLastError(),L"MoveMouse failed");
+        }
         if(a.type==ActionType::Click && !Send({Mouse(MOUSEEVENTF_LEFTDOWN),Mouse(MOUSEEVENTF_LEFTUP)})) return Fail(GetLastError(),L"Click failed");
         if(a.type==ActionType::Scroll && !Send({Mouse(MOUSEEVENTF_WHEEL,static_cast<DWORD>(a.scrollDelta))})) return Fail(GetLastError(),L"Scroll failed");
         return Ok(L"Mouse action sent",a.targetWindow);

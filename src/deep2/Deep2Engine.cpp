@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // Deep2Engine.cpp - Production Inference Engine Implementation
 // Real weight loading, real attention, real FFN, real sampling
 // NO STUBS, NO DUMMIES, NO HARDCODED VALUES
@@ -7,12 +7,6 @@
 // VAL-051.7 Gate 16: B3 hard gate restored.
 // Continuation mode removed for production certification.
 // #define B3_CONTINUE_FOR_RESIDENCY_BASELINE
-
-// MinGW's cpuid.h macro collides with the Windows SDK __cpuid declaration.
-// Rename the macro during transitive header inclusion; this file uses __cpuidex.
-#if defined(_WIN32) && defined(__GNUC__)
-#define __cpuid __rawrxd_cpuid_macro
-#endif
 
 #include "deep2/ReapCapturePolicy.hpp"
 #include "Deep2Engine.h"
@@ -76,7 +70,6 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
-#include <cfloat>
 #include <cmath>
 #include <limits>
 #include <cstdio>
@@ -90,12 +83,11 @@
 #include <sstream>
 #include <stdexcept>
 #include <vector>
-#if defined(__GNUC__) && !defined(_WIN32)
+#ifdef __GNUC__
 #include <cpuid.h>
 #endif
 #include "deep2_flight_recorder.hpp"
 #include "gguf_loader.h"
-
 
 #ifdef RAWRXD_DEEP2_CERT
 #include "Deep2CertBridge.hpp"
@@ -235,6 +227,40 @@ extern "C" int Deep2_LoadModel(void* engine, const char* modelPath)
     Deep2::Deep2Engine* e = static_cast<Deep2::Deep2Engine*>(engine);
     return e->loadModel(modelPath) ? 1 : 0;
 }
+// AVX2 is detected via CPUID leaf 7, EBX bit 5 (not leaf 1 ECX bit 28 which is AVX)
+extern "C" int Deep2_HasAVX2()
+{
+    int cpuInfo[4] = {0};
+    // First check leaf 1 for AVX (bit 28 of ECX) - prerequisite for AVX2
+#ifdef _MSC_VER
+    __cpuid(cpuInfo, 1);
+#else
+    __cpuid(1, cpuInfo[0], cpuInfo[1], cpuInfo[2], cpuInfo[3]);
+#endif
+    if (!(cpuInfo[2] & (1 << 28)))
+        return 0;  // No AVX, so no AVX2
+
+    // Now check leaf 7 for AVX2 (bit 5 of EBX)
+#ifdef _MSC_VER
+    __cpuid(cpuInfo, 7);
+#else
+    __cpuid(7, cpuInfo[0], cpuInfo[1], cpuInfo[2], cpuInfo[3]);
+#endif
+    return (cpuInfo[1] & (1 << 5)) ? 1 : 0;
+}
+
+extern "C" int Deep2_HasAVX512()
+{
+    int cpuInfo[4] = {0};
+#ifdef _MSC_VER
+    __cpuid(cpuInfo, 7);
+#else
+    __cpuid(7, cpuInfo[0], cpuInfo[1], cpuInfo[2], cpuInfo[3]);
+#endif
+    // Check bit 16 of EBX for AVX-512F
+    return (cpuInfo[1] & (1 << 16)) ? 1 : 0;
+}
+
 // Vector dot product - Production AVX2/AVX-512 implementation
 extern "C" void Deep2_VecDotProduct(const float* a, const float* b, float* out, size_t n)
 {
@@ -2011,15 +2037,6 @@ Deep2Engine::~Deep2Engine()
     std::fprintf(stderr, "[LIFE] reset elasticResidency\n");
     std::fflush(stderr);
     elasticResidency_.reset();
-    std::fprintf(stderr, "[LIFE] shutdown residencyManager\n");
-    std::fflush(stderr);
-    if (residencyManager_)
-    {
-        // Shutdown() itself closes admission, drains pending async acquires
-        // (DrainPendingPrefetches) and joins prefetch workers (StopPrefetch)
-        // before unmapping; those helpers are private to ResidencyManager.
-        residencyManager_->Shutdown();
-    }
     std::fprintf(stderr, "[LIFE] reset residencyManager\n");
     std::fflush(stderr);
     residencyManager_.reset();
@@ -2426,8 +2443,6 @@ bool Deep2Engine::allocateBuffers()
     ssmX = alignedAlloc(hiddenSize);
     ssmY = alignedAlloc(hiddenSize);
     ssmTemp = alignedAlloc(hiddenSize);
-    ssmYCapacity = ssmY ? hiddenSize : 0;
-    ssmTempCapacity = ssmTemp ? hiddenSize : 0;
     if (ssmState)
     {
         memset(ssmState, 0, config.numLayers * ssmStateDim * sizeof(float));
@@ -2467,11 +2482,7 @@ void Deep2Engine::deallocateBuffers()
     // earlier inference-stage buffer overrun cannot terminate the process
     // during teardown.  Corrupted pointers are skipped; all pointers are
     // nulled afterwards so a second call is a safe no-op.
-    #if defined(_MSC_VER) && !defined(__GNUC__)
     __try
-    #else
-    try
-    #endif
     {
         #ifdef DEEP2_FREE_TRACE
         fprintf(stderr, "[FREE_TRACE] hiddenStates=%p\n", (void*)hiddenStates);
@@ -2528,11 +2539,7 @@ void Deep2Engine::deallocateBuffers()
         if (ssmMambaConvState) alignedFree(ssmMambaConvState);
         if (ssmMambaProj)   alignedFree(ssmMambaProj);
     }
-    #if defined(_MSC_VER) && !defined(__GNUC__)
     __except (EXCEPTION_EXECUTE_HANDLER)
-    #else
-    catch (...)
-    #endif
     {
         fprintf(stderr,
                 "[DEEP2] deallocateBuffers caught access violation on a "
@@ -2545,7 +2552,6 @@ void Deep2Engine::deallocateBuffers()
     logits = qProj = kProj = vProj = gateBuf = upBuf = layerTemp = nullptr;
     mlaQ_a = mlaKV_a = mlaQ_b = mlaK_b = mlaV_b = mlaK_pe = nullptr;
     ssmState = ssmConvState = ssmX = ssmY = ssmTemp = nullptr;
-    ssmYCapacity = ssmTempCapacity = 0;
     ssmMambaState = ssmMambaConvState = ssmMambaProj = nullptr;
     ssmMambaDInner = 0;
     ssmMambaDState = 0;
@@ -3660,24 +3666,17 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             if (static_cast<size_t>(r.layerIndex) >= modelWeights.layers.size())
                 return;
             auto& lw = modelWeights.layers[static_cast<size_t>(r.layerIndex)];
-            if (name.find("attn_output.weight") != std::string::npos ||
-                name.find("attn_out.weight") != std::string::npos)
+            if (name.find("attn_output") != std::string::npos)
                 lw.wo = wt;
-            else if (name.find("attn_output.bias") != std::string::npos ||
-                     name.find("attn_out.bias") != std::string::npos)
-                lw.bo = wt;
             else if (name.find("attn_q.") != std::string::npos)
                 lw.wq = wt;
             else if (name.find("attn_k.") != std::string::npos)
                 lw.wk = wt;
             else if (name.find("attn_v.") != std::string::npos)
                 lw.wv = wt;
-            else if (name.find("ffn_gate_inp.weight") != std::string::npos ||
-                     name.find("gate_inp.weight") != std::string::npos)
+            else if (name.find("ffn_gate_inp") != std::string::npos ||
+                     name.find("gate_inp") != std::string::npos)
                 lw.moeRouter = wt;
-            else if (name.find("ffn_gate_inp.bias") != std::string::npos ||
-                     name.find("gate_inp.bias") != std::string::npos)
-                lw.moeRouterBias = wt;
             else if (name.find("exp_probs_b") != std::string::npos)
                 lw.moeRouterBias = wt;
             else if (name.find("ffn_norm") != std::string::npos)
@@ -3790,8 +3789,7 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                 else if (name.find("attn_o.bias") != std::string::npos)
                     lw.bo = wt;
                 // ── Standard MHA / GQA tensors (check BEFORE MLA to avoid substring matches) ──
-                else if (name.find("attn_output.weight") != std::string::npos ||
-                         name.find("attn_out.weight") != std::string::npos)
+                else if (name.find("attn_output") != std::string::npos)
                 {
                     lw.wo = wt;
                     if (layerIdx == 0)
@@ -3811,9 +3809,6 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                         }
                     }
                 }
-                else if (name.find("attn_output.bias") != std::string::npos ||
-                         name.find("attn_out.bias") != std::string::npos)
-                    lw.bo = wt;
                 else if (name.find("attn_q.") != std::string::npos)
                     lw.wq = wt;
                 else if (name.find("attn_k.") != std::string::npos)
@@ -3899,13 +3894,10 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
                 else
                 {
                     // MoE layers
-                    if (name.find("ffn_gate_inp.weight") != std::string::npos ||
-                        name.find("moe.router.weight") != std::string::npos ||
-                        name.find("gate_inp.weight") != std::string::npos)
+                    if (name.find("ffn_gate_inp") != std::string::npos ||
+                        name.find("moe.router") != std::string::npos || name.find("gate_inp") != std::string::npos)
                         lw.moeRouter = wt;
-                    else if (name.find("ffn_gate_inp.bias") != std::string::npos ||
-                             name.find("gate_inp.bias") != std::string::npos ||
-                             name.find("exp_probs_b") != std::string::npos)
+                    else if (name.find("exp_probs_b") != std::string::npos)
                         lw.moeRouterBias = wt;
                     else if (name.find("ffn_gate_exps") == std::string::npos &&
                              name.find("ffn_up_exps") == std::string::npos &&
@@ -4374,51 +4366,16 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
         printf("[Deep2Engine] ResidencyManager initialized: maxResidentBytes=%zu MB\n",
                resConfig.maxResidentBytes / (1024 * 1024));
 
-        // Compute REAPSELF logical extent for deferred tensor registration
-        // validation against the package's logical address-space coordinate
-        // system rather than the physical compressed package size.
-        uint64_t reapSelfLogicalExtent = 0;
-        if (!ggufPath.empty() && ggufPath.size() >= 7 &&
-            ggufPath.substr(ggufPath.size() - 7) == ".reapsc")
-        {
-            if (physicalBackendOwner_ != nullptr) {
-                if (auto* pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend*>(physicalBackendOwner_.get())) {
-                    reapSelfLogicalExtent = pkg->reader().logicalExtent();
-                }
-            } else {
-                // Fallback: open the package directly to read its logical extent.
-                // This happens when the physical backend is bound after tensor
-                // registration (registration precedes full backend setup).
-                Deep2::ReapSelf::PackageReader tmpReader;
-                std::string tmpError;
-                if (tmpReader.open(ggufPath, tmpError)) {
-                    reapSelfLogicalExtent = tmpReader.logicalExtent();
-                    tmpReader.close();
-                }
-            }
-        }
         for (size_t layerIdx = 0; layerIdx < modelWeights.layers.size(); ++layerIdx)
         {
             const auto& lw = modelWeights.layers[layerIdx];
             auto registerWt = [&](const WeightTensor& wt)
-        {
-            // Register in-memory tensors directly; deferred REAPSELF/package
-            // tensors are registered via file backing for package-only access.
-            if (wt.sizeBytes <= 0 || wt.name.empty())
-                return;
-            if (wt.data)
             {
-                residencyManager_->RegisterTensor(wt.name, wt.fileOffset, wt.sizeBytes, wt.data);
-            }
-            else if (wt.deferredRom && wt.hasFileBacking && !ggufPath.empty())
-            {
-                residencyManager_->RegisterFileTensor(wt.name, ggufPath,
-                                                      static_cast<size_t>(wt.fileOffset),
-                                                      wt.sizeBytes,
-                                                      static_cast<uint32_t>(wt.shardId),
-                                                      reapSelfLogicalExtent);
-            }
-        };
+                if ((wt.data || wt.deferredRom) && wt.sizeBytes > 0 && !wt.name.empty())
+                {
+                    residencyManager_->RegisterTensor(wt.name, 0, wt.sizeBytes, wt.data);
+                }
+            };
             registerWt(lw.wq);
             registerWt(lw.wk);
             registerWt(lw.wv);
@@ -4454,59 +4411,20 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
             registerWt(lw.ssmIn);
             registerWt(lw.ssmD);
         }
-        if (modelWeights.tokenEmbed.sizeBytes > 0 && !modelWeights.tokenEmbed.name.empty())
+        if ((modelWeights.tokenEmbed.data || modelWeights.tokenEmbed.deferredRom) && modelWeights.tokenEmbed.sizeBytes > 0)
         {
-            if (modelWeights.tokenEmbed.data)
-            {
-                residencyManager_->RegisterTensor(modelWeights.tokenEmbed.name,
-                                                  modelWeights.tokenEmbed.fileOffset,
-                                                  modelWeights.tokenEmbed.sizeBytes,
-                                                  modelWeights.tokenEmbed.data);
-            }
-            else if (modelWeights.tokenEmbed.deferredRom && modelWeights.tokenEmbed.hasFileBacking && !ggufPath.empty())
-            {
-                residencyManager_->RegisterFileTensor(modelWeights.tokenEmbed.name, ggufPath,
-                                                      static_cast<size_t>(modelWeights.tokenEmbed.fileOffset),
-                                                      modelWeights.tokenEmbed.sizeBytes,
-                                                      static_cast<uint32_t>(modelWeights.tokenEmbed.shardId),
-                                                      reapSelfLogicalExtent);
-            }
+            residencyManager_->RegisterTensor(modelWeights.tokenEmbed.name, 0, modelWeights.tokenEmbed.sizeBytes,
+                                              modelWeights.tokenEmbed.data);
         }
-        if (modelWeights.lmHead.sizeBytes > 0 && !modelWeights.lmHead.name.empty())
+        if ((modelWeights.lmHead.data || modelWeights.lmHead.deferredRom) && modelWeights.lmHead.sizeBytes > 0)
         {
-            if (modelWeights.lmHead.data)
-            {
-                residencyManager_->RegisterTensor(modelWeights.lmHead.name,
-                                                  modelWeights.lmHead.fileOffset,
-                                                  modelWeights.lmHead.sizeBytes,
-                                                  modelWeights.lmHead.data);
-            }
-            else if (modelWeights.lmHead.deferredRom && modelWeights.lmHead.hasFileBacking && !ggufPath.empty())
-            {
-                residencyManager_->RegisterFileTensor(modelWeights.lmHead.name, ggufPath,
-                                                      static_cast<size_t>(modelWeights.lmHead.fileOffset),
-                                                      modelWeights.lmHead.sizeBytes,
-                                                      static_cast<uint32_t>(modelWeights.lmHead.shardId),
-                                                      reapSelfLogicalExtent);
-            }
+            residencyManager_->RegisterTensor(modelWeights.lmHead.name, 0, modelWeights.lmHead.sizeBytes,
+                                              modelWeights.lmHead.data);
         }
-        if (modelWeights.finalNorm.sizeBytes > 0 && !modelWeights.finalNorm.name.empty())
+        if ((modelWeights.finalNorm.data || modelWeights.finalNorm.deferredRom) && modelWeights.finalNorm.sizeBytes > 0)
         {
-            if (modelWeights.finalNorm.data)
-            {
-                residencyManager_->RegisterTensor(modelWeights.finalNorm.name,
-                                                  modelWeights.finalNorm.fileOffset,
-                                                  modelWeights.finalNorm.sizeBytes,
-                                                  modelWeights.finalNorm.data);
-            }
-            else if (modelWeights.finalNorm.deferredRom && modelWeights.finalNorm.hasFileBacking && !ggufPath.empty())
-            {
-                residencyManager_->RegisterFileTensor(modelWeights.finalNorm.name, ggufPath,
-                                                      static_cast<size_t>(modelWeights.finalNorm.fileOffset),
-                                                      modelWeights.finalNorm.sizeBytes,
-                                                      static_cast<uint32_t>(modelWeights.finalNorm.shardId),
-                                                      reapSelfLogicalExtent);
-            }
+            residencyManager_->RegisterTensor(modelWeights.finalNorm.name, 0, modelWeights.finalNorm.sizeBytes,
+                                              modelWeights.finalNorm.data);
         }
         size_t regCount = residencyManager_->GetRegisteredTensorCount();
         size_t regBytes = residencyManager_->GetRegisteredBytes();
@@ -4775,12 +4693,8 @@ const bool romBacked =
             alignedFree(ssmTemp);
             ssmY = alignedAlloc(ssmScratchSize);
             ssmTemp = alignedAlloc(ssmScratchSize);
-            ssmYCapacity = ssmY ? ssmScratchSize : 0;
-            ssmTempCapacity = ssmTemp ? ssmScratchSize : 0;
-            if (!ssmY || !ssmTemp)
-                throw std::runtime_error("Mamba-2 scratch allocation failed");
-            memset(ssmY, 0, ssmScratchSize * sizeof(float));
-            memset(ssmTemp, 0, ssmScratchSize * sizeof(float));
+            if (ssmY) memset(ssmY, 0, ssmScratchSize * sizeof(float));
+            if (ssmTemp) memset(ssmTemp, 0, ssmScratchSize * sizeof(float));
         }
     }
 
@@ -5707,8 +5621,6 @@ bool Deep2Engine::loadModelFromBP16(const std::string& bp16Path)
         mapTensor(prefix + "attn_k.weight", lw.wk);
         mapTensor(prefix + "attn_v.weight", lw.wv);
         mapTensor(prefix + "attn_output.weight", lw.wo);
-        if (!lw.wo.data)
-            mapTensor(prefix + "attn_out.weight", lw.wo);
         mapTensor(prefix + "attn_o.weight", lw.attnO);
         mapTensor(prefix + "attn_norm.weight", lw.attnNorm);
         mapTensor(prefix + "attn_q_norm.weight", lw.attnQNorm);
@@ -5721,15 +5633,11 @@ bool Deep2Engine::loadModelFromBP16(const std::string& bp16Path)
         mapTensor(prefix + "attn_k.bias", lw.bk);
         mapTensor(prefix + "attn_v.bias", lw.bv);
         mapTensor(prefix + "attn_o.bias", lw.bo);
-        if (!lw.bo.data)
-            mapTensor(prefix + "attn_out.bias", lw.bo);
         mapTensor(prefix + "post_attention_norm.weight", lw.attnPostNorm);
         mapTensor(prefix + "ffn_gate.weight", lw.wGate);
         mapTensor(prefix + "ffn_up.weight", lw.wUp);
         mapTensor(prefix + "ffn_down.weight", lw.wDown);
         mapTensor(prefix + "ffn_norm.weight", lw.ffnNorm);
-        mapTensor(prefix + "ffn_gate_inp.weight", lw.moeRouter);
-        mapTensor(prefix + "ffn_gate_inp.bias", lw.moeRouterBias);
         mapTensor(prefix + "post_ffw_norm.weight", lw.ffnPostNorm);
 
         // Validate: check for zero-weight tensors (indicates extraction/loading bug)
@@ -6697,30 +6605,9 @@ bool Deep2Engine::embedTokenFromShard(int tokenId, float* output)
             break;
         }
         default:
-        {
-            // Keep multishard embeddings on the canonical quantization
-            // registry.  The previous hardcoded rejection made every
-            // registered GGML format appear synthetic/unsupported here even
-            // though production dequantizers already existed.
-            auto& reg = Deep2::QuantKernelRegistry::Instance();
-            if (reg.GetRegisteredCount() == 0)
-            {
-                reg.Initialize();
-            }
-            auto dequant = reg.GetDequant(embedRef.ggmlType);
-            if (dequant)
-            {
-                dequant(row, output, static_cast<int>(hiddenDim));
-                ok = true;
-            }
-            else
-            {
-                fprintf(stderr, "[MULTISHARD_EMBED] no registered dequantizer for GGML type %d\n",
-                        embedRef.ggmlType);
-                ok = false;
-            }
+            fprintf(stderr, "[MULTISHARD_EMBED] dequant not implemented for GGML type %d\n", embedRef.ggmlType);
+            ok = false;
             break;
-        }
     }
 
     residencyCache_->release(mapping);
@@ -8483,11 +8370,6 @@ void Deep2Engine::unloadModel()
     // BP16 maps — never _aligned_free them. Release via FreeTensorData once.
     std::fprintf(stderr, "[LIFE] unloadModel BEGIN\n");
     std::fflush(stderr);
-    // Tear down package-backed residency before releasing model state.  The
-    // backend owns host reservations and decoder workers; leaving elastic
-    // residency alive after unload leaks those charges into the next request.
-    if (elasticResidency_ || physicalBackendOwner_)
-        enableElasticResidency(false);
     // Release the persistent admission reservation(s) held for loaded models so
     // the freed VRAM is available to subsequent admissions.
     for (auto& kv : modelReservationIds_)
@@ -9590,13 +9472,6 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
         {
             kvCache->advance();
         }
-
-        // RC03: Release evictable package scratch between prefill positions
-        // so position N+1 does not fail against position N's retained allocations.
-        if (physicalBackendOwner_)
-        {
-            physicalBackendOwner_->flushScratch();
-        }
     }
 
     auto prefillEnd = std::chrono::high_resolution_clock::now();
@@ -9658,13 +9533,6 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
                 const float embScale = std::sqrt(static_cast<float>(config.hiddenDim));
                 for (size_t i = 0; i < config.hiddenDim; ++i)
                     h[i] *= embScale;
-            }
-
-            // RC03: Release evictable package scratch between decode positions
-            // so position N+1 does not fail against position N's retained allocations.
-            if (physicalBackendOwner_)
-            {
-                physicalBackendOwner_->flushScratch();
             }
 
             if (!B3_StageDigestEnabled())
@@ -12344,10 +12212,8 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
                                 __m256 kv = _mm256_loadu_ps(k + i);
                                 sum = _mm256_fmadd_ps(qv, kv, sum);
                             }
-                            float lanes[8];
-                            _mm256_storeu_ps(lanes, sum);
-                            float dot = lanes[0] + lanes[1] + lanes[2] + lanes[3] +
-                                        lanes[4] + lanes[5] + lanes[6] + lanes[7];
+                            float dot = sum.m256_f32[0] + sum.m256_f32[1] + sum.m256_f32[2] + sum.m256_f32[3] +
+                                        sum.m256_f32[4] + sum.m256_f32[5] + sum.m256_f32[6] + sum.m256_f32[7];
                             for (; i < headDim; ++i)
                                 dot += q[i] * k[i];
                             scores[pos] = dot * scale;
@@ -12548,10 +12414,8 @@ void Deep2Engine::computeAttention(size_t layer, const float* input, float* outp
                             __m256 kv = _mm256_loadu_ps(k + i);
                             sum = _mm256_fmadd_ps(qv, kv, sum);
                         }
-                        float lanes[8];
-                        _mm256_storeu_ps(lanes, sum);
-                        float dot = lanes[0] + lanes[1] + lanes[2] + lanes[3] +
-                                    lanes[4] + lanes[5] + lanes[6] + lanes[7];
+                        float dot = sum.m256_f32[0] + sum.m256_f32[1] + sum.m256_f32[2] + sum.m256_f32[3] +
+                                    sum.m256_f32[4] + sum.m256_f32[5] + sum.m256_f32[6] + sum.m256_f32[7];
                         for (; i < headDim; ++i)
                             dot += q[i] * k[i];
                         scoreBuf[pos] = dot * scale;
@@ -13092,14 +12956,8 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     const size_t convRows = lw.ssmConv1d.cols;   // d_conv (kernel size — GGUF dim[0] → WeightTensor.cols)
     const size_t convCols = lw.ssmConv1d.rows;   // d_conv_dim — GGUF dim[1] → WeightTensor.rows
 
-    if (!hiddenDim ||
-        ssmInCols != hiddenDim ||
-        ssmOutRows != hiddenDim ||
-        !ssmOutCols ||
-        !convRows ||
-        !convCols ||
-        ssmOutCols >= ssmInRows ||
-        convCols >= ssmInRows - ssmOutCols)
+    if (ssmInCols != hiddenDim || ssmOutCols == 0 || convCols == 0 || convRows == 0 ||
+        ssmInRows < ssmOutCols + convCols)
     {
         fprintf(stderr,
                 "[SSM_FATAL] layer=%zu Mamba-2 geometry invalid: ssmIn=%zux%zu "
@@ -13108,24 +12966,16 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
         throw std::runtime_error("SSM Mamba-2 geometry invalid");
     }
 
-    const size_t dInner = ssmOutCols;
-    const size_t dConv = convRows;
-    const size_t dConvDim = convCols;
-    const size_t dDt = ssmInRows - dInner - dConvDim;
+    const size_t dInner = ssmOutCols;   // d_inner
+    const size_t dConv = convRows;      // conv kernel size
+    const size_t dConvDim = convCols;   // d_conv_dim = d_inner + 2*groupState
+    const size_t dDt = ssmInRows - dInner - dConvDim; // delta projection dim (== heads)
     // dState is the per-group state size derived from the conv geometry:
     // dConvDim = dInner + 2*groups*dState  ->  dState = (dConvDim-dInner)/(2*groups).
     // ssm_a is [nHeads] (one A parameter per head), NOT [dState]; using ssmA.rows
     // (== nHeads == 64) as dState halved the state and made the scan ignore half
     // of B/C/state (the first-Mamba-block divergence). groups=8 is Nemotron-H standard.
-    constexpr size_t groups = 8;
-    if (dConvDim <= dInner ||
-        (dConvDim - dInner) % (2 * groups) != 0 ||
-        dDt % groups != 0 ||
-        dInner % dDt != 0)
-    {
-        throw std::runtime_error("SSM: incompatible grouped-state geometry");
-    }
-    const size_t dState = (dConvDim - dInner) / (2 * groups);
+    const size_t dState = (dConvDim > dInner) ? (dConvDim - dInner) / (2 * 8) : 0;
 
     if (dDt == 0 || dState == 0 || dInner == 0 || dConv == 0 || dConvDim == 0)
     {
@@ -13146,6 +12996,7 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
 
     // Derive heads and groups
     const size_t heads = dDt;
+    const size_t groups = 8; // Nemotron-H standard: 8 groups
     if (heads == 0 || heads % groups != 0)
     {
         fprintf(stderr,
@@ -13180,66 +13031,29 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     //   ssmTemp holds yInner[d_inner] → needs dInner floats
     // The constructor pre-allocates with hiddenSize (4096), which is too small
     // for layers with dConvDim=10240 / dInner=8192. Track capacity and reallocate.
+    static size_t ssmYCapacity = 0;
+    static size_t ssmTempCapacity = 0;
 
     const size_t ssmYNeeded = dInner + 2 * groups * groupState;
     if (!ssmY || ssmYCapacity < std::max(dConvDim, ssmYNeeded))
     {
-        const size_t needed = std::max(dConvDim, ssmYNeeded);
-        float* replacement = alignedAlloc(needed);
-        if (!replacement) throw std::runtime_error("Mamba-2 convolution scratch allocation failed");
-        memset(replacement, 0, needed * sizeof(float));
         if (ssmY) alignedFree(ssmY);
-        ssmY = replacement;
-        ssmYCapacity = needed;
+        ssmY = alignedAlloc(std::max(dConvDim, ssmYNeeded));
+        ssmYCapacity = std::max(dConvDim, ssmYNeeded);
+        if (ssmY) memset(ssmY, 0, ssmYCapacity * sizeof(float));
     }
     if (!ssmTemp || ssmTempCapacity < dInner)
     {
-        float* replacement = alignedAlloc(dInner);
-        if (!replacement) throw std::runtime_error("Mamba-2 scan scratch allocation failed");
-        memset(replacement, 0, dInner * sizeof(float));
         if (ssmTemp) alignedFree(ssmTemp);
-        ssmTemp = replacement;
+        ssmTemp = alignedAlloc(dInner);
         ssmTempCapacity = dInner;
+        if (ssmTemp) memset(ssmTemp, 0, ssmTempCapacity * sizeof(float));
     }
     if (!ssmMambaState)
     {
         ssmMambaState = alignedAlloc(modelWeights.numLayers * dInner * dState);
         memset(ssmMambaState, 0, modelWeights.numLayers * dInner * dState * sizeof(float));
     }
-
-    // B304: A failed Mamba-2 layer must not advance either recurrent buffer.
-    // The engine's existing state is the committed state; the guard restores
-    // exactly the prior token's values if conv, scan, norm or output fails.
-    // Native device state will use the equivalent fence-gated publication rule.
-    if (dConv > std::numeric_limits<size_t>::max() / dConvDim ||
-        dInner > std::numeric_limits<size_t>::max() / dState)
-        throw std::runtime_error("SSM state geometry overflow");
-    const size_t convStateCount = dConv * dConvDim;
-    const size_t scanStateCount = dInner * dState;
-    float* const committedConv = ssmMambaConvState + layer * convStateCount;
-    float* const committedScan = ssmMambaState + layer * scanStateCount;
-    struct SsmStateTransaction {
-        float* conv;
-        float* scan;
-        std::vector<float> previousConv;
-        std::vector<float> previousScan;
-        bool published = false;
-        SsmStateTransaction(float* c, size_t nc, float* s, size_t ns)
-            : conv(c), scan(s), previousConv(c, c + nc),
-              previousScan(s, s + ns) {}
-        SsmStateTransaction(const SsmStateTransaction&) = delete;
-        SsmStateTransaction& operator=(const SsmStateTransaction&) = delete;
-        ~SsmStateTransaction() noexcept {
-            if (!published) {
-                std::memcpy(conv, previousConv.data(),
-                            previousConv.size() * sizeof(float));
-                std::memcpy(scan, previousScan.data(),
-                            previousScan.size() * sizeof(float));
-            }
-        }
-        void publish() noexcept { published = true; }
-    } stateTransaction(committedConv, convStateCount,
-                       committedScan, scanStateCount);
 
     // ── Step 1: Project input via ssm_in ──
     // proj = ssm_in @ input → [d_inner + d_conv_dim + d_dt]
@@ -13273,15 +13087,8 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
         const auto status = elasticResidency_->AcquireRange(req, lease);
         if (status != Deep2::ElasticResidencyManager::AcquireStatus::Ready || !lease.ready || !lease.cpuPtr)
             throw std::runtime_error("SSM ROM range acquisition failed: " + wt.name);
-        // A failed host staging allocation must never strand a residency
-        // lease.  The range is retained until the exact copy completes.
-        try {
-            storage.resize(wt.sizeBytes);
-            std::memcpy(storage.data(), lease.cpuPtr, wt.sizeBytes);
-        } catch (...) {
-            elasticResidency_->ReleaseRange(lease.leaseId);
-            throw;
-        }
+        storage.resize(wt.sizeBytes);
+        std::memcpy(storage.data(), lease.cpuPtr, wt.sizeBytes);
         elasticResidency_->ReleaseRange(lease.leaseId);
         return storage.data();
     };
@@ -13484,15 +13291,13 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
     }
 
     // ── Step 6: Project via ssm_out ──
-    // ssmOut: [hiddenDim, d_inner] @ yInner[d_inner] → projected[hiddenDim]
-    // Stage the entire output before touching the caller-visible tensor.
-    // A nonfinite projection must not expose a partially written result.
-    std::vector<float> projected(hiddenDim, 0.0f);
-    LinearW(lw.ssmOut, yInner, nullptr, projected.data(), hiddenDim);
+    // ssmOut: [hiddenDim, d_inner] @ yInner[d_inner] → output[hiddenDim]
+    memset(output, 0, hiddenDim * sizeof(float));
+    LinearW(lw.ssmOut, yInner, nullptr, output, hiddenDim);
 
     for (size_t oi = 0; oi < hiddenDim; ++oi)
     {
-        if (!std::isfinite(projected[oi]))
+        if (!std::isfinite(output[oi]))
         {
             fprintf(stderr, "[SSM_FATAL] layer=%zu nonfinite output projection index=%zu\n", layer, oi);
             throw std::runtime_error("SSM output projection is nonfinite");
@@ -13505,28 +13310,25 @@ void Deep2Engine::computeSSM(size_t layer, const float* input, float* output)
         size_t oFirstBad = 0;
         for (size_t i = 0; i < hiddenDim; ++i)
         {
-            if (!std::isfinite(projected[i]))
+            if (!std::isfinite(output[i]))
             {
                 if (oBad == 0) oFirstBad = i;
                 ++oBad;
             }
         }
         fprintf(stderr,
-                "[DBG-SSM] layer=%zu ssmOut projected[hiddenDim=%zu] bad=%zu/%zu firstBad=%zu\n",
+                "[DBG-SSM] layer=%zu ssmOut output[hiddenDim=%zu] bad=%zu/%zu firstBad=%zu\n",
                 layer, hiddenDim, oBad, hiddenDim, oFirstBad);
         if (oBad > 0)
         {
             for (size_t i = 0; i < (oBad > 4 ? 4 : oBad); ++i)
-                fprintf(stderr, "[DBG-SSM] projected[%zu]=%g\n", i, projected[i]);
+                fprintf(stderr, "[DBG-SSM] output[%zu]=%g\n", i, output[i]);
             fflush(stderr);
         }
     }
 
     if (layer == 86)
-        traceActivation("L86.residual_out", projected.data(), hiddenDim);
-    // No state is published until every operation (including validation) passes.
-    std::memcpy(output, projected.data(), hiddenDim * sizeof(float));
-    stateTransaction.publish();
+        traceActivation("L86.residual_out", output, hiddenDim);
 }
 
 // ============================================================================
@@ -15222,24 +15024,6 @@ void Deep2Engine::setPackageCacheBudgetBytes(uint64_t bytes) {
     }
 }
 
-void Deep2Engine::getPackageResidencyTelemetry(uint64_t &peakScratchBytes,
-                                               uint64_t &activeTransientBytes,
-                                               uint64_t &peakHostReservationBytes) const {
-    peakScratchBytes = activeTransientBytes = peakHostReservationBytes = 0;
-    if (auto *pkg = dynamic_cast<Deep2::vwa::PackagePhysicalBackend *>(physicalBackendOwner_.get())) {
-        const auto &rd = pkg->reader();
-        peakScratchBytes = rd.peakScratchBytes();
-        activeTransientBytes = rd.activeTransientBytes();
-        peakHostReservationBytes = rd.peakHostReservationBytes();
-    } else if (auto *rom = dynamic_cast<Deep2::vwa::RomPhysicalBackend *>(physicalBackendOwner_.get());
-               rom && rom->isSelfContained()) {
-        const auto &rd = rom->package();
-        peakScratchBytes = rd.peakScratchBytes();
-        activeTransientBytes = rd.activeTransientBytes();
-        peakHostReservationBytes = rd.peakHostReservationBytes();
-    }
-}
-
 void Deep2Engine::getEntropyTelemetry(uint64_t &attempts, uint64_t &completions,
                                       uint64_t &fallbacks, uint64_t &bytes) const {
     attempts = completions = fallbacks = bytes = 0;
@@ -15389,31 +15173,15 @@ void Deep2Engine::enableElasticResidency(bool enable)
                 // G07: device-resident async path -> device lease for direct
                 // quantized-kernel consumption (no mandatory host readback).
                 pkg->reader().setGpuDecoderAsync(
-                    [pickBackend](uint64_t recordId, const uint8_t *enc, size_t encBytes,
+                    [pickBackend](const uint8_t *enc, size_t encBytes,
                            size_t decBytes) -> int {
                         auto *backend = pickBackend();
                         if (!backend) return -1;
-                        const bool trace = std::getenv("RAWRXD_PKG_TRACE") != nullptr;
-                        if (trace) std::fprintf(stderr, "[PKG_GPU_TICKET] record=%llu submit_begin enc=%zu dec=%zu\n",
-                                                (unsigned long long)recordId, encBytes, decBytes);
                         const int ticket = backend->SubmitEntropyAsync(
                             enc, encBytes, decBytes);
-                        if (trace) std::fprintf(stderr, "[PKG_GPU_TICKET] record=%llu submit_return ticket=%d\n",
-                                                (unsigned long long)recordId, ticket);
                         if (ticket < 0) return -1;
-                        if (trace) std::fprintf(stderr, "[PKG_GPU_TICKET] record=%llu completion_begin ticket=%d\n",
-                                                (unsigned long long)recordId, ticket);
-                        const int lease = backend->CompleteEntropyTicketToLease(
+                        return backend->CompleteEntropyTicketToLease(
                             ticket, 30000000000ull);
-                        if (trace) std::fprintf(stderr, "[PKG_GPU_TICKET] record=%llu completion_return ticket=%d lease=%d\n",
-                                                (unsigned long long)recordId, ticket, lease);
-                        return lease;
-                    });
-                pkg->reader().setGpuLeaseRelease(
-                    [pickBackend](int lease) {
-                        if (lease < 0) return;
-                        if (auto* backend = pickBackend())
-                            backend->ReleaseDeviceLease(lease);
                     });
                 // PDR04: mixed-codec contiguous ranges REQUIRE the bounded upload
                 // callback (ReapSelfContainedCodec decodeRangeToDevice mixedCodec
@@ -15436,45 +15204,10 @@ void Deep2Engine::enableElasticResidency(bool enable)
                                   const std::vector<size_t>& decodedBytes) -> std::vector<int> {
                         auto* backend = pickBackend();
                         if (!backend || encoded.size() != decodedBytes.size()) return {};
-                        // CD01-24M: optional deterministic replay capture.  This is
-                        // deliberately opt-in and bounded; normal production
-                        // execution does not write payloads or alter ownership.
-                        static std::mutex captureMu;
-                        static std::atomic<uint64_t> captureOrdinal{0};
-                        const char* captureRoot = std::getenv("RAWRXD_REAPSELF_ENTROPY_CAPTURE_DIR");
-                        const bool capture = captureRoot && captureRoot[0] != '\0';
-                        std::filesystem::path captureDir;
-                        if (capture) {
-                            captureDir = std::filesystem::path(captureRoot);
-                            std::error_code ec;
-                            std::filesystem::create_directories(captureDir, ec);
-                            if (ec) captureDir.clear();
-                        }
                         std::vector<Deep2::VulkanCompute::EntropyBlockInput> blocks;
                         blocks.reserve(encoded.size());
-                        for (size_t i = 0; i < encoded.size(); ++i) {
-                            if (!captureDir.empty()) {
-                                const uint64_t ordinal = captureOrdinal.fetch_add(1, std::memory_order_relaxed);
-                                if (encoded[i].size() > (16u << 20) || ordinal >= 4096) {
-                                    blocks.push_back({encoded[i].data(), encoded[i].size(), decodedBytes[i]});
-                                    continue;
-                                }
-                                const auto digest = deep2::sha256_bytes(encoded[i].data(), encoded[i].size());
-                                std::lock_guard<std::mutex> lock(captureMu);
-                                char name[64];
-                                std::snprintf(name, sizeof(name), "entropy_%06llu.bin",
-                                              static_cast<unsigned long long>(ordinal));
-                                std::ofstream payload(captureDir / name, std::ios::binary | std::ios::trunc);
-                                if (payload) payload.write(reinterpret_cast<const char*>(encoded[i].data()),
-                                                           static_cast<std::streamsize>(encoded[i].size()));
-                                std::ofstream meta(captureDir / "entropy_manifest.tsv",
-                                                   std::ios::app);
-                                if (meta) meta << ordinal << '\t' << i << '\t' << encoded[i].size()
-                                              << '\t' << decodedBytes[i] << '\t' << deep2::hex32(digest)
-                                              << '\t' << name << '\n';
-                            }
+                        for (size_t i = 0; i < encoded.size(); ++i)
                             blocks.push_back({encoded[i].data(), encoded[i].size(), decodedBytes[i]});
-                        }
                         return backend->SubmitEntropyLeaseBatch(blocks);
                     });
                 // G07: device-side contiguous range assembly (multi-record).
@@ -15582,16 +15315,8 @@ void Deep2Engine::CompleteBeaconismBids()
     }
     if (!beaconism_ || pendingBeaconismBids_.empty()) return;
     for (const auto& b : pendingBeaconismBids_) {
-        beaconism_->complete(b.block);   // GPU fence signalled: clear pending
-        beaconism_->release(b.block);    // drop this request's reference
-        // The generation captured at admission is authoritative. Physical
-        // release must succeed before aggregate retirement is permitted.
-        if (!beaconism_->releasePhysical(b.block, b.generation)) {
-            std::fprintf(stderr,
-                         "[GPU_BEACONISM] physical release deferred block=%llu generation=%llu\n",
-                         static_cast<unsigned long long>(b.block.recordIndex),
-                         static_cast<unsigned long long>(b.generation));
-        }
+        beaconism_->complete(b);   // GPU fence signalled: clear pending
+        beaconism_->release(b);    // drop this request's reference (cache stays)
     }
     pendingBeaconismBids_.clear();
 }
@@ -16752,6 +16477,32 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
         return false;
     }
 
+    // Ensure the forward arena is sized to the model's true (hidden, intermediate)
+    // before the first GEMV. The streaming path can be entered without the
+    // model-level EnsureForwardArena (e.g. the dual-GPU layer-split path), which
+    // would otherwise lazily size arenaNormed_ to the first weight's cols
+    // (hidden) and then fail closed on ffn_down whose cols == intermediate >
+    // hidden. EnsureForwardArena is idempotent (early-returns when dims match).
+    {
+        const uint32_t aHidden = static_cast<uint32_t>(config.hiddenDim);
+        const uint32_t aHeads = static_cast<uint32_t>(config.numHeads);
+        const uint32_t aHeadDim = config.headDim > 0
+            ? static_cast<uint32_t>(config.headDim)
+            : (aHeads ? aHidden / aHeads : 0u);
+        const uint32_t aKvHeads = config.numKVHeads > 0
+            ? static_cast<uint32_t>(config.numKVHeads) : aHeads;
+        const uint64_t aInter = config.intermediateDim
+            ? static_cast<uint64_t>(config.intermediateDim)
+            : static_cast<uint64_t>(aHidden) * 4ull;
+        if (aHidden && aHeads && aHeadDim && aKvHeads && aInter &&
+            aInter <= UINT32_MAX)
+            vc->EnsureForwardArena(aHidden, static_cast<uint32_t>(aInter),
+                                   aHeads, aHeadDim, aKvHeads,
+                                   static_cast<uint32_t>(config.maxSeqLen
+                                       ? config.maxSeqLen : 128),
+                                   static_cast<uint32_t>(config.numLayers));
+    }
+
     // Weight identity, computed once and used by both the packed-quant and the
     // F32 path. The backend uses cacheKey to keep a dequantized copy of this
     // window resident across decode steps, so the key must identify the weight
@@ -17028,7 +16779,18 @@ bool Deep2Engine::tryVulkanGEMV(const WeightTensor& wt, const float* input, floa
             }
             static thread_local std::vector<float> scratch;
             const size_t rowBytes = wt.rows ? (wt.sizeBytes / wt.rows) : 0;
-            const uint32_t kTileRows = 4096;
+            // Bound the FP32 dequant tile so large projection tensors (e.g.
+            // ffn_down with cols == intermediate == 24576) do not materialize
+            // a ~400 MB FP32 buffer per tile, which exceeds the per-device
+            // weight/allocation budget and fails the dispatch. Cap the tile
+            // to ~128 MB of FP32 elements while keeping at least one row.
+            uint32_t kTileRows = 4096;
+            {
+                const uint64_t maxTileElems = (128ull << 20) / sizeof(float);
+                if (wt.cols && maxTileElems / wt.cols < kTileRows)
+                    kTileRows = static_cast<uint32_t>(maxTileElems / wt.cols);
+                if (kTileRows == 0) kTileRows = 1;
+            }
             for (uint32_t r0 = 0; r0 < wt.rows; r0 += kTileRows)
             {
                 const uint32_t remaining = static_cast<uint32_t>(wt.rows - r0);

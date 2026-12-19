@@ -17,10 +17,13 @@ layout(push_constant) uniform Push {
     uint batch;
 } pc;
 
-shared float wave0[8];
-shared float wave1[8];
-shared float wave2[8];
-shared float wave3[8];
+    shared float wave0[8];
+    shared float wave1[8];
+    shared float wave2[8];
+    shared float wave3[8];
+
+    // Sequential accumulation for batch=1 (lm_head) to match CPU reference exactly
+    bool precise = (pc.batch == 1u);
 
 uint getb(uint byteIndex) {
     uint word=w[byteIndex>>2u];
@@ -79,6 +82,20 @@ void main() {
         if(pc.batch>1u) a1+=ww*x[pc.cols+j];
         if(pc.batch>2u) a2+=ww*x[2u*pc.cols+j];
         if(pc.batch>3u) a3+=ww*x[3u*pc.cols+j];
+    }
+
+    // Precise sequential accumulation for batch=1 (lm_head) to match CPU reference exactly
+    if (precise) {
+        // Sequential FP32 accumulation matching CPU reference order
+        float precise_sum = 0.0;
+        for (uint j = 0; j < pc.cols; ++j) {
+            float ww = q4k(rb, j);
+            precise_sum += ww * x[j];
+        }
+        if (lane == 0u) {
+            y[row] = precise_sum;
+        }
+        return;
     }
 
     float s0=subgroupAdd(a0);

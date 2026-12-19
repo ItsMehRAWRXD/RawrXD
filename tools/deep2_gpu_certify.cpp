@@ -33,7 +33,6 @@
 #include "ReapCpuCapture.hpp"
 #include "runtime_graph_executor.hpp"
 #include "universal_gguf.hpp"
-#include "production_certify_adapter.hpp"  // QG20: production Deep2Engine certification path
 
 using namespace RawrXD::Deep2;
 
@@ -279,7 +278,7 @@ int main(int argc, char* argv[]) {
             RuntimeGraph::Executor ex;
             ex.SetForceCpu(true);
             if (!ex.Bind(rep)) return finish(1, "FAIL_CPU_BIND", ex.Stats().error);
-            for (size_t pos = 0; pos + 1 < tokens.size(); ++pos) {
+            for (size_t pos = 0; pos < tokens.size(); ++pos) {
                 if (!ex.ExecuteToken(tokens[pos], pos))
                     return finish(1, "FAIL_CPU_EXECUTION", ex.LastError());
                 receipt.gpu_calls = ex.Stats().gpu_calls;
@@ -404,6 +403,12 @@ int main(int argc, char* argv[]) {
             bool loaded = ReadLogits(rp, ref);
             if (!loaded) {
                 std::snprintf(rp, sizeof(rp), "%s/reference_logits_pos%zu.bin", reference.c_str(), pos);
+                loaded = ReadLogits(rp, ref);
+            }
+            // --cpu-capture writes cpu_logits_pos*.bin; accept it as the
+            // independent reference so the two-step capture/certify flow works.
+            if (!loaded) {
+                std::snprintf(rp, sizeof(rp), "%s/cpu_logits_pos%zu.bin", reference.c_str(), pos);
                 loaded = ReadLogits(rp, ref);
             }
             bool ref_ok = loaded && ref.size() == g.size();

@@ -9,76 +9,61 @@
 // AI Completion System forward declaration (VAL-063)
 extern "C" void ShutdownAICompletion();
 
-#include "../../include/agentic_autonomous_config.h"
-#include "../../include/benchmark_menu_widget.hpp"
-#include "../../include/checkpoint_manager.h"
-#include "../../include/ci_cd_settings.h"
-#include "CICDSettings.h"
-#include "BenchmarkMenu.h"
-#include "p1_gguf_load_cert.hpp"
-#include "p1_load_checkpoint.hpp"
-#include "P1PRA_ProcessState.hpp"
+#include "../agentic/agentic_autonomous_config.h"
 #include <thread>
 #include <cstdlib>
 #include <vector>
-#include "../../include/enterprise_license.h"
-#include "../../include/feature_flags_runtime.h"
-#include "../../include/interpretability_panel.h"
-#include "../../include/license_enforcement.h"
-#include "../../include/model_registry.h"
-#include "../../include/multi_file_search.h"
-#include "../core/enterprise_license.h"
 #include "Win32IDE_DebuggerIntegration.hpp"
-#include "ui/CallStackPanel.h"
+#include "../ui/CallStackPanel.h"
 
 // DAP debugger lifecycle (Phase 24): a process-wide call-stack panel + integration.
 // Using a global avoids touching the 20k-line Win32IDE header; the integration is a
 // static singleton keyed to this panel.
-namespace { UI::CallStackPanel g_rawrxdCallStackPanel; }
-#include "../core/AmdGpuPowerBackend.hpp"
+namespace { RawrXD::UI::CallStackPanel g_rawrxdCallStackPanel; }
+#include "AmdGpuPowerBackend.hpp"
 #include "../cpu_inference_engine.h"
 #include "../modules/ExtensionLoader.hpp"
 
 class Win32IDE;
 void RunUiMenuE2eProbe(Win32IDE* ide);
-#include "../modules/native_memory.hpp"
+// #include "../modules/native_memory.hpp"  // MISSING
 #include "../native_agent.hpp"
 #include "../streaming_gguf_loader.h"
-#include "../product/gateway/product_deep2_infer_lane.hpp"
-#include "IDEConfig.h"
-#include "Win32IDE_HexMagMessages.h"
+// #include "../product/gateway/product_deep2_infer_lane.hpp"  // MISSING
+// #include "IDEConfig.h"  // MISSING
+// #include "Win32IDE_HexMagMessages.h"  // MISSING
 #include "IDELogger.h"
 #include "ModelConnection.h"
 #include "../deep2/Deep2Discovery.h"
-#include "RawrXD_AgentCoordinator.h"
-#include "RawrXD_AutonomousAgenticPipeline.h"
+// #include "RawrXD_AgentCoordinator.h"  // MISSING
+// #include "RawrXD_AutonomousAgenticPipeline.h"  // MISSING
 #include "Win32IDE.h"
-#include "CompilerIntegration_Native.h"
-#include "resource.h"
+// #include "CompilerIntegration_Native.h"  // MISSING
+// #include "resource.h"  // MISSING
 
 extern "C" int RawrXD_UI_ShowChatWindow(HWND hwndParent);
-#include "../command/CommandEventJournal.h"
-#include "../command/CommandBroker.h"
-#include "Win32IDE_MainMenuAuthority.hpp"
-#include "Win32IDE_CommandFlight.hpp"
-#include "Win32IDE_PathBCmdDiagSwarm.hpp"
-#include "Win32IDE_ShellLayout.hpp"
-#include "Win32Utf8.hpp"
-#include "Win32IdeSpatial.hpp"
-#include "../SettingsManager.h"
+// #include "../command/CommandEventJournal.h"  // MISSING
+// #include "../command/CommandBroker.h"  // MISSING
+// #include "Win32IDE_MainMenuAuthority.hpp"  // MISSING
+// #include "Win32IDE_CommandFlight.hpp"  // MISSING
+// #include "Win32IDE_PathBCmdDiagSwarm.hpp"  // MISSING
+// #include "Win32IDE_ShellLayout.hpp"  // MISSING
+// #include "Win32Utf8.hpp"  // MISSING
+// #include "Win32IdeSpatial.hpp"  // MISSING
+// #include "../SettingsManager.h"  // MISSING
 #include <exception>
 #include "Win32IDE_AgenticBrowser.h"
 
 #ifndef WM_APP_MENU_IDLE_STABLE
 #define WM_APP_MENU_IDLE_STABLE (WM_APP + 322)
 #endif
-#include "Win32IDE_ComponentManagers.h"  // Complete types for unique_ptr<T> dtor
-#include "Win32IDE_IELabels.h"
-#include "enterprise_feature_manager.hpp"
-#include "feature_registry_panel.h"
-#include "lsp/RawrXD_LSPServer.h"
-#include "multi_response_engine.h"
-#include "win32_feature_adapter.h"  // Unified Feature Dispatch adapter
+// #include "Win32IDE_ComponentManagers.h"  // MISSING
+// #include "Win32IDE_IELabels.h"  // MISSING
+// #include "enterprise_feature_manager.hpp"  // MISSING
+// #include "feature_registry_panel.h"  // MISSING
+// #include "lsp/RawrXD_LSPServer.h"  // MISSING
+// #include "multi_response_engine.h"  // MISSING
+// #include "win32_feature_adapter.h"  // MISSING
 #include <commctrl.h>
 #include <richedit.h>
 

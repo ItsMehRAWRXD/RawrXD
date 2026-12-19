@@ -1577,20 +1577,6 @@ bool Executor::OpLinear(int32_t wslot, const std::vector<float>& x,
     if (n_in > 0 && n_out > 0) {
         const int kind = QuantKindOf(w.ggml_type);
         if (kind >= 0) {
-            // The legacy QuantDot Q5_K path is numerically divergent on real
-            // model rows even though the canonical GenericVulkan adapter
-            // passes the isolated Q5_K oracle. Route the demonstrated format
-            // through that production adapter before legacy dispatch.
-            if (!force_cpu_ && kind == 8 && w.data &&
-                GenericVulkan::MatVec(BlockVkFor(w.name), w.ggml_type,
-                                      w.data, w.bytes, n_out, n_in,
-                                      x.data(), y.data())) {
-                ++gpu_calls_;
-                trace_dispatch_backend_ = "generic-vulkan-q5k";
-                trace_dispatch_forced_ = false;
-                trace_dispatch_fallback_.clear();
-                return true;
-            }
             const size_t lb_min = (kind >= 2) ? 32u : 256u;   // block granularity
             if (n_in % lb_min == 0) {
                 const size_t row_bytes = QuantRowBytes(kind, n_in);
@@ -5248,7 +5234,45 @@ bool Executor::ExecuteToken(uint32_t token, size_t position) {
         return true;
     };
 
+    // DEEP2_OP_DUMP: per-op activation capture for GPU/CPU differential
+    // debugging. Disabled unless the env var points to a directory. Each op's
+    // output (hidden_ or act[outName]) is written to a deterministic file so a
+    // CPU capture and a GPU capture can be diffed to find the first divergent
+    // op. Does not change ordering, synchronization, or precision.
+    const char* opDumpDir = std::getenv("DEEP2_OP_DUMP");
+    std::string prevOpOut;
+    size_t prevOpPc = 0;
+    int prevOpKind = -1;
+    bool havePrevOp = false;
+
     for (size_t pc = 0; pc < program_.size(); ++pc) {
+        if (opDumpDir && *opDumpDir && havePrevOp) {
+            const std::vector<float>* pv = nullptr;
+            if (prevOpOut.empty() || prevOpOut[0] == '<') pv = &hidden_;
+            else { auto it = act.find(prevOpOut); if (it != act.end()) pv = &it->second; }
+            if (pv && !pv->empty()) {
+                double nrm = 0.0; for (float v : *pv) nrm += double(v) * double(v);
+                nrm = std::sqrt(nrm);
+                char fn[600];
+                std::snprintf(fn, sizeof(fn), "%s/op_pos%zu_pc%zu_kind%d.txt",
+                              opDumpDir, position, prevOpPc, prevOpKind);
+                if (FILE* f = std::fopen(fn, "w")) {
+                    std::fprintf(f, "pc=%zu kind=%d out=%s pos=%zu token=%u dims=%zu norm=%.10g\n",
+                                 prevOpPc, prevOpKind, prevOpOut.c_str(), position, token, pv->size(), nrm);
+                    for (size_t k = 0; k < pv->size() && k < 8; ++k)
+                        std::fprintf(f, "v[%zu]=%.10g\n", k, (*pv)[k]);
+                    std::fclose(f);
+                }
+                // Full-tensor binary dump for complete (not sampled) comparison.
+                char bn[600];
+                std::snprintf(bn, sizeof(bn), "%s/op_pos%zu_pc%zu_kind%d.bin",
+                              opDumpDir, position, prevOpPc, prevOpKind);
+                if (FILE* bf = std::fopen(bn, "wb")) {
+                    std::fwrite(pv->data(), sizeof(float), pv->size(), bf);
+                    std::fclose(bf);
+                }
+            }
+        }
         if (cancelled()) return false;
         if (execution_context_ && execution_context_->cancel &&
             execution_context_->cancel->load(std::memory_order_acquire)) {
@@ -5330,6 +5354,8 @@ bool Executor::ExecuteToken(uint32_t token, size_t position) {
                          in.aName.c_str(), in.bName.c_str(), in.outName.c_str(), (int)in.b);
             std::fflush(stderr);
         }
+        // DEEP2_OP_DUMP: remember this op so the next iteration dumps its output.
+        prevOpOut = in.outName; prevOpPc = pc; prevOpKind = (int)in.op; havePrevOp = true;
         const std::vector<float>& xi = resolveIn(in);
         const auto op_started = std::chrono::steady_clock::now();
     switch (in.op) {

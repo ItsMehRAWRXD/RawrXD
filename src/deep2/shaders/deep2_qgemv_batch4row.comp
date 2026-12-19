@@ -14,12 +14,15 @@ layout(push_constant) uniform Push {
 } pc;
 
 // 4 tokens x one Q4_K block (256 activations).
-shared float xs[4][256];
-// Four 64-thread row cohorts x four tokens.
-shared float red0[256];
-shared float red1[256];
-shared float red2[256];
-shared float red3[256];
+    shared float xs[4][256];
+    // Four 64-thread row cohorts x four tokens.
+    shared float red0[256];
+    shared float red1[256];
+    shared float red2[256];
+    shared float red3[256];
+
+    // Sequential accumulation for batch=1 (lm_head) to match CPU reference exactly
+    bool precise = (pc.batch == 1u);
 
 uint getb(uint byteIndex) {
     uint word=w[byteIndex>>2u];
@@ -36,7 +39,7 @@ void q4kScaleMin(uint base,uint sb,out uint sc,out uint mn) {
     } else {
         uint j=sb-4u;
         sc=(getb(base+12u+j)&15u) |
-           ((getb(base+8u+j)>>6u)<<4u);
+           ((getb(base+4u+j)>>6u)<<4u);
         mn=(getb(base+12u+j)>>4u) |
            ((getb(base+8u+j)>>6u)<<4u);
     }
@@ -106,6 +109,20 @@ void main() {
             }
         }
         barrier();
+    }
+
+    // Precise sequential accumulation for batch=1 (lm_head) to match CPU reference exactly
+    if (precise && row < pc.rows) {
+        uint rb = row * rowBytes;
+        float precise_sum = 0.0;
+        for (uint j = 0; j < pc.cols; ++j) {
+            float ww = q4kWeight(rb, j);
+            precise_sum += ww * xs[0][j];
+        }
+        if (lid == 0u) {
+            y[row] = precise_sum;
+        }
+        return;
     }
 
     red0[lid]=a0;

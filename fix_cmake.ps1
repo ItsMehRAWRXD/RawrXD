@@ -1,90 +1,275 @@
-$content = [System.IO.File]::ReadAllText("CMakeLists.txt")
+$content = Get-Content -Raw -Path "F:\rawrxd\CMakeLists.txt"
 
-$old = @"
-endforeach()
-
-        add_executable(rawrxd_deep2_engine
-            ${CMAKE_SOURCE_DIR}/src/deep2/Deep2Engine.cpp
-            ${CMAKE_SOURCE_DIR}/src/ChatTemplate.cpp
-            ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute_engine_adapter.cpp
-            ${CMAKE_SOURCE_DIR}/src/deep2/engine_subsystems.cpp
-            ${_DEEP2_ENGINE_SUBSYSTEM_SOURCES}
-        )
-        target_include_directories(rawrxd_deep2_engine PRIVATE
-            ${CMAKE_SOURCE_DIR}/src
-            ${CMAKE_SOURCE_DIR}/src/deep2
-            ${CMAKE_SOURCE_DIR}/include
-            ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include
-            # ggml-common.h (block_q4_0, QK4_0, ...) lives beside the ggml
-            # sources rather than under include/, so it needs its own path.
-            ${CMAKE_SOURCE_DIR}/3rdparty/ggml/src
-        )
-        target_link_libraries(rawrxd_deep2_engine PRIVATE
-            rawrxd_gpu_compute
-            ggml
-            Vulkan::Vulkan
-        )
-        target_compile_options(rawrxd_deep2_engine PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
-        target_compile_definitions(rawrxd_deep2_engine PRIVATE
-            NOMINMAX _CRT_SECURE_NO_WARNINGS
-            DEEP2_SHADER_DIR="${CMAKE_SOURCE_DIR}/src/deep2/shaders"
-        )
-        set_target_properties(rawrxd_deep2_engine PROPERTIES
-            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
-        )
-        message(STATUS "rawrxd_deep2_engine enabled (link inventory target)")
+$oldBlock = @"
+    set(RAWRXD_NATIVE_IDE_SOURCES
+        src/win32app/Win32IDE_MenuHandlers.cpp
+        src/win32app/main_win32.cpp
+        src/win32app/Win32IDE.rc
+        src/win32app/Win32IDE.cpp
+        src/win32app/Win32IDE_Sidebar.cpp
+        src/win32app/Win32IDE_VSCodeUI.cpp
+        src/win32app/Win32IDE_AgentPanel.cpp
+        src/win32app/Win32IDE_AgentControllerBridge.cpp
+        src/rawr_core.cpp
+        src/agent/agent_controller.cpp
+        src/win32app/Win32IDE_LspCommands.cpp
+        src/win32app/Win32IDE_SastBridge.cpp
+        src/win32app/Win32IDE_BuildParser.cpp
+        src/win32app/Win32IDE_SecurityDashboard.cpp
+        src/win32app/Win32IDE_PromptTemplates.cpp
+        src/win32app/Win32IDE_TestExplorerTree.cpp
+        src/win32app/Win32IDE_WatchUI.cpp
+        src/win32app/Win32IDE_CoverageBridge.cpp
+        src/win32app/Win32IDE_SubAgentPanel.cpp
+        src/subagent_core.cpp
+        src/agent_history.cpp
+        src/agent_policy.cpp
+        src/agent/autonomous_subagent.cpp
+        src/win32app/Win32IDE_PowerShellPanel.cpp
+        src/win32app/Win32IDE_PowerShell.cpp
+        src/win32app/Win32IDE_Logger.cpp
+        src/win32app/Win32TerminalManager.cpp
+        src/win32app/Win32IDE_FileOps.cpp
+        src/win32app/Win32IDE_Commands.cpp
+        src/win32app/Win32IDE_Debugger.cpp
+        src/win32app/Win32NativeDebugBackend.cpp
+        `$<$<BOOL:`${TARGET deep2_engine_lib}>:src/win32app/Win32IDE_AgenticBridge.cpp>
+        `$<$<BOOL:`${TARGET deep2_engine_lib}>:src/win32app/Win32IDE_Deep2Bridge.cpp>
+        src/win32app/Win32IDE_AgentCommands.cpp
+        src/win32app/Win32IDE_AgenticLoopBridge.cpp
+        src/win32app/Win32IDE_GhostText.cpp
+        src/win32app/Win32IDE_GhostTextIntegration.cpp
+        # Batch 1: Core Editor Features (15 features)
+        src/win32app/Win32IDE_SyntaxHighlight.cpp
+        src/win32app/Win32IDE_MultiCursor.cpp
+        src/win32app/Win32IDE_Minimap.cpp
+        src/win32app/Win32IDE_Breadcrumbs.cpp
+        src/win32app/Win32IDE_OutlinePanel.cpp
+        src/win32app/Win32IDE_DiffView.cpp
+        src/win32app/Win32IDE_CommandPalette.cpp
+        src/win32app/Win32IDE_QuickOpen.cpp
+        src/win32app/Win32IDE_CodeCompletion.cpp
+        src/win32app/Win32IDE_CompletionHelpers.cpp
+        src/win32app/Win32IDE_ProblemsHelpers.cpp
+        src/win32app/Win32IDE_Annotations.cpp
+        src/win32app/Win32IDE_LinkGapHelpers.cpp
+        src/win32app/Win32IDE_PeekOverlay.cpp
+        src/win32app/Win32IDE_MissingActions.cpp
+        src/win32app/Win32IDE_InlineCompletion.cpp
+        src/win32app/Win32IDE_GoToSymbol.cpp
+        src/win32app/Win32IDE_ReferencesPanel.cpp
+        src/win32app/Win32IDE_SemanticIndex.cpp
+        src/win32app/Win32IDE_RenamePreview.cpp
+        src/win32app/Win32IDE_HoverTooltips.cpp
+        # Batch 2: LSP/Language Features (15 features)
+        src/win32app/Win32IDE_LSPClient.cpp
+        src/win32app/Win32IDE_LSPClient_Additions.cpp
+        src/win32app/AdvancedLSPClient.cpp
+        src/win32app/Win32IDE_LSPServer.cpp
+        src/lsp/RawrXD_LSPServer.cpp
+        src/lsp/MasmLspSession.cpp
+        src/core/semantic_code_intelligence.cpp
+        # BATCH17_USE_AGENTIC_LIB: src/agentic/BackendRouter.cpp
+        # BATCH17_USE_AGENTIC_LIB: src/agentic/PersistentTaskBacklog.cpp
+        # BATCH17_USE_AGENTIC_LIB: src/agentic/RawrSwarmEvents.cpp
+        src/win32app/Win32IDE_LanguagePlugin.cpp
+        src/win32app/Win32IDE_SnippetEngine.cpp
+        src/win32app/Win32IDE_SemanticTokens.cpp
+        src/win32app/Win32IDE_CodeActions.cpp
+        src/core/problems_aggregator.cpp
+        src/win32app/OutlinePanel.h
+        src/win32app/Win32IDE_SemanticPanel.cpp
+        src/win32app/RawrXD_SymbolEngine.cpp
+        # Batch 3: AI/Agent Features (15 features)
+        src/win32app/Win32IDE_ChatWindow.cpp
+        src/win32app/Win32IDE_ChatWindow.h
+        src/win32app/Win32IDE_ContextMentionParser.cpp
+        src/win32app/context/context_mention_parser.cpp
+        src/win32app/context/context_mention_parser.h
+        src/win32app/Win32IDE_ConsentPrompt.cpp
+        src/win32app/ConsentPrompt.h
+        src/win32app/Win32IDE_AgentExecutor.cpp
+        src/win32app/Win32IDE_AgentExecutor.h
+        src/win32app/Win32IDE_AutonomousLoop.cpp
+        src/win32app/Win32IDE_AutonomousLoop.h
+        src/win32app/Win32IDE_AgentExecutionFSM.cpp
+        src/win32app/Win32IDE_AgentExecutionFSM.h
+        src/win32app/Win32IDE_PromptTemplates.cpp
+        src/win32app/Win32IDE_StaticAnalysisPanel.cpp
+        src/win32app/Win32IDE_AgentStepTimeline.h
+        src/win32app/DialogBoxWithInput.cpp
+        src/win32app/DialogBoxWithInput.h
+        src/win32app/AutonomousAgent.cpp
+        src/win32app/Win32IDE_AutonomousAgent.cpp
+        src/win32app/Win32IDE_ProjectRagLite.cpp
+        src/win32app/Win32IDE_AgenticBrowser.cpp
+        src/win32app/Win32IDE_AgenticBrowser.h
+        src/win32app/Win32IDE_ModelManager.cpp
+        src/win32app/Win32IDE_ModelManager.h
+        src/win32app/Win32IDE_SecurityScans.cpp
+        src/win32app/Win32IDE_AgentHistory.cpp
+        src/win32app/ExtensionSandboxManager.cpp
+        src/win32app/ExtensionSandboxManager.h
+        src/core/prompt_template_engine.cpp
+        src/core/static_analysis_engine.cpp
+        # Batch 4: Project/Workspace/Git/Terminal/Themes (15 features)
+        src/win32app/Win32IDE_Project.cpp
+        src/win32app/Win32IDE_SearchPanel.cpp
+        src/win32app/Win32IDE_TaskRunner.cpp
+        src/win32app/Win32IDE_TerminalTabs.cpp
+        src/win32app/Win32IDE_ProblemsPanel.cpp
+        src/win32app/Win32IDE_CompilerPanel.cpp
+        src/win32app/Win32IDE_Settings.cpp
+        src/win32app/Win32IDE_Settings.h
+        src/win32app/Win32IDE_Git.cpp
+        src/win32app/Win32IDE_Git.h
+    )
 "@
 
-$new = @"
-endforeach()
-
-        # Create a static library from the engine subsystem sources so other targets
-        # (deep2_gpu_decode_roofline, deep2_runtime_dispatch) can link against the
-        # same implementation instead of re-listing sources and risking ODR violations.
-        add_library(deep2_engine_lib STATIC
-            ${CMAKE_SOURCE_DIR}/src/deep2/Deep2Engine.cpp
-            ${CMAKE_SOURCE_DIR}/src/ChatTemplate.cpp
-            ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute_engine_adapter.cpp
-            ${CMAKE_SOURCE_DIR}/src/deep2/engine_subsystems.cpp
-            ${_DEEP2_ENGINE_SUBSYSTEM_SOURCES}
+$newBlock = @"
+    set(RAWRXD_NATIVE_IDE_SOURCES
+        src/win32app/Win32IDE_MenuHandlers.cpp
+        src/win32app/main_win32.cpp
+        src/win32app/Win32IDE.rc
+        src/win32app/Win32IDE.cpp
+        src/win32app/Win32IDE_Sidebar.cpp
+        src/win32app/Win32IDE_VSCodeUI.cpp
+        src/win32app/Win32IDE_AgentPanel.cpp
+        src/win32app/Win32IDE_AgentControllerBridge.cpp
+        src/rawr_core.cpp
+        src/agent/agent_controller.cpp
+        src/win32app/Win32IDE_LspCommands.cpp
+        src/win32app/Win32IDE_SastBridge.cpp
+        src/win32app/Win32IDE_BuildParser.cpp
+        src/win32app/Win32IDE_SecurityDashboard.cpp
+        src/win32app/Win32IDE_PromptTemplates.cpp
+        src/win32app/Win32IDE_TestExplorerTree.cpp
+        src/win32app/Win32IDE_WatchUI.cpp
+        src/win32app/Win32IDE_CoverageBridge.cpp
+        src/win32app/Win32IDE_SubAgentPanel.cpp
+        src/subagent_core.cpp
+        src/agent_history.cpp
+        src/agent_policy.cpp
+        src/agent/autonomous_subagent.cpp
+        src/win32app/Win32IDE_PowerShellPanel.cpp
+        src/win32app/Win32IDE_PowerShell.cpp
+        src/win32app/Win32IDE_Logger.cpp
+        src/win32app/Win32TerminalManager.cpp
+        src/win32app/Win32IDE_FileOps.cpp
+        src/win32app/Win32IDE_Commands.cpp
+        src/win32app/Win32IDE_Debugger.cpp
+        src/win32app/Win32NativeDebugBackend.cpp
+        src/win32app/Win32IDE_AgentCommands.cpp
+        src/win32app/Win32IDE_AgenticLoopBridge.cpp
+        src/win32app/Win32IDE_GhostText.cpp
+        src/win32app/Win32IDE_GhostTextIntegration.cpp
+        # Batch 1: Core Editor Features (15 features)
+        src/win32app/Win32IDE_SyntaxHighlight.cpp
+        src/win32app/Win32IDE_MultiCursor.cpp
+        src/win32app/Win32IDE_Minimap.cpp
+        src/win32app/Win32IDE_Breadcrumbs.cpp
+        src/win32app/Win32IDE_OutlinePanel.cpp
+        src/win32app/Win32IDE_DiffView.cpp
+        src/win32app/Win32IDE_CommandPalette.cpp
+        src/win32app/Win32IDE_QuickOpen.cpp
+        src/win32app/Win32IDE_CodeCompletion.cpp
+        src/win32app/Win32IDE_CompletionHelpers.cpp
+        src/win32app/Win32IDE_ProblemsHelpers.cpp
+        src/win32app/Win32IDE_Annotations.cpp
+        src/win32app/Win32IDE_LinkGapHelpers.cpp
+        src/win32app/Win32IDE_PeekOverlay.cpp
+        src/win32app/Win32IDE_MissingActions.cpp
+        src/win32app/Win32IDE_InlineCompletion.cpp
+        src/win32app/Win32IDE_GoToSymbol.cpp
+        src/win32app/Win32IDE_ReferencesPanel.cpp
+        src/win32app/Win32IDE_SemanticIndex.cpp
+        src/win32app/Win32IDE_RenamePreview.cpp
+        src/win32app/Win32IDE_HoverTooltips.cpp
+        # Batch 2: LSP/Language Features (15 features)
+        src/win32app/Win32IDE_LSPClient.cpp
+        src/win32app/Win32IDE_LSPClient_Additions.cpp
+        src/win32app/AdvancedLSPClient.cpp
+        src/win32app/Win32IDE_LSPServer.cpp
+        src/lsp/RawrXD_LSPServer.cpp
+        src/lsp/MasmLspSession.cpp
+        src/core/semantic_code_intelligence.cpp
+        # BATCH17_USE_AGENTIC_LIB: src/agentic/BackendRouter.cpp
+        # BATCH17_USE_AGENTIC_LIB: src/agentic/PersistentTaskBacklog.cpp
+        # BATCH17_USE_AGENTIC_LIB: src/agentic/RawrSwarmEvents.cpp
+        src/win32app/Win32IDE_LanguagePlugin.cpp
+        src/win32app/Win32IDE_SnippetEngine.cpp
+        src/win32app/Win32IDE_SemanticTokens.cpp
+        src/win32app/Win32IDE_CodeActions.cpp
+        src/core/problems_aggregator.cpp
+        src/win32app/OutlinePanel.h
+        src/win32app/Win32IDE_SemanticPanel.cpp
+        src/win32app/RawrXD_SymbolEngine.cpp
+        # Batch 3: AI/Agent Features (15 features)
+        src/win32app/Win32IDE_ChatWindow.cpp
+        src/win32app/Win32IDE_ChatWindow.h
+        src/win32app/Win32IDE_ContextMentionParser.cpp
+        src/win32app/context/context_mention_parser.cpp
+        src/win32app/context/context_mention_parser.h
+        src/win32app/Win32IDE_ConsentPrompt.cpp
+        src/win32app/ConsentPrompt.h
+        src/win32app/Win32IDE_AgentExecutor.cpp
+        src/win32app/Win32IDE_AgentExecutor.h
+        src/win32app/Win32IDE_AutonomousLoop.cpp
+        src/win32app/Win32IDE_AutonomousLoop.h
+        src/win32app/Win32IDE_AgentExecutionFSM.cpp
+        src/win32app/Win32IDE_AgentExecutionFSM.h
+        src/win32app/Win32IDE_PromptTemplates.cpp
+        src/win32app/Win32IDE_StaticAnalysisPanel.cpp
+        src/win32app/Win32IDE_AgentStepTimeline.h
+        src/win32app/DialogBoxWithInput.cpp
+        src/win32app/DialogBoxWithInput.h
+        src/win32app/AutonomousAgent.cpp
+        src/win32app/Win32IDE_AutonomousAgent.cpp
+        src/win32app/Win32IDE_ProjectRagLite.cpp
+        src/win32app/Win32IDE_AgenticBrowser.cpp
+        src/win32app/Win32IDE_AgenticBrowser.h
+        src/win32app/Win32IDE_ModelManager.cpp
+        src/win32app/Win32IDE_ModelManager.h
+        src/win32app/Win32IDE_SecurityScans.cpp
+        src/win32app/Win32IDE_AgentHistory.cpp
+        src/win32app/ExtensionSandboxManager.cpp
+        src/win32app/ExtensionSandboxManager.h
+        src/core/prompt_template_engine.cpp
+        src/core/static_analysis_engine.cpp
+        # Batch 4: Project/Workspace/Git/Terminal/Themes (15 features)
+        src/win32app/Win32IDE_Project.cpp
+        src/win32app/Win32IDE_SearchPanel.cpp
+        src/win32app/Win32IDE_TaskRunner.cpp
+        src/win32app/Win32IDE_TerminalTabs.cpp
+        src/win32app/Win32IDE_ProblemsPanel.cpp
+        src/win32app/Win32IDE_CompilerPanel.cpp
+        src/win32app/Win32IDE_Settings.cpp
+        src/win32app/Win32IDE_Settings.h
+        src/win32app/Win32IDE_Git.cpp
+        src/win32app/Win32IDE_Git.h
+    )
+    # Deep2-dependent sources - only add when deep2_engine_lib is available
+    if(TARGET deep2_engine_lib)
+        list(APPEND RAWRXD_NATIVE_IDE_SOURCES
+            src/win32app/Win32IDE_AgenticBridge.cpp
+            src/win32app/Win32IDE_Deep2Bridge.cpp
         )
-        target_include_directories(deep2_engine_lib PUBLIC
-            ${CMAKE_SOURCE_DIR}/src
-            ${CMAKE_SOURCE_DIR}/src/deep2
-            ${CMAKE_SOURCE_DIR}/include
-            ${CMAKE_SOURCE_DIR}/3rdparty/ggml/include
-            ${CMAKE_SOURCE_DIR}/3rdparty/ggml/src
-        )
-        target_link_libraries(deep2_engine_lib PUBLIC
-            rawrxd_gpu_compute
-            ggml
-            Vulkan::Vulkan
-        )
-        target_compile_options(deep2_engine_lib PRIVATE /EHsc /std:c++20 $<$<CONFIG:Release>:/O2>)
-        target_compile_definitions(deep2_engine_lib PRIVATE
-            NOMINMAX _CRT_SECURE_NO_WARNINGS
-            DEEP2_SHADER_DIR="${CMAKE_SOURCE_DIR}/src/deep2/shaders"
-        )
-
-        add_executable(rawrxd_deep2_engine
-            ${CMAKE_SOURCE_DIR}/src/deep2/Deep2Engine_main.cpp
-        )
-        target_link_libraries(rawrxd_deep2_engine PRIVATE deep2_engine_lib)
-        set_target_properties(rawrxd_deep2_engine PROPERTIES
-            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
-        )
-        message(STATUS "rawrxd_deep2_engine enabled (link inventory target)")
+        message(STATUS "RawrXD-Win32IDE-Native: Deep2 bridge sources INCLUDED")
+    else()
+        message(STATUS "RawrXD-Win32IDE-Native: Deep2 bridge sources EXCLUDED (deep2_engine_lib not available)")
+    endif()
 "@
 
-if ($content.Contains($old)) {
-    $content = $content.Replace($old, $new)
-    [System.IO.File]::WriteAllText("CMakeLists.txt", $content)
-    Write-Host "SUCCESS: Replacement done"
+if ($content -match [regex]::Escape($oldBlock)) {
+    $content = $content -replace [regex]::Escape($oldBlock), $newBlock
+    Set-Content -Path "F:\rawrxd\CMakeLists.txt" -Value $content -Encoding UTF8
+    Write-Host "Replacement successful"
 } else {
-    Write-Host "FAIL: Old string not found"
-    $idx = $content.IndexOf("endforeach()")
+    Write-Host "Pattern not found - trying alternative approach"
+    # Try with the exact text from file
+    $content2 = Get-Content -Raw -Path "F:\rawrxd\CMakeLists.txt"
+    $idx = $content2.IndexOf("src/win32app/Win32IDE_AgenticBridge.cpp`r`n        `$<\$<BOOL:`${TARGET deep2_engine_lib}>:src/win32app/Win32IDE_Deep2Bridge.cpp>")
     if ($idx -ge 0) {
-        Write-Host "Found endforeach at: $idx"
-        Write-Host "Context: " $content.Substring($idx, [Math]::Min(500, $content.Length - $idx))
+        Write-Host "Found at index $idx"
     }
 }
