@@ -2862,7 +2862,7 @@ endif()
 # Tests load, generate, cancel, unload, reload, and corrupted GGUF handling
 # with memory accounting and fail-closed architecture dispatch.
 # Uses the same minimal source set as deep2_spec_bench.
-if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gguf_lifecycle.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND)
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gguf_lifecycle.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
     add_executable(deep2_gguf_lifecycle
         tools/deep2_gguf_lifecycle.cpp
         src/deep2/runtime_graph_executor.cpp
@@ -2870,7 +2870,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gguf_lifecycle.cpp" AND EXISTS "${CMA
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
-        src/deep2/MoEPlaceLiveCounters.cpp
         $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
@@ -6932,26 +6931,6 @@ if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_multi_shard.cpp")
     set_target_properties(reap_multi_shard PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
 endif()
-if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_memoryless.cpp")
-    add_executable(reap_memoryless src/reap/reap_memoryless.cpp)
-    target_include_directories(reap_memoryless PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_compile_features(reap_memoryless PRIVATE cxx_std_17)
-    if(MSVC)
-        target_compile_options(reap_memoryless PRIVATE /EHsc)
-    endif()
-    set_target_properties(reap_memoryless PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
-endif()
-if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_bounded_memory.cpp")
-    add_executable(reap_bounded_memory src/reap/reap_bounded_memory.cpp)
-    target_include_directories(reap_bounded_memory PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_compile_features(reap_bounded_memory PRIVATE cxx_std_17)
-    if(MSVC)
-        target_compile_options(reap_bounded_memory PRIVATE /EHsc)
-    endif()
-    set_target_properties(reap_bounded_memory PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
-endif()
 
 # Gap 7+10: AgentEditHistory undo byte restore + AgentSession/TaskLedger disk RT.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/agentic/agent_ledger_undo_smoke.cpp")
@@ -7123,7 +7102,6 @@ endif()
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
     add_executable(RawrXD-CLI-V2
         src/rawr_cli.cpp
-        src/genesis_native_runner.cpp
         src/cli/rawr_cli_lsp.cpp
         src/cli/rawr_cli_top25_gaps.cpp
         src/cli/rawr_cli_extensions.cpp
@@ -7161,61 +7139,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
         src/win32app/ProductExtensionRuntime_MasmProbe.cpp
         src/lsp/MasmLspSession.cpp
     )
-    # Native Genesis B19 engine used by:
-    #   rawr run genesis "<objective>"
-    # This is an in-process MASM path: no model, interpreter, shell wrapper, or
-    # external AI service participates in cognition.  Non-MASM builds fail
-    # closed in genesis_native_runner.cpp instead of silently substituting a
-    # model-backed implementation.
-    if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_ASM_MASM_COMPILER)
-        set(_RAWR_GENESIS_NATIVE_MASM
-            src/asm/genesis/genesis_runtime.asm
-            src/asm/genesis/genesis_learn.asm
-            src/asm/genesis/genesis_csr_ramf.asm
-            src/asm/genesis/genesis_persist.asm
-            src/asm/genesis/genesis_query_certify.asm
-            src/asm/genesis/genesis_query_response.asm
-            src/asm/genesis/genesis_unified_bridge.asm
-            src/asm/genesis/genesis_generation.asm
-            src/asm/genesis/genesis_projection.asm
-            src/asm/genesis/genesis_unified_sync.asm
-            src/asm/genesis/genesis_print_bridge.asm
-        )
-        set_source_files_properties(${_RAWR_GENESIS_NATIVE_MASM}
-            PROPERTIES LANGUAGE ASM_MASM)
-        add_library(rawrxd_genesis_native_masm STATIC
-            ${_RAWR_GENESIS_NATIVE_MASM})
-        set_target_properties(rawrxd_genesis_native_masm
-            PROPERTIES LINKER_LANGUAGE CXX)
-        # The VS MASM generator currently emits these objects in the binary
-        # root while the generated librarian expects the per-config IntDir.
-        # Normalize that boundary before the archive link so the production
-        # target consumes the exact objects it just assembled.
-        set(_RAWR_GENESIS_MASM_PRELINK)
-        foreach(_genesis_asm IN LISTS _RAWR_GENESIS_NATIVE_MASM)
-            get_filename_component(_genesis_name ${_genesis_asm} NAME_WE)
-            list(APPEND _RAWR_GENESIS_MASM_PRELINK
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${CMAKE_SOURCE_DIR}/${_genesis_name}.obj"
-                "${CMAKE_CURRENT_BINARY_DIR}/rawrxd_genesis_native_masm.dir/$<CONFIG>/${_genesis_name}.obj")
-        endforeach()
-        add_custom_command(TARGET rawrxd_genesis_native_masm PRE_LINK
-    COMMAND ${CMAKE_COMMAND} -E make_directory
-        "${CMAKE_CURRENT_BINARY_DIR}/rawrxd_genesis_native_masm.dir/$<CONFIG>"
-    COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c
-        /Fo"${CMAKE_SOURCE_DIR}/genesis_print_bridge.obj"
-        "${CMAKE_SOURCE_DIR}/src/asm/genesis/genesis_print_bridge.asm"
-            ${_RAWR_GENESIS_MASM_PRELINK})
-        target_include_directories(rawrxd_genesis_native_masm PRIVATE
-            ${CMAKE_SOURCE_DIR}/src/asm/genesis)
-        target_link_libraries(RawrXD-CLI-V2 PRIVATE rawrxd_genesis_native_masm)
-        target_compile_definitions(RawrXD-CLI-V2 PRIVATE
-            RAWRXD_HAS_GENESIS_NATIVE=1)
-        message(STATUS "RawrXD-CLI-V2: native Genesis MASM route enabled")
-    else()
-        message(STATUS "RawrXD-CLI-V2: native Genesis MASM route unavailable on this toolchain")
-    endif()
-
     target_link_libraries(RawrXD-CLI-V2 PRIVATE psapi)
     target_link_libraries(RawrXD-CLI-V2 PRIVATE
         nlohmann_json::nlohmann_json
