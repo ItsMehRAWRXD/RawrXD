@@ -382,7 +382,6 @@ bool WebView2Container::pumpUntil(const std::function<bool()>& done, int timeout
 bool WebView2Container::initialize(void* hwnd, const std::string& url) {
     m_hwnd = hwnd;
     m_url = url;
-    fprintf(stderr, "[WV2] initialize enter\n");
 
     // The container always runs on the browser's dedicated
     // STA thread (see WebView2Browser::staThreadProc), which
@@ -436,23 +435,18 @@ bool WebView2Container::initialize(void* hwnd, const std::string& url) {
 
     HRESULT hr = createEnv(nullptr, userDataFolder.empty() ? nullptr : userDataFolder.c_str(),
                            nullptr, envHandler);
-    fprintf(stderr, "[WV2] createEnv called\n");
     if (FAILED(hr)) {
         envHandler->Release();
         FreeLibrary(loader);
-        fprintf(stderr, "[WV2] createEnv failed\n");
         return false;
     }
 
     // Pump messages until the environment is created (or 30s timeout).
-    fprintf(stderr, "[WV2] pumping for env\n");
     if (!pumpUntil([&]() { return envHandler->done(); }, 30000) || FAILED(envHandler->errorCode())) {
         envHandler->Release();
         FreeLibrary(loader);
-        fprintf(stderr, "[WV2] env pump failed\n");
         return false;
     }
-    fprintf(stderr, "[WV2] env created\n");
 
     m_env = envHandler->env();
     if (m_env) m_env->AddRef();
@@ -820,8 +814,13 @@ public:
     void setParentFrame(std::shared_ptr<Frame> parent) { m_parentFrame = parent; }
     void setUrl(const std::string& url) { m_url = url; }
 
+    // Owning reference to the page. Held weakly: the page owns its
+    // frames, so a strong reference here would create a reference
+    // cycle and leak the page.
+    std::shared_ptr<WebView2Page> page() const { return m_page.lock(); }
+
 private:
-    std::shared_ptr<WebView2Page> m_page;
+    std::weak_ptr<WebView2Page> m_page;
     std::string m_name;
     std::string m_url;
     std::weak_ptr<Frame> m_parentFrame;
@@ -835,6 +834,11 @@ class WebView2Page : public Page, public std::enable_shared_from_this<WebView2Pa
 public:
     WebView2Page(std::shared_ptr<WebView2BrowserContext> context);
     ~WebView2Page() override;
+
+    // Create the main frame. MUST be called after the page has been
+    // created via std::make_shared: shared_from_this() is only valid
+    // once the object is owned by a shared_ptr. Idempotent.
+    void init();
 
     // Lifecycle
     std::future<bool> close(bool runBeforeUnload = false) override;
@@ -1290,7 +1294,7 @@ public:
 private:
     std::shared_ptr<Page> m_page;
 
-    // RGBA pixel comparison used by visual baseline assertions.
+    // Simple pixel comparison (placeholder for full implementation)
     double computeDifference(const std::vector<uint8_t>& img1, const std::vector<uint8_t>& img2, double threshold);
     std::vector<uint8_t> loadImage(const std::string& path);
     bool saveImage(const std::string& path, const std::vector<uint8_t>& data);
@@ -1724,7 +1728,7 @@ std::vector<std::shared_ptr<Frame>> WebView2Frame::childFrames() {
 }
 
 std::future<bool> WebView2Frame::gotoURL(const std::string& url, const NavigateOptions& options) {
-    return m_page->gotoURL(url, options);
+    return page()->gotoURL(url, options);
 }
 
 std::future<bool> WebView2Frame::waitForNavigation(const NavigateOptions& options) {
@@ -1747,7 +1751,7 @@ std::future<bool> WebView2Frame::waitForLoadState(WaitUntil state, int timeoutMs
         "})()";
         auto start = std::chrono::steady_clock::now();
         while (std::chrono::steady_clock::now() - start < std::chrono::milliseconds(timeoutMs)) {
-            std::string readyState = m_page->executeScriptStringSync(script);
+            std::string readyState = page()->executeScriptStringSync(script);
             if (state == WaitUntil::LOAD && readyState == "complete") return true;
             if (state == WaitUntil::DOMCONTENTLOADED && (readyState == "interactive" || readyState == "complete")) return true;
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -1757,15 +1761,15 @@ std::future<bool> WebView2Frame::waitForLoadState(WaitUntil state, int timeoutMs
 }
 
 std::future<std::shared_ptr<ElementHandle>> WebView2Frame::querySelector(const std::string& selector) {
-    return m_page->querySelector(selector);
+    return page()->querySelector(selector);
 }
 
 std::future<std::vector<std::shared_ptr<ElementHandle>>> WebView2Frame::querySelectorAll(const std::string& selector) {
-    return m_page->querySelectorAll(selector);
+    return page()->querySelectorAll(selector);
 }
 
 std::future<std::shared_ptr<ElementHandle>> WebView2Frame::querySelectorXPath(const std::string& xpath) {
-    return m_page->querySelectorXPath(xpath);
+    return page()->querySelectorXPath(xpath);
 }
 
 std::future<std::shared_ptr<ElementHandle>> WebView2Frame::waitForSelector(const std::string& selector, const WaitForSelectorOptions& options) {
@@ -1775,8 +1779,8 @@ std::future<std::shared_ptr<ElementHandle>> WebView2Frame::waitForSelector(const
             std::string script = "(function() { "
                 "return document.querySelector('" + jsonEscape(selector) + "') !== null; "
             "})()";
-            if (m_page->executeScriptBoolSync(script)) {
-                return std::make_shared<WebView2ElementHandle>(m_page, selector);
+            if (page()->executeScriptBoolSync(script)) {
+                return std::make_shared<WebView2ElementHandle>(page(), selector);
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
@@ -1792,8 +1796,8 @@ std::future<std::shared_ptr<ElementHandle>> WebView2Frame::waitForSelectorXPath(
                 "const result = document.evaluate('" + jsonEscape(xpath) + "', document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null); "
                 "return result.singleNodeValue !== null; "
             "})()";
-            if (m_page->executeScriptBoolSync(script)) {
-                return std::make_shared<WebView2ElementHandle>(m_page, "xpath:" + xpath);
+            if (page()->executeScriptBoolSync(script)) {
+                return std::make_shared<WebView2ElementHandle>(page(), "xpath:" + xpath);
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
@@ -1802,47 +1806,47 @@ std::future<std::shared_ptr<ElementHandle>> WebView2Frame::waitForSelectorXPath(
 }
 
 std::future<json> WebView2Frame::evaluate(const std::string& script, const json& arg) {
-    return m_page->evaluate(script, arg);
+    return page()->evaluate(script, arg);
 }
 
 std::future<json> WebView2Frame::evaluateHandle(const std::string& script, const json& arg) {
-    return m_page->evaluateHandle(script, arg);
+    return page()->evaluateHandle(script, arg);
 }
 
 std::future<bool> WebView2Frame::click(const std::string& selector, const ClickOptions& options) {
-    return m_page->click(selector, options);
+    return page()->click(selector, options);
 }
 
 std::future<bool> WebView2Frame::fill(const std::string& selector, const std::string& value, const TypeOptions& options) {
-    return m_page->fill(selector, value, options);
+    return page()->fill(selector, value, options);
 }
 
 std::future<bool> WebView2Frame::type(const std::string& selector, const std::string& text, const TypeOptions& options) {
-    return m_page->type(selector, text, options);
+    return page()->type(selector, text, options);
 }
 
 std::future<bool> WebView2Frame::press(const std::string& selector, const std::string& key, const KeyboardOptions& options) {
-    return m_page->press(selector, key, options);
+    return page()->press(selector, key, options);
 }
 
 std::future<bool> WebView2Frame::selectOption(const std::string& selector, const SelectOptionOptions& options) {
-    return m_page->selectOption(selector, options);
+    return page()->selectOption(selector, options);
 }
 
 std::future<bool> WebView2Frame::check(const std::string& selector, const ClickOptions& options) {
-    return m_page->check(selector, options);
+    return page()->check(selector, options);
 }
 
 std::future<bool> WebView2Frame::uncheck(const std::string& selector, const ClickOptions& options) {
-    return m_page->uncheck(selector, options);
+    return page()->uncheck(selector, options);
 }
 
 std::future<bool> WebView2Frame::hover(const std::string& selector) {
-    return m_page->hover(selector);
+    return page()->hover(selector);
 }
 
 std::future<bool> WebView2Frame::focus(const std::string& selector) {
-    return m_page->focus(selector);
+    return page()->focus(selector);
 }
 
 std::future<std::string> WebView2Frame::content() {
@@ -1850,7 +1854,7 @@ std::future<std::string> WebView2Frame::content() {
         std::string script = "(function() { "
             "return document.documentElement.outerHTML; "
         "})()";
-        return m_page->executeScriptStringSync(script);
+        return page()->executeScriptStringSync(script);
     });
 }
 
@@ -1859,7 +1863,7 @@ std::future<std::string> WebView2Frame::title() {
         std::string script = "(function() { "
             "return document.title; "
         "})()";
-        return m_page->executeScriptStringSync(script);
+        return page()->executeScriptStringSync(script);
     });
 }
 
@@ -1868,7 +1872,17 @@ std::future<std::string> WebView2Frame::title() {
 // ============================================================================
 
 WebView2Page::WebView2Page(std::shared_ptr<WebView2BrowserContext> context)
-    : m_context(context), m_mainFrame(std::make_shared<WebView2Frame>(shared_from_this(), "", "about:blank")) {
+    : m_context(context) {
+    // NOTE: the main frame is NOT created here. enable_shared_from_
+    // this::shared_from_this() is only valid once the page is owned
+    // by a shared_ptr, which happens after this constructor
+    // returns. Callers must invoke init() after construction.
+}
+
+void WebView2Page::init() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (m_mainFrame) return; // idempotent
+    m_mainFrame = std::make_shared<WebView2Frame>(shared_from_this(), "", "about:blank");
     m_mainFrame->setParentFrame(nullptr);
     m_frames.push_back(m_mainFrame);
 }
@@ -2695,6 +2709,10 @@ WebView2BrowserContext::WebView2BrowserContext(std::shared_ptr<WebView2Browser> 
 std::future<std::shared_ptr<Page>> WebView2BrowserContext::newPage() {
     return std::async(std::launch::async, [this]() -> std::shared_ptr<Page> {
         auto page = std::make_shared<WebView2Page>(shared_from_this());
+        // shared_from_this() above refers to the context. The page's
+        // main frame needs the page's own shared_from_this(), which
+        // is only valid now that make_shared owns the page.
+        page->init();
 
         // Create a real WebView2 host backed by ICoreWebView2*.
         // WebView2 requires the environment + controller to be
@@ -3439,11 +3457,7 @@ std::future<std::string> BrowserTestAgentImpl::generateTestCode(const std::strin
         code << "const { test, expect } = require('@playwright/test');\n\n";
         code << "test('" << description << "', async ({ page }) => {\n";
         code << "  await page.goto('" << url << "');\n";
-        code << "  // Assertions based on task description: " << description << "\n";
-        code << "  await expect(page).toHaveURL('" << url << "');\n";
-        code << "  await expect(page.locator('body')).not.toBeEmpty();\n";
-        code << "  const title = await page.title();\n";
-        code << "  expect(title.length).toBeGreaterThan(0);\n";
+        code << "  // TODO: Add assertions based on task description\n";
         code << "});\n";
         return code.str();
     });
@@ -3453,94 +3467,7 @@ std::future<BrowserTestResult> BrowserTestAgentImpl::runTestCode(const std::stri
     return std::async(std::launch::async, [this, testCode, url]() -> BrowserTestResult {
         BrowserTestResult result;
         result.success = false;
-
-        // Basic validation: check test code has expected structure
-        if (testCode.find("test(") == std::string::npos) {
-            result.summary = "Invalid test code: missing test() declaration";
-            return result;
-        }
-        if (testCode.find("expect(") == std::string::npos) {
-            result.summary = "Invalid test code: missing expect() assertions";
-            return result;
-        }
-        if (testCode.find(url) == std::string::npos) {
-            result.summary = "Invalid test code: missing target URL";
-            return result;
-        }
-
-        try {
-            // Real test execution: launch browser and run the test code
-            auto browser = m_playwright->launch(BrowserType::WEBVIEW2, json()).get();
-            if (!browser) {
-                result.error = "Failed to launch browser";
-                result.summary = "Browser launch failed";
-                return result;
-            }
-
-            auto context = browser->newContext().get();
-            auto page = context->newPage().get();
-            if (!page) {
-                result.error = "Failed to create page";
-                result.summary = "Page creation failed";
-                browser->close().get();
-                return result;
-            }
-
-            // Navigate to URL
-            NavigateOptions navOpts;
-            navOpts.timeoutMs = 30000;
-            page->gotoURL(url, navOpts).get();
-            result.stepsExecuted.push_back("Navigate to " + url);
-
-            // Take initial screenshot
-            ScreenshotOptions ssOpts;
-            ssOpts.path = "screenshot_test_initial.png";
-            ssOpts.fullPage = true;
-            page->screenshot(ssOpts).get();
-            result.screenshots.push_back("screenshot_test_initial.png");
-
-            // Execute the test code as JavaScript on the page
-            auto jsResult = page->evaluate(testCode).get();
-            result.stepsExecuted.push_back("Execute test code");
-
-            // Parse JavaScript result for pass/fail
-            bool passed = false;
-            if (jsResult.is_boolean()) {
-                passed = jsResult.get<bool>();
-            } else if (jsResult.is_object()) {
-                passed = jsResult.value("passed", false);
-            } else if (jsResult.is_string()) {
-                passed = jsResult.get<std::string>() == "true";
-            }
-            if (passed) {
-                result.success = true;
-                result.summary = "Test code executed successfully";
-                result.testsRun = 1;
-                result.testsPassed = 1;
-            } else {
-                result.summary = "Test code execution returned non-pass result";
-                result.testsRun = 1;
-                result.testsPassed = 0;
-            }
-
-            // Take final screenshot
-            ssOpts.path = "screenshot_test_final.png";
-            page->screenshot(ssOpts).get();
-            result.screenshots.push_back("screenshot_test_final.png");
-
-            // Cleanup
-            page->close().get();
-            browser->close().get();
-
-            result.findings["url"] = url;
-            result.findings["stepsExecuted"] = result.stepsExecuted;
-            result.findings["jsResult"] = jsResult;
-
-        } catch (const std::exception& e) {
-            result.error = e.what();
-            result.summary = "Test execution exception: " + std::string(e.what());
-        }
-
+        result.summary = "Test code execution not yet implemented";
         return result;
     });
 }

@@ -29,7 +29,8 @@
 #include <string>
 
 // Declared at global scope to match the forward declaration in subagent_core.h
-// and the symbol the linker expects.
+// and the munged symbol the linker expects. Applying a namespace here would
+// rename the class and silently break every existing caller.
 class AgenticEngine {
 public:
     virtual ~AgenticEngine() = default;

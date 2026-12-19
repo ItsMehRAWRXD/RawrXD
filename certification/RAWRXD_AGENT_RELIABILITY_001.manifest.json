@@ -1,6 +1,6 @@
 {
   "certification_id": "RAWRXD_AGENT_RELIABILITY_001",
-  "generated_utc": "2026-10-10T22:58:45Z",
+  "generated_utc": "2026-10-10T23:35:20Z",
   "environment": {
     "os": "Microsoft Windows NT 10.0.26200.0",
     "architecture": "AMD64",
@@ -8,15 +8,17 @@
     "compiler": "MSVC (from VS BuildTools)"
   },
   "source": {
-    "commit": "22975efe4063e2a0e0f952ce83bf62672d58d164",
+    "commit": "255ad8d28094a46a785cf51b960a0a26607dcf3f",
     "branch": "ci/github-control-loop-001",
-    "dirty_in_scope": [],
-    "source_tree_sha1": "c0bbb62a80a747121de12529f4fcfb75a74d255c",
+    "dirty_in_scope": [
+      "CMakeLists.txt"
+    ],
+    "source_tree_sha1": "e2d00fcf71ee16bbf29dd7c182eb6b0dda1bb2ca",
     "note": "Only files covered by this certification are checked; the workspace contains many pre-existing untracked artifacts outside this scope."
   },
   "artifact": {
     "name": "agentic-resilience-tests.exe",
-    "sha256": "a30b02b489161b54bb5ee9fcfe2c464b3c81bf0636ba6ed22a97b0cc55f0fd3d",
+    "sha256": "b2e558b6519ee03688b5efaa3c2d59721158dab4263b6d83a3b5ea657566a18c",
     "size_bytes": 423936,
     "path": "build-certification/agentic-resilience-tests.exe",
     "reproducibility_note": "IMPORTANT: MSVC builds are NOT bit-for-bit deterministic (timestamps and local paths are embedded), so this SHA256 will differ on every rebuild even from identical sources. It identifies the specific binary that was executed for this certification; it is NOT a reproducible-build proof. For reproducible provenance use source.source_tree_sha1, or re-run the suite and confirm the same 148/148 pass."
