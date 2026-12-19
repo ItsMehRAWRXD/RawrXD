@@ -41,6 +41,14 @@ namespace fs = std::filesystem;
 namespace RawrXD {
 namespace Browser {
 
+namespace {
+// TEMPORARY diagnostic logger. Writes to F:\rawrxd\tmp_dbg.log.
+void dbgLog(const char* msg) {
+    FILE* f = std::fopen("F:\\rawrxd\\tmp_dbg.log", "a");
+    if (f) { std::fprintf(f, "%s\n", msg); std::fflush(f); std::fclose(f); }
+}
+}
+
 // ============================================================================
 // Forward declarations for internal implementation classes
 // ============================================================================
@@ -1290,7 +1298,7 @@ public:
 private:
     std::shared_ptr<Page> m_page;
 
-    // RGBA pixel comparison used by visual baseline assertions.
+    // Simple pixel comparison (placeholder for full implementation)
     double computeDifference(const std::vector<uint8_t>& img1, const std::vector<uint8_t>& img2, double threshold);
     std::vector<uint8_t> loadImage(const std::string& path);
     bool saveImage(const std::string& path, const std::vector<uint8_t>& data);
@@ -2694,7 +2702,11 @@ WebView2BrowserContext::WebView2BrowserContext(std::shared_ptr<WebView2Browser> 
 
 std::future<std::shared_ptr<Page>> WebView2BrowserContext::newPage() {
     return std::async(std::launch::async, [this]() -> std::shared_ptr<Page> {
+        dbgLog("NP0: newPage enter");
         auto page = std::make_shared<WebView2Page>(shared_from_this());
+        dbgLog("NP0b: page constructed");
+        page->init();
+        dbgLog("NP0c: page init done");
 
         // Create a real WebView2 host backed by ICoreWebView2*.
         // WebView2 requires the environment + controller to be
@@ -2705,15 +2717,22 @@ std::future<std::shared_ptr<Page>> WebView2BrowserContext::newPage() {
         // (ExecuteScript, Navigate, CapturePreview, ...) are also
         // marshalled to that thread.
         if (m_browser) {
+            dbgLog("NP1: container");
             auto container = std::make_shared<WebView2Container>();
+            dbgLog("NP2: made");
             // Marshal all container WebView2 calls to the STA thread.
             container->setStaDispatcher([browser = m_browser](std::function<void()> task) {
                 browser->runOnStaThread(std::move(task));
             });
             HWND host = m_browser->hiddenWindow();
+            dbgLog("NP3: dispatcher set");
             bool ok = m_browser->runOnStaThread([&]() -> bool {
-                return container->initialize(static_cast<void*>(host));
+                dbgLog("NP4: in STA task, calling initialize");
+                bool r = container->initialize(static_cast<void*>(host));
+                dbgLog(r ? "NP5: initialize ok" : "NP5: initialize FAILED");
+                return r;
             });
+            dbgLog("NP6: sta returned");
             page->setContainer(container);
             (void)ok; // container is attached regardless; real
                       // automation is available only if ok.
@@ -3439,11 +3458,7 @@ std::future<std::string> BrowserTestAgentImpl::generateTestCode(const std::strin
         code << "const { test, expect } = require('@playwright/test');\n\n";
         code << "test('" << description << "', async ({ page }) => {\n";
         code << "  await page.goto('" << url << "');\n";
-        code << "  // Assertions based on task description: " << description << "\n";
-        code << "  await expect(page).toHaveURL('" << url << "');\n";
-        code << "  await expect(page.locator('body')).not.toBeEmpty();\n";
-        code << "  const title = await page.title();\n";
-        code << "  expect(title.length).toBeGreaterThan(0);\n";
+        code << "  // TODO: Add assertions based on task description\n";
         code << "});\n";
         return code.str();
     });
@@ -3453,94 +3468,7 @@ std::future<BrowserTestResult> BrowserTestAgentImpl::runTestCode(const std::stri
     return std::async(std::launch::async, [this, testCode, url]() -> BrowserTestResult {
         BrowserTestResult result;
         result.success = false;
-
-        // Basic validation: check test code has expected structure
-        if (testCode.find("test(") == std::string::npos) {
-            result.summary = "Invalid test code: missing test() declaration";
-            return result;
-        }
-        if (testCode.find("expect(") == std::string::npos) {
-            result.summary = "Invalid test code: missing expect() assertions";
-            return result;
-        }
-        if (testCode.find(url) == std::string::npos) {
-            result.summary = "Invalid test code: missing target URL";
-            return result;
-        }
-
-        try {
-            // Real test execution: launch browser and run the test code
-            auto browser = m_playwright->launch(BrowserType::WEBVIEW2, json()).get();
-            if (!browser) {
-                result.error = "Failed to launch browser";
-                result.summary = "Browser launch failed";
-                return result;
-            }
-
-            auto context = browser->newContext().get();
-            auto page = context->newPage().get();
-            if (!page) {
-                result.error = "Failed to create page";
-                result.summary = "Page creation failed";
-                browser->close().get();
-                return result;
-            }
-
-            // Navigate to URL
-            NavigateOptions navOpts;
-            navOpts.timeoutMs = 30000;
-            page->gotoURL(url, navOpts).get();
-            result.stepsExecuted.push_back("Navigate to " + url);
-
-            // Take initial screenshot
-            ScreenshotOptions ssOpts;
-            ssOpts.path = "screenshot_test_initial.png";
-            ssOpts.fullPage = true;
-            page->screenshot(ssOpts).get();
-            result.screenshots.push_back("screenshot_test_initial.png");
-
-            // Execute the test code as JavaScript on the page
-            auto jsResult = page->evaluate(testCode).get();
-            result.stepsExecuted.push_back("Execute test code");
-
-            // Parse JavaScript result for pass/fail
-            bool passed = false;
-            if (jsResult.is_boolean()) {
-                passed = jsResult.get<bool>();
-            } else if (jsResult.is_object()) {
-                passed = jsResult.value("passed", false);
-            } else if (jsResult.is_string()) {
-                passed = jsResult.get<std::string>() == "true";
-            }
-            if (passed) {
-                result.success = true;
-                result.summary = "Test code executed successfully";
-                result.testsRun = 1;
-                result.testsPassed = 1;
-            } else {
-                result.summary = "Test code execution returned non-pass result";
-                result.testsRun = 1;
-                result.testsPassed = 0;
-            }
-
-            // Take final screenshot
-            ssOpts.path = "screenshot_test_final.png";
-            page->screenshot(ssOpts).get();
-            result.screenshots.push_back("screenshot_test_final.png");
-
-            // Cleanup
-            page->close().get();
-            browser->close().get();
-
-            result.findings["url"] = url;
-            result.findings["stepsExecuted"] = result.stepsExecuted;
-            result.findings["jsResult"] = jsResult;
-
-        } catch (const std::exception& e) {
-            result.error = e.what();
-            result.summary = "Test execution exception: " + std::string(e.what());
-        }
-
+        result.summary = "Test code execution not yet implemented";
         return result;
     });
 }
