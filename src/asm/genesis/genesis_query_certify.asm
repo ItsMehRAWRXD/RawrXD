@@ -13,6 +13,8 @@
 ;   - All SHL instructions use CL as shift count (not dl/r11b).
 ; ==============================================================================
 
+GENESIS_RELEASE_NO_PROBES EQU 0
+
 INCLUDE genesis_g19.inc
 
 IFE GENESIS_RELEASE_NO_PROBES

@@ -82,6 +82,7 @@ szMkDrawEnd         DB "DRAW_END", 13, 10, 0
 szMkCheckDraw       DB "CHECK_DRAW", 13, 10, 0
 szMkNotDraw         DB "NOT_DRAW", 13, 10, 0
 szMkStepAsk         DB "STEP_ASK", 13, 10, 0
+szMkArgc            DB "ARGC=", 0
 szMkModeFlags       DB "MODE_FLAGS=", 0
 szMkVerifyB         DB "VERIFY_BEGIN", 13, 10, 0
 szMkVerifyE         DB "VERIFY_END", 13, 10, 0
@@ -286,6 +287,14 @@ ParseCliArgs PROC FRAME
     mov     rdi, r8                       ; argvW
     mov     r12d, 1                       ; index = 1 (skip program name)
 
+    ; Debug: print argc
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     eax, esi
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkArgc
+    call    PrintA
+
     cmp     esi, 2
     jl      @@bad_args
 
@@ -457,7 +466,10 @@ ParseCliArgs PROC FRAME
     lea     rdx, szMkParseOk
     call    PrintA
 
-    ; Debug: print mode flags
+    ; Debug: print mode flags value
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     eax, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szMkModeFlags
     call    PrintA
