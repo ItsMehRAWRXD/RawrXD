@@ -1,0 +1,17 @@
+{
+  "gate": "DEEP2_GGUF_LIFECYCLE_001",
+  "model": "F:\rawrxd\models\qwen2.5-coder_1.5b-base.gguf",
+  "load_passed": true,
+  "generate_passed": true,
+  "cancel_passed": false,
+  "unload_passed": false,
+  "reload_passed": false,
+  "corrupted_rejected": false,
+  "errors": [
+  ],
+  "warnings": [
+    "Memory tracking at after load - using engine-reported stats",
+    "Memory tracking at after generate - using engine-reported stats",
+    "stopped after G2 by DEEP2_LIFECYCLE_STOP_AFTER_G2"
+  ]
+}

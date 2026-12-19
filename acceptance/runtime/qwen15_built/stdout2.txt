@@ -1,0 +1,65 @@
+Starting test with model=F:\rawrxd\models\qwen2.5-coder_1.5b-base.gguf evidence=F:\rawrxd\acceptance\runtime\qwen15_built
+=== DEEP2_GGUF_LIFECYCLE_001 ===
+Model: F:\rawrxd\models\qwen2.5-coder_1.5b-base.gguf
+Evidence dir: F:\rawrxd\acceptance\runtime\qwen15_built
+
+[G1] Load model...
+G1: PASS - Model loaded: arch=qwen2 name=Qwen2.5 Coder 1.5B sha256=<deferred>
+    layers=28 embd=1536 heads=12 vocab=151936 ctx=32768
+
+[G2] Generate tokens...
+G2: binding CPU executor...
+G2: prefill 1/12 token=151643
+Found device 0: AMD Radeon AI PRO R9700 (Vendor: 0x1002, Score: 100)
+Found device 1: Microsoft Direct3D12 (AMD Radeon AI PRO R9700) (Vendor: 0x1002, Score: 100)
+Found device 2: AMD Radeon(TM) Graphics (Vendor: 0x1002, Score: 100)
+Found device 3: Microsoft Direct3D12 (AMD Radeon(TM) Graphics) (Vendor: 0x1002, Score: 100)
+Found device 4: AMD Radeon RX 7800 XT (Vendor: 0x1002, Score: 100)
+Found device 5: Microsoft Direct3D12 (AMD Radeon RX 7800 XT) (Vendor: 0x1002, Score: 100)
+Found device 6: Microsoft Direct3D12 (Microsoft Basic Render Driver) (Vendor: 0x1414, Score: 0)
+Selected device: AMD Radeon AI PRO R9700
+Initialized command buffer pool with 4 buffers
+Vulkan initialized successfully on device: AMD Radeon AI PRO R9700
+AMD Device: Yes
+Compute Queue Family: 0
+G2: prefill 2/12 token=785
+G2: prefill 3/12 token=3974
+G2: prefill 4/12 token=13876
+G2: prefill 5/12 token=38835
+G2: prefill 6/12 token=34208
+G2: prefill 7/12 token=916
+G2: prefill 8/12 token=279
+G2: prefill 9/12 token=15678
+G2: prefill 10/12 token=5562
+G2: prefill 11/12 token=13
+G2: prefill 12/12 token=220
+G2: decode 1/16
+G2: decode 2/16
+G2: decode 3/16
+G2: decode 4/16
+G2: decode 5/16
+G2: decode 6/16
+G2: decode 7/16
+G2: decode 8/16
+G2: decode 9/16
+G2: decode 10/16
+G2: decode 11/16
+G2: decode 12/16
+G2: decode 13/16
+G2: decode 14/16
+G2: decode 15/16
+G2: decode 16/16
+G2: PASS - Generated 16 tokens (TPS: 0.33)
+
+[G3] Cancel mid-generation...
+G3: binding CPU executor...
+G3: prefill 1/12 token=151643
+G3: prefill 2/12 token=785
+G3: prefill 3/12 token=3974
+G3: prefill 4/12 token=13876
+G3: prefill 5/12 token=38835
+G3: prefill 6/12 token=34208
+G3: prefill 7/12 token=916
+G3: prefill 8/12 token=279
+G3: prefill 9/12 token=15678
+G3: prefill 10/12 token=5562

@@ -1,0 +1,8 @@
+[INGEST_TRACE] begin
+[INGEST_TRACE] tensors-parsed
+[INGEST_TRACE] spec-filled
+[INGEST_TRACE] provenance-ready
+[INGEST_TRACE] tokenizer-ready
+[INGEST_TRACE] arch-detected
+[INGEST_TRACE] graph-built
+[INGEST_TRACE] complete
