@@ -219,6 +219,7 @@ Genesis_Query PROC FRAME
     ; ----------------------------------------------------------
     lea     rdi, [rsp + 20h]        ; rdi = token_buf
     xor     r10, r10                ; r10 = token count
+    mov     DWORD PTR [rsp + 2D4h], 0
 
 q_tok_loop:
     cmp     r10d, 4                 ; max 4 tokens
@@ -295,6 +296,7 @@ q_tok_end:
     jz      q_advance_tok           ; empty token, skip
 
     mov     BYTE PTR [rdi + rcx], 0 ; null terminate
+    mov     DWORD PTR [rsp + 2D4h], r10d ; preserve token count across calls
     mov     r14, rcx                 ; preserve token length across diagnostics
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szMkQueryToken
@@ -315,6 +317,7 @@ q_tok_end:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, qsz_newline
     call    PrintA
+    mov     r10d, DWORD PTR [rsp + 2D4h]
     mov     rax, r14
     cmp     eax, -1
     je      q_advance_tok
@@ -347,9 +350,12 @@ q_tok_done:
     ; CSR_EDGE is 24 bytes: dst@0, rel_type@4, flags@8, weight_q16@12, prov_id@16, seq_order@20
     ; ----------------------------------------------------------
 
-    ; Mark start concept (concept_ids[0]) as visited
+    ; Seed from the last resolved query concept.  Interrogative prefixes such
+    ; as "is" may resolve earlier than the requested subject.
     lea     r11, [rsp + 120h]
-    mov     eax, DWORD PTR [r11]
+    mov     edx, r10d
+    dec     edx
+    mov     eax, DWORD PTR [r11 + rdx*4]
     cmp     eax, 2048               ; bitmap covers 0..2047
     jae     q_bfs_done
     mov     ecx, eax
@@ -365,23 +371,23 @@ q_tok_done:
     lea     r13, [r11 + rcx]
     or      BYTE PTR [r13], r12b
 
-    ; Enqueue start concept (concept_ids[0]) at BFS queue [rsp+230h]
+    ; Enqueue the selected subject at BFS queue [rsp+230h]
     lea     r11, [rsp + 230h]
     mov     DWORD PTR [r11], eax
     mov     QWORD PTR [rsp + 2B0h], r11 ; queue base
-    lea     r11, [rsp + 180h]
+    lea     r11, [rsp + 270h]
     mov     DWORD PTR [r11], 0           ; start concept depth = 0
     mov     QWORD PTR [rsp + 2C0h], r11 ; depth queue base
     mov     DWORD PTR [rsp + 2B8h], 0   ; queue head (next to dequeue)
     mov     DWORD PTR [rsp + 2BCh], 1   ; queue tail
     xor     r14d, r14d              ; r14d = hops_done = 0
-    mov     DWORD PTR [rsp + 170h], 0
-    mov     DWORD PTR [rsp + 174h], 0
+    mov     DWORD PTR [rsp + 2F0h], 0
+    mov     DWORD PTR [rsp + 2F4h], 0
     mov     DWORD PTR [rsp + 2D0h], 0       ; queue_exhausted = false
 
 q_bfs_loop:
-    inc     DWORD PTR [rsp + 174h]
-    cmp     DWORD PTR [rsp + 174h], 128
+    inc     DWORD PTR [rsp + 2F4h]
+    cmp     DWORD PTR [rsp + 2F4h], 128
     jae     q_bfs_done
     mov     r10d, DWORD PTR [rsp + 2B8h]
     mov     r13d, DWORD PTR [rsp + 2BCh]
@@ -395,7 +401,7 @@ q_bfs_loop:
     mov     r14d, DWORD PTR [r11 + r10*4] ; depth of dequeued node
     inc     r10d
     mov     DWORD PTR [rsp + 2B8h], r10d
-    mov     DWORD PTR [rsp + 17Ch], eax
+    mov     DWORD PTR [rsp + 2CCh], eax
     cmp     r14d, 2                 ; max 2 hops: do not expand depth-2 nodes
     jae     q_bfs_loop
 
@@ -409,13 +415,13 @@ q_bfs_loop:
     ; Scan edges for this concept
     mov     r9d, eax                 ; r9d = current concept_id for comparison
 q_edge_loop:
-    inc     DWORD PTR [rsp + 170h]
-    cmp     DWORD PTR [rsp + 170h], 256
+    inc     DWORD PTR [rsp + 2F0h]
+    cmp     DWORD PTR [rsp + 2F0h], 256
     jae     q_bfs_done
     cmp     ecx, r8d
     jae     q_bfs_after_edges      ; finish this vertex and dequeue next
 
-    mov     DWORD PTR [rsp + 178h], ecx
+    mov     DWORD PTR [rsp + 2D4h], ecx
     mov     rax, rcx
     imul    rax, SIZEOF CSR_EDGE
     lea     r11, [rdi + rax]
@@ -456,12 +462,12 @@ q_enqueue_edge:
     mov     DWORD PTR [rsp + 2BCh], r10d
 
 q_edge_next:
-    mov     ecx, DWORD PTR [rsp + 178h]
+    mov     ecx, DWORD PTR [rsp + 2D4h]
     inc     ecx
     jmp     q_edge_loop
 
 q_bfs_after_edges:
-    cmp     DWORD PTR [rsp + 17Ch], 0
+    cmp     DWORD PTR [rsp + 2CCh], 0
     jne     q_bfs_loop
     mov     eax, DWORD PTR [rsp + 130h]
     mov     DWORD PTR [g_bfs_cap + 10h], eax
@@ -516,7 +522,7 @@ q_bfs_done:
     mov     r10d, 0                 ; concept_id = 0
 
 q_visit_loop:
-    mov     DWORD PTR [rsp + 294h], r10d ; preserve concept index outside queue pointer
+    mov     DWORD PTR [rsp + 2CCh], r10d ; preserve concept index during output
     cmp     r10d, 2048
     jae     q_output_done
 
@@ -565,7 +571,7 @@ q_visit_loop:
     call    WriteFile
 
 q_visit_next:
-    mov     r10d, DWORD PTR [rsp + 294h]
+    mov     r10d, DWORD PTR [rsp + 2CCh]
     inc     r10d
     jmp     q_visit_loop
 
