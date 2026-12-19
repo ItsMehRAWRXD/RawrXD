@@ -104,7 +104,7 @@ bool resolveModel(const std::string& input, std::string& enginePath,
                 const size_t begin = colon == std::string::npos ? std::string::npos
                                                                   : text.find('"', colon + 1);
                 const size_t end = begin == std::string::npos ? std::string::npos
-                                                               : text.find('"', begin + 1);
+                                                                 : text.find('"', begin + 1);
                 if (begin == std::string::npos || end == std::string::npos) {
                     error = "REAP_ROM_SOURCE_MISSING:" + input;
                     return false;
@@ -139,6 +139,75 @@ bool resolveModel(const std::string& input, std::string& enginePath,
 }
 
 } // namespace
+
+// ============================================================
+// Utf8TokenAccumulator implementation
+// ============================================================
+Utf8TokenAccumulator::Utf8TokenAccumulator(std::function<void(const std::string&)> callback)
+    : outputCallback_(std::move(callback)) {}
+
+void Utf8TokenAccumulator::AppendTokenBytes(const std::string_view tokenBytes) {
+    pendingUtf8_.append(tokenBytes.data(), tokenBytes.size());
+
+    size_t validLen = 0;
+    for (size_t i = 0; i < pendingUtf8_.size(); ) {
+        const uint8_t lead = static_cast<uint8_t>(pendingUtf8_[i]);
+        size_t expected = 0;
+        if (lead < 0x80) expected = 1;
+        else if ((lead & 0xE0) == 0xC0 && lead >= 0xC2) expected = 2; // reject overlong C0/C1
+        else if ((lead & 0xF0) == 0xE0) expected = 3;
+        else if ((lead & 0xF8) == 0xF0 && lead <= 0xF4) expected = 4; // reject > U+10FFFF
+        else {
+            // Invalid lead byte — flush valid prefix first, then emit U+FFFD
+            if (validLen > 0) {
+                outputCallback_(pendingUtf8_.substr(0, validLen));
+            }
+            outputCallback_("\xEF\xBF\xBD"); // U+FFFD
+            pendingUtf8_.erase(0, i + 1);
+            validLen = 0;
+            i = 0;
+            continue;
+        }
+
+        if (i + expected > pendingUtf8_.size()) break; // wait for next token
+
+        bool ok = true;
+        for (size_t j = 1; j < expected; ++j) {
+            if ((static_cast<uint8_t>(pendingUtf8_[i + j]) & 0xC0) != 0x80) {
+                ok = false;
+                break;
+            }
+        }
+        if (!ok) {
+            // Invalid continuation — flush valid prefix first, then emit U+FFFD
+            if (validLen > 0) {
+                outputCallback_(pendingUtf8_.substr(0, validLen));
+            }
+            outputCallback_("\xEF\xBF\xBD");
+            pendingUtf8_.erase(0, i + 1);
+            validLen = 0;
+            i = 0;
+            continue;
+        }
+
+        validLen = i + expected;
+        i += expected;
+    }
+
+    if (validLen > 0) {
+        outputCallback_(pendingUtf8_.substr(0, validLen));
+        pendingUtf8_.erase(0, validLen);
+    }
+}
+
+void Utf8TokenAccumulator::Flush() {
+    if (!pendingUtf8_.empty()) {
+        // Any bytes left at EOS are truncated multi-byte sequences; emit U+FFFD
+        // so response_utf8_valid remains strictly true.
+        outputCallback_("\xEF\xBF\xBD");
+        pendingUtf8_.clear();
+    }
+}
 
 static void RuntimeMark(const char* stage) {
     std::fprintf(stderr, "[REAP_RUNTIME_STAGE] %s\n", stage);
@@ -262,13 +331,21 @@ static RuntimeResult RunRuntimeImpl(const RuntimeRequest& request) {
         options.topK = request.topK;
         options.repeatPenalty = request.repeatPenalty;
         options.seed = request.seed;
+
+        // Use stateful UTF-8 accumulator for token stream emission
+        Utf8TokenAccumulator utf8Accumulator([&](const std::string& chunk) {
+            generated += chunk;
+        });
+
         if (directTokens) {
             std::vector<int> output(options.maxTokens);
             const size_t count = engine.generate(
                 request.tokenIds.data(), request.tokenIds.size(), output.data(),
                 output.size(), nullptr,
                 [&](int token) {
-                    generated += engine.detokenize(std::vector<int>{token});
+                    // Accumulate token bytes through UTF-8 validator
+                    std::string tokenStr = engine.detokenize(std::vector<int>{token});
+                    utf8Accumulator.AppendTokenBytes(tokenStr);
                     return true;
                 });
             generation.promptTokens = request.tokenIds.size();
@@ -278,10 +355,13 @@ static RuntimeResult RunRuntimeImpl(const RuntimeRequest& request) {
             generation = engine.generateStream(
                 request.prompt, options,
                 [&](int32_t, const std::string& token) {
-                    generated += token;
+                    utf8Accumulator.AppendTokenBytes(token);
                     return true;
                 });
         }
+        // Flush any remaining partial UTF-8 at end of generation
+        utf8Accumulator.Flush();
+
         // A requested generation is successful only when the runtime actually
         // produces the requested number of tokens.  Treating any positive
         // count as success masked truncated/EOS-terminated runs as PASS.
@@ -364,7 +444,8 @@ static RuntimeResult RunRuntimeImpl(const RuntimeRequest& request) {
             << ",\"cache_hits\":" << packageCacheHits
             << ",\"prefetch_requests\":" << packagePrefetched
             << ",\"decoded_bytes\":" << packageDecodedBytes
-            << ",\"cache_budget_bytes\":" << packageCacheBudget
+            << ",\"cache_budget_bytes\":"
+            << packageCacheBudget
             << "}"
             << ",\"writer_invoked\":" << (physical.writerInvoked ? "true" : "false")
             << ",\"source_immutable\":true}\n";
