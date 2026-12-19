@@ -237,6 +237,11 @@ Genesis_Save PROC FRAME
     ;   [rsp+0160h]         temp_wchar_count (QWORD)
     ;   [rsp+0168h..0567h]  temp path buffer (1024 bytes = 512 WCHARs)
 
+    ; Initialize cleanup state before any fallible call.
+    mov     QWORD PTR [rsp + 0140h], 0 ; hSaveFile
+    mov     QWORD PTR [rsp + 0148h], 0 ; pFileImage
+    mov     DWORD PTR [rsp + 0164h], 0 ; temp_owned
+
     test    rcx, rcx
     jz      save_bad
     test    rdx, rdx
@@ -244,10 +249,6 @@ Genesis_Save PROC FRAME
 
     mov     rbx, rcx                ; rbx = pCtx (nonvolatile)
     mov     [rsp + 0158h], rdx      ; save pPathW on stack
-    ; Initialize cleanup state before any fallible call.
-    mov     QWORD PTR [rsp + 0140h], 0 ; hSaveFile
-    mov     QWORD PTR [rsp + 0148h], 0 ; pFileImage
-    mov     DWORD PTR [rsp + 0164h], 0 ; temp_owned
 
     ; ------------------------------------------------------------------
     ; Step 1: Build six-section directory via Genesis_BuildRamfDirectory
@@ -291,6 +292,10 @@ calc_done:
     ; r13 = max end offset, align up to 64 bytes
     mov     rax, r13
     call    AlignUp64
+    ; WriteFile's byte-count parameter is DWORD-sized on Win32.  Reject an
+    ; unrepresentable image rather than truncating the requested write.
+    cmp     rax, 0FFFFFFFFh
+    ja      save_overflow
     mov     [rsp + 0150h], rax       ; total_file_size
     mov     r14, rax                ; r14 = total_file_size (nonvolatile)
 
@@ -379,7 +384,9 @@ write_loop:
     add     rdi, rax                        ; rdi back to descriptor
 
     ; Compute section CRC64 over the payload bytes
-    mov     rcx, r13                        ; input = source buffer
+    ; Hash the captured destination bytes, not mutable live arena memory.
+    mov     rcx, [rsp + 0148h]
+    add     rcx, QWORD PTR [rdi + 08h]
     mov     rdx, QWORD PTR [rdi + 10h]      ; byte_length
     call    GenesisCrc64_Compute            ; RAX = CRC64/XZ
     mov     QWORD PTR [rdi + 20h], rax      ; store sec_crc64 in descriptor
@@ -478,15 +485,16 @@ suffix_done:
     ; ------------------------------------------------------------------
     mov     rcx, [rsp + 0140h]       ; hFile
     mov     rdx, [rsp + 0148h]       ; lpBuffer = pFileImage
-    mov     r8, [rsp + 0150h]        ; nNumberOfBytesToWrite (64-bit)
+    mov     r8d, DWORD PTR [rsp + 0150h] ; WriteFile DWORD byte count
     lea     r9, [rsp + 0028h]        ; lpNumberOfBytesWritten
+    mov     DWORD PTR [rsp + 0028h], 0
     mov     QWORD PTR [rsp + 0020h], 0   ; lpOverlapped = NULL
     call    WriteFile
     test    eax, eax
     jz      save_close_io
     ; A successful WriteFile with a short count is not a committed image.
-    mov     rax, QWORD PTR [rsp + 0028h]
-    cmp     rax, QWORD PTR [rsp + 0150h]
+    mov     eax, DWORD PTR [rsp + 0028h]
+    cmp     eax, DWORD PTR [rsp + 0150h]
     jne     save_close_io
 
     ; ------------------------------------------------------------------
