@@ -468,12 +468,18 @@ Genesis_CreativeParseObjects PROC FRAME
     .PUSHREG rbx
     push    rsi
     .PUSHREG rsi
+    sub     rsp, 20h
+    .ALLOCSTACK 20h
     .ENDPROLOG
 
     mov     rbx, rcx
     mov     rsi, [rbx + CR_off_pPromptA]
     test    rsi, rsi
     jz      po_bad
+
+    mov     rcx, [rbx + CR_off_hStdOut]
+    lea     rdx, [szDbgPoEntered]
+    call    PrintA
 
     mov     rcx, rsi
     lea     rdx, [szKwFlamingo]
@@ -653,6 +659,7 @@ po_ok:
 po_bad:
     mov     eax, CR_ERR_ARGS
 po_ret:
+    add     rsp, 20h
     pop     rsi
     pop     rbx
     ret
@@ -1035,6 +1042,7 @@ szDbgDrawNormalize DB "DRAW_NORMALIZE", 13, 10, 0
 szDbgDrawNormalizeDone DB "DRAW_NORMALIZE_DONE", 13, 10, 0
 szDbgNpEntered DB "NP_ENTERED", 13, 10, 0
 szDbgNpAllocOk DB "NP_ALLOC_OK", 13, 10, 0
+szDbgPoEntered DB "PO_ENTERED", 13, 10, 0
 
 ; ------------------------------------------------------------------------------
 ; Fixed-memory entry/exit diagnostics for Genesis_CreativeDraw

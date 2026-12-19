@@ -662,7 +662,18 @@ mainCRTStartup PROC FRAME
     lea     rdx, szDbgNewline
     call    PrintA
     test    r12d, r12d
-    jnz     @@fail_step
+    jz      @@v4_load_success
+    mov     rcx, r13
+    lea     rdx, szDbgPostConcepts
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.concept_count
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    jmp     @@fail_step
+
+@@v4_load_success:
     mov     rcx, r13
     lea     rdx, szDbgPostConcepts
     call    PrintA
@@ -872,23 +883,11 @@ mainCRTStartup PROC FRAME
     mov     rcx, r13
     lea     rdx, szDbgV4SaveStatus
     call    PrintA
-    mov     ecx, r12d
-    call    PrintU32
-    mov     rcx, r13
-    lea     rdx, szDbgNewline
-    call    PrintA
     test    r12d, r12d
     jnz     @@fail_step
 
 @@step_certify:
     ; Step 8: --certify (run certification gates)
-    ; Step 8: --certify (run certification gates)
-    ; --- DIAG: print mode_flags ---
-    mov     ecx, [rbx].GENESIS_CTX.mode_flags
-    call    PrintU32
-    mov     rcx, r13
-    lea     rdx, szDbgNewline
-    call    PrintA
     test    [rbx].GENESIS_CTX.mode_flags, MODE_CERTIFY
     jz      @@cleanup_ok
 
