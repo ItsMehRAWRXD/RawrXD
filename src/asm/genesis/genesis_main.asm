@@ -49,6 +49,12 @@ szMkCompactEnd       DB "COMPACT_END", 13, 10, 0
 szMkSaveBegin         DB "SAVE_BEGIN", 13, 10, 0
 szMkSaveEnd           DB "SAVE_END", 13, 10, 0
 szDbgSaveStatus       DB "SAVE_STATUS=", 0
+szMkLoadV4Begin       DB "LOAD_V4_BEGIN", 13, 10, 0
+szMkLoadV4End         DB "LOAD_V4_END", 13, 10, 0
+szMkSaveV4Begin       DB "SAVE_V4_BEGIN", 13, 10, 0
+szMkSaveV4End         DB "SAVE_V4_END", 13, 10, 0
+szDbgV4LoadStatus     DB "V4_LOAD_STATUS=", 0
+szDbgV4SaveStatus     DB "V4_SAVE_STATUS=", 0
 szMkLoadBegin         DB "LOAD_BEGIN", 13, 10, 0
 szMkLoadEnd           DB "LOAD_END", 13, 10, 0
 szDbgLoadStatus       DB "LOAD_STATUS=", 0
@@ -90,6 +96,8 @@ wOptLoad            DW '-', '-', 'l', 'o', 'a', 'd', 0
 wOptAsk             DW '-', '-', 'a', 's', 'k', 0
 wOptCreative        DW '-', '-', 'c', 'r', 'e', 'a', 't', 'i', 'v', 'e', 0
 wOptOutput          DW '-', '-', 'o', 'u', 't', 'p', 'u', 't', 0
+wOptSaveV4          DW '-', '-', 's', 'a', 'v', 'e', '-', 'v', '4', 0
+wOptLoadV4          DW '-', '-', 'l', 'o', 'a', 'd', '-', 'v', '4', 0
 wOptVerify          DW '-', '-', 'v', 'e', 'r', 'i', 'f', 'y', 0
 wOptInspect         DW '-', '-', 'i', 'n', 's', 'p', 'e', 'c', 't', 0
 wOptCertify         DW '-', '-', 'c', 'e', 'r', 't', 'i', 'f', 'y', 0
@@ -286,13 +294,43 @@ ParseCliArgs PROC FRAME
     lea     rdx, wOptCreative
     call    StrCmpW
     test    eax, eax
-    jnz     @@chk_output
+    jnz     @@chk_save_v4
     inc     r12d
     cmp     r12d, esi
     jge     @@bad_args
     mov     rax, QWORD PTR [rdi + r12 * 8]
     mov     [rbx].GENESIS_CTX.pAskQueryW, rax
     or      [rbx].GENESIS_CTX.mode_flags, MODE_CREATIVE
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_save_v4:
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptSaveV4
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@chk_load_v4
+    inc     r12d
+    cmp     r12d, esi
+    jge     @@bad_args
+    mov     rax, QWORD PTR [rdi + r12 * 8]
+    mov     [rbx].GENESIS_CTX.pSavePathW, rax
+    or      [rbx].GENESIS_CTX.mode_flags, MODE_SAVE_V4
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_load_v4:
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptLoadV4
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@chk_output
+    inc     r12d
+    cmp     r12d, esi
+    jge     @@bad_args
+    mov     rax, QWORD PTR [rdi + r12 * 8]
+    mov     [rbx].GENESIS_CTX.pLoadPathW, rax
+    or      [rbx].GENESIS_CTX.mode_flags, MODE_LOAD_V4
     inc     r12d
     jmp     @@arg_loop
 
@@ -572,6 +610,31 @@ mainCRTStartup PROC FRAME
     mov     rcx, r13
     lea     rdx, szDbgNewline
     call    PrintA
+
+    ; Step 1b: --load-v4 <state.ramf> (hydrate from RAMF v4)
+@@step_load_v4:
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_LOAD_V4
+    jz      @@step_learn
+    mov     rcx, r13
+    lea     rdx, szMkLoadV4Begin
+    call    PrintA
+    mov     rcx, rbx
+    mov     rdx, [rbx].GENESIS_CTX.pLoadPathW
+    call    Genesis_RamfV4Load
+    mov     r12d, eax
+    mov     rcx, r13
+    lea     rdx, szMkLoadV4End
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgV4LoadStatus
+    call    PrintA
+    mov     eax, r12d
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    test    eax, eax
+    jnz     @@fail_step
 
 @@step_learn:
     ; Step 2: --learn <corpus.txt> (text ingestion)

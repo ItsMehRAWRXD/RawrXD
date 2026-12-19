@@ -80,6 +80,8 @@ MODE_CERTIFY                    EQU 00000040h
 MODE_LEARN_SOURCE               EQU 00000080h
 MODE_HELP                       EQU 00000100h
 MODE_CREATIVE                   EQU 00000200h
+MODE_SAVE_V4                    EQU 00000400h
+MODE_LOAD_V4                    EQU 00000800h
 
 GEN_OK                          EQU 0
 GEN_ERR_ARGS                    EQU 1
@@ -570,6 +572,8 @@ EXTERNDEF Genesis_CreativeSectionSerialize:PROC
 EXTERNDEF Genesis_CreativeSectionDeserialize:PROC
 EXTERNDEF Genesis_RamfVersionContract:PROC
 EXTERNDEF Genesis_RamfExpectedSections:PROC
+EXTERNDEF Genesis_RamfV4Save:PROC
+EXTERNDEF Genesis_RamfV4Load:PROC
 EXTERNDEF Genesis_CreativeGenerate:PROC     ; RCX = pCtx, RDX = prompt, R8 = output -> EAX = status
 EXTERNDEF Genesis_AdvanceGeneration:PROC    ; RCX = pCtx -> EAX = 1 / 0
 ENDIF ; GENESIS_G19_INC
