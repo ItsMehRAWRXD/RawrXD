@@ -13,6 +13,7 @@ param(
 )
 
 $ErrorActionPreference = "Continue"
+$RepoRoot = "F:\rawrxd"
 $ml64 = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\ml64.exe"
 $link = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\link.exe"
 
@@ -75,7 +76,7 @@ if (!$LinkOnly) {
 
         $errLog = Join-Path $ObjDir "$([System.IO.Path]::GetFileNameWithoutExtension($mod)).err"
         $define = "/DGENESIS_RELEASE_NO_PROBES=$ReleaseNoProbes"
-        $proc = Start-Process -FilePath $ml64 -ArgumentList "/c /nologo /W3 /WX $define /Fo`"$objPath`" `"$srcPath`"" `
+        $proc = Start-Process -FilePath $ml64 -ArgumentList "/c /nologo /W3 /WX -I`"$RepoRoot`" $define /Fo`"$objPath`" `"$srcPath`"" `
             -Wait -PassThru -NoNewWindow -RedirectStandardError $errLog -RedirectStandardOutput "$ObjDir\$([System.IO.Path]::GetFileNameWithoutExtension($mod)).log"
 
         if ($proc.ExitCode -eq 0) {
