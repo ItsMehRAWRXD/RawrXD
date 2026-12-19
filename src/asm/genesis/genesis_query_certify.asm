@@ -173,20 +173,20 @@ Genesis_Query PROC FRAME
     .PUSHREG r13
     push    r14
     .PUSHREG r14
-    sub     rsp, 01B0h
-    .ALLOCSTACK 01B0h
+    sub     rsp, 02A0h
+    .ALLOCSTACK 02A0h
     .ENDPROLOG
 
     ; Stack layout (rsp-relative):
     ;   [rsp+00h..1Fh]  shadow space (32 bytes)
     ;   [rsp+20h..11Fh] token_buf (256 bytes ASCII)
     ;   [rsp+120h..12Fh] concept_ids (4 DWORDs)
-    ;   [rsp+130h..13Fh] visited bitmap (16 bytes = 128 bits)
-    ;   [rsp+140h..17Fh] BFS queue (16 DWORDs = 64 bytes)
+    ;   [rsp+130h..22Fh] visited bitmap (256 bytes = 2048 bits)
+    ;   [rsp+230h..26Fh] BFS queue (16 DWORDs = 64 bytes)
     ;   [rsp+180h..1AFh] spare (48 bytes)
     ;   [rsp+190h..1A7h] output scratch (24 bytes)
-    ;   [rsp+180h] queue base, [rsp+188h] DWORD queue head, [rsp+18Ch] DWORD queue tail
-    ;   [rsp+1A0h] visited-byte scratch, [rsp+1A4h] output concept scratch
+    ;   [rsp+270h] queue base, [rsp+278h] DWORD queue head, [rsp+27Ch] DWORD queue tail
+    ;   [rsp+290h] visited-byte scratch, [rsp+294h] output concept scratch
 
     mov     rbx, rcx                ; rbx = pCtx (nonvolatile)
     mov     rsi, rdx                ; rsi = pQueryW (nonvolatile)
@@ -198,7 +198,7 @@ Genesis_Query PROC FRAME
 
     ; Sentinel-initialize the static BFS capture once per query.
     lea     rdi, g_bfs_cap
-    mov     ecx, 8
+    mov     ecx, 32
     mov     eax, 0FFFFFFFFh
     rep     stosd
 
@@ -343,27 +343,27 @@ q_tok_done:
     ; Mark start concept (concept_ids[0]) as visited
     lea     r11, [rsp + 120h]
     mov     eax, DWORD PTR [r11]
-    cmp     eax, 128                ; bitmap covers 0..127
+    cmp     eax, 2048               ; bitmap covers 0..2047
     jae     q_bfs_done
     mov     ecx, eax
     shr     ecx, 3
-    mov     DWORD PTR [rsp + 1A0h], ecx ; preserve visited-byte index
+    mov     DWORD PTR [rsp + 290h], ecx ; preserve visited-byte index
     mov     edx, eax
     and     edx, 7
     mov     r12b, 1                 ; r12b = mask value (1)
     mov     cl, dl                  ; cl = bit position
     shl     r12b, cl                ; r12b = 1 << bit_position
     lea     r11, [rsp + 130h]
-    mov     ecx, DWORD PTR [rsp + 1A0h]
+    mov     ecx, DWORD PTR [rsp + 290h]
     lea     r13, [r11 + rcx]
     or      BYTE PTR [r13], r12b
 
-    ; Enqueue start concept (concept_ids[0]) at BFS queue [rsp+140h]
-    lea     r11, [rsp + 140h]
+    ; Enqueue start concept (concept_ids[0]) at BFS queue [rsp+230h]
+    lea     r11, [rsp + 230h]
     mov     DWORD PTR [r11], eax
-    mov     QWORD PTR [rsp + 180h], r11 ; queue base
-    mov     DWORD PTR [rsp + 188h], 0   ; queue head (next to dequeue)
-    mov     DWORD PTR [rsp + 18Ch], 1   ; queue tail
+    mov     QWORD PTR [rsp + 270h], r11 ; queue base
+    mov     DWORD PTR [rsp + 278h], 0   ; queue head (next to dequeue)
+    mov     DWORD PTR [rsp + 27Ch], 1   ; queue tail
     xor     r14d, r14d              ; r14d = hops_done = 0
     mov     DWORD PTR [rsp + 170h], 0
     mov     DWORD PTR [rsp + 174h], 0
@@ -374,16 +374,16 @@ q_bfs_loop:
     jae     q_bfs_done
     cmp     r14d, 2                 ; max 2 hops
     jae     q_bfs_done
-    mov     r10d, DWORD PTR [rsp + 188h]
-    mov     r13d, DWORD PTR [rsp + 18Ch]
+    mov     r10d, DWORD PTR [rsp + 278h]
+    mov     r13d, DWORD PTR [rsp + 27Ch]
     cmp     r10d, r13d              ; queue empty?
     jae     q_bfs_done
 
     ; Dequeue concept_id: queue[head]
-    mov     r11, QWORD PTR [rsp + 180h]
+    mov     r11, QWORD PTR [rsp + 270h]
     mov     eax, DWORD PTR [r11 + r10*4]
     inc     r10d
-    mov     DWORD PTR [rsp + 188h], r10d
+    mov     DWORD PTR [rsp + 278h], r10d
     mov     DWORD PTR [rsp + 17Ch], eax
 
     ; Compute CSR range for this concept
@@ -428,13 +428,13 @@ q_edge_loop:
     or      BYTE PTR [r13], r12b
 
     ; Enqueue destination concept
-    mov     r10d, DWORD PTR [rsp + 18Ch]
+    mov     r10d, DWORD PTR [rsp + 27Ch]
     cmp     r10d, 16                ; queue full?
     jae     q_edge_next
-    mov     r11, QWORD PTR [rsp + 180h]
+    mov     r11, QWORD PTR [rsp + 270h]
     mov     DWORD PTR [r11 + r10*4], r9d
     inc     r10d
-    mov     DWORD PTR [rsp + 18Ch], r10d
+    mov     DWORD PTR [rsp + 27Ch], r10d
 
 q_edge_next:
     mov     ecx, DWORD PTR [rsp + 178h]
@@ -446,9 +446,9 @@ q_bfs_after_edges:
     jne     q_bfs_loop
     mov     eax, DWORD PTR [rsp + 130h]
     mov     DWORD PTR [g_bfs_cap + 10h], eax
-    mov     eax, DWORD PTR [rsp + 188h]
+    mov     eax, DWORD PTR [rsp + 278h]
     mov     DWORD PTR [g_bfs_cap + 14h], eax
-    mov     eax, DWORD PTR [rsp + 18Ch]
+    mov     eax, DWORD PTR [rsp + 27Ch]
     mov     DWORD PTR [g_bfs_cap + 18h], eax
     jmp     q_bfs_loop
 
@@ -467,7 +467,7 @@ q_bfs_done:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szDbgBfsHead
     call    PrintA
-    mov     ecx, DWORD PTR [rsp + 188h]
+    mov     ecx, DWORD PTR [rsp + 278h]
     call    PrintU32
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, qsz_newline
@@ -475,7 +475,7 @@ q_bfs_done:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szDbgBfsTail
     call    PrintA
-    mov     ecx, DWORD PTR [rsp + 18Ch]
+    mov     ecx, DWORD PTR [rsp + 27Ch]
     call    PrintU32
 
     ; The token buffer occupied [rsp+20h] during lookup. It is no
@@ -495,26 +495,28 @@ q_bfs_done:
     mov     r10d, 0                 ; concept_id = 0
 
 q_visit_loop:
-    mov     DWORD PTR [rsp + 1A4h], r10d ; preserve concept index outside queue pointer
-    cmp     r10d, 128
+    mov     DWORD PTR [rsp + 294h], r10d ; preserve concept index outside queue pointer
+    cmp     r10d, 2048
     jae     q_output_done
 
     ; Check if visited
     mov     eax, r10d
     shr     rax, 3
-    mov     DWORD PTR [rsp + 1A0h], eax ; preserve visited-byte index
+    mov     DWORD PTR [rsp + 290h], eax ; preserve visited-byte index
     mov     edx, r10d
     and     edx, 7
     mov     r12d, 1                 ; mask value
     mov     cl, dl                  ; cl = bit position
     shl     r12d, cl                ; r12d = 1 << bit_position
     lea     r11, [rsp + 130h]
-    mov     ecx, DWORD PTR [rsp + 1A0h]
+    mov     ecx, DWORD PTR [rsp + 290h]
     lea     r13, [r11 + rcx]
     test    BYTE PTR [r13], r12b
     jz      q_visit_next
 
     ; Look up concept record: pConcepts[concept_id] -> CONCEPT_REC
+    cmp     r10d, DWORD PTR [rbx].GENESIS_CTX.concept_count
+    jae     q_visit_next
     mov     rdx, [rbx].GENESIS_CTX.pConcepts
     mov     r11d, r10d
     shl     r11, 5                           ; r11 = concept_id * SIZEOF CONCEPT_REC (32 bytes)
@@ -542,7 +544,7 @@ q_visit_loop:
     call    WriteFile
 
 q_visit_next:
-    mov     r10d, DWORD PTR [rsp + 1A4h]
+    mov     r10d, DWORD PTR [rsp + 294h]
     inc     r10d
     jmp     q_visit_loop
 
@@ -562,7 +564,7 @@ q_err_args:
     mov     eax, GEN_ERR_ARGS
 
 q_done:
-    add     rsp, 01B0h
+    add     rsp, 02A0h
     pop     r14
     pop     r13
     pop     r12
