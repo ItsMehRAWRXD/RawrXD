@@ -550,7 +550,7 @@ mainCRTStartup PROC FRAME
     ; Step 1: --load <state.ramf> (hydrate from existing RAMF)
 @@step_load:
     test    [rbx].GENESIS_CTX.mode_flags, MODE_LOAD
-    jz      @@step_learn
+    jz      @@step_load_v4
     mov     rcx, r13
     lea     rdx, szMkLoadBegin
     call    PrintA
@@ -628,11 +628,12 @@ mainCRTStartup PROC FRAME
     mov     rcx, r13
     lea     rdx, szDbgV4LoadStatus
     call    PrintA
-    mov     eax, r12d
+    mov     ecx, r12d
     call    PrintU32
     mov     rcx, r13
     lea     rdx, szDbgNewline
     call    PrintA
+    mov     eax, r12d
     test    eax, eax
     jnz     @@fail_step
 
@@ -659,7 +660,7 @@ mainCRTStartup PROC FRAME
 @@step_save:
     ; Step 4: Compact CSR + --save <state.ramf>
     test    [rbx].GENESIS_CTX.mode_flags, MODE_SAVE
-    jz      @@step_verify
+    jz      @@step_save_v4
     mov     rcx, r13
     lea     rdx, szMkCompactBegin
     call    PrintA
@@ -694,6 +695,19 @@ mainCRTStartup PROC FRAME
     test    eax, eax
     jnz     @@fail_step
 
+@@step_save_v4:
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_SAVE_V4
+    jz      @@step_verify
+    mov     rcx, rbx
+    call    Genesis_CompactCsr
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, rbx
+    mov     rdx, [rbx].GENESIS_CTX.pSavePathW
+    call    Genesis_RamfV4Save
+    test    eax, eax
+    jnz     @@fail_step
+
 @@step_verify:
     ; Step 5: --verify (validate in-memory state)
     test    [rbx].GENESIS_CTX.mode_flags, MODE_VERIFY
@@ -703,9 +717,11 @@ mainCRTStartup PROC FRAME
     call    PrintA
     mov     rcx, rbx
     call    Genesis_Verify
+    mov     r12d, eax
     mov     rcx, r13
     lea     rdx, szMkVerifyE
     call    PrintA
+    mov     eax, r12d
     test    eax, eax
     jnz     @@fail_step
 
@@ -718,9 +734,11 @@ mainCRTStartup PROC FRAME
     call    PrintA
     mov     rcx, rbx
     call    Genesis_Inspect
+    mov     r12d, eax
     mov     rcx, r13
     lea     rdx, szMkInspectE
     call    PrintA
+    mov     eax, r12d
     test    eax, eax
     jnz     @@fail_step
 
@@ -759,9 +777,11 @@ mainCRTStartup PROC FRAME
     mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
     mov     r8,  [rbx].GENESIS_CTX.pSavePathW
     call    Genesis_CreativeGenerate
+    mov     r12d, eax
     mov     rcx, r13
     lea     rdx, szMkCreativeEnd
     call    PrintA
+    mov     eax, r12d
     test    eax, eax
     jnz     @@fail_step
 
@@ -782,9 +802,11 @@ mainCRTStartup PROC FRAME
     call    PrintA
     mov     rcx, rbx
     call    Genesis_Certify
+    mov     r12d, eax
     mov     rcx, r13
     lea     rdx, szMkCertifyE
     call    PrintA
+    mov     eax, r12d
     test    eax, eax
     jnz     @@fail_step
 
