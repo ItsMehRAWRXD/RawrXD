@@ -895,7 +895,41 @@ dir_overlap_done:
     call    PrintA
 
     ; ------------------------------------------------------------------
-    ; Step 8: For each section, copy payload into arena, verify CRC64
+    ; Step 8a: Read-only CRC preflight.  Do not touch live arenas until the
+    ; complete source image has passed every section and file checksum.
+    ; ------------------------------------------------------------------
+    xor     r12d, r12d
+    lea     rdi, [rsp + 0020h]
+load_preflight_loop:
+    cmp     r12d, RAMF_SECTION_COUNT
+    jae     load_preflight_file_crc
+    mov     rax, QWORD PTR [rdi + 08h]
+    mov     rdx, QWORD PTR [rdi + 10h]
+    mov     rsi, [rsp + 0148h]
+    add     rsi, rax
+    mov     rcx, rsi
+    call    GenesisCrc64_Compute
+    cmp     rax, QWORD PTR [rdi + 20h]
+    jne     load_checksum
+    add     rdi, RAMF_SECTION_DESC_SIZE
+    inc     r12d
+    jmp     load_preflight_loop
+
+load_preflight_file_crc:
+    mov     rdi, [rsp + 0148h]
+    mov     r14, QWORD PTR [rdi + 28h]
+    mov     QWORD PTR [rdi + 28h], 0
+    mov     rcx, [rsp + 0148h]
+    mov     rdx, QWORD PTR [rsp + 0150h]
+    call    GenesisCrc64_Compute
+    mov     rdi, [rsp + 0148h]
+    mov     QWORD PTR [rdi + 28h], r14
+    cmp     rax, r14
+    jne     load_checksum
+
+    ; ------------------------------------------------------------------
+    ; Step 8b: Copy payload into arenas.  CRCs were already checked against
+    ; the immutable file image, so this phase has no validation failure path.
     ; ------------------------------------------------------------------
     xor     r12, r12                ; section index
     lea     rdi, [rsp + 0020h]      ; directory buffer
