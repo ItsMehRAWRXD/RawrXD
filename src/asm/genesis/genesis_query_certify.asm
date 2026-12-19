@@ -350,12 +350,30 @@ q_tok_done:
     ; CSR_EDGE is 24 bytes: dst@0, rel_type@4, flags@8, weight_q16@12, prov_id@16, seq_order@20
     ; ----------------------------------------------------------
 
-    ; Seed from the last resolved query concept.  Interrogative prefixes such
-    ; as "is" may resolve earlier than the requested subject.
-    lea     r11, [rsp + 120h]
-    mov     edx, r10d
-    dec     edx
-    mov     eax, DWORD PTR [r11 + rdx*4]
+    ; Seed from the first non-grammatical resolved query concept.
+    ; Interrogative prefixes such as "is" may resolve earlier than the subject.
+    ; Skip unknown (-1) and grammatical words: 10="is", 11="an", 18="a".
+    mov     DWORD PTR [rsp + 2D0h], 0       ; queue_exhausted = false
+    lea     r11, [rsp + 120h]       ; concept_ids array
+    xor     r14d, r14d              ; r14d = token index, start from first
+q_find_subject:
+    cmp     r14d, r10d              ; r10d = token_count
+    jae     q_bfs_done              ; no valid subject found -> abstain
+    mov     eax, DWORD PTR [r11 + r14*4]  ; concept_id at index r14
+    cmp     eax, -1                 ; unknown concept?
+    je      q_next_subject
+    cmp     eax, 10                 ; grammatical word "is"?
+    je      q_next_subject
+    cmp     eax, 11                 ; grammatical word "an"?
+    je      q_next_subject
+    cmp     eax, 18                 ; grammatical word "a"?
+    je      q_next_subject
+    ; Found subject -> eax = subject concept_id
+    jmp     q_subject_found
+q_next_subject:
+    inc     r14d
+    jmp     q_find_subject
+q_subject_found:
     cmp     eax, 2048               ; bitmap covers 0..2047
     jae     q_bfs_done
     mov     ecx, eax
@@ -383,7 +401,6 @@ q_tok_done:
     xor     r14d, r14d              ; r14d = hops_done = 0
     mov     DWORD PTR [rsp + 2F0h], 0
     mov     DWORD PTR [rsp + 2F4h], 0
-    mov     DWORD PTR [rsp + 2D0h], 0       ; queue_exhausted = false
 
 q_bfs_loop:
     inc     DWORD PTR [rsp + 2F4h]
@@ -429,11 +446,13 @@ q_edge_loop:
     ; relations.  Do not let them create shortcut paths during BFS.
     cmp     WORD PTR [r11 + CSR_EDGE.rel_type], REL_TRANSITION
     je      q_edge_next
-    ; Only the explicitly transitive IS-A relation may expand a semantic
-    ; path.  Other relation types remain retrievable as direct facts but must
-    ; not produce unsupported multi-hop deductions.
+    ; Direct facts from the selected subject are retrievable for every typed
+    ; semantic relation.  Only IS-A may expand after the first hop.
+    cmp     r14d, 0
+    je      q_edge_relation_allowed
     cmp     WORD PTR [r11 + CSR_EDGE.rel_type], REL_IS_A
     jne     q_edge_next
+q_edge_relation_allowed:
     mov     r9d, DWORD PTR [r11 + CSR_EDGE.dst_concept_id]
     cmp     r9d, [rbx].GENESIS_CTX.concept_count
     jae     q_err_args             ; dst out of bounds
