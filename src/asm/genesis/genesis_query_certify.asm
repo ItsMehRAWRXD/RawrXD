@@ -373,6 +373,7 @@ q_tok_done:
     xor     r14d, r14d              ; r14d = hops_done = 0
     mov     DWORD PTR [rsp + 170h], 0
     mov     DWORD PTR [rsp + 174h], 0
+    mov     DWORD PTR [rsp + 16Ch], 0       ; queue_exhausted = false
 
 q_bfs_loop:
     inc     DWORD PTR [rsp + 174h]
@@ -436,7 +437,10 @@ q_edge_loop:
     ; Enqueue destination concept
     mov     r10d, DWORD PTR [rsp + 27Ch]
     cmp     r10d, 16                ; queue full?
-    jae     q_edge_next
+    jb      q_enqueue_edge
+    mov     DWORD PTR [rsp + 16Ch], 1       ; never return partial success
+    jmp     q_edge_next
+q_enqueue_edge:
     mov     r11, QWORD PTR [rsp + 270h]
     mov     DWORD PTR [r11 + r10*4], r9d
     inc     r10d
@@ -459,6 +463,8 @@ q_bfs_after_edges:
     jmp     q_bfs_loop
 
 q_bfs_done:
+    cmp     DWORD PTR [rsp + 16Ch], 0
+    jne     q_err_capacity
     ; ----------------------------------------------------------
     ; Phase 4: Output reached concept names to stdout
     ; ----------------------------------------------------------
