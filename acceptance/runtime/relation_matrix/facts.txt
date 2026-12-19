@@ -1,0 +1,2 @@
+engine causes heat.
+engine has-part rotor.
