@@ -23,6 +23,7 @@ if (!(Test-Path $OutDir)) { New-Item -ItemType Directory -Path $OutDir -Force | 
 if (!(Test-Path $ObjDir)) { New-Item -ItemType Directory -Path $ObjDir -Force | Out-Null }
 
 $root = "F:\rawrxd\src\asm\genesis"
+$rootCreative = "F:\rawrxd"
 
 # Canonical Genesis source manifest (exact, no wildcard discovery).
 # Keep the generation producer in the graph; it supplies
@@ -41,6 +42,20 @@ $genesisModules = @(
     ,"genesis_creative.asm"
     ,"genesis_creative_property.asm"
     ,"genesis_ramf_v4.asm"
+)
+
+# Root-level creative engine modules required by genesis_creative.asm
+# (SceneAddObject, GeometryBuild*, SpatialSolve, SvgSerialize, HtmlAssemble,
+#  AnimationEmit, VerifyAnatomy, CreativeMemStoreObject).
+$creativeModules = @(
+    "genesis_scene.asm",
+    "genesis_geometry.asm",
+    "genesis_spatial.asm",
+    "genesis_svg.asm",
+    "genesis_html.asm",
+    "genesis_animation.asm",
+    "genesis_visual_verify.asm",
+    "genesis_creative_memory.asm"
 )
 
 Write-Host "============================================" -Fore Cyan

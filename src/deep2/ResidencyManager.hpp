@@ -15,11 +15,8 @@
 #include <mutex>
 #include <functional>
 #include <future>
-#include <fstream>
-#include <exception>
 #include <chrono>
 #include <algorithm>
-#include <optional>
 #include <atomic>
 #include <deque>
 
@@ -27,11 +24,6 @@ namespace Deep2 {
 
 // Forward declarations
 class ResidencyManager;
-class DeferredResidencyCallbacks;
-struct ResidencyLifetime {
-    std::recursive_mutex mutex;
-    std::atomic<bool> alive{true};
-};
 
 // ============================================================================
 // ResidencyLease — RAII wrapper for tensor residency
@@ -39,8 +31,8 @@ struct ResidencyLifetime {
 class ResidencyLease {
 public:
     ResidencyLease() = default;
-    ResidencyLease(ResidencyManager* mgr, std::string name,
-                   void* data, size_t bytes, uint64_t generation) noexcept;
+    ResidencyLease(ResidencyManager* mgr, const std::string& name,
+                   void* data, size_t bytes, uint64_t generation);
     ~ResidencyLease();
 
     // Move-only
@@ -49,8 +41,8 @@ public:
     ResidencyLease(const ResidencyLease&) = delete;
     ResidencyLease& operator=(const ResidencyLease&) = delete;
 
-    bool valid() const { return mgr_ && data_ && lifetime_ && lifetime_->alive.load(); }
-    void* data() const { return valid() ? data_ : nullptr; }
+    bool valid() const { return mgr_ != nullptr && data_ != nullptr; }
+    void* data() const { return data_; }
     size_t bytes() const { return bytes_; }
     uint64_t generation() const { return generation_; }
     const std::string& name() const { return name_; }
@@ -59,7 +51,6 @@ public:
 
 private:
     ResidencyManager* mgr_ = nullptr;
-    std::shared_ptr<ResidencyLifetime> lifetime_;
     std::string name_;
     void* data_ = nullptr;
     size_t bytes_ = 0;
@@ -156,18 +147,6 @@ public:
                         size_t tensorBytes,
                         const void* sourceData,
                         uint32_t shardId = 0);
-    // Retain a caller-owned immutable byte range across asynchronous remaps.
-    bool RegisterOwnedTensor(const std::string& name, size_t fileOffset,
-                             size_t tensorBytes, std::shared_ptr<const void> source,
-                             uint32_t shardId = 0);
-
-    // Register a file-backed tensor. The open read-only stream is retained
-    // until shutdown; the caller must not modify its backing file.
-    bool RegisterFileTensor(const std::string& name, const std::string& path,
-                            size_t fileOffset, size_t tensorBytes, uint32_t shardId = 0);
-
-    // Remove an unpinned descriptor and its resident allocation, if any.
-    bool UnregisterTensor(const std::string& name);
 
     // ── Acquisition ──────────────────────────────────────────────────
     // Acquire a lease on a tensor. May trigger eviction/remap.
@@ -180,22 +159,15 @@ public:
     // Acquire a lease as RAII wrapper (preferred API).
     ResidencyLease AcquireLease(const std::string& name);
 
-    // Async acquisition for prefetch / overlap. The caller must consume or
-    // discard the result and release any lease before destroying the manager.
+    // Async acquisition for prefetch / overlap.
     std::future<ResidencyLease> AcquireAsync(const std::string& name);
 
     // Prefetch a tensor into residency without acquiring a lease.
     bool PrefetchAsync(const std::string& name);
-    // Cancel queued (not already admitted) work without resetting live mappings.
-    bool CancelQueuedAsync();
-    // Snapshot of workers that have not finished executing.
-    size_t GetPendingAsyncCount();
 
     // ── Release ──────────────────────────────────────────────────────
     // Release one lease on a tensor.
     bool ReleaseTensor(const std::string& name);
-    // Checked release: a stale mapping generation cannot decrement a new pin.
-    bool ReleaseTensor(const std::string& name, uint64_t generation);
 
     // ── Validation ───────────────────────────────────────────────────
     // Validate that a pointer + generation is still valid.
@@ -220,40 +192,6 @@ public:
     size_t GetActiveLeaseCount() const;
     size_t GetRegisteredTensorCount() const;
     size_t GetRegisteredBytes() const;
-    size_t GetOpenBackingFileCount() const;
-    struct Snapshot {
-        bool initialized = false;
-        size_t registeredBytes = 0, residentBytes = 0, peakBytes = 0, budgetBytes = 0;
-        size_t registeredTensors = 0, residentTensors = 0, activeLeases = 0;
-        size_t ownedSources = 0, borrowedSources = 0, fileSources = 0, openBackingFiles = 0;
-        uint64_t acquires = 0, releases = 0, evictions = 0, remaps = 0;
-    };
-    Snapshot GetSnapshot() const {
-        std::lock_guard<std::mutex> lock(mutex_);
-        Snapshot result;
-        result.initialized = initialized_;
-        result.registeredBytes = registeredBytes_;
-        result.residentBytes = currentResidentBytes_;
-        result.peakBytes = peakResidentBytes_;
-        result.budgetBytes = config_.maxResidentBytes;
-        result.registeredTensors = sources_.size();
-        result.acquires = totalAcquires_;
-        result.releases = totalReleases_;
-        result.evictions = totalEvictions_;
-        result.remaps = totalRemaps_;
-        for (const auto& kv : sources_) {
-            if (kv.second.backingFile) ++result.fileSources;
-            else if (kv.second.sourceOwner) ++result.ownedSources;
-            else ++result.borrowedSources;
-        }
-        for (const auto& kv : residents_) {
-            if (kv.second.data) ++result.residentTensors;
-            result.activeLeases += kv.second.leaseCount;
-        }
-        for (const auto& kv : backingFiles_)
-            if (!kv.second.expired()) ++result.openBackingFiles;
-        return result;
-    }
     TensorResidencyState GetTensorState(const std::string& name) const;
 
     // ── Diagnostics ──────────────────────────────────────────────────
@@ -271,8 +209,6 @@ public:
         std::function<void()> onResidencyError);
 
 private:
-    friend class ResidencyLease;
-    std::shared_ptr<ResidencyLifetime> lifetime_ = std::make_shared<ResidencyLifetime>();
     ResidencyConfig config_;
     bool initialized_ = false;
 
@@ -284,17 +220,11 @@ private:
         size_t fileOffset = 0;
         size_t tensorBytes = 0;
         const void* sourceData = nullptr;
-        std::shared_ptr<const void> sourceOwner;
         uint32_t shardId = 0;
-        std::shared_ptr<std::ifstream> backingFile;
     };
     std::map<std::string, SourceTensor> sources_;
-    // Exact path keys; all seek/read operations are serialized by mutex_.
-    std::map<std::string, std::weak_ptr<std::ifstream>> backingFiles_;
 
     // Accounting
-    // Checked cumulative descriptor accounting; Reset() preserves this registry.
-    size_t registeredBytes_ = 0;
     size_t currentResidentBytes_ = 0;
     size_t peakResidentBytes_ = 0;
     uint64_t totalAcquires_ = 0;
@@ -304,23 +234,9 @@ private:
     uint64_t useSequence_ = 0;
     // Never reset across Reset()/Shutdown(): old generations must not revive.
     uint64_t nextGeneration_ = 0;
-    uint64_t lifecycleEpoch_ = 0;
 
     // Thread safety
     mutable std::mutex mutex_;
-    std::mutex prefetchMutex_;
-
-    // Instance-owned prefetch futures. Teardown drains these before releasing
-    // mappings so in-flight async acquisitions cannot publish to a destroyed manager.
-    std::vector<std::future<void>> pendingPrefetches_;
-    std::deque<std::shared_future<ResidencyLease>> pendingAcquires_;
-
-    // Prefetch control
-    bool prefetchClosing_ = false;
-    static constexpr size_t MaxPrefetchTasks = 64;
-
-    // Teardown flag: set during Shutdown/Reset to reject new acquisitions.
-    std::atomic<bool> shuttingDown_{false};
 
     // Counter callbacks (optional, for ResidencyCounters integration)
     std::function<void(size_t)> cbOnAcquire_;
@@ -331,15 +247,18 @@ private:
     std::function<void()> cbOnStaleLease_;
     std::function<void()> cbOnResidencyError_;
 
+    // Instance-owned prefetch futures (replaces static shared storage).
+    // Teardown drains these before releasing mappings so in-flight async
+    // acquisitions cannot publish to a destroyed manager.
+    mutable std::mutex prefetchMutex_;
+    std::deque<std::future<void>> pendingPrefetches_;
+    std::deque<std::shared_future<ResidencyLease>> pendingAcquires_;
+
+    // Teardown flag: set during Shutdown/Reset to reject new acquisitions.
+    std::atomic<bool> shuttingDown_{false};
+
     // Internal helpers (mutex_ held by caller)
-    bool RegisterTensorImpl(const std::string& name, size_t fileOffset, size_t tensorBytes,
-                            const void* sourceData, uint32_t shardId,
-                            std::shared_ptr<const void> sourceOwner);
-    bool AcquireTensorImpl(const std::string& name, void*& outData, size_t& outBytes,
-                           uint64_t& outGeneration, std::optional<uint64_t> epoch);
-    ResidencyLease AcquireLeaseForEpoch(const std::string& name, uint64_t epoch);
-    bool ReleaseTensorImpl(const std::string& name, std::optional<uint64_t> generation);
-    bool EvictToMakeRoomLocked(size_t needBytes, DeferredResidencyCallbacks& observers);
+    bool EvictToMakeRoomLocked(size_t needBytes);
     bool MapTensor(const std::string& name, ResidentTensor& entry);
     bool UnmapTensor(const std::string& name, ResidentTensor& entry);
     bool RemapTensor(const std::string& name, ResidentTensor& entry);
@@ -348,26 +267,23 @@ private:
     void UpdatePeakBytes();
     void InvokeCounterCallbacks();
 
-    // Drain all pending async prefetch/acquire futures. Called during teardown.
+    // Drain all pending async prefetch futures. Called during teardown.
     void DrainPendingPrefetches();
-
-    // Stop and wait for all prefetch workers.
-    void StopPrefetch() noexcept;
 };
 
 // ============================================================================
 // ResidencyLease inline implementation
 // ============================================================================
-inline ResidencyLease::ResidencyLease(ResidencyManager* mgr, std::string name,
-                                       void* data, size_t bytes, uint64_t generation) noexcept
-    : mgr_(mgr), lifetime_(mgr ? mgr->lifetime_ : nullptr), name_(std::move(name)), data_(data), bytes_(bytes), generation_(generation) {}
+inline ResidencyLease::ResidencyLease(ResidencyManager* mgr, const std::string& name,
+                                       void* data, size_t bytes, uint64_t generation)
+    : mgr_(mgr), name_(name), data_(data), bytes_(bytes), generation_(generation) {}
 
 inline ResidencyLease::~ResidencyLease() {
     release();
 }
 
 inline ResidencyLease::ResidencyLease(ResidencyLease&& other) noexcept
-    : mgr_(other.mgr_), lifetime_(std::move(other.lifetime_)), name_(std::move(other.name_)),
+    : mgr_(other.mgr_), name_(std::move(other.name_)),
       data_(other.data_), bytes_(other.bytes_), generation_(other.generation_) {
     other.mgr_ = nullptr;
     other.data_ = nullptr;
@@ -379,7 +295,6 @@ inline ResidencyLease& ResidencyLease::operator=(ResidencyLease&& other) noexcep
     if (this != &other) {
         release();
         mgr_ = other.mgr_;
-        lifetime_ = std::move(other.lifetime_);
         name_ = std::move(other.name_);
         data_ = other.data_;
         bytes_ = other.bytes_;
@@ -391,5 +306,72 @@ inline ResidencyLease& ResidencyLease::operator=(ResidencyLease&& other) noexcep
     }
     return *this;
 }
+
+inline void ResidencyLease::release() {
+    if (mgr_ && !name_.empty()) {
+        mgr_->ReleaseTensor(name_);
+        mgr_ = nullptr;
+        data_ = nullptr;
+        bytes_ = 0;
+        generation_ = 0;
+    }
+}
+
+// ============================================================================
+// ResidencyManager inline helpers (header-only implementation)
+// ============================================================================
+inline ResidencyLease ResidencyManager::AcquireLease(const std::string& name) {
+    void* data = nullptr;
+    size_t bytes = 0;
+    uint64_t generation = 0;
+    if (AcquireTensor(name, data, bytes, generation)) {
+        return ResidencyLease(this, name, data, bytes, generation);
+    }
+    return ResidencyLease();
+}
+
+inline std::shared_future<ResidencyLease> ResidencyManager::AcquireAsync(const std::string& name) {
+    if (shuttingDown_.load(std::memory_order_acquire)) {
+        return std::shared_future<ResidencyLease>();  // empty future: teardown in progress
+    }
+    auto fut = std::async(std::launch::async, [this, name]() {
+        return AcquireLease(name);
+    });
+    // Store a shared copy for teardown synchronization; return shared_future to caller.
+    auto shared = fut.share();
+    {
+        std::lock_guard<std::mutex> lk(prefetchMutex_);
+        pendingAcquires_.push_back(shared);
+        // Prune completed futures from front to avoid unbounded growth.
+        while (!pendingAcquires_.empty() &&
+               pendingAcquires_.front().wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            pendingAcquires_.pop_front();
+        }
+    }
+    return shared;
+}
+
+inline bool ResidencyManager::PrefetchAsync(const std::string& name) {
+    if (shuttingDown_.load(std::memory_order_acquire)) {
+        return false;  // teardown in progress
+    }
+    // Fire-and-forget: launch async acquisition but don't wait.
+    auto fut = std::async(std::launch::async, [this, name]() {
+        AcquireLease(name);
+    });
+    // Store in instance-owned pending list for teardown synchronization.
+    {
+        std::lock_guard<std::mutex> lk(prefetchMutex_);
+        pendingPrefetches_.push_back(std::move(fut));
+        // Prune completed futures from front to avoid unbounded growth.
+        while (!pendingPrefetches_.empty() &&
+               pendingPrefetches_.front().wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            pendingPrefetches_.pop_front();
+        }
+    }
+    return true;
+}
+
+} // namespace Deep2
 
 #endif // RESIDENCY_MANAGER_HPP

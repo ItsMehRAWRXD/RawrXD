@@ -84,6 +84,18 @@ szMkNotDraw         DB "NOT_DRAW", 13, 10, 0
 szMkStepAsk         DB "STEP_ASK", 13, 10, 0
 szMkArgc            DB "ARGC=", 0
 szMkModeFlags       DB "MODE_FLAGS=", 0
+szMkSetDraw         DB "SET_DRAW", 13, 10, 0
+szMkSetHelp         DB "SET_HELP", 13, 10, 0
+szMkSetAsk          DB "SET_ASK", 13, 10, 0
+szMkFlagLearn       DB "FLAG_LEARN", 13, 10, 0
+szMkFlagSave        DB "FLAG_SAVE", 13, 10, 0
+szMkFlagLoad        DB "FLAG_LOAD", 13, 10, 0
+szMkFlagVerify      DB "FLAG_VERIFY", 13, 10, 0
+szMkFlagInspect     DB "FLAG_INSPECT", 13, 10, 0
+szMkFlagCertify     DB "FLAG_CERTIFY", 13, 10, 0
+szMkFlagLearnSrc    DB "FLAG_LEARN_SRC", 13, 10, 0
+szMkFlagHelp        DB "FLAG_HELP", 13, 10, 0
+szMkFlagDraw        DB "FLAG_DRAW", 13, 10, 0
 szMkVerifyB         DB "VERIFY_BEGIN", 13, 10, 0
 szMkVerifyE         DB "VERIFY_END", 13, 10, 0
 szMkInspectB        DB "INSPECT_BEGIN", 13, 10, 0
@@ -378,6 +390,9 @@ ParseCliArgs PROC FRAME
     mov     rax, QWORD PTR [rdi + r12 * 8]
     mov     [rbx].GENESIS_CTX.pAskQueryW, rax
     or      [rbx].GENESIS_CTX.mode_flags, MODE_ASK
+    mov     rcx, r13
+    lea     rdx, szMkSetAsk
+    call    PrintA
     inc     r12d
     jmp     @@arg_loop
 
@@ -422,6 +437,9 @@ ParseCliArgs PROC FRAME
     test    eax, eax
     jnz     @@chk_draw
     or      [rbx].GENESIS_CTX.mode_flags, MODE_HELP
+    mov     rcx, r13
+    lea     rdx, szMkSetHelp
+    call    PrintA
     inc     r12d
     jmp     @@arg_loop
 
@@ -588,7 +606,68 @@ mainCRTStartup PROC FRAME
     lea     rdx, szMkParseOk
     call    PrintA
 
-    ; Genesis_Create: allocate all arenas
+    ; Debug: test each mode flag individually
+    test    DWORD PTR [rbx].GENESIS_CTX.mode_flags, MODE_LEARN
+    jz      .dbg_learn_not
+    mov     rcx, r13
+    lea     rdx, szMkFlagLearn
+    call    PrintA
+.dbg_learn_not:
+    test    DWORD PTR [rbx].GENESIS_CTX.mode_flags, MODE_SAVE
+    jz      .dbg_save_not
+    mov     rcx, r13
+    lea     rdx, szMkFlagSave
+    call    PrintA
+.dbg_save_not:
+    test    DWORD PTR [rbx].GENESIS_CTX.mode_flags, MODE_LOAD
+    jz      .dbg_load_not
+    mov     rcx, r13
+    lea     rdx, szMkFlagLoad
+    call    PrintA
+.dbg_load_not:
+    test    DWORD PTR [rbx].GENESIS_CTX.mode_flags, MODE_ASK
+    jz      .dbg_ask_not
+    mov     rcx, r13
+    lea     rdx, szMkFlagAsk
+    call    PrintA
+.dbg_ask_not:
+    test    DWORD PTR [rbx].GENESIS_CTX.mode_flags, MODE_VERIFY
+    jz      .dbg_verify_not
+    mov     rcx, r13
+    lea     rdx, szMkFlagVerify
+    call    PrintA
+.dbg_verify_not:
+    test    DWORD PTR [rbx].GENESIS_CTX.mode_flags, MODE_INSPECT
+    jz      .dbg_inspect_not
+    mov     rcx, r13
+    lea     rdx, szMkFlagInspect
+    call    PrintA
+.dbg_inspect_not:
+    test    DWORD PTR [rbx].GENESIS_CTX.mode_flags, MODE_CERTIFY
+    jz      .dbg_certify_not
+    mov     rcx, r13
+    lea     rdx, szMkFlagCertify
+    call    PrintA
+.dbg_certify_not:
+    test    DWORD PTR [rbx].GENESIS_CTX.mode_flags, MODE_LEARN_SOURCE
+    jz      .dbg_learn_src_not
+    mov     rcx, r13
+    lea     rdx, szMkFlagLearnSrc
+    call    PrintA
+.dbg_learn_src_not:
+    test    DWORD PTR [rbx].GENESIS_CTX.mode_flags, MODE_HELP
+    jz      .dbg_help_not
+    mov     rcx, r13
+    lea     rdx, szMkFlagHelp
+    call    PrintA
+.dbg_help_not:
+    test    DWORD PTR [rbx].GENESIS_CTX.mode_flags, MODE_DRAW
+    jz      .dbg_draw_not
+    mov     rcx, r13
+    lea     rdx, szMkFlagDraw
+    call    PrintA
+.dbg_draw_not:
+
     mov     rcx, r13
     lea     rdx, szMkCtxCreateB
     call    PrintA

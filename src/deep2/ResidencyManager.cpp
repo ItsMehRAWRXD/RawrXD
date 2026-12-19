@@ -1,5 +1,5 @@
-﻿// ============================================================================
-// ResidencyManager.cpp â€” Centralized Tensor Residency Implementation
+// ============================================================================
+// ResidencyManager.cpp — Centralized Tensor Residency Implementation
 // ============================================================================
 
 #include "ResidencyManager.hpp"
@@ -8,7 +8,6 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
-#include <filesystem>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -21,6 +20,7 @@
 namespace Deep2
 {
 
+namespace {
 // Capture observers while the manager lock is held; notify after the lock
 // has been destroyed. An observer failure must not strand a live lease.
 class DeferredResidencyCallbacks {
@@ -44,48 +44,15 @@ public:
         }
     }
 };
+}
 
 // ============================================================================
 // Lifecycle
 // ============================================================================
 ResidencyManager::~ResidencyManager()
 {
-    // Set teardown flag first so new acquisitions are rejected
-    shuttingDown_.store(true, std::memory_order_release);
-
-    // Drain any in-flight async prefetches/acquires BEFORE taking mutex_.
-    // This avoids lock ordering issues (prefetchMutex_ before mutex_).
     DrainPendingPrefetches();
-
-    // Invalidate escaped RAII handles before destroying manager storage.
-    std::lock_guard<std::recursive_mutex> lifetimeGuard(lifetime_->mutex);
-    lifetime_->alive.store(false);
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!initialized_) return;
-    for (auto& kv : residents_) {
-        if (kv.second.data) {
-            ResidencyCounters::OnUnmap(kv.second.mappedBytes);
-            UnmapTensor(kv.first, kv.second);
-        }
-    }
-    // Explicit Shutdown() remains the notifying lifecycle operation. Do not
-    // call external observers while the manager itself is being destroyed.
-}
-
-void ResidencyManager::StopPrefetch() noexcept
-{
-    std::vector<std::future<void>> pending;
-    {
-        std::lock_guard<std::mutex> lock(prefetchMutex_);
-        prefetchClosing_ = true;
-        pending.reserve(pendingPrefetches_.size());
-        for (auto& f : pendingPrefetches_) {
-            if (f.valid()) pending.push_back(std::move(f));
-        }
-        pendingPrefetches_.clear();
-    }
-    for (auto& task : pending)
-        if (task.valid()) task.wait();
+    Shutdown();
 }
 
 bool ResidencyManager::Initialize(const ResidencyConfig& config)
@@ -101,17 +68,7 @@ bool ResidencyManager::Initialize(const ResidencyConfig& config)
         config.maxResidentBytes == 0)
         return false;
     config_ = config;
-    // A new initialization starts a fresh accounting session.
-    currentResidentBytes_ = 0;
-    peakResidentBytes_ = 0;
-    totalAcquires_ = 0;
-    totalReleases_ = 0;
-    totalEvictions_ = 0;
-    totalRemaps_ = 0;
-    useSequence_ = 0;
     initialized_ = true;
-    prefetchClosing_ = false;
-    shuttingDown_.store(false, std::memory_order_release);
     printf("[ResidencyManager] Initialized: maxResidentBytes=%zu, alignment=%zu, granularity=%zu\n",
            config_.maxResidentBytes, config_.pageAlignment, config_.mapGranularity);
     return true;
@@ -126,10 +83,6 @@ void ResidencyManager::Shutdown()
     // Drain any in-flight async prefetches/acquires BEFORE taking mutex_.
     // This avoids lock ordering issues (prefetchMutex_ before mutex_).
     DrainPendingPrefetches();
-
-    // Destroy external source owners only after the manager mutex is released.
-    decltype(sources_) removedSources;
-    DeferredResidencyCallbacks observers;
 
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_)
@@ -153,22 +106,13 @@ void ResidencyManager::Shutdown()
         if (kv.second.state == TensorResidencyState::Warm || kv.second.state == TensorResidencyState::Computing ||
             kv.second.state == TensorResidencyState::EvictPending)
         {
-            const auto bytes = kv.second.data ? kv.second.mappedBytes : 0;
             UnmapTensor(kv.first, kv.second);
-            if (bytes != 0) {
-                ResidencyCounters::OnUnmap(bytes);
-                observers.add(cbOnUnmap_, bytes);
-            }
         }
     }
     residents_.clear();
-    removedSources.swap(sources_);
-    backingFiles_.clear();
-    registeredBytes_ = 0;
+    sources_.clear();
     currentResidentBytes_ = 0;
     initialized_ = false;
-    ++lifecycleEpoch_;
-    prefetchClosing_ = true;
 
     printf("[ResidencyManager] Shutdown complete\n");
 }
@@ -211,7 +155,6 @@ void ResidencyManager::Reset()
     // This avoids lock ordering issues (prefetchMutex_ before mutex_).
     DrainPendingPrefetches();
 
-    DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_)
         return;
@@ -232,24 +175,17 @@ void ResidencyManager::Reset()
         if (kv.second.state == TensorResidencyState::Warm || kv.second.state == TensorResidencyState::Computing ||
             kv.second.state == TensorResidencyState::EvictPending)
         {
-            const auto bytes = kv.second.data ? kv.second.mappedBytes : 0;
             UnmapTensor(kv.first, kv.second);
-            if (bytes != 0) {
-                ResidencyCounters::OnUnmap(bytes);
-                observers.add(cbOnUnmap_, bytes);
-            }
         }
     }
     residents_.clear();
-    // Keep sources_ registered; reset per-sequence high-water accounting too.
+    // Keep sources_ registered
     currentResidentBytes_ = 0;
-    peakResidentBytes_ = 0;
     totalAcquires_ = 0;
     totalReleases_ = 0;
     totalEvictions_ = 0;
     totalRemaps_ = 0;
     useSequence_ = 0;
-    ++lifecycleEpoch_;
 
     printf("[ResidencyManager] Reset complete\n");
 
@@ -263,21 +199,6 @@ void ResidencyManager::Reset()
 bool ResidencyManager::RegisterTensor(const std::string& name, size_t fileOffset, size_t tensorBytes,
                                       const void* sourceData, uint32_t shardId)
 {
-    return RegisterTensorImpl(name, fileOffset, tensorBytes, sourceData, shardId, {});
-}
-
-bool ResidencyManager::RegisterOwnedTensor(const std::string& name, size_t fileOffset, size_t tensorBytes,
-                                           std::shared_ptr<const void> source, uint32_t shardId)
-{
-    const void* data = source.get();
-    if (!data || source.use_count() == 0) return false;
-    return RegisterTensorImpl(name, fileOffset, tensorBytes, data, shardId, std::move(source));
-}
-
-bool ResidencyManager::RegisterTensorImpl(const std::string& name, size_t fileOffset, size_t tensorBytes,
-                                           const void* sourceData, uint32_t shardId,
-                                           std::shared_ptr<const void> sourceOwner)
-{
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_)
     {
@@ -285,8 +206,7 @@ bool ResidencyManager::RegisterTensorImpl(const std::string& name, size_t fileOf
         return false;
     }
     if (tensorBytes == 0 || name.empty() || !sourceData ||
-        tensorBytes > (std::numeric_limits<size_t>::max)() - (config_.pageAlignment - 1) ||
-        fileOffset > (std::numeric_limits<size_t>::max)() - tensorBytes)
+        tensorBytes > (std::numeric_limits<size_t>::max)() - (config_.pageAlignment - 1))
     {
         fprintf(stderr, "[ResidencyManager] ERROR: invalid descriptor '%s' bytes=%zu\n", name.c_str(), tensorBytes);
         return false;
@@ -296,98 +216,28 @@ bool ResidencyManager::RegisterTensorImpl(const std::string& name, size_t fileOf
     src.fileOffset = fileOffset;
     src.tensorBytes = tensorBytes;
     src.sourceData = sourceData;
-    src.sourceOwner = std::move(sourceOwner);
     src.shardId = shardId;
-    if (sources_.find(name) != sources_.end() ||
-        src.tensorBytes > (std::numeric_limits<size_t>::max)() - registeredBytes_)
-        return false;
+    if (sources_.find(name) != sources_.end()) return false;
     sources_.emplace(name, std::move(src));
-    registeredBytes_ += tensorBytes;
+
+    size_t registeredBytes = 0;
+    size_t zeroOffsetCount = 0;
+    for (const auto& kv : sources_)
+    {
+        registeredBytes += kv.second.tensorBytes;
+        if (kv.second.fileOffset == 0)
+            ++zeroOffsetCount;
+    }
 
     const bool isFirst = (sources_.size() == 1);
     const bool isMilestone = (sources_.size() % 100 == 0) || (sources_.size() > 500 && sources_.size() < 510);
 
     if (isFirst || isMilestone)
     {
-        size_t zeroOffsetCount = 0;
-        for (const auto& kv : sources_)
-            if (kv.second.fileOffset == 0)
-                ++zeroOffsetCount;
         printf("[ResidencyManager] this=%p  Registered '%s': shard=%u offset=%zu bytes=%zu  |  "
                "registry_size=%zu  registeredBytes=%zu  zeroOffset=%zu  maxResidentBytes=%zu\n",
-               (void*)this, name.c_str(), shardId, fileOffset, tensorBytes, sources_.size(), registeredBytes_,
+               (void*)this, name.c_str(), shardId, fileOffset, tensorBytes, sources_.size(), registeredBytes,
                zeroOffsetCount, config_.maxResidentBytes);
-    }
-    return true;
-}
-
-bool ResidencyManager::RegisterFileTensor(const std::string& name, const std::string& path,
-                                           size_t fileOffset, size_t tensorBytes, uint32_t shardId)
-{
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!initialized_ || name.empty() || path.empty() || tensorBytes == 0 ||
-        sources_.find(name) != sources_.end() ||
-        tensorBytes > (std::numeric_limits<size_t>::max)() - (config_.pageAlignment - 1) ||
-        tensorBytes > (std::numeric_limits<size_t>::max)() - registeredBytes_ ||
-        fileOffset > (std::numeric_limits<size_t>::max)() - tensorBytes)
-        return false;
-    const auto streamMax = static_cast<uintmax_t>((std::numeric_limits<std::streamoff>::max)());
-    if (static_cast<uintmax_t>(fileOffset) + static_cast<uintmax_t>(tensorBytes) > streamMax)
-        return false;
-    // Resolve aliases before indexing the cache. Reject directories and
-    // special files: tensor backing sources must be ordinary immutable files.
-    std::error_code ec;
-    const auto canonical = std::filesystem::canonical(path, ec);
-    if (ec || !std::filesystem::is_regular_file(canonical, ec) || ec) return false;
-    const auto encoded = canonical.u8string();
-    const std::string key(encoded.begin(), encoded.end());
-    std::shared_ptr<std::ifstream> file;
-    auto existing = backingFiles_.find(key);
-    if (existing != backingFiles_.end()) file = existing->second.lock();
-
-    if (!file) {
-        file = std::make_shared<std::ifstream>(key, std::ios::binary | std::ios::in);
-        if (!file->is_open()) return false;
-        backingFiles_[key] = file;
-    }
-
-    SourceTensor src;
-    src.fileOffset = fileOffset;
-    src.tensorBytes = tensorBytes;
-    src.sourceData = nullptr;  // File-backed: read on demand
-    src.sourceOwner = file;    // Retain stream
-    src.shardId = shardId;
-    src.backingFile = file;
-    sources_.emplace(name, std::move(src));
-    registeredBytes_ += tensorBytes;
-    return true;
-}
-
-bool ResidencyManager::UnregisterTensor(const std::string& name)
-{
-    DeferredResidencyCallbacks observers;
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!initialized_)
-        return false;
-    auto srcIt = sources_.find(name);
-    if (srcIt == sources_.end())
-        return false;
-    if (registeredBytes_ < srcIt->second.tensorBytes)
-        return false;
-    registeredBytes_ -= srcIt->second.tensorBytes;
-    sources_.erase(srcIt);
-    // If resident, unmap it.
-    auto resIt = residents_.find(name);
-    if (resIt != residents_.end()) {
-        if (resIt->second.leaseCount != 0)
-            return false;  // Cannot unregister while leased
-        if (resIt->second.data) {
-            const auto bytes = resIt->second.mappedBytes;
-            UnmapTensor(name, resIt->second);
-            ResidencyCounters::OnUnmap(bytes);
-            observers.add(cbOnUnmap_, bytes);
-        }
-        residents_.erase(resIt);
     }
     return true;
 }
@@ -395,124 +245,145 @@ bool ResidencyManager::UnregisterTensor(const std::string& name)
 // ============================================================================
 // Acquisition
 // ============================================================================
-bool ResidencyManager::AcquireTensor(const std::string& name,
-                                     void*& outData,
-                                     size_t& outBytes,
-                                     uint64_t& outGeneration)
+bool ResidencyManager::AcquireTensor(const std::string& name, void*& outData, size_t& outBytes, uint64_t& outGeneration)
 {
-    return AcquireTensorImpl(name, outData, outBytes, outGeneration, std::nullopt);
-}
+    DeferredResidencyCallbacks observers;
+    std::lock_guard<std::mutex> lock(mutex_);
+    outData = nullptr;
+    outBytes = 0;
+    outGeneration = 0;
 
-ResidencyLease ResidencyManager::AcquireLease(const std::string& name)
-{
-    void* data = nullptr;
-    size_t bytes = 0;
-    uint64_t generation = 0;
-    const bool ok = AcquireTensorImpl(name, data, bytes, generation, std::nullopt);
-    if (!ok) return ResidencyLease();
-    return ResidencyLease(this, name, data, bytes, generation);
-}
-
-std::future<ResidencyLease> ResidencyManager::AcquireAsync(const std::string& name)
-{
-    if (shuttingDown_.load(std::memory_order_acquire)) {
-        return std::future<ResidencyLease>();  // empty future: teardown in progress
-    }
-    auto fut = std::async(std::launch::async, [this, name]() {
-        return AcquireLease(name);
-    });
-    // Track for teardown synchronization.
+    if (!initialized_)
     {
-        std::lock_guard<std::mutex> lk(prefetchMutex_);
-        pendingAcquires_.push_back(fut.share());
-    }
-    return fut;
-}
-
-bool ResidencyManager::PrefetchAsync(const std::string& name)
-{
-    if (shuttingDown_.load(std::memory_order_acquire)) {
-        return false;  // teardown in progress
-    }
-    uint64_t epoch = 0;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (!initialized_ || sources_.find(name) == sources_.end()) return false;
-        epoch = lifecycleEpoch_;
-    }
-    std::lock_guard<std::mutex> lock(prefetchMutex_);
-    if (prefetchClosing_) return false;
-    // Observe failures from fire-and-forget workers before retiring them.
-    pendingPrefetches_.erase(
-        std::remove_if(pendingPrefetches_.begin(), pendingPrefetches_.end(),
-            [](std::future<void>& task) {
-                if (!task.valid()) return true;
-                if (task.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
-                try { task.get(); }
-                catch (...) { ResidencyCounters::OnResidencyError(); }
-                return true;
-            }), pendingPrefetches_.end());
-    if (pendingPrefetches_.size() >= MaxPrefetchTasks) return false;
-    try {
-        // Reserve before starting the worker: deque growth must not wait for
-        // an untracked worker while holding prefetchMutex_.
-        pendingPrefetches_.reserve(pendingPrefetches_.size() + 1);
-        pendingPrefetches_.push_back(std::async(std::launch::async, [this, name, epoch] {
-            try {
-                auto lease = AcquireLeaseForEpoch(name, epoch);
-            } catch (...) {
-                ResidencyCounters::OnResidencyError();
-                fprintf(stderr, "[ResidencyManager] prefetch worker failed\n");
-            }
-        }));
-    } catch (...) {
+        fprintf(stderr, "[ResidencyManager] ERROR: not initialized\n");
+        observers.add(cbOnResidencyError_);
+        ResidencyCounters::OnResidencyError();
         return false;
     }
-    return true; // accepted for execution, not a completion receipt
-}
 
-ResidencyLease ResidencyManager::AcquireLeaseForEpoch(const std::string& name, uint64_t epoch)
-{
-    void* data = nullptr;
-    size_t bytes = 0;
-    uint64_t generation = 0;
-    const bool ok = AcquireTensorImpl(name, data, bytes, generation, epoch);
-    if (!ok) return ResidencyLease();
-    return ResidencyLease(this, name, data, bytes, generation);
-}
+    // Check source exists
+    auto srcIt = sources_.find(name);
+    if (srcIt == sources_.end())
+    {
+        fprintf(stderr, "[ResidencyManager] ERROR: unknown tensor '%s'\n", name.c_str());
+        observers.add(cbOnResidencyError_);
+        ResidencyCounters::OnTensorAcquireFailure();
+        return false;
+    }
 
-bool ResidencyManager::CancelQueuedAsync()
-{
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!initialized_ || lifecycleEpoch_ == (std::numeric_limits<uint64_t>::max)()) return false;
-    ++lifecycleEpoch_;
+    const size_t needBytes = srcIt->second.tensorBytes;
+
+    // Check oversize policy
+    if (AlignedSize(needBytes) > config_.maxResidentBytes && config_.oversizePolicy == ResidencyConfig::OversizePolicy::Fail)
+    {
+        fprintf(stderr, "[ResidencyManager] ERROR: tensor '%s' (%zu bytes) exceeds maxResidentBytes (%zu)\n",
+                name.c_str(), needBytes, config_.maxResidentBytes);
+        observers.add(cbOnResidencyError_);
+        ResidencyCounters::OnTensorAcquireFailure();
+        return false;
+    }
+
+    // Already resident?
+    auto resIt = residents_.find(name);
+    if (resIt != residents_.end())
+    {
+        ResidentTensor& entry = resIt->second;
+        if (entry.state == TensorResidencyState::Warm || entry.state == TensorResidencyState::Computing ||
+            entry.state == TensorResidencyState::EvictPending)
+        {
+            // Reuse existing mapping
+            if (entry.leaseCount == (std::numeric_limits<size_t>::max)()) return false;
+            entry.leaseCount++;
+            entry.state = TensorResidencyState::Computing;
+            entry.lastUseSequence = ++useSequence_;
+            totalAcquires_++;
+
+            observers.add(cbOnAcquire_, entry.mappedBytes);
+            ResidencyCounters::OnAcquire(entry.mappedBytes);
+
+            outData = entry.data;
+            outBytes = entry.tensorBytes;
+            outGeneration = entry.generation;
+            return true;
+        }
+    }
+
+    if (nextGeneration_ == (std::numeric_limits<uint64_t>::max)()) return false;
+
+    // Need to map — check capacity and evict if necessary
+    if (!EvictToMakeRoomLocked(AlignedSize(needBytes)))
+    {
+        fprintf(stderr, "[ResidencyManager] ERROR: cannot make room for '%s' (%zu bytes)\n", name.c_str(), needBytes);
+        observers.add(cbOnResidencyError_);
+        ResidencyCounters::OnTensorAcquireFailure();
+        return false;
+    }
+
+    // Create new resident entry
+    ResidentTensor entry;
+    entry.name = name;
+    entry.tensorOffset = srcIt->second.fileOffset;
+    entry.tensorBytes = needBytes;
+    entry.mappedBytes = AlignedSize(needBytes);
+    entry.mappedOffset = AlignedOffset(entry.tensorOffset);
+    entry.generation = ++nextGeneration_;
+    entry.leaseCount = 1;
+    entry.state = TensorResidencyState::Computing;
+    entry.lastUseSequence = ++useSequence_;
+
+    // Map
+    if (!MapTensor(name, entry))
+    {
+        fprintf(stderr, "[ResidencyManager] ERROR: failed to map '%s'\n", name.c_str());
+        observers.add(cbOnResidencyError_);
+        ResidencyCounters::OnMappingError();
+        return false;
+    }
+
+    // Validate against source if enabled
+    if (config_.validateOnRemap && srcIt->second.sourceData)
+    {
+        if (memcmp(entry.data, srcIt->second.sourceData, needBytes) != 0)
+        {
+            fprintf(stderr, "[ResidencyManager] ERROR: remap validation failed for '%s'\n", name.c_str());
+            UnmapTensor(name, entry);
+            observers.add(cbOnResidencyError_);
+            ResidencyCounters::OnResidencyError();
+            return false;
+        }
+    }
+
+    try {
+        // Allocate the registry node before transferring ownership of the view.
+        auto it = residents_.try_emplace(name).first;
+        it->second = std::move(entry);
+    } catch (...) {
+        UnmapTensor(name, entry);
+        throw;
+    }
+    currentResidentBytes_ += entry.mappedBytes;
+    totalAcquires_++;
+    totalRemaps_++;
+    UpdatePeakBytes();
+
+    observers.add(cbOnAcquire_, entry.mappedBytes);
+    observers.add(cbOnMap_, entry.mappedBytes);
+    ResidencyCounters::OnAcquire(entry.mappedBytes);
+    ResidencyCounters::OnMap(entry.mappedBytes);
+
+    outData = entry.data;
+    outBytes = entry.tensorBytes;
+    outGeneration = entry.generation;
+
+    printf("[ResidencyManager] Acquired '%s': data=%p bytes=%zu gen=%llu\n", name.c_str(), entry.data,
+           entry.tensorBytes, (unsigned long long)entry.generation);
     return true;
-}
-
-size_t ResidencyManager::GetPendingAsyncCount()
-{
-    std::lock_guard<std::mutex> lock(prefetchMutex_);
-    size_t pending = 0;
-    for (auto& task : pendingPrefetches_)
-        if (task.valid() && task.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            ++pending;
-    return pending;
 }
 
 // ============================================================================
 // Release
 // ============================================================================
 bool ResidencyManager::ReleaseTensor(const std::string& name)
-{
-    return ReleaseTensorImpl(name, std::nullopt);
-}
-
-bool ResidencyManager::ReleaseTensor(const std::string& name, uint64_t generation)
-{
-    return ReleaseTensorImpl(name, generation);
-}
-
-bool ResidencyManager::ReleaseTensorImpl(const std::string& name, std::optional<uint64_t> generation)
 {
     DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
@@ -532,12 +403,6 @@ bool ResidencyManager::ReleaseTensorImpl(const std::string& name, std::optional<
     }
 
     ResidentTensor& entry = resIt->second;
-    if (generation && entry.generation != *generation)
-    {
-        observers.add(cbOnStaleLease_);
-        ResidencyCounters::OnStaleLease();
-        return false;
-    }
     if (entry.leaseCount == 0)
     {
         fprintf(stderr, "[ResidencyManager] ERROR: double release '%s'\n", name.c_str());
@@ -629,12 +494,11 @@ bool ResidencyManager::EvictTensor(const std::string& name)
 
 bool ResidencyManager::EvictToMakeRoom(size_t needBytes)
 {
-    DeferredResidencyCallbacks observers;
     std::lock_guard<std::mutex> lock(mutex_);
-    return EvictToMakeRoomLocked(needBytes, observers);
+    return EvictToMakeRoomLocked(needBytes);
 }
 
-bool ResidencyManager::EvictToMakeRoomLocked(size_t needBytes, DeferredResidencyCallbacks& observers)
+bool ResidencyManager::EvictToMakeRoomLocked(size_t needBytes)
 {
     // Assumes mutex is already held by caller.
     if (!initialized_ || needBytes == 0) return false;
@@ -670,6 +534,8 @@ bool ResidencyManager::EvictToMakeRoomLocked(size_t needBytes, DeferredResidency
     if (available < target) return false;
     std::sort(candidates.begin(), candidates.end());
 
+    DeferredResidencyCallbacks observers;
+
     for (auto& cand : candidates)
     {
         if (freed >= target)
@@ -679,14 +545,14 @@ bool ResidencyManager::EvictToMakeRoomLocked(size_t needBytes, DeferredResidency
         if (resIt == residents_.end())
             continue;
         ResidentTensor& entry = resIt->second;
-
-        if (entry.leaseCount != 0 || entry.state == TensorResidencyState::Computing)
+        if (entry.state != TensorResidencyState::EvictPending || entry.leaseCount != 0)
             continue;
 
-        const size_t entryBytes = entry.mappedBytes;
+        size_t entryBytes = entry.mappedBytes;
         UnmapTensor(name, entry);
-        freed += entryBytes;
+        entry.state = TensorResidencyState::Cold;
         currentResidentBytes_ -= entryBytes;
+        freed += entryBytes;
         totalEvictions_++;
 
         observers.add(cbOnEvict_, entryBytes);
@@ -694,138 +560,10 @@ bool ResidencyManager::EvictToMakeRoomLocked(size_t needBytes, DeferredResidency
         ResidencyCounters::OnEvict(entryBytes);
         ResidencyCounters::OnUnmap(entryBytes);
 
-        entry.state = TensorResidencyState::Cold;
-        printf("[ResidencyManager] LRU evicted '%s': freed %zu bytes\n", name.c_str(), entryBytes);
-    }
-    return freed >= target;
-}
-
-// ============================================================================
-// Mapping / Remapping
-// ============================================================================
-bool ResidencyManager::MapTensor(const std::string& name, ResidentTensor& entry)
-{
-    auto srcIt = sources_.find(name);
-    if (srcIt == sources_.end()) return false;
-    const SourceTensor& src = srcIt->second;
-    if (src.tensorBytes == 0) return false;
-
-    const size_t align = config_.pageAlignment;
-    const size_t alignedOff = src.fileOffset & ~(align - 1);
-    const size_t delta = src.fileOffset - alignedOff;
-    if (delta > src.tensorBytes || src.tensorBytes > (std::numeric_limits<size_t>::max)() - delta) return false;
-    const size_t mapLen = src.tensorBytes + delta;
-
-    void* base = nullptr;
-    if (src.backingFile) {
-        // File-backed: read into a heap buffer (mmap not available for std::ifstream)
-        auto buf = std::make_unique<uint8_t[]>(src.tensorBytes);
-        if (!buf) return false;
-        src.backingFile->seekg(static_cast<std::streamoff>(src.fileOffset));
-        if (!src.backingFile->read(reinterpret_cast<char*>(buf.get()),
-                                   static_cast<std::streamsize>(src.tensorBytes))) return false;
-        base = buf.release();
-        entry.mappedOffset = src.fileOffset;
-        entry.mappedBytes = src.tensorBytes;
-        entry.data = base;
-    } else if (src.sourceData) {
-#if defined(_WIN32)
-        // Copy from in-memory source into a VirtualAlloc'd buffer for uniform lifetime
-        void* mem = VirtualAlloc(nullptr, mapLen, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-        if (!mem) return false;
-        std::memcpy(static_cast<uint8_t*>(mem) + delta, src.sourceData, src.tensorBytes);
-        base = mem;
-#else
-        void* mem = std::malloc(mapLen);
-        if (!mem) return false;
-        std::memcpy(static_cast<uint8_t*>(mem) + delta, src.sourceData, src.tensorBytes);
-        base = mem;
-#endif
-        entry.mappedOffset = alignedOff;
-        entry.mappedBytes = mapLen;
-        entry.data = static_cast<uint8_t*>(base) + delta;
-    } else {
-        return false;
+        printf("[ResidencyManager] EvictToMakeRoom: evicted '%s' (%zu bytes)\n", name.c_str(), entryBytes);
     }
 
-    entry.tensorOffset = src.fileOffset;
-    entry.tensorBytes = src.tensorBytes;
-    entry.generation = ++nextGeneration_;
-    entry.state = TensorResidencyState::Warm;
-    if (mapLen > (std::numeric_limits<size_t>::max)() - currentResidentBytes_) {
-        UnmapTensor(name, entry); return false;
-    }
-    currentResidentBytes_ += entry.mappedBytes;
-    UpdatePeakBytes();
-    ++totalRemaps_;
-    ResidencyCounters::OnMap(entry.mappedBytes);
-    if (cbOnMap_) cbOnMap_(entry.mappedBytes);
-    return true;
-}
-
-bool ResidencyManager::UnmapTensor(const std::string& name, ResidentTensor& entry)
-{
-    (void)name;
-    if (!entry.data) return true;
-    auto srcIt = sources_.find(name);
-    const bool fileBacked = (srcIt != sources_.end() && srcIt->second.backingFile);
-    if (fileBacked) {
-        // Heap buffer allocated by MapTensor for file-backed tensors
-        delete[] static_cast<uint8_t*>(entry.data);
-    } else {
-#if defined(_WIN32)
-        VirtualFree(entry.mappedOffset == entry.tensorOffset
-                    ? entry.data
-                    : static_cast<uint8_t*>(entry.data) - (entry.tensorOffset - entry.mappedOffset),
-                    0, MEM_RELEASE);
-#else
-        std::free(entry.mappedOffset == entry.tensorOffset
-                  ? entry.data
-                  : static_cast<uint8_t*>(entry.data) - (entry.tensorOffset - entry.mappedOffset));
-#endif
-    }
-    entry.data = nullptr;
-    entry.mappedBytes = 0;
-    entry.state = TensorResidencyState::Cold;
-    return true;
-}
-
-bool ResidencyManager::RemapTensor(const std::string& name, ResidentTensor& entry)
-{
-    if (entry.leaseCount != 0) return false;
-    const size_t oldBytes = entry.mappedBytes;
-    if (entry.data) {
-        UnmapTensor(name, entry);
-        if (oldBytes <= currentResidentBytes_) currentResidentBytes_ -= oldBytes;
-        else currentResidentBytes_ = 0;
-    }
-    return MapTensor(name, entry);
-}
-
-size_t ResidencyManager::AlignedSize(size_t bytes) const
-{
-    if (bytes == 0) return 0;
-    const size_t align = config_.pageAlignment;
-    return (bytes + align - 1) & ~(align - 1);
-}
-
-size_t ResidencyManager::AlignedOffset(size_t offset) const
-{
-    if (offset == 0) return 0;
-    const size_t align = config_.pageAlignment;
-    return (offset + align - 1) & ~(align - 1);
-}
-
-void ResidencyManager::UpdatePeakBytes()
-{
-    if (currentResidentBytes_ > peakResidentBytes_)
-        peakResidentBytes_ = currentResidentBytes_;
-}
-
-void ResidencyManager::InvokeCounterCallbacks()
-{
-    // Called under mutex_ to propagate accounting to callbacks
-    // Implementation depends on specific callback setup
+    return currentResidentBytes_ <= allowedExisting;
 }
 
 // ============================================================================
@@ -836,7 +574,9 @@ size_t ResidencyManager::GetActiveLeaseCount() const
     std::lock_guard<std::mutex> lock(mutex_);
     size_t count = 0;
     for (const auto& kv : residents_)
+    {
         count += kv.second.leaseCount;
+    }
     return count;
 }
 
@@ -849,23 +589,21 @@ size_t ResidencyManager::GetRegisteredTensorCount() const
 size_t ResidencyManager::GetRegisteredBytes() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    return registeredBytes_;
-}
-
-size_t ResidencyManager::GetOpenBackingFileCount() const
-{
-    std::lock_guard<std::mutex> lock(mutex_);
-    size_t count = 0;
-    for (const auto& kv : backingFiles_)
-        if (!kv.second.expired()) ++count;
-    return count;
+    size_t bytes = 0;
+    for (const auto& kv : sources_)
+    {
+        bytes += kv.second.tensorBytes;
+    }
+    return bytes;
 }
 
 TensorResidencyState ResidencyManager::GetTensorState(const std::string& name) const
 {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = residents_.find(name);
-    return (it != residents_.end()) ? it->second.state : TensorResidencyState::Cold;
+    if (it == residents_.end())
+        return TensorResidencyState::Cold;
+    return it->second.state;
 }
 
 // ============================================================================
@@ -874,42 +612,157 @@ TensorResidencyState ResidencyManager::GetTensorState(const std::string& name) c
 void ResidencyManager::PrintStats() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    printf("[ResidencyManager] Stats: registered=%zu resident=%zu peak=%zu budget=%zu "
-           "acquires=%llu releases=%llu evictions=%llu remaps=%llu\n",
-           registeredBytes_, currentResidentBytes_, peakResidentBytes_, config_.maxResidentBytes,
-           (unsigned long long)totalAcquires_, (unsigned long long)totalReleases_,
-           (unsigned long long)totalEvictions_, (unsigned long long)totalRemaps_);
+    printf("\n============================================================\n");
+    printf("ResidencyManager Stats\n");
+    printf("============================================================\n");
+    printf("currentResidentBytes = %zu\n", currentResidentBytes_);
+    printf("peakResidentBytes    = %zu\n", peakResidentBytes_);
+    printf("maxResidentBytes     = %zu\n", config_.maxResidentBytes);
+    printf("totalAcquires        = %llu\n", (unsigned long long)totalAcquires_);
+    printf("totalReleases        = %llu\n", (unsigned long long)totalReleases_);
+    printf("totalEvictions       = %llu\n", (unsigned long long)totalEvictions_);
+    printf("totalRemaps          = %llu\n", (unsigned long long)totalRemaps_);
+    size_t activeLeases = 0;
+    for (const auto& kv : residents_)
+    {
+        activeLeases += kv.second.leaseCount;
+    }
+    printf("activeLeases         = %zu\n", activeLeases);
+    printf("residentTensors      = %zu\n", residents_.size());
+    printf("============================================================\n");
 }
 
 void ResidencyManager::DumpResidentTensors() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    for (const auto& kv : residents_) {
-        if (kv.second.data) {
-            printf("  %s: state=%d bytes=%zu gen=%llu leases=%zu seq=%llu\n",
-                   kv.first.c_str(), (int)kv.second.state, kv.second.mappedBytes,
-                   (unsigned long long)kv.second.generation, kv.second.leaseCount,
-                   (unsigned long long)kv.second.lastUseSequence);
+    printf("\n--- Resident Tensors ---\n");
+    for (const auto& kv : residents_)
+    {
+        const ResidentTensor& e = kv.second;
+        const char* stateStr = "Unknown";
+        switch (e.state)
+        {
+            case TensorResidencyState::Cold:
+                stateStr = "Cold";
+                break;
+            case TensorResidencyState::Loading:
+                stateStr = "Loading";
+                break;
+            case TensorResidencyState::Warm:
+                stateStr = "Warm";
+                break;
+            case TensorResidencyState::Uploading:
+                stateStr = "Uploading";
+                break;
+            case TensorResidencyState::Hot:
+                stateStr = "Hot";
+                break;
+            case TensorResidencyState::Computing:
+                stateStr = "Computing";
+                break;
+            case TensorResidencyState::EvictPending:
+                stateStr = "EvictPending";
+                break;
+            case TensorResidencyState::Failed:
+                stateStr = "Failed";
+                break;
         }
+        printf("  '%s': state=%s data=%p bytes=%zu/%zu gen=%llu leases=%zu seq=%llu\n", e.name.c_str(), stateStr,
+               e.data, e.tensorBytes, e.mappedBytes, (unsigned long long)e.generation, e.leaseCount,
+               (unsigned long long)e.lastUseSequence);
+    }
+    printf("------------------------\n");
+}
+
+// ============================================================================
+// Internal Helpers
+// ============================================================================
+bool ResidencyManager::MapTensor(const std::string& name, ResidentTensor& entry)
+{
+    // Platform-specific mapping using actual memory-mapped files
+    auto srcIt = sources_.find(name);
+    if (srcIt == sources_.end())
+    {
+        fprintf(stderr, "[ResidencyManager] ERROR: source not found for '%s'\n", name.c_str());
+        return false;
+    }
+
+    const SourceTensor& src = srcIt->second;
+    // No backing file descriptor is carried by SourceTensor. Never fabricate weights.
+    if (!src.sourceData) return false;
+
+#ifdef _WIN32
+    entry.data = _aligned_malloc(entry.mappedBytes, config_.pageAlignment);
+#else
+    entry.data = aligned_alloc(config_.pageAlignment, entry.mappedBytes);
+#endif
+    if (!entry.data) return false;
+    memcpy(entry.data, src.sourceData, entry.tensorBytes);
+    if (entry.mappedBytes > entry.tensorBytes)
+        memset(static_cast<uint8_t*>(entry.data) + entry.tensorBytes, 0,
+               entry.mappedBytes - entry.tensorBytes);
+
+    return true;
+}
+
+bool ResidencyManager::UnmapTensor(const std::string& name, ResidentTensor& entry)
+{
+    (void)name;
+    if (entry.data)
+    {
+#ifdef _WIN32
+        _aligned_free(entry.data);
+#else
+        free(entry.data);
+#endif
+        entry.data = nullptr;
+    }
+    entry.state = TensorResidencyState::Cold;
+    return true;
+}
+
+bool ResidencyManager::RemapTensor(const std::string& name, ResidentTensor& entry)
+{
+    UnmapTensor(name, entry);
+    if (nextGeneration_ == (std::numeric_limits<uint64_t>::max)()) return false;
+    entry.generation = ++nextGeneration_;
+    return MapTensor(name, entry);
+}
+
+size_t ResidencyManager::AlignedSize(size_t bytes) const
+{
+    size_t align = config_.pageAlignment;
+    return ((bytes + align - 1) / align) * align;
+}
+
+size_t ResidencyManager::AlignedOffset(size_t offset) const
+{
+    size_t align = config_.pageAlignment;
+    return (offset / align) * align;
+}
+
+void ResidencyManager::UpdatePeakBytes()
+{
+    if (currentResidentBytes_ > peakResidentBytes_)
+    {
+        peakResidentBytes_ = currentResidentBytes_;
     }
 }
 
-void ResidencyManager::SetCounterCallbacks(
-    std::function<void(size_t)> onAcquire,
-    std::function<void(size_t)> onRelease,
-    std::function<void(size_t)> onMap,
-    std::function<void(size_t)> onUnmap,
-    std::function<void(size_t)> onEvict,
-    std::function<void()> onStaleLease,
-    std::function<void()> onResidencyError)
+void ResidencyManager::SetCounterCallbacks(std::function<void(size_t)> onAcquire, std::function<void(size_t)> onRelease,
+                                           std::function<void(size_t)> onMap, std::function<void(size_t)> onUnmap,
+                                           std::function<void(size_t)> onEvict, std::function<void()> onStaleLease,
+                                           std::function<void()> onResidencyError)
 {
-    cbOnAcquire_ = std::move(onAcquire);
-    cbOnRelease_ = std::move(onRelease);
-    cbOnMap_ = std::move(onMap);
-    cbOnUnmap_ = std::move(onUnmap);
-    cbOnEvict_ = std::move(onEvict);
-    cbOnStaleLease_ = std::move(onStaleLease);
-    cbOnResidencyError_ = std::move(onResidencyError);
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<std::mutex> lock(mutex_);
+    cbOnAcquire_ = onAcquire;
+    cbOnRelease_ = onRelease;
+    cbOnMap_ = onMap;
+    cbOnUnmap_ = onUnmap;
+    cbOnEvict_ = onEvict;
+    cbOnStaleLease_ = onStaleLease;
+    cbOnResidencyError_ = onResidencyError;
 }
 
-} // namespace Deep2
+}  // namespace Deep2
