@@ -15,6 +15,16 @@
 
 INCLUDE genesis_g19.inc
 
+IFE GENESIS_RELEASE_NO_PROBES
+.DATA?
+ALIGN 8
+g_CertStage       DWORD ?
+g_NestedVerifyEAX DWORD ?
+g_CertContextIn   QWORD ?
+g_CertContextOut  QWORD ?
+g_CertFailure     DWORD ?
+ENDIF
+
 .DATA
 szMkQueryToken DB "QUERY_TOKEN",13,10,0
 szMkQueryDone DB "QUERY_TOKEN_DONE",13,10,0
@@ -475,8 +485,9 @@ q_bfs_done:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, [qsz_query_header]
     mov     r8d, qsz_query_header_len
-    lea     r9, [rsp + 190h]
-    mov     QWORD PTR [rsp + 190h], 0
+    mov     QWORD PTR [rsp + 20h], 0
+    mov     DWORD PTR [rsp + 28h], 0
+    lea     r9, [rsp + 28h]
     call    WriteFile
 
     ; Iterate visited bitmap and output concept names
@@ -585,6 +596,10 @@ Genesis_Certify PROC FRAME
     test    rcx, rcx
     jz      c_err_args
     mov     rbx, rcx                ; rbx = pCtx
+    mov     eax, DWORD PTR [rbx].GENESIS_CTX.concept_count
+    mov     DWORD PTR [rsp + 20h], eax
+    mov     eax, DWORD PTR [rbx].GENESIS_CTX.edge_count
+    mov     DWORD PTR [rsp + 24h], eax
 
     ; R1: Pointer validation — all context pointers non-null
     mov     rax, [rbx].GENESIS_CTX.pConcepts
@@ -613,12 +628,24 @@ Genesis_Certify PROC FRAME
     ; Gate 2: Genesis_Verify — structural integrity
     ; ----------------------------------------------------------
     mov     rcx, rbx
+IFE GENESIS_RELEASE_NO_PROBES
+    mov     QWORD PTR [g_CertContextIn], rbx
+    mov     DWORD PTR [g_CertStage], 10
+ENDIF
     call    Genesis_Verify
     mov     esi, eax
+IFE GENESIS_RELEASE_NO_PROBES
+    mov     DWORD PTR [g_NestedVerifyEAX], esi
+    mov     QWORD PTR [g_CertContextOut], rbx
+    mov     DWORD PTR [g_CertStage], 20
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, [szMkCertGate3]
+    call    PrintA
+    mov     ecx, DWORD PTR [g_NestedVerifyEAX]
+    call    PrintU32
+ENDIF
     test    esi, esi
     jnz     c_err_verify_code
-    test    eax, eax
-    jnz     c_err_verify
 
     ; ----------------------------------------------------------
     ; Gate 3: Genesis_Inspect — state output
@@ -732,6 +759,19 @@ c_query_check:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, [szMkCertGate5]
     call    PrintA
+IFE GENESIS_RELEASE_NO_PROBES
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, [szDbgConceptCount]
+    call    PrintA
+    mov     eax, [rbx].GENESIS_CTX.concept_count
+    mov     ecx, eax
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, [szDbgConceptCount]
+    call    PrintA
+    mov     ecx, DWORD PTR [rsp + 20h]
+    call    PrintU32
+ENDIF
     mov     eax, [rbx].GENESIS_CTX.concept_count
     cmp     eax, DWORD PTR [rsp + 20h]
     jne     c_err_verify
@@ -745,10 +785,7 @@ c_query_check:
 c_output_ok:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, [csz_cert_ok]
-    mov     r8d, csz_cert_ok_len
-    lea     r9, [rsp + 190h]
-    mov     QWORD PTR [rsp + 190h], 0
-    call    WriteFile
+    call    PrintA
 
     xor     eax, eax                ; GEN_OK
     jmp     c_done
@@ -767,6 +804,10 @@ c_err_verify_code:
     jmp     c_done
 
 c_err_verify:
+IFE GENESIS_RELEASE_NO_PROBES
+    mov     DWORD PTR [g_CertStage], 90
+    mov     DWORD PTR [g_CertFailure], 9
+ENDIF
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, [csz_cert_verify_fail]
     mov     r8d, csz_cert_verify_fail_len
