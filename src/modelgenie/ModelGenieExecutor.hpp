@@ -311,8 +311,8 @@ public:
         return result.first->second.data();
     }
 
-    // Raw bytes for one expert slice of a [in, out, experts] blocked-quantized
-    // tensor; nullptr when the layout is not a handled one.
+    // Raw bytes for one expert slice of a [in, out, experts] q4_K/q6_K/q8_0/q5_0
+    // tensor. Returns nullptr when the tensor is not a handled 3D layout.
     const uint8_t* GetExpertRaw(uint32_t id, uint32_t expert) const
     {
         const TensorView* v = Resolve(id);
@@ -321,6 +321,7 @@ public:
             v->bytes % v->dims[2] || v->elementCount % v->dims[2])
             return nullptr;
         const uint64_t bytesPerExpert = v->bytes / v->dims[2];
+        if (bytesPerExpert != 0 && expert > (SIZE_MAX - 1) / bytesPerExpert) return nullptr;
         const uint64_t offset = bytesPerExpert * expert;
         if (offset > v->bytes - bytesPerExpert) return nullptr;
         return v->data + offset;

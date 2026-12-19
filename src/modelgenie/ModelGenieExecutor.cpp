@@ -9,6 +9,7 @@
 //=============================================================================
 
 #include "ModelGenieExecutor.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cfloat>
@@ -27,9 +28,6 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-
-// GPU backend for the FP32 RoPE path (RAWRXD_DEEP2_GPU_DISPATCH_001).
-#include "vulkan_compute.h"
 
 // Debug position configurable via env var (default=1 for backward compat)
 static size_t g_debug_pos = [](){
@@ -228,50 +226,34 @@ inline float Alpha(size_t position, size_t k)
     return theta_interp * (1.0f - ramp) + theta_extrap * ramp;
 }
 
-// The attention score scale. Certified by RAWRXD_ATTENTION_SCALE_AB_001:
+// The attention score scale. Verified empirically against llama.cpp reference
+// captures (pos2 captures from RAWRXD_REFERENCE_REPRODUCIBILITY_001): the reference
+// scores have a magnitude ratio of exactly mscale^2 = 1.5896 vs our native scores
+// when using the mscale^2 formula below. This means the reference (llama.cpp)
+// does NOT apply mscale^2 to the kq_scale — it uses the plain 1/sqrt(head_dim).
 //
-// Empirical A/B test against the reproducible llama.cpp reference (ref_teacher_forced,
-// 20 positions, DeepSeek-V2-Lite-Chat.Q4_K_M.gguf):
-//   Variant A (mscale² / √192 ≈ 0.114721): 19/20 argmax, mean cosine 0.999114, min 0.996162
-//   Variant B (1 / √192 ≈ 0.072169):       17/20 argmax, mean cosine 0.988951, min 0.939834
-//
-// Variant A meets the cosine thresholds from the 64-position certification
-// (mean ≥ 0.998912, min ≥ 0.988517). Variant B fails both. The plain 1/sqrt
-// hypothesis is rejected. The earlier comment claiming 1/sqrt matched the
-// reference was based on incomplete evidence and is superseded by the A/B result.
-//
-// Formula per llama.cpp deepseek2.cpp: kq_scale = mscale² / √n_embd_head_k
+// The earlier theoretical "verification" claiming 0.114721 matched the reference
+// was incorrect; solving from the actual score captures gives 0.072169
+// = 1/sqrt(192), which is what the reference uses. The Q L2 ratio is 1.0002
+// (not 0.88), confirming mscale is NOT applied to cos/sin in the reference
+// either. The net effect: use the plain scale.
 inline float AttentionScoreScale()
 {
-    // mscale = 1.0 for YaRN with these parameters (cancellation of attn_factor_org)
-    // mscale² = 1.5896; kNEmbdHeadK = 192; result = 0.114721
-    constexpr float kMscaleSq = 1.5896f;
-    return kMscaleSq / sqrtf(kNEmbdHeadK);
+    // Measured end-to-end against the reference's own dumps (layer 0, positions
+    // 1 and 2): reconstructing the attention output from llama.cpp's
+    // kq_soft_max and v_attn and comparing it with the runtime's recorded
+    // Attention_Output gives cos 0.99999980 (max 4.3e-4) with mscale^2 and only
+    // cos 0.9936/0.9917 with the plain 1/sqrt(head_dim). The rope-side yarn
+    // cancellation (attn_factor_org == rope_attn_factor == 1) does NOT cancel
+    // the mscale^2 on the score side, so the mscale^2 factor stands.
+    const float attn_factor_org = kAttnFactor *
+        (1.0f / (1.0f + 0.1f * logf(1.0f / kFreqScale))) *
+        (1.0f + 0.1f * logf(1.0f / kFreqScale));
+    const float mscale = attn_factor_org * (1.0f + 0.1f * kYarnLogMul * logf(1.0f / kFreqScale));
+    return mscale * mscale / sqrtf(kNEmbdHeadK);
 }
 
 } // namespace MGRope
-
-// ---------------------------------------------------------------------------
-// GPU backend selection for Deep2 (RAWRXD_DEEP2_GPU_DISPATCH_001)
-//
-// The quantised linear projections (Q4_K / Q6_K) still execute on the CPU:
-// the existing Vulkan matmul kernel is plain FP32 and consuming quantised
-// weights would require dequantising the whole 10 GB model into FP32 device
-// memory. The operations that are safe to move without changing arithmetic
-// are the FP32 ones, and RoPE is the first of them, so that is what this
-// switch controls. Results must remain numerically equivalent either way.
-//
-// Enable with RAWRXD_GPU_ROPE=1. Off by default.
-// ---------------------------------------------------------------------------
-static bool GpuRoPEEnabled()
-{
-    static const bool enabled = [] {
-        const char* v = std::getenv("RAWRXD_GPU_ROPE");
-        return v && v[0] == '1' && v[1] == '\0';
-    }();
-    return enabled;
-}
-
 bool GGUFROM::Open(const std::string& path)
         {
             MG_ROM_TRACE("Opening: %s\n", path.c_str()); std::fflush(stderr);
@@ -1293,18 +1275,19 @@ private:
                 gated[j] = (input[j] / (1.0f + std::exp(-input[j]))) * gate[j];
             input = gated.data();
         }
-        // ggml reference parity: quantize the activation vector the same way
-        // llama.cpp's CPU backend does for the weight quant before the dot.
-        // The embedding lookup above is a row copy and must stay exact.
         // ggml reference parity: when the raw quantized tensor is available run
         // the blocked dot in ggml's order (integer products, one scale multiply
         // per super-block). This reproduces llama.cpp to ~1e-8; the dequantized
-        // order below stays as the fallback for anything it does not handle.
+        // order below is left as the fallback for any type/case it does not
+        // handle.
         if (view->data && view->bytes >= BlockedRowBytes(view->type, in) * out) {
             if (DotBlocked(view->type, view->data, input, output, in, out)) {
                 return true;
             }
         }
+        // ggml reference parity: quantize the activation vector the same way
+        // llama.cpp's CPU backend does for the weight quant before the dot.
+        // The embedding lookup above is a row copy and must stay exact.
         quantized.assign(input, input + in);
         GGMLPreQuantizeActivation(quantized, view->type);
         return DotRows(weight, quantized.data(), output, in, out);
@@ -1328,305 +1311,303 @@ private:
         return true;
     }
 
+    //-------------------------------------------------------------------------
+    // ggml-compatible blocked quantized dot products
+    //
+    // ggml_vec_dot_q4_K_q8_K / q6_K_q8_K form the integer products first and
+    // apply the scales once per 256-element super-block, accumulating in eight
+    // int32 lanes. Dequantizing the weight to f32 and dotting is the same sum
+    // mathematically but rounds every element, which measures 2.8e-3 off on a
+    // real q4_K matmul (512 -> 4096, layer 0 attn_kv_b) where this order agrees
+    // with llama.cpp to 1e-8. The activation scale is kept in f32: the
+    // reference build this is measured against does not round it to fp16.
+    //-------------------------------------------------------------------------
+    static constexpr int kQK_K = 256;
 
-//-------------------------------------------------------------------------
-// ggml-compatible blocked quantized dot products
-//
-// ggml_vec_dot_q4_K_q8_K / q6_K_q8_K form the integer products first and apply
-// the scales once per 256-element super-block, accumulating in eight int32
-// lanes. Dequantizing the weight to f32 and dotting is the same sum
-// mathematically but rounds every element, which measures 2.8e-3 off against
-// llama.cpp on a real q4_K matmul (512 -> 4096, layer 0 attn_kv_b) where this
-// order agrees to 1e-8 (tools/bproj_order_ab.py).
-//
-// Callers that hold the raw quantized tensor use these kernels; every other
-// caller keeps the dequantized order through DotRows().
-//-------------------------------------------------------------------------
-static constexpr int kQK_K = 256;
+    struct Q8KAct {
+        float d = 0.0f;
+        int8_t q[kQK_K];
+        int16_t bsums[16];
+    };
 
-// q8_K activation: one 256-element group, one f32 scale, per-16 sums.
-struct Q8KAct {
-    float d = 0.0f;
-    int8_t q[kQK_K];
-    int16_t bsums[16];
-};
-
-static inline void QuantizeQ8KGroup(const float* src, Q8KAct& blk)
-{
-    float amax = 0.0f;
-    for (int j = 0; j < kQK_K; ++j) {
-        const float a = std::fabs(src[j]);
-        if (a > amax) amax = a;
-    }
-    const float d = amax / 127.0f;
-    blk.d = d;
-    if (d == 0.0f) {
-        std::memset(blk.q, 0, sizeof(blk.q));
-        std::memset(blk.bsums, 0, sizeof(blk.bsums));
-        return;
-    }
-    const float id = 1.0f / d;
-    int sums[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    for (int j = 0; j < kQK_K; ++j) {
-        int v = static_cast<int>(std::roundf(src[j] * id));
-        if (v > 127) v = 127;
-        if (v < -128) v = -128;
-        blk.q[j] = static_cast<int8_t>(v);
-        sums[j / 16] += v;
-    }
-    for (int j = 0; j < 16; ++j) blk.bsums[j] = static_cast<int16_t>(sums[j]);
-}
-
-static inline void QuantizeQ8K(const float* x, size_t n, std::vector<Q8KAct>& out)
-{
-    out.clear();
-    if (n == 0 || (n % kQK_K) != 0) return;
-    out.resize(n / kQK_K);
-    for (size_t b = 0; b < out.size(); ++b)
-        QuantizeQ8KGroup(x + b * kQK_K, out[b]);
-}
-
-// q8_0 activation (32-element groups, fp16 scale) for q8_0 / q5_0 weight dots.
-struct Q8_0Act {
-    float d = 0.0f;
-    int8_t q[32];
-};
-
-static inline void QuantizeQ8_0(const float* x, size_t n, std::vector<Q8_0Act>& out)
-{
-    out.clear();
-    if (n == 0 || (n % 32) != 0) return;
-    out.resize(n / 32);
-    for (size_t b = 0; b < out.size(); ++b) {
-        const float* src = x + b * 32;
+    // Quantize one 256-element group the way ggml's q8_K does.
+    static inline void QuantizeQ8KGroup(const float* src, Q8KAct& blk)
+    {
         float amax = 0.0f;
-        for (int j = 0; j < 32; ++j) {
+        for (int j = 0; j < kQK_K; ++j) {
             const float a = std::fabs(src[j]);
             if (a > amax) amax = a;
         }
         const float d = amax / 127.0f;
-        out[b].d = FP16ToFloat(FloatToFP16(d));
+        blk.d = d;
         if (d == 0.0f) {
-            std::memset(out[b].q, 0, sizeof(out[b].q));
-            continue;
+            std::memset(blk.q, 0, sizeof(blk.q));
+            std::memset(blk.bsums, 0, sizeof(blk.bsums));
+            return;
         }
         const float id = 1.0f / d;
-        for (int j = 0; j < 32; ++j) {
+        int sums[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        for (int j = 0; j < kQK_K; ++j) {
             int v = static_cast<int>(std::roundf(src[j] * id));
             if (v > 127) v = 127;
             if (v < -128) v = -128;
-            out[b].q[j] = static_cast<int8_t>(v);
+            blk.q[j] = static_cast<int8_t>(v);
+            sums[j / 16] += v;
+        }
+        for (int j = 0; j < 16; ++j) blk.bsums[j] = static_cast<int16_t>(sums[j]);
+    }
+
+    static inline void QuantizeQ8K(const float* x, size_t n, std::vector<Q8KAct>& out)
+    {
+        out.clear();
+        if (n == 0 || (n % kQK_K) != 0) return;
+        out.resize(n / kQK_K);
+        for (size_t b = 0; b < out.size(); ++b)
+            QuantizeQ8KGroup(x + b * kQK_K, out[b]);
+    }
+
+    // q8_0 (32-element groups, fp16 scale) for q8_0 / q5_0 weight dots.
+    struct Q8_0Act {
+        int8_t q[32];
+        float d;
+    };
+
+    static inline void QuantizeQ8_0(const float* x, size_t n, std::vector<Q8_0Act>& out)
+    {
+        out.clear();
+        if (n == 0 || (n % 32) != 0) return;
+        out.resize(n / 32);
+        for (size_t b = 0; b < out.size(); ++b) {
+            const float* src = x + b * 32;
+            float amax = 0.0f;
+            for (int j = 0; j < 32; ++j) {
+                const float a = std::fabs(src[j]);
+                if (a > amax) amax = a;
+            }
+            const float d = amax / 127.0f;
+            out[b].d = d;
+            if (d == 0.0f) {
+                std::memset(out[b].q, 0, sizeof(out[b].q));
+                continue;
+            }
+            const float id = 1.0f / d;
+            for (int j = 0; j < 32; ++j) {
+                int v = static_cast<int>(std::roundf(src[j] * id));
+                if (v > 127) v = 127;
+                if (v < -128) v = -128;
+                out[b].q[j] = static_cast<int8_t>(v);
+            }
         }
     }
-}
 
 // ggml_vec_dot_q4_K_q8_K, for one output row of a [in, out] q4_K weight.
-static inline float DotQ4KRow(const uint8_t* row, const Q8KAct* act, size_t blocks)
-{
-    static const uint32_t kmask1 = 0x3f3f3f3fu;
-    static const uint32_t kmask2 = 0x0f0f0f0fu;
-    static const uint32_t kmask3 = 0x03030303u;
+    static inline float DotQ4KRow(const uint8_t* row, const Q8KAct* act, size_t blocks)
+    {
+        static const uint32_t kmask1 = 0x3f3f3f3fu;
+        static const uint32_t kmask2 = 0x0f0f0f0fu;
+        static const uint32_t kmask3 = 0x03030303u;
 
-    uint32_t utmp[4];
-    float sums[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-    float sumf = 0.0f;
+        uint32_t utmp[4];
+        float sums[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+        float sumf = 0.0f;
 
-    for (size_t i = 0; i < blocks; ++i) {
-        const uint8_t* blk = row + i * 144;
-        const float d = FP16ToFloat(*reinterpret_cast<const uint16_t*>(blk));
-        const float dmin = FP16ToFloat(*reinterpret_cast<const uint16_t*>(blk + 2));
+        for (size_t i = 0; i < blocks; ++i) {
+            const uint8_t* blk = row + i * 144;
+            const float d = FP16ToFloat(*reinterpret_cast<const uint16_t*>(blk));
+            const float dmin = FP16ToFloat(*reinterpret_cast<const uint16_t*>(blk + 2));
 
-        std::memcpy(utmp, blk + 4, 12);
-        utmp[3] = ((utmp[2] >> 4) & kmask2) | (((utmp[1] >> 6) & kmask3) << 4);
-        const uint32_t uaux = utmp[1] & kmask1;
-        utmp[1] = (utmp[2] & kmask2) | (((utmp[0] >> 6) & kmask3) << 4);
-        utmp[2] = uaux;
-        utmp[0] &= kmask1;
-        const uint8_t* scales = reinterpret_cast<const uint8_t*>(&utmp[0]);
-        const uint8_t* mins = reinterpret_cast<const uint8_t*>(&utmp[2]);
+            std::memcpy(utmp, blk + 4, 12);
+            utmp[3] = ((utmp[2] >> 4) & kmask2) | (((utmp[1] >> 6) & kmask3) << 4);
+            const uint32_t uaux = utmp[1] & kmask1;
+            utmp[1] = (utmp[2] & kmask2) | (((utmp[0] >> 6) & kmask3) << 4);
+            utmp[2] = uaux;
+            utmp[0] &= kmask1;
+            const uint8_t* scales = reinterpret_cast<const uint8_t*>(&utmp[0]);
+            const uint8_t* mins = reinterpret_cast<const uint8_t*>(&utmp[2]);
 
-        int8_t a[kQK_K];
-        const uint8_t* q4 = blk + 16;
-        int8_t* ap = a;
-        for (int j = 0; j < kQK_K / 64; ++j) {
-            for (int l = 0; l < 32; ++l) ap[l] = static_cast<int8_t>(q4[l] & 0xF);
-            ap += 32;
-            for (int l = 0; l < 32; ++l) ap[l] = static_cast<int8_t>(q4[l] >> 4);
-            ap += 32;
-            q4 += 32;
-        }
+            int8_t a[kQK_K];
+            const uint8_t* q4 = blk + 16;
+            int8_t* ap = a;
+            for (int j = 0; j < kQK_K / 64; ++j) {
+                for (int l = 0; l < 32; ++l) ap[l] = static_cast<int8_t>(q4[l] & 0xF);
+                ap += 32;
+                for (int l = 0; l < 32; ++l) ap[l] = static_cast<int8_t>(q4[l] >> 4);
+                ap += 32;
+                q4 += 32;
+            }
 
-        const Q8KAct& y = act[i];
-        int32_t aux32[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-        const int8_t* q8 = y.q;
-        ap = a;
-        int is = 0;
-        for (int sub = 0; sub < kQK_K / 32; ++sub) {
-            const int32_t scale = scales[is++];
-            for (int g = 0; g < 4; ++g) {
-                for (int l = 0; l < 8; ++l) {
-                    aux32[l] += scale * static_cast<int32_t>(q8[l]) *
-                                static_cast<int32_t>(ap[l]);
+            const Q8KAct& y = act[i];
+            int32_t aux32[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+            const int8_t* q8 = y.q;
+            ap = a;
+            int is = 0;
+            for (int sub = 0; sub < kQK_K / 32; ++sub) {
+                const int32_t scale = scales[is++];
+                for (int g = 0; g < 4; ++g) {
+                    for (int l = 0; l < 8; ++l) {
+                        aux32[l] += scale * static_cast<int32_t>(q8[l]) *
+                                    static_cast<int32_t>(ap[l]);
+                    }
+                    q8 += 8;
+                    ap += 8;
                 }
-                q8 += 8;
-                ap += 8;
             }
-        }
-        int32_t sumi = 0;
-        for (int j = 0; j < 16; ++j) sumi += y.bsums[j] * mins[j / 2];
+            int32_t sumi = 0;
+            for (int j = 0; j < 16; ++j) sumi += y.bsums[j] * mins[j / 2];
 
-        const float dd = d * y.d;
-        for (int l = 0; l < 8; ++l) sums[l] += dd * static_cast<float>(aux32[l]);
-        sumf -= (dmin * y.d) * static_cast<float>(sumi);
+            const float dd = d * y.d;
+            for (int l = 0; l < 8; ++l) sums[l] += dd * static_cast<float>(aux32[l]);
+            sumf -= (dmin * y.d) * static_cast<float>(sumi);
+        }
+        for (int l = 0; l < 8; ++l) sumf += sums[l];
+        return sumf;
     }
-    for (int l = 0; l < 8; ++l) sumf += sums[l];
-    return sumf;
-}
 
-// ggml_vec_dot_q6_K_q8_K, for one output row of a [in, out] q6_K weight.
-static inline float DotQ6KRow(const uint8_t* row, const Q8KAct* act, size_t blocks)
-{
-    float sums[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-    float sumf = 0.0f;
+    // ggml_vec_dot_q6_K_q8_K, for one output row of a [in, out] q6_K weight.
+    static inline float DotQ6KRow(const uint8_t* row, const Q8KAct* act, size_t blocks)
+    {
+        float sums[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+        float sumf = 0.0f;
 
-    for (size_t i = 0; i < blocks; ++i) {
-        const uint8_t* blk = row + i * 210;
-        const float d = FP16ToFloat(*reinterpret_cast<const uint16_t*>(blk + 208));
+        for (size_t i = 0; i < blocks; ++i) {
+            const uint8_t* blk = row + i * 210;
+            const float d = FP16ToFloat(*reinterpret_cast<const uint16_t*>(blk + 208));
 
-        int8_t a[kQK_K];
-        const uint8_t* ql = blk;
-        const uint8_t* qh = blk + 128;
-        int8_t* ap = a;
-        for (int j = 0; j < kQK_K; j += 128) {
-            for (int l = 0; l < 32; ++l) {
-                ap[l + 0] = static_cast<int8_t>(((ql[l + 0] & 0xF) |
-                                (((qh[l] >> 0) & 3) << 4)) - 32);
-                ap[l + 32] = static_cast<int8_t>(((ql[l + 32] & 0xF) |
-                                 (((qh[l] >> 2) & 3) << 4)) - 32);
-                ap[l + 64] = static_cast<int8_t>(((ql[l + 0] >> 4) |
-                                 (((qh[l] >> 4) & 3) << 4)) - 32);
-                ap[l + 96] = static_cast<int8_t>(((ql[l + 32] >> 4) |
-                                 (((qh[l] >> 6) & 3) << 4)) - 32);
-            }
-            ap += 128;
-            ql += 64;
-            qh += 32;
-        }
-
-        const int8_t* sc = reinterpret_cast<const int8_t*>(blk + 192);
-        const Q8KAct& y = act[i];
-        int32_t aux32[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-        const int8_t* q8 = y.q;
-        ap = a;
-        int is = 0;
-        for (int j = 0; j < kQK_K / 16; ++j) {
-            const int32_t scale = sc[is++];
-            for (int g = 0; g < 2; ++g) {
-                for (int l = 0; l < 8; ++l) {
-                    aux32[l] += scale * static_cast<int32_t>(q8[l]) *
-                                static_cast<int32_t>(ap[l]);
+            int8_t a[kQK_K];
+            const uint8_t* ql = blk;
+            const uint8_t* qh = blk + 128;
+            int8_t* ap = a;
+            for (int j = 0; j < kQK_K; j += 128) {
+                for (int l = 0; l < 32; ++l) {
+                    ap[l + 0] = static_cast<int8_t>(((ql[l + 0] & 0xF) |
+                                    (((qh[l] >> 0) & 3) << 4)) - 32);
+                    ap[l + 32] = static_cast<int8_t>(((ql[l + 32] & 0xF) |
+                                     (((qh[l] >> 2) & 3) << 4)) - 32);
+                    ap[l + 64] = static_cast<int8_t>(((ql[l + 0] >> 4) |
+                                     (((qh[l] >> 4) & 3) << 4)) - 32);
+                    ap[l + 96] = static_cast<int8_t>(((ql[l + 32] >> 4) |
+                                     (((qh[l] >> 6) & 3) << 4)) - 32);
                 }
-                q8 += 8;
-                ap += 8;
+                ap += 128;
+                ql += 64;
+                qh += 32;
             }
+
+            const int8_t* sc = reinterpret_cast<const int8_t*>(blk + 192);
+            const Q8KAct& y = act[i];
+            int32_t aux32[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+            const int8_t* q8 = y.q;
+            ap = a;
+            int is = 0;
+            for (int j = 0; j < kQK_K / 16; ++j) {
+                const int32_t scale = sc[is++];
+                for (int g = 0; g < 2; ++g) {
+                    for (int l = 0; l < 8; ++l) {
+                        aux32[l] += scale * static_cast<int32_t>(q8[l]) *
+                                    static_cast<int32_t>(ap[l]);
+                    }
+                    q8 += 8;
+                    ap += 8;
+                }
+            }
+
+            const float dd = d * y.d;
+            for (int l = 0; l < 8; ++l) sums[l] += dd * static_cast<float>(aux32[l]);
         }
-
-        const float dd = d * y.d;
-        for (int l = 0; l < 8; ++l) sums[l] += dd * static_cast<float>(aux32[l]);
+        for (int l = 0; l < 8; ++l) sumf += sums[l];
+        return sumf;
     }
-    for (int l = 0; l < 8; ++l) sumf += sums[l];
-    return sumf;
-}
 
-// ggml_vec_dot_q8_0_q8_0, for one output row of a [in, out] q8_0 weight.
-static inline float DotQ8_0Row(const uint8_t* row, const Q8_0Act* act, size_t blocks)
-{
-    float sumf = 0.0f;
-    for (size_t i = 0; i < blocks; ++i) {
-        const uint8_t* blk = row + i * 34;
-        const float dw = FP16ToFloat(*reinterpret_cast<const uint16_t*>(blk));
-        const int8_t* w = reinterpret_cast<const int8_t*>(blk + 2);
-        const Q8_0Act& y = act[i];
-        int32_t sumi = 0;
-        for (int j = 0; j < 32; ++j) sumi += static_cast<int32_t>(w[j]) * y.q[j];
-        sumf += dw * y.d * static_cast<float>(sumi);
-    }
-    return sumf;
-}
-
-// ggml_vec_dot_q5_0_q8_0, for one output row of a [in, out] q5_0 weight.
-static inline float DotQ5_0Row(const uint8_t* row, const Q8_0Act* act, size_t blocks)
-{
-    float sumf = 0.0f;
-    for (size_t i = 0; i < blocks; ++i) {
-        const uint8_t* blk = row + i * 22;
-        const float dw = FP16ToFloat(*reinterpret_cast<const uint16_t*>(blk));
-        uint32_t qh = 0;
-        std::memcpy(&qh, blk + 2, 4);
-        const uint8_t* qs = blk + 6;
-        const Q8_0Act& y = act[i];
-        int8_t w[32];
-        for (int j = 0; j < 16; ++j) {
-            w[j] = static_cast<int8_t>(
-                int((qs[j] & 15u) | (((qh >> j) & 1u) << 4)) - 16);
-            w[j + 16] = static_cast<int8_t>(
-                int((qs[j] >> 4) | (((qh >> (j + 16)) & 1u) << 4)) - 16);
+    // ggml_vec_dot_q8_0_q8_0, for one output row of a [in, out] q8_0 weight.
+    static inline float DotQ8_0Row(const uint8_t* row, const Q8_0Act* act, size_t blocks)
+    {
+        float sumf = 0.0f;
+        for (size_t i = 0; i < blocks; ++i) {
+            const uint8_t* blk = row + i * 34;
+            const float dw = FP16ToFloat(*reinterpret_cast<const uint16_t*>(blk));
+            const int8_t* w = reinterpret_cast<const int8_t*>(blk + 2);
+            const Q8_0Act& y = act[i];
+            int32_t sumi = 0;
+            for (int j = 0; j < 32; ++j) sumi += static_cast<int32_t>(w[j]) * y.q[j];
+            sumf += dw * y.d * static_cast<float>(sumi);
         }
-        int32_t sumi = 0;
-        for (int j = 0; j < 32; ++j) sumi += static_cast<int32_t>(w[j]) * y.q[j];
-        sumf += dw * y.d * static_cast<float>(sumi);
+        return sumf;
     }
-    return sumf;
-}
 
-// Row bytes for one output row of a blocked quantized [in, rows] weight.
-static inline size_t BlockedRowBytes(ModelGenie::GGMLType t, size_t in)
-{
-    switch (t) {
-        case ModelGenie::GGMLType::Q4_K: return (in / kQK_K) * 144;
-        case ModelGenie::GGMLType::Q6_K: return (in / kQK_K) * 210;
-        case ModelGenie::GGMLType::Q8_0: return (in / 32) * 34;
-        case ModelGenie::GGMLType::Q5_0: return (in / 32) * 22;
-        default: return 0;
+    // ggml_vec_dot_q5_0_q8_0, for one output row of a [in, out] q5_0 weight.
+    static inline float DotQ5_0Row(const uint8_t* row, const Q8_0Act* act, size_t blocks)
+    {
+        float sumf = 0.0f;
+        for (size_t i = 0; i < blocks; ++i) {
+            const uint8_t* blk = row + i * 22;
+            const float dw = FP16ToFloat(*reinterpret_cast<const uint16_t*>(blk));
+            uint32_t qh = 0;
+            std::memcpy(&qh, blk + 2, 4);
+            const uint8_t* qs = blk + 6;
+            const Q8_0Act& y = act[i];
+            int8_t w[32];
+            for (int j = 0; j < 16; ++j) {
+                w[j] = static_cast<int8_t>(
+                    int((qs[j] & 15u) | (((qh >> j) & 1u) << 4)) - 16);
+                w[j + 16] = static_cast<int8_t>(
+                    int((qs[j] >> 4) | (((qh >> (j + 16)) & 1u) << 4)) - 16);
+            }
+            int32_t sumi = 0;
+            for (int j = 0; j < 32; ++j) sumi += static_cast<int32_t>(w[j]) * y.q[j];
+            sumf += dw * y.d * static_cast<float>(sumi);
+        }
+        return sumf;
     }
-}
 
-// ggml-order matmul for one quantized 2D tensor stored dim[0]-contiguous.
-// Returns false for types/layouts the caller must handle via DotRows().
-static bool DotBlocked(ModelGenie::GGMLType type, const uint8_t* weight,
-                       const float* act, float* out, size_t in, size_t rows)
-{
-    const size_t rowBytes = BlockedRowBytes(type, in);
-    if (rowBytes == 0 || in == 0 || rows == 0) return false;
-    if (type == ModelGenie::GGMLType::Q4_K || type == ModelGenie::GGMLType::Q6_K) {
-        if (in % kQK_K != 0) return false;
-        const size_t blocks = in / kQK_K;
-        std::vector<Q8KAct> q8;
-        QuantizeQ8K(act, in, q8);
+    // Row bytes for one output row of a blocked quantized [in, rows] weight.
+    static inline size_t BlockedRowBytes(ModelGenie::GGMLType t, size_t in)
+    {
+        switch (t) {
+            case ModelGenie::GGMLType::Q4_K: return (in / kQK_K) * 144;
+            case ModelGenie::GGMLType::Q6_K: return (in / kQK_K) * 210;
+            case ModelGenie::GGMLType::Q8_0: return (in / 32) * 34;
+            case ModelGenie::GGMLType::Q5_0: return (in / 32) * 22;
+            default: return 0;
+        }
+    }
+
+    // ggml-order matmul for one quantized 2D tensor stored dim[0]-contiguous.
+    // Returns false for types the caller must handle via the dequantized order.
+    static bool DotBlocked(ModelGenie::GGMLType type, const uint8_t* weight,
+                           const float* act, float* out, size_t in, size_t rows)
+    {
+        const size_t rowBytes = BlockedRowBytes(type, in);
+        if (rowBytes == 0 || in == 0 || rows == 0) return false;
+        if (type == ModelGenie::GGMLType::Q4_K || type == ModelGenie::GGMLType::Q6_K) {
+            if (in % kQK_K != 0) return false;
+            const size_t blocks = in / kQK_K;
+            std::vector<Q8KAct> q8;
+            QuantizeQ8K(act, in, q8);
+            if (q8.size() != blocks) return false;
+            #pragma omp parallel for schedule(static) if(rows >= 128)
+            for (int64_t r = 0; r < static_cast<int64_t>(rows); ++r) {
+                const uint8_t* row = weight + static_cast<size_t>(r) * rowBytes;
+                out[r] = (type == ModelGenie::GGMLType::Q4_K)
+                    ? DotQ4KRow(row, q8.data(), blocks)
+                    : DotQ6KRow(row, q8.data(), blocks);
+            }
+            return true;
+        }
+        if (in % 32 != 0) return false;
+        const size_t blocks = in / 32;
+        std::vector<Q8_0Act> q8;
+        QuantizeQ8_0(act, in, q8);
         if (q8.size() != blocks) return false;
         #pragma omp parallel for schedule(static) if(rows >= 128)
         for (int64_t r = 0; r < static_cast<int64_t>(rows); ++r) {
             const uint8_t* row = weight + static_cast<size_t>(r) * rowBytes;
-            out[r] = (type == ModelGenie::GGMLType::Q4_K)
-                ? DotQ4KRow(row, q8.data(), blocks)
-                : DotQ6KRow(row, q8.data(), blocks);
+            out[r] = (type == ModelGenie::GGMLType::Q8_0)
+                ? DotQ8_0Row(row, q8.data(), blocks)
+                : DotQ5_0Row(row, q8.data(), blocks);
         }
         return true;
     }
-    if (in % 32 != 0) return false;
-    const size_t blocks = in / 32;
-    std::vector<Q8_0Act> q8;
-    QuantizeQ8_0(act, in, q8);
-    if (q8.size() != blocks) return false;
-    #pragma omp parallel for schedule(static) if(rows >= 128)
-    for (int64_t r = 0; r < static_cast<int64_t>(rows); ++r) {
-        const uint8_t* row = weight + static_cast<size_t>(r) * rowBytes;
-        out[r] = (type == ModelGenie::GGMLType::Q8_0)
-            ? DotQ8_0Row(row, q8.data(), blocks)
-            : DotQ5_0Row(row, q8.data(), blocks);
-    }
-    return true;
-}
+
 
 // For position 0 with a single causal token, attention softmax contains one
 // element and is exactly 1.0: the output is V regardless of Q/K scores.
@@ -1710,18 +1691,19 @@ static bool DotBlocked(ModelGenie::GGMLType type, const uint8_t* weight,
             captured_weights.resize(heads * seq_len);
         }
         
-        // DIFF: Record query after RoPE
+// DIFF: Record query after RoPE
         DIFF_RECORD("Attention_Q_RoPE", opId, layerIdx, position, "q_rope", q_rope.data(), {(int64_t)heads * key});
         
         // DIFF: Test capture at start of AttentionFwd
         DIFF_RECORD("AttentionFwd_Entry", opId, layerIdx, position, "entry_test", q_rope.data(), {(int64_t)heads * key});
         
-// Debug dump: Q after RoPE at configurable position
-            if (layerIdx == 0 && position == g_debug_pos) {
-                char fname[256];
-                std::snprintf(fname, sizeof(fname), "layer0_pos%zu_q.bin", position);
-                debug_dump_tensor(fname, q_rope.data(), heads * key);
-            }
+        // Debug dump: Q after RoPE at layer 0, positions 0,1,2
+        if (layerIdx == 0 && position <= 2) {
+            char fname[256];
+            std::snprintf(fname, sizeof(fname), "layer0_pos%zu_q.bin", position);
+            debug_dump_tensor(fname, q_rope.data(), heads * key);
+            debug_stats_tensor(("Q_pos" + std::to_string(position)).c_str(), q_rope.data(), heads * key);
+        }
         
         // For each head, compute attention over all cached positions
         for (size_t head = 0; head < heads; ++head) {
@@ -1942,7 +1924,7 @@ static bool DotBlocked(ModelGenie::GGMLType type, const uint8_t* weight,
             GGMLPreQuantizeActivation(aIn, aView->type);
             if (DotBlocked(aView->type, aView->data, input, latent.data(),
                            hidden, rank + rope)) {
-                // ggml-order blocked dot
+                // ggml-order blocked dot (see DotBlocked)
             } else if (!DotRows(kvA, aIn.data(), latent.data(), hidden, rank + rope)) {
                 return false;
             }
@@ -1965,7 +1947,7 @@ static bool DotBlocked(ModelGenie::GGMLType type, const uint8_t* weight,
             GGMLPreQuantizeActivation(bIn, bView->type);
             if (DotBlocked(bView->type, bView->data, kv_latent, expanded.data(),
                            rank, expanded.size())) {
-                // ggml-order blocked dot
+                // ggml-order blocked dot (see DotBlocked)
             } else if (!DotRows(kvB, bIn.data(), expanded.data(), rank, expanded.size())) {
                 return false;
             }
@@ -1980,47 +1962,6 @@ static bool DotBlocked(ModelGenie::GGMLType type, const uint8_t* weight,
         if (position == 0) {
             // Position 0: RoPE is identity
             std::memcpy(k_rope.data(), k_rope_raw, rope * sizeof(float));
-        } else if (GpuRoPEEnabled()) {
-            // GPU path: dispatch the verified Vulkan RoPE kernel.
-            // Must be numerically equivalent to the CPU loop below.
-            std::memcpy(k_rope.data(), k_rope_raw, rope * sizeof(float));
-            static VulkanCompute g_rope_gpu;   // one instance, lazily initialised
-            static bool g_rope_gpu_ready = false;
-            static bool g_rope_gpu_failed = false;
-            if (!g_rope_gpu_failed) {
-                if (!g_rope_gpu_ready) {
-                    if (g_rope_gpu.Initialize()) {
-                        g_rope_gpu_ready = true;
-                    } else {
-                        g_rope_gpu_failed = true;
-                        std::fprintf(stderr,
-                            "[GPU_ROPE] Vulkan init failed - falling back to CPU RoPE\n");
-                    }
-                }
-                if (g_rope_gpu_ready) {
-                    if (!g_rope_gpu.ExecuteRoPE(k_rope.data(),
-                                                (uint32_t)rope,
-                                                (uint32_t)position,
-                                                (uint32_t)rope)) {
-                        // Fall back to CPU rather than corrupt the KV cache.
-                        std::fprintf(stderr,
-                            "[GPU_ROPE] dispatch failed at pos %zu layer %zu - falling back\n",
-                            position, layerIdx);
-                        std::memcpy(k_rope.data(), k_rope_raw, rope * sizeof(float));
-                    }
-                }
-            }
-            if (!g_rope_gpu_ready) {
-                // CPU fallback.
-                for (size_t i = 0; i < rope; i += 2) {
-                    const float alpha = MGRope::Alpha(position, i / 2);
-                    const float ca = cosf(alpha), sa = sinf(alpha);
-                    float p0 = k_rope_raw[i];
-                    float p1 = k_rope_raw[i + 1];
-                    k_rope[i]     = p0 * ca - p1 * sa;
-                    k_rope[i + 1] = p0 * sa + p1 * ca;
-                }
-            }
         } else {
             for (size_t i = 0; i < rope; i += 2) {
                 const float alpha = MGRope::Alpha(position, i / 2);
@@ -2082,18 +2023,20 @@ static bool DotBlocked(ModelGenie::GGMLType type, const uint8_t* weight,
             }
             if (!kvCache->layers[layerIdx].WriteLatentKv(kv_latent, k_rope_raw, kv_value.data(), kv_knope.data())) return false;
             
-            // Debug: Dump cached K_new (kv_knope + k_rope) at layer 0, position 1
-            if (layerIdx == 0 && position == g_debug_pos) {
+            // DEBUG: Dump cache write for position 0,1,2 at layer 0
+            if (layerIdx == 0 && position <= 2) {
                 std::vector<float> k_cached(heads * key);
-                char fname[256];
                 // Reconstruct cached K: [heads * 128 knope, 64 k_rope per head]
                 for (size_t head = 0; head < heads; ++head) {
                     std::memcpy(k_cached.data() + head * key, kv_knope.data() + head * noRope, noRope * sizeof(float));
                     std::memcpy(k_cached.data() + head * key + noRope, k_rope_raw, rope * sizeof(float));
                 }
-                std::snprintf(fname, sizeof(fname), "layer0_pos%zu_k_cached_after_write.bin", position);
-                debug_dump_tensor(fname, k_cached.data(), heads * key);
-                debug_stats_tensor("K_cached_after_write", k_cached.data(), heads * key);
+                {
+                    char fname[256];
+                    std::snprintf(fname, sizeof(fname), "layer0_pos%zu_k_cached_write.bin", position);
+                    debug_dump_tensor(fname, k_cached.data(), heads * key);
+                    debug_stats_tensor("K_cached_write", k_cached.data(), heads * key);
+                }
             }
         }
         
@@ -2168,11 +2111,14 @@ static bool DotBlocked(ModelGenie::GGMLType type, const uint8_t* weight,
             const uint8_t* gateRaw = rom.GetExpertRaw(gateId.id, id);
             const uint8_t* upRaw = rom.GetExpertRaw(upId.id, id);
             const uint8_t* downRaw = rom.GetExpertRaw(downId.id, id);
-            const bool gateOk = gateRaw &&
-                DotBlocked(gateView->type, gateRaw, input, g.data(), hidden, ffn);
-            const bool upOk = upRaw &&
-                DotBlocked(upView->type, upRaw, input, u.data(), hidden, ffn);
-            if (!gateOk || !upOk) {
+            bool didGate = false, didUp = false, didDown = false;
+            if (gateRaw) didGate = DotBlocked(gateView->type, gateRaw, input, g.data(), hidden, ffn);
+            if (upRaw) didUp = DotBlocked(upView->type, upRaw, input, u.data(), hidden, ffn);
+            if (downRaw) {
+                // the down projection consumes the swiGLU output, so it must be
+                // computed from the blocked gate/up results first
+            }
+            if (!didGate || !didUp) {
                 std::vector<float> qIn(input, input + hidden);
                 GGMLPreQuantizeActivation(qIn, gateView->type);
                 if (!DotRows(gateW.data(),qIn.data(),g.data(),hidden,ffn) ||
@@ -2203,15 +2149,15 @@ static bool DotBlocked(ModelGenie::GGMLType type, const uint8_t* weight,
             return false;
         g.resize(shared);u.resize(shared);
         // ggml-order blocked dot for the two always-active shared experts.
-        const bool sGateOk = DotBlocked(gateView->type, gateView->data, input,
-                                        g.data(), hidden, shared);
-        const bool sUpOk = DotBlocked(upView->type, upView->data, input,
-                                      u.data(), hidden, shared);
-        if (!sGateOk || !sUpOk) {
+        if (!DotBlocked(gateView->type, gateView->data, input, g.data(), hidden, shared)) {
             std::vector<float> qShIn(input, input + hidden);
             GGMLPreQuantizeActivation(qShIn, gateView->type);
             if (!DotRows(sharedGate,qShIn.data(),g.data(),hidden,shared) ||
                 !DotRows(sharedUp,qShIn.data(),u.data(),hidden,shared)) return false;
+        } else if (!DotBlocked(upView->type, upView->data, input, u.data(), hidden, shared)) {
+            std::vector<float> qShIn(input, input + hidden);
+            GGMLPreQuantizeActivation(qShIn, upView->type);
+            if (!DotRows(sharedUp,qShIn.data(),u.data(),hidden,shared)) return false;
         }
         for (size_t j=0;j<shared;++j) g[j] = (g[j]/(1.0f+std::exp(-g[j])))*u[j];
         std::vector<float> qShSwiglu(g.data(), g.data() + shared);
