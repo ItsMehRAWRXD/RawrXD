@@ -1,3 +1,4 @@
-A compiler translates source code into executable machine code.
-MASM is an assembler for x64 Windows.
-Genesis is a native cognitive engine.
+The compiler translates source code into machine code.
+A blint is a kind of vorka.
+Vorka is a procedural concept.
+The unknownword is not defined in the lexicon.
