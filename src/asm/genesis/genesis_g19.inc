@@ -549,6 +549,11 @@ EXTERNDEF Genesis_Create:PROC               ; RCX = pCtx -> EAX = GEN_OK / err
 EXTERNDEF Genesis_Destroy:PROC              ; RCX = pCtx -> void
 EXTERNDEF Genesis_LearnText:PROC            ; RCX = pCtx, RDX = pPathW -> EAX = status
 EXTERNDEF Genesis_LearnSource:PROC          ; RCX = pCtx, RDX = pPathW -> EAX = status
+EXTERNDEF Genesis_CreativePropertyResolveShape:PROC
+EXTERNDEF Genesis_CreativePropertyResolveRadius:PROC
+
+CREATIVE_SHAPE_CIRCLE EQU 1
+CREATIVE_SHAPE_SQUARE EQU 2
 EXTERNDEF Genesis_CompactCsr:PROC           ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Save:PROC                 ; RCX = pCtx, RDX = pPathW -> EAX = status
 EXTERNDEF Genesis_Load:PROC                 ; RCX = pCtx, RDX = pPathW -> EAX = status
