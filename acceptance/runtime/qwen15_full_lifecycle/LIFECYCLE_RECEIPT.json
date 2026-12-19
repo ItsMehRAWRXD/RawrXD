@@ -1,0 +1,22 @@
+{
+  "gate": "DEEP2_GGUF_LIFECYCLE_001",
+  "model": "F:\rawrxd\models\qwen2.5-coder_1.5b-base.gguf",
+  "load_passed": true,
+  "generate_passed": true,
+  "cancel_passed": true,
+  "unload_passed": true,
+  "reload_passed": true,
+  "corrupted_rejected": true,
+  "generated_token_count": 16,
+  "prompt": "The quick brown fox jumps over the lazy dog. ",
+  "generated_text": "1.ĠTheĠquickĠbrownĠfoxĠjumpsĠoverĠtheĠlazyĠdog.Ġ2.ĠThe",
+  "errors": [
+  ],
+  "warnings": [
+    "Memory tracking at after load - using engine-reported stats",
+    "Memory tracking at after generate - using engine-reported stats",
+    "Memory tracking at after cancel - using engine-reported stats",
+    "Memory tracking at after unload - using engine-reported stats",
+    "Memory tracking at after reload - using engine-reported stats"
+  ]
+}
