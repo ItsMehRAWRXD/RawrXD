@@ -40,6 +40,7 @@ struct LifecycleStats {
     bool corruptedRejected = false;
     std::vector<uint32_t> generatedTokens;
     std::string generatedText;
+    std::string prompt;
     uint64_t peakMemoryBytes = 0;
     uint64_t memoryAfterUnload = 0;
     std::vector<std::string> errors;
@@ -114,7 +115,11 @@ static bool runLifecycleTest(const std::string& modelPath, const std::string& ev
     // -------------------------------------------------------------------------
     printf("\n[G2] Generate tokens...\n");
     
-    const std::string prompt = "The quick brown fox jumps over the lazy dog. ";
+    const char* promptEnv = std::getenv("DEEP2_LIFECYCLE_PROMPT");
+    const std::string prompt = promptEnv && *promptEnv
+        ? std::string(promptEnv)
+        : "The quick brown fox jumps over the lazy dog. ";
+    stats.prompt = prompt;
     std::vector<uint32_t> promptTokens;
     std::string perr;
     if (!EncodePrompt(tk, enc, prompt, false, promptTokens, perr)) {
@@ -371,6 +376,7 @@ static void writeEvidence(const std::string& evidenceDir, const LifecycleStats& 
     json << "  \"reload_passed\": " << (stats.reloadPassed ? "true" : "false") << ",\n";
     json << "  \"corrupted_rejected\": " << (stats.corruptedRejected ? "true" : "false") << ",\n";
     json << "  \"generated_token_count\": " << stats.generatedTokens.size() << ",\n";
+    json << "  \"prompt\": \"" << stats.prompt << "\",\n";
     json << "  \"generated_text\": \"" << stats.generatedText << "\",\n";
     json << "  \"errors\": [\n";
     for (size_t i = 0; i < stats.errors.size(); ++i) {
@@ -397,6 +403,7 @@ static void writeEvidence(const std::string& evidenceDir, const LifecycleStats& 
     receipt << "RELOAD_PASSED=" << (stats.reloadPassed ? "1" : "0") << "\n";
     receipt << "CORRUPTED_REJECTED=" << (stats.corruptedRejected ? "1" : "0") << "\n";
     receipt << "GENERATED_TOKEN_COUNT=" << stats.generatedTokens.size() << "\n";
+    receipt << "PROMPT=" << stats.prompt << "\n";
     receipt << "GENERATED_TOKEN_IDS=";
     for (size_t i = 0; i < stats.generatedTokens.size(); ++i)
         receipt << (i ? "," : "") << stats.generatedTokens[i];
