@@ -1,0 +1,1505 @@
+{
+  "TotalBytes": 2700879369810,
+  "Inventory": [
+    {
+      "Size": 65369799840,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_rawrxd_ws6_links\\gpt-oss-120b.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "gpt-oss-120b.gguf"
+    },
+    {
+      "Size": 49712985440,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-Q4_K_M\\MiniMax-M2.7-Q4_K_M\\MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf"
+    },
+    {
+      "Size": 49548961120,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Kimi-K2-Instruct-0905-GGUF\\Q4_K_M\\Kimi-K2-Instruct-0905-Q4_K_M-00003-of-00013.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Kimi-K2-Instruct-0905-Q4_K_M-00003-of-00013.gguf"
+    },
+    {
+      "Size": 49548961120,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Kimi-K2-Instruct-0905-GGUF\\Q4_K_M\\Kimi-K2-Instruct-0905-Q4_K_M-00010-of-00013.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Kimi-K2-Instruct-0905-Q4_K_M-00010-of-00013.gguf"
+    },
+    {
+      "Size": 49548961120,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Kimi-K2-Instruct-0905-GGUF\\Q4_K_M\\Kimi-K2-Instruct-0905-Q4_K_M-00008-of-00013.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Kimi-K2-Instruct-0905-Q4_K_M-00008-of-00013.gguf"
+    },
+    {
+      "Size": 49386414912,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-Q4_K_M\\MiniMax-M2.7-Q4_K_M\\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf"
+    },
+    {
+      "Size": 49211448320,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Kimi-K2-Instruct-0905-GGUF\\Q4_K_M\\Kimi-K2-Instruct-0905-Q4_K_M-00002-of-00013.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Kimi-K2-Instruct-0905-Q4_K_M-00002-of-00013.gguf"
+    },
+    {
+      "Size": 47819351232,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Kimi-K2-Instruct-0905-GGUF\\Q4_K_M\\Kimi-K2-Instruct-0905-Q4_K_M-00009-of-00013.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Kimi-K2-Instruct-0905-Q4_K_M-00009-of-00013.gguf"
+    },
+    {
+      "Size": 47810262080,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Kimi-K2-Instruct-0905-GGUF\\Q4_K_M\\Kimi-K2-Instruct-0905-Q4_K_M-00004-of-00013.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Kimi-K2-Instruct-0905-Q4_K_M-00004-of-00013.gguf"
+    },
+    {
+      "Size": 47810262080,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Kimi-K2-Instruct-0905-GGUF\\Q4_K_M\\Kimi-K2-Instruct-0905-Q4_K_M-00007-of-00013.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Kimi-K2-Instruct-0905-Q4_K_M-00007-of-00013.gguf"
+    },
+    {
+      "Size": 47758122080,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Kimi-K2-Instruct-0905-GGUF\\Q4_K_M\\Kimi-K2-Instruct-0905-Q4_K_M-00006-of-00013.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Kimi-K2-Instruct-0905-Q4_K_M-00006-of-00013.gguf"
+    },
+    {
+      "Size": 47758122080,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Kimi-K2-Instruct-0905-GGUF\\Q4_K_M\\Kimi-K2-Instruct-0905-Q4_K_M-00011-of-00013.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Kimi-K2-Instruct-0905-Q4_K_M-00011-of-00013.gguf"
+    },
+    {
+      "Size": 47533978560,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Kimi-K2-Instruct-0905-GGUF\\Q4_K_M\\Kimi-K2-Instruct-0905-Q4_K_M-00012-of-00013.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Kimi-K2-Instruct-0905-Q4_K_M-00012-of-00013.gguf"
+    },
+    {
+      "Size": 46366024896,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Kimi-K2-Instruct-0905-GGUF\\Q4_K_M\\Kimi-K2-Instruct-0905-Q4_K_M-00005-of-00013.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Kimi-K2-Instruct-0905-Q4_K_M-00005-of-00013.gguf"
+    },
+    {
+      "Size": 46304135840,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Kimi-K2-Instruct-0905-GGUF\\Q4_K_M\\Kimi-K2-Instruct-0905-Q4_K_M-00001-of-00013.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Kimi-K2-Instruct-0905-Q4_K_M-00001-of-00013.gguf"
+    },
+    {
+      "Size": 44843414528,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Qwen3.8-Flash-Next-GGUF\\Qwen3.8-Flash-Next-AD-IQ1_M-M64\\Qwen3.8-Flash-Next-AD-IQ1_M-M64-00001-of-00002.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Qwen3.8-Flash-Next-AD-IQ1_M-M64-00001-of-00002.gguf"
+    },
+    {
+      "Size": 44226634336,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Kimi-K2-Instruct-0905-GGUF\\Q4_K_M\\Kimi-K2-Instruct-0905-Q4_K_M-00013-of-00013.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Kimi-K2-Instruct-0905-Q4_K_M-00013-of-00013.gguf"
+    },
+    {
+      "Size": 42520395616,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_rawrxd_ws6_links\\deepseek-r1-70b.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "deepseek-r1-70b.gguf"
+    },
+    {
+      "Size": 41537303488,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Qwen3.5-40B-Claude-4.6-Opus-Deckard-Heretic-Uncensored-Thinking.Q8_0.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Qwen3.5-40B-Claude-4.6-Opus-Deckard-Heretic-Uncensored-Thinking.Q8_0.gguf"
+    },
+    {
+      "Size": 40087506400,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Qwen3.8-Flash-Next-GGUF\\Qwen3.8-Flash-Next-AD-IQ1_M-M64\\Qwen3.8-Flash-Next-AD-IQ1_M-M64-00002-of-00002.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Qwen3.8-Flash-Next-AD-IQ1_M-M64-00002-of-00002.gguf"
+    },
+    {
+      "Size": 39663739168,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M-COMPLETE\\DeepSeek-R1-Q4_K_M-00009-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00009-of-00011.gguf"
+    },
+    {
+      "Size": 39663739168,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Recovery\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M-00009-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00009-of-00011.gguf"
+    },
+    {
+      "Size": 39388973792,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M-COMPLETE\\DeepSeek-R1-Q4_K_M-00010-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00010-of-00011.gguf"
+    },
+    {
+      "Size": 39388973792,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Recovery\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M-00010-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00010-of-00011.gguf"
+    },
+    {
+      "Size": 39242984096,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-Q4_K_M\\MiniMax-M2.7-Q4_K_M\\MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf"
+    },
+    {
+      "Size": 38873223392,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\BigDaddyG-UNLEASHED-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "BigDaddyG-UNLEASHED-Q4_K_M.gguf"
+    },
+    {
+      "Size": 38873223392,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\BigDaddyG-NO-REFUSE-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "BigDaddyG-NO-REFUSE-Q4_K_M.gguf"
+    },
+    {
+      "Size": 38873223392,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\BigDaddyG-F32-FROM-Q4.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "BigDaddyG-F32-FROM-Q4.gguf"
+    },
+    {
+      "Size": 38765709664,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Recovery\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M-00001-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00001-of-00011.gguf"
+    },
+    {
+      "Size": 38765709664,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M-COMPLETE\\DeepSeek-R1-Q4_K_M-00001-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00001-of-00011.gguf"
+    },
+    {
+      "Size": 38698439040,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M-00004-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00004-of-00011.gguf"
+    },
+    {
+      "Size": 38698439040,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M-COMPLETE\\DeepSeek-R1-Q4_K_M-00004-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00004-of-00011.gguf"
+    },
+    {
+      "Size": 38691070240,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M-COMPLETE\\DeepSeek-R1-Q4_K_M-00006-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00006-of-00011.gguf"
+    },
+    {
+      "Size": 38691070240,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M-00003-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00003-of-00011.gguf"
+    },
+    {
+      "Size": 38691070240,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M-00006-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00006-of-00011.gguf"
+    },
+    {
+      "Size": 38691070240,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M-COMPLETE\\DeepSeek-R1-Q4_K_M-00003-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00003-of-00011.gguf"
+    },
+    {
+      "Size": 38593153888,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M-COMPLETE\\DeepSeek-R1-Q4_K_M-00005-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00005-of-00011.gguf"
+    },
+    {
+      "Size": 38593153888,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M-00008-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00008-of-00011.gguf"
+    },
+    {
+      "Size": 38593153888,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M-00005-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00005-of-00011.gguf"
+    },
+    {
+      "Size": 38593153888,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M-COMPLETE\\DeepSeek-R1-Q4_K_M-00008-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00008-of-00011.gguf"
+    },
+    {
+      "Size": 38593153856,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M-COMPLETE\\DeepSeek-R1-Q4_K_M-00002-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00002-of-00011.gguf"
+    },
+    {
+      "Size": 38593153856,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M-00002-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00002-of-00011.gguf"
+    },
+    {
+      "Size": 37725770112,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M-COMPLETE\\DeepSeek-R1-Q4_K_M-00007-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00007-of-00011.gguf"
+    },
+    {
+      "Size": 37725770112,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M-00007-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00007-of-00011.gguf"
+    },
+    {
+      "Size": 25463410912,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_r1_iso\\09_bigdaddy_ultra\\BigDaddyG-Q2_K-ULTRA.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "BigDaddyG-Q2_K-ULTRA.gguf"
+    },
+    {
+      "Size": 25463410912,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\bigdaddygnative_latest.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "bigdaddygnative_latest.gguf"
+    },
+    {
+      "Size": 25463410912,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\BigDaddyG-Q2_K-ULTRA.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "BigDaddyG-Q2_K-ULTRA.gguf"
+    },
+    {
+      "Size": 25463410912,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\BigDaddyG-Q2_K-CHEETAH.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "BigDaddyG-Q2_K-CHEETAH.gguf"
+    },
+    {
+      "Size": 25430738944,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\nemotron-3.5-lightning_30b.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "nemotron-3.5-lightning_30b.gguf"
+    },
+    {
+      "Size": 23927227328,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Qwen3.5-40B-Claude-4.6-Opus-Deckard-Heretic-Uncensored-Thinking.Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Qwen3.5-40B-Claude-4.6-Opus-Deckard-Heretic-Uncensored-Thinking.Q4_K_M.gguf"
+    },
+    {
+      "Size": 21713462848,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\ornith-1.5_35b.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "ornith-1.5_35b.gguf"
+    },
+    {
+      "Size": 21166757728,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Qwen3.6-35B-A3B-GGUF\\Qwen3.6-35B-A3B-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Qwen3.6-35B-A3B-Q4_K_M.gguf"
+    },
+    {
+      "Size": 19851335552,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\deepseek-r1_32b.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "deepseek-r1_32b.gguf"
+    },
+    {
+      "Size": 18687061664,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\gemma-4-31B-it-GGUF\\gemma-4-31B-it-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "gemma-4-31B-it-Q4_K_M.gguf"
+    },
+    {
+      "Size": 18498575840,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Qwen3.6-27B-Fable-Fusion-711-Heretic-MAX-Q4_K_M\\Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q4_K_M.gguf"
+    },
+    {
+      "Size": 18132721120,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\GLM-4.7-Flash-GGUF\\GLM-4.7-Flash-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "GLM-4.7-Flash-Q4_K_M.gguf"
+    },
+    {
+      "Size": 18132721120,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_r1_iso\\10_glm47\\GLM-4.7-Flash-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "GLM-4.7-Flash-Q4_K_M.gguf"
+    },
+    {
+      "Size": 17120781792,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Qwen3.8-27B-AD-Q4_K_M\\Qwen3.8-27B-AD-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Qwen3.8-27B-AD-Q4_K_M.gguf"
+    },
+    {
+      "Size": 17120781792,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_r1_iso\\03_qwen38_27b\\Qwen3.8-27B-AD-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Qwen3.8-27B-AD-Q4_K_M.gguf"
+    },
+    {
+      "Size": 17111553888,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Qwen3.6-35B-A3B-REAP16\\Qwen3.6-35B-A3B-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Qwen3.6-35B-A3B-Q4_K_M.gguf"
+    },
+    {
+      "Size": 17084737024,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\nemotron-3.5-lightning-REAP16\\nemotron-3.5-lightning-30b-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "nemotron-3.5-lightning-30b-Q4_K_M.gguf"
+    },
+    {
+      "Size": 17083096544,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\GLM-4.7-Flash-REAP16\\GLM-4.7-Flash-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "GLM-4.7-Flash-Q4_K_M.gguf"
+    },
+    {
+      "Size": 17025954176,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M-COMPLETE\\DeepSeek-R1-Q4_K_M-00011-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00011-of-00011.gguf"
+    },
+    {
+      "Size": 17025954176,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M\\DeepSeek-R1-Q4_K_M-00011-of-00011.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-Q4_K_M-00011-of-00011.gguf"
+    },
+    {
+      "Size": 16971700256,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\BigDaddyG-Q2_K-PRUNED-16GB.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "BigDaddyG-Q2_K-PRUNED-16GB.gguf"
+    },
+    {
+      "Size": 16820690400,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_REAP16\\GLM-4_7-Flash-GGUF-REAP59\\GLM-4.7-Flash-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "GLM-4.7-Flash-Q4_K_M.gguf"
+    },
+    {
+      "Size": 16805500768,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_REAP16\\Qwen3_6-35B-A3B-GGUF-REAP199\\Qwen3.6-35B-A3B-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Qwen3.6-35B-A3B-Q4_K_M.gguf"
+    },
+    {
+      "Size": 15701597632,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_r1_iso\\08_qwen_coder\\qwen2.5-coder-14b-instruct-q8_0.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "qwen2.5-coder-14b-instruct-q8_0.gguf"
+    },
+    {
+      "Size": 15701597632,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Qwen2.5-Coder-14B-Instruct-Q8_0\\qwen2.5-coder-14b-instruct-q8_0.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "qwen2.5-coder-14b-instruct-q8_0.gguf"
+    },
+    {
+      "Size": 13793422144,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\gpt-oss_latest.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "gpt-oss_latest.gguf"
+    },
+    {
+      "Size": 12660383840,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\rawrxd_test_models\\Codestral-22B-v0.1-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Codestral-22B-v0.1-Q4_K_M.gguf"
+    },
+    {
+      "Size": 12660383840,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_r1_iso\\07_codestral\\Codestral-22B-v0.1-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Codestral-22B-v0.1-Q4_K_M.gguf"
+    },
+    {
+      "Size": 9065400160,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\starcoder2_15b.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "starcoder2_15b.gguf"
+    },
+    {
+      "Size": 8905109984,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\deepseek-coder-v2_16b.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "deepseek-coder-v2_16b.gguf"
+    },
+    {
+      "Size": 8566821952,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_r1_iso\\06_phi3_med\\Phi-3-medium-128k-instruct-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Phi-3-medium-128k-instruct-Q4_K_M.gguf"
+    },
+    {
+      "Size": 8566821952,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Phi-3-medium-128k-instruct-14B-Q4_K_M\\Phi-3-medium-128k-instruct-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Phi-3-medium-128k-instruct-Q4_K_M.gguf"
+    },
+    {
+      "Size": 8486237632,
+      "Suffix": ".gguf",
+      "Path": "G:\\ColibriModels\\inkling2-mini-iq2\\Inkling-2-Mini-UD-IQ2_XXS.gguf",
+      "Root": "G:\\ColibriModels",
+      "Name": "Inkling-2-Mini-UD-IQ2_XXS.gguf"
+    },
+    {
+      "Size": 7410587200,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP32\\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf"
+    },
+    {
+      "Size": 7410587200,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP32-UNCERT\\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf"
+    },
+    {
+      "Size": 6848411200,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP29\\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf"
+    },
+    {
+      "Size": 6718727456,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP32-UNCERT\\MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf"
+    },
+    {
+      "Size": 6718727456,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP32\\MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf"
+    },
+    {
+      "Size": 6594462816,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\kiminoto_T0.0.1_latest.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "kiminoto_T0.0.1_latest.gguf"
+    },
+    {
+      "Size": 6473627200,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP27-16GB\\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf"
+    },
+    {
+      "Size": 6473627200,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP16\\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf"
+    },
+    {
+      "Size": 6473627200,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP16-CALIB-ROUTE27\\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf"
+    },
+    {
+      "Size": 6473627200,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP16-CALIB-FREQ27\\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf"
+    },
+    {
+      "Size": 6473627200,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP16-CALIB\\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf"
+    },
+    {
+      "Size": 6142911776,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP29\\MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf"
+    },
+    {
+      "Size": 5911450496,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_REAP16\\MiniMax-M2_7-Q4_K_M-REAP24\\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf"
+    },
+    {
+      "Size": 5759034656,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP27-16GB\\MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf"
+    },
+    {
+      "Size": 5759034656,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP16-CALIB-FREQ27\\MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf"
+    },
+    {
+      "Size": 5759034656,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP16-CALIB\\MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf"
+    },
+    {
+      "Size": 5759034656,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP16-CALIB-ROUTE27\\MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf"
+    },
+    {
+      "Size": 5759034656,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP16\\MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf"
+    },
+    {
+      "Size": 5629105408,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\pdurugyan_qwen3.5-9b-deepseek-v4-flash-Q4_K_M-v_2_latest.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "pdurugyan_qwen3.5-9b-deepseek-v4-flash-Q4_K_M-v_2_latest.gguf"
+    },
+    {
+      "Size": 5335289664,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\gemma-4-E4B-it-GGUF\\gemma-4-E4B-it-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "gemma-4-E4B-it-Q4_K_M.gguf"
+    },
+    {
+      "Size": 5335289664,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_r1_iso\\05_gemma4_e4b\\gemma-4-E4B-it-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "gemma-4-E4B-it-Q4_K_M.gguf"
+    },
+    {
+      "Size": 5282475872,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP32-UNCERT\\MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf"
+    },
+    {
+      "Size": 5282475872,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP32\\MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf"
+    },
+    {
+      "Size": 5183218240,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_REAP16\\MiniMax-M2_7-Q4_K_M-REAP24\\MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00002-of-00003.gguf"
+    },
+    {
+      "Size": 5027782720,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_r1_iso\\04_ds_r1_qwen3\\DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf"
+    },
+    {
+      "Size": 5027782720,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\DeepSeek-R1-0528-Qwen3-8B-GGUF\\DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf"
+    },
+    {
+      "Size": 4827647840,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP29\\MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf"
+    },
+    {
+      "Size": 4683074336,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\qwen2.5-coder-7b-instruct.Q4_K_M.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "qwen2.5-coder-7b-instruct.Q4_K_M.gguf"
+    },
+    {
+      "Size": 4524429152,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP16\\MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf"
+    },
+    {
+      "Size": 4524429152,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP27-16GB\\MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf"
+    },
+    {
+      "Size": 4524429152,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP16-CALIB-ROUTE27\\MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf"
+    },
+    {
+      "Size": 4524429152,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP16-CALIB\\MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf"
+    },
+    {
+      "Size": 4524429152,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\MiniMax-M2.7-REAP16-CALIB-FREQ27\\MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf"
+    },
+    {
+      "Size": 4233677952,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\NVIDIA-Nemotron-3-Nano-4B-GGUF\\NVIDIA-Nemotron-3-Nano-4B-Q8_0.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "NVIDIA-Nemotron-3-Nano-4B-Q8_0.gguf"
+    },
+    {
+      "Size": 4233677952,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_r1_iso\\03_nemotron\\NVIDIA-Nemotron-3-Nano-4B-Q8_0.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "NVIDIA-Nemotron-3-Nano-4B-Q8_0.gguf"
+    },
+    {
+      "Size": 4069600576,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_REAP16\\MiniMax-M2_7-Q4_K_M-REAP24\\MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "MiniMax-M2.7-Q4_K_M-00003-of-00003.gguf"
+    },
+    {
+      "Size": 3338792448,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\gemma3_latest.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "gemma3_latest.gguf"
+    },
+    {
+      "Size": 2837586496,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\nemotron-3-nano_4b.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "nemotron-3-nano_4b.gguf"
+    },
+    {
+      "Size": 2176177120,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_r1_iso\\02_phi3_mini\\Phi-3-mini-4k-instruct-q8_0.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Phi-3-mini-4k-instruct-q8_0.gguf"
+    },
+    {
+      "Size": 2176177120,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Phi-3-mini-4k-instruct-q8_0.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "Phi-3-mini-4k-instruct-q8_0.gguf"
+    },
+    {
+      "Size": 2034241832,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-globals.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-globals.safetensors"
+    },
+    {
+      "Size": 1363935456,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\_r1_iso\\03_llama32_3b\\llama3.2-3b-Q2_K.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "llama3.2-3b-Q2_K.gguf"
+    },
+    {
+      "Size": 1200725984,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\gemma-4-31B-it-GGUF\\mmproj-gemma-4-31B-it-BF16.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "mmproj-gemma-4-31B-it-BF16.gguf"
+    },
+    {
+      "Size": 991551840,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\gemma-4-E4B-it-GGUF\\mmproj-gemma-4-E4B-it-BF16.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "mmproj-gemma-4-E4B-it-BF16.gguf"
+    },
+    {
+      "Size": 986048512,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\qwen2.5-coder_1.5b-base.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "qwen2.5-coder_1.5b-base.gguf"
+    },
+    {
+      "Size": 902822016,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\Qwen3.6-35B-A3B-GGUF\\mmproj-Qwen3.6-35B-A3B-BF16.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "mmproj-Qwen3.6-35B-A3B-BF16.gguf"
+    },
+    {
+      "Size": 668788096,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf"
+    },
+    {
+      "Size": 668788096,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\tinyllama.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "tinyllama.gguf"
+    },
+    {
+      "Size": 639348160,
+      "Suffix": ".gguf",
+      "Path": "G:\\ColibriModels\\inkling2-mini-iq2\\mmproj-F16.gguf",
+      "Root": "G:\\ColibriModels",
+      "Name": "mmproj-F16.gguf"
+    },
+    {
+      "Size": 637699456,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\n4-tiny-oracle.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "n4-tiny-oracle.gguf"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00021.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00021.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00024.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00024.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00016.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00016.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00017.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00017.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00013.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00013.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00012.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00012.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00022.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00022.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00010.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00010.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00014.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00014.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00025.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00025.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00034.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00034.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00028.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00028.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00029.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00029.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00030.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00030.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00032.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00032.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00033.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00033.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00038.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00038.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00018.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00018.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00037.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00037.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00036.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00036.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00026.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00026.safetensors"
+    },
+    {
+      "Size": 527832424,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00020.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00020.safetensors"
+    },
+    {
+      "Size": 527831896,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00000.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00000.safetensors"
+    },
+    {
+      "Size": 527831896,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00009.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00009.safetensors"
+    },
+    {
+      "Size": 527831896,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00008.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00008.safetensors"
+    },
+    {
+      "Size": 527831896,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00001.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00001.safetensors"
+    },
+    {
+      "Size": 527831896,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00002.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00002.safetensors"
+    },
+    {
+      "Size": 527831896,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00006.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00006.safetensors"
+    },
+    {
+      "Size": 527831896,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00005.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00005.safetensors"
+    },
+    {
+      "Size": 527831896,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00004.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00004.safetensors"
+    },
+    {
+      "Size": 514922112,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00015.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00015.safetensors"
+    },
+    {
+      "Size": 514922112,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00039.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00039.safetensors"
+    },
+    {
+      "Size": 514922112,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00035.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00035.safetensors"
+    },
+    {
+      "Size": 514922112,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00019.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00019.safetensors"
+    },
+    {
+      "Size": 514922112,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00027.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00027.safetensors"
+    },
+    {
+      "Size": 514922112,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00023.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00023.safetensors"
+    },
+    {
+      "Size": 514922112,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00011.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00011.safetensors"
+    },
+    {
+      "Size": 514922112,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00031.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00031.safetensors"
+    },
+    {
+      "Size": 514921584,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00003.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00003.safetensors"
+    },
+    {
+      "Size": 514921584,
+      "Suffix": ".safetensors",
+      "Path": "G:\\ColibriModels\\qwen36-35b\\model-00007.safetensors",
+      "Root": "G:\\ColibriModels",
+      "Name": "model-00007.safetensors"
+    },
+    {
+      "Size": 454608256,
+      "Suffix": ".gguf",
+      "Path": "G:\\RawrXD-Recovery-Backup\\artifacts\\_accept_tmp\\tinyllama_minimum_20261211.gguf",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "tinyllama_minimum_20261211.gguf"
+    },
+    {
+      "Size": 15776467,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-gemma-4.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-gemma-4.gguf"
+    },
+    {
+      "Size": 10874545,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-command-r.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-command-r.gguf"
+    },
+    {
+      "Size": 7818140,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-llama-bpe.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-llama-bpe.gguf"
+    },
+    {
+      "Size": 6821877,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-nomic-bert-moe.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-nomic-bert-moe.gguf"
+    },
+    {
+      "Size": 5928682,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-qwen35.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-qwen35.gguf"
+    },
+    {
+      "Size": 5928681,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-qwen2.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-qwen2.gguf"
+    },
+    {
+      "Size": 4825676,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-aquila.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-aquila.gguf"
+    },
+    {
+      "Size": 3970167,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-deepseek-llm.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-deepseek-llm.gguf"
+    },
+    {
+      "Size": 2287728,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-falcon.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-falcon.gguf"
+    },
+    {
+      "Size": 1771431,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-gpt-neox.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-gpt-neox.gguf"
+    },
+    {
+      "Size": 1771393,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-mpt.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-mpt.gguf"
+    },
+    {
+      "Size": 1766807,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-gpt-2.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-gpt-2.gguf"
+    },
+    {
+      "Size": 1720710,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-refact.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-refact.gguf"
+    },
+    {
+      "Size": 1719346,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-starcoder.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-starcoder.gguf"
+    },
+    {
+      "Size": 1340998,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-baichuan.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-baichuan.gguf"
+    },
+    {
+      "Size": 1156067,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-deepseek-coder.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-deepseek-coder.gguf"
+    },
+    {
+      "Size": 726019,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-phi-3.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-phi-3.gguf"
+    },
+    {
+      "Size": 723869,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-llama-spm.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-llama-spm.gguf"
+    },
+    {
+      "Size": 627549,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models\\ggml-vocab-bert-bge.gguf",
+      "Root": "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models",
+      "Name": "ggml-vocab-bert-bge.gguf"
+    },
+    {
+      "Size": 59904,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\artifacts\\_closure_wave_build_20261212\\CMakeFiles\\4.4.2\\CMakeDetermineCompilerABI_CXX.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "CMakeDetermineCompilerABI_CXX.bin"
+    },
+    {
+      "Size": 59904,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\config\\.kilo\\worktrees\\ce-expansion\\.verify\\cmakecheck\\CMakeFiles\\4.4.2\\CMakeDetermineCompilerABI_C.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "CMakeDetermineCompilerABI_C.bin"
+    },
+    {
+      "Size": 59904,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\config\\.kilo\\worktrees\\ce-expansion\\.verify\\cmakecheck\\CMakeFiles\\4.4.2\\CMakeDetermineCompilerABI_CXX.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "CMakeDetermineCompilerABI_CXX.bin"
+    },
+    {
+      "Size": 59904,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\config\\.kilo\\worktrees\\ce-expansion\\.verify\\cmakecheck\\CMakeFiles\\FindOpenMP\\ompver_C.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "ompver_C.bin"
+    },
+    {
+      "Size": 59904,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\config\\.kilo\\worktrees\\ce-expansion\\.verify\\cmakecheck\\CMakeFiles\\FindOpenMP\\ompver_CXX.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "ompver_CXX.bin"
+    },
+    {
+      "Size": 53248,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\config\\.kilo\\worktrees\\build-test\\build\\3rdparty\\ggml\\src\\ggml-vulkan\\vulkan-shaders-gen-prefix\\src\\vulkan-shaders-gen-build\\CMakeFiles\\4.4.2\\CMakeDetermineCompilerABI_C.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "CMakeDetermineCompilerABI_C.bin"
+    },
+    {
+      "Size": 53248,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\config\\.kilo\\worktrees\\build-test\\build\\3rdparty\\ggml\\src\\ggml-vulkan\\vulkan-shaders-gen-prefix\\src\\vulkan-shaders-gen-build\\CMakeFiles\\4.4.2\\CMakeDetermineCompilerABI_CXX.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "CMakeDetermineCompilerABI_CXX.bin"
+    },
+    {
+      "Size": 53248,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\config\\.kilo\\worktrees\\build-test\\build\\CMakeFiles\\4.4.2\\CMakeDetermineCompilerABI_C.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "CMakeDetermineCompilerABI_C.bin"
+    },
+    {
+      "Size": 53248,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\config\\.kilo\\worktrees\\build-test\\build\\CMakeFiles\\FindOpenMP\\ompver_CXX.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "ompver_CXX.bin"
+    },
+    {
+      "Size": 53248,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\restore-test\\build\\CMakeFiles\\FindOpenMP\\ompver_CXX.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "ompver_CXX.bin"
+    },
+    {
+      "Size": 53248,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\restore-test\\build\\CMakeFiles\\FindOpenMP\\ompver_C.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "ompver_C.bin"
+    },
+    {
+      "Size": 53248,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\restore-test\\build\\CMakeFiles\\4.4.2\\CMakeDetermineCompilerABI_CXX.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "CMakeDetermineCompilerABI_CXX.bin"
+    },
+    {
+      "Size": 53248,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\restore-test\\build\\CMakeFiles\\4.4.2\\CMakeDetermineCompilerABI_C.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "CMakeDetermineCompilerABI_C.bin"
+    },
+    {
+      "Size": 53248,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\restore-test\\build\\3rdparty\\ggml\\src\\ggml-vulkan\\vulkan-shaders-gen-prefix\\src\\vulkan-shaders-gen-build\\CMakeFiles\\4.4.2\\CMakeDetermineCompilerABI_CXX.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "CMakeDetermineCompilerABI_CXX.bin"
+    },
+    {
+      "Size": 53248,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\restore-test\\build\\3rdparty\\ggml\\src\\ggml-vulkan\\vulkan-shaders-gen-prefix\\src\\vulkan-shaders-gen-build\\CMakeFiles\\4.4.2\\CMakeDetermineCompilerABI_C.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "CMakeDetermineCompilerABI_C.bin"
+    },
+    {
+      "Size": 53248,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\config\\.kilo\\worktrees\\build-test\\build\\CMakeFiles\\FindOpenMP\\ompver_C.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "ompver_C.bin"
+    },
+    {
+      "Size": 53248,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\config\\.kilo\\worktrees\\build-test\\build\\CMakeFiles\\4.4.2\\CMakeDetermineCompilerABI_CXX.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "CMakeDetermineCompilerABI_CXX.bin"
+    },
+    {
+      "Size": 16992,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\test_mini.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "test_mini.gguf"
+    },
+    {
+      "Size": 4138,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\config\\.kilo\\worktrees\\ce-expansion\\.verify\\enc_rxdn.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "enc_rxdn.bin"
+    },
+    {
+      "Size": 4120,
+      "Suffix": ".gguf",
+      "Path": "F:\\rawrxd\\models\\model.gguf",
+      "Root": "F:\\rawrxd\\models",
+      "Name": "model.gguf"
+    },
+    {
+      "Size": 4096,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\config\\.kilo\\worktrees\\ce-expansion\\.verify\\in.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "in.bin"
+    },
+    {
+      "Size": 4096,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\config\\.kilo\\worktrees\\ce-expansion\\.verify\\dec_from_rxdn.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "dec_from_rxdn.bin"
+    },
+    {
+      "Size": 1024,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\artifacts\\acceptance\\tmp\\k_out_fp32.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "k_out_fp32.bin"
+    },
+    {
+      "Size": 1024,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\artifacts\\acceptance\\tmp\\k_out_q8.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "k_out_q8.bin"
+    },
+    {
+      "Size": 256,
+      "Suffix": ".bin",
+      "Path": "G:\\RawrXD-Recovery-Backup\\artifacts\\bin_genesis\\sha_vectors_20261211\\veh_receipt.bin",
+      "Root": "G:\\RawrXD-Recovery-Backup",
+      "Name": "veh_receipt.bin"
+    },
+    {
+      "Size": 0,
+      "Suffix": ".gguf",
+      "Path": "F:\\OllamaModels\\dummy.gguf",
+      "Root": "F:\\ollamamodels",
+      "Name": "dummy.gguf"
+    }
+  ],
+  "TotalFiles": 213,
+  "Generated": "2026-12-18T13:00:00Z",
+  "Roots": [
+    "F:\\rawrxd\\models",
+    "F:\\ollamamodels",
+    "G:\\ColibriModels",
+    "G:\\RawrXD-Recovery-Backup",
+    "F:\\rawrxd\\deep2-reconciliation\\upstream\\llama.cpp\\models"
+  ]
+}
