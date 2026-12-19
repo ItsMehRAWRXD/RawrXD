@@ -8,6 +8,9 @@ INCLUDE genesis_g19.inc
 
 EXTERNDEF GenesisCrc64_Compute:PROC
 
+; Win32 CreateFile creation disposition used for collision-safe temp files.
+CREATE_NEW EQU 1
+
 .DATA
 ALIGN 8
 ; Temporary file suffix: L".tmp"
@@ -456,7 +459,9 @@ suffix_done:
     mov     edx, GENERIC_WRITE
     mov     r8d, FILE_SHARE_READ
     xor     r9d, r9d
-    mov     QWORD PTR [rsp + 0020h], CREATE_ALWAYS
+    ; CREATE_NEW prevents concurrent writers from sharing or replacing the
+    ; same deterministic temporary path.  A collision fails closed.
+    mov     QWORD PTR [rsp + 0020h], CREATE_NEW
     mov     QWORD PTR [rsp + 0028h], FILE_ATTRIBUTE_NORMAL
     mov     QWORD PTR [rsp + 0030h], 0
     call    CreateFileW
@@ -475,12 +480,18 @@ suffix_done:
     call    WriteFile
     test    eax, eax
     jz      save_close_io
+    ; A successful WriteFile with a short count is not a committed image.
+    mov     rax, QWORD PTR [rsp + 0028h]
+    cmp     rax, QWORD PTR [rsp + 0150h]
+    jne     save_close_io
 
     ; ------------------------------------------------------------------
     ; Step 11: FlushFileBuffers and CloseHandle for temp file
     ; ------------------------------------------------------------------
     mov     rcx, [rsp + 0140h]
     call    FlushFileBuffers
+    test    eax, eax
+    jz      save_close_io
     mov     rcx, [rsp + 0140h]
     call    CloseHandle
 
