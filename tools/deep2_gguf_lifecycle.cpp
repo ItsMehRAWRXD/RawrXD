@@ -122,6 +122,8 @@ static bool runLifecycleTest(const std::string& modelPath, const std::string& ev
     
     RG::Executor exe;
     exe.SetForceCpu(true);  // Force CPU to avoid GPU init hang
+    printf("G2: binding CPU executor...\n");
+    fflush(stdout);
     if (!exe.Bind(rep)) {
         stats.errors.push_back("G2: Executor bind failed: " + exe.LastError());
         return false;
@@ -129,6 +131,8 @@ static bool runLifecycleTest(const std::string& modelPath, const std::string& ev
     
     // Manual prefill via ExecuteToken (required under force_cpu)
     for (size_t i = 0; i < promptTokens.size(); ++i) {
+        printf("G2: prefill %zu/%zu token=%u\n", i + 1, promptTokens.size(), promptTokens[i]);
+        fflush(stdout);
         if (!exe.ExecuteToken(promptTokens[i], i)) {
             stats.errors.push_back("G2: Prefill ExecuteToken failed at " + std::to_string(i) + ": " + exe.LastError());
             return false;
@@ -141,6 +145,8 @@ static bool runLifecycleTest(const std::string& modelPath, const std::string& ev
     
     auto t0 = std::chrono::steady_clock::now();
     for (int i = 0; i < maxTokens; ++i) {
+        printf("G2: decode %d/%d\n", i + 1, maxTokens);
+        fflush(stdout);
         const std::vector<float>& lg = exe.Logits();
         if (lg.empty()) {
             stats.errors.push_back("G2: Empty logits at step " + std::to_string(i));
@@ -163,6 +169,15 @@ static bool runLifecycleTest(const std::string& modelPath, const std::string& ev
     stats.generatePassed = true;
     checkMemoryAccounting(stats, "after generate");
     printf("G2: PASS - Generated %zu tokens (TPS: %.2f)\n", generatedTokens.size(), tps);
+
+    // A bounded generation-only mode is useful for large real models: it
+    // records verified weight execution without claiming that the later
+    // cancel/reload gates ran.  This is intentionally opt-in and remains
+    // non-certifying for the full lifecycle gate.
+    if (std::getenv("DEEP2_LIFECYCLE_STOP_AFTER_G2")) {
+        stats.warnings.push_back("stopped after G2 by DEEP2_LIFECYCLE_STOP_AFTER_G2");
+        return true;
+    }
     
     // -------------------------------------------------------------------------
     // G3: Cancel mid-generation (simulated by stopping early)
@@ -172,6 +187,8 @@ static bool runLifecycleTest(const std::string& modelPath, const std::string& ev
     // Re-bind executor for fresh state
     RG::Executor exe2;
     exe2.SetForceCpu(true);  // Force CPU to avoid GPU init hang
+    printf("G3: binding CPU executor...\n");
+    fflush(stdout);
     if (!exe2.Bind(rep)) {
         stats.errors.push_back("G3: Executor re-bind failed: " + exe2.LastError());
         return false;
@@ -179,6 +196,8 @@ static bool runLifecycleTest(const std::string& modelPath, const std::string& ev
     
     // Manual prefill
     for (size_t i = 0; i < promptTokens.size(); ++i) {
+        printf("G3: prefill %zu/%zu token=%u\n", i + 1, promptTokens.size(), promptTokens[i]);
+        fflush(stdout);
         if (!exe2.ExecuteToken(promptTokens[i], i)) {
             stats.errors.push_back("G3: Re-prefill ExecuteToken failed at " + std::to_string(i) + ": " + exe2.LastError());
             return false;
@@ -367,7 +386,9 @@ static void writeEvidence(const std::string& evidenceDir, const LifecycleStats& 
     for (const auto& w : stats.warnings) {
         receipt << "WARNING=" << w << "\n";
     }
-    receipt << "VERDICT=" << (stats.errors.empty() ? "PASS" : "FAIL") << "\n";
+    const bool stoppedAfterG2 = std::getenv("DEEP2_LIFECYCLE_STOP_AFTER_G2") != nullptr;
+    receipt << "VERDICT=" << (stoppedAfterG2 && stats.generatePassed
+        ? "PARTIAL_G2_PASS" : (stats.errors.empty() ? "PASS" : "FAIL")) << "\n";
     receipt.close();
     
     // Memory accounting CSV
@@ -410,7 +431,10 @@ int main(int argc, char** argv) {
     
     printf("\n=== VERDICT ===\n");
     if (passed && stats.errors.empty()) {
-        printf("PASS\n");
+        if (std::getenv("DEEP2_LIFECYCLE_STOP_AFTER_G2"))
+            printf("PARTIAL_G2_PASS\n");
+        else
+            printf("PASS\n");
         return 0;
     } else {
         printf("FAIL\n");

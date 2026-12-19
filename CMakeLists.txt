@@ -2862,7 +2862,7 @@ endif()
 # Tests load, generate, cancel, unload, reload, and corrupted GGUF handling
 # with memory accounting and fail-closed architecture dispatch.
 # Uses the same minimal source set as deep2_spec_bench.
-if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gguf_lifecycle.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gguf_lifecycle.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND)
     add_executable(deep2_gguf_lifecycle
         tools/deep2_gguf_lifecycle.cpp
         src/deep2/runtime_graph_executor.cpp
@@ -2870,6 +2870,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gguf_lifecycle.cpp" AND EXISTS "${CMA
         src/deep2/op_linear.cpp
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
         $<$<AND:$<BOOL:${MSVC}>,$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>>:${_strata_reap_obj}>
         src/deep2/lavapath/GpuDeviceLostReset.cpp
         src/deep2/lavapath/GpuDeviceLostReset_Vk.cpp
