@@ -185,7 +185,8 @@ Genesis_Query PROC FRAME
     ;   [rsp+140h..17Fh] BFS queue (16 DWORDs = 64 bytes)
     ;   [rsp+180h..1AFh] spare (48 bytes)
     ;   [rsp+190h..1A7h] output scratch (24 bytes)
-    ;   [rsp+180h] queue base, [rsp+188h] queue head, [rsp+18Ch] queue tail
+    ;   [rsp+180h] queue base, [rsp+188h] DWORD queue head, [rsp+18Ch] DWORD queue tail
+    ;   [rsp+1A0h] visited-byte scratch, [rsp+1A4h] output concept scratch
 
     mov     rbx, rcx                ; rbx = pCtx (nonvolatile)
     mov     rsi, rdx                ; rsi = pQueryW (nonvolatile)
@@ -346,14 +347,14 @@ q_tok_done:
     jae     q_bfs_done
     mov     ecx, eax
     shr     ecx, 3
-    mov     DWORD PTR [rsp + 188h], ecx ; preserve visited-byte index
+    mov     DWORD PTR [rsp + 1A0h], ecx ; preserve visited-byte index
     mov     edx, eax
     and     edx, 7
     mov     r12b, 1                 ; r12b = mask value (1)
     mov     cl, dl                  ; cl = bit position
     shl     r12b, cl                ; r12b = 1 << bit_position
     lea     r11, [rsp + 130h]
-    mov     ecx, DWORD PTR [rsp + 188h]
+    mov     ecx, DWORD PTR [rsp + 1A0h]
     lea     r13, [r11 + rcx]
     or      BYTE PTR [r13], r12b
 
@@ -361,8 +362,8 @@ q_tok_done:
     lea     r11, [rsp + 140h]
     mov     DWORD PTR [r11], eax
     mov     QWORD PTR [rsp + 180h], r11 ; queue base
-    mov     QWORD PTR [rsp + 188h], 0   ; queue head (next to dequeue)
-    mov     QWORD PTR [rsp + 18Ch], 1   ; queue tail
+    mov     DWORD PTR [rsp + 188h], 0   ; queue head (next to dequeue)
+    mov     DWORD PTR [rsp + 18Ch], 1   ; queue tail
     xor     r14d, r14d              ; r14d = hops_done = 0
     mov     DWORD PTR [rsp + 170h], 0
     mov     DWORD PTR [rsp + 174h], 0
@@ -494,21 +495,21 @@ q_bfs_done:
     mov     r10d, 0                 ; concept_id = 0
 
 q_visit_loop:
-    mov     DWORD PTR [rsp + 1A8h], r10d ; preserve concept index outside queue pointer
+    mov     DWORD PTR [rsp + 1A4h], r10d ; preserve concept index outside queue pointer
     cmp     r10d, 128
     jae     q_output_done
 
     ; Check if visited
     mov     eax, r10d
     shr     rax, 3
-    mov     DWORD PTR [rsp + 188h], eax ; preserve visited-byte index
+    mov     DWORD PTR [rsp + 1A0h], eax ; preserve visited-byte index
     mov     edx, r10d
     and     edx, 7
     mov     r12d, 1                 ; mask value
     mov     cl, dl                  ; cl = bit position
     shl     r12d, cl                ; r12d = 1 << bit_position
     lea     r11, [rsp + 130h]
-    mov     ecx, DWORD PTR [rsp + 188h]
+    mov     ecx, DWORD PTR [rsp + 1A0h]
     lea     r13, [r11 + rcx]
     test    BYTE PTR [r13], r12b
     jz      q_visit_next
@@ -541,7 +542,7 @@ q_visit_loop:
     call    WriteFile
 
 q_visit_next:
-    mov     r10d, DWORD PTR [rsp + 1A8h]
+    mov     r10d, DWORD PTR [rsp + 1A4h]
     inc     r10d
     jmp     q_visit_loop
 
