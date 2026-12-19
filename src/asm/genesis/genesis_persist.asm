@@ -244,6 +244,10 @@ Genesis_Save PROC FRAME
 
     mov     rbx, rcx                ; rbx = pCtx (nonvolatile)
     mov     [rsp + 0158h], rdx      ; save pPathW on stack
+    ; Initialize cleanup state before any fallible call.
+    mov     QWORD PTR [rsp + 0140h], 0 ; hSaveFile
+    mov     QWORD PTR [rsp + 0148h], 0 ; pFileImage
+    mov     DWORD PTR [rsp + 0164h], 0 ; temp_owned
 
     ; ------------------------------------------------------------------
     ; Step 1: Build six-section directory via Genesis_BuildRamfDirectory
@@ -432,8 +436,7 @@ write_done:
     ; Copy source path to temp path buffer
     lea     rdi, [rsp + 0168h]       ; rdi = temp path buffer
     mov     r15, rdi                 ; preserve buffer base while copying
-    mov     rcx, [rsp + 0160h]       ; char count
-    shl     rcx, 1                   ; byte count
+    mov     rcx, [rsp + 0160h]       ; WCHAR count for REP MOVSW
     rep     movsw                    ; copy WCHARs
 
     ; Append L".tmp"
@@ -468,6 +471,7 @@ suffix_done:
     cmp     rax, INVALID_HANDLE_VALUE
     je      save_io
     mov     [rsp + 0140h], rax       ; hSaveFile
+    mov     DWORD PTR [rsp + 0164h], 1 ; temp_owned
 
     ; ------------------------------------------------------------------
     ; Step 10: WriteFile entire image to temp file
@@ -494,6 +498,7 @@ suffix_done:
     jz      save_close_io
     mov     rcx, [rsp + 0140h]
     call    CloseHandle
+    mov     DWORD PTR [rsp + 0164h], 0 ; ownership transferred to MoveFileExW
 
     ; ------------------------------------------------------------------
     ; Step 12: MoveFileExW(tempPath, destPath, MOVEFILE_REPLACE_EXISTING)
@@ -529,6 +534,13 @@ save_close_io:
     call    CloseHandle
 save_io:
     mov     eax, GEN_ERR_IO
+    mov     DWORD PTR [rsp + 0160h], eax
+    cmp     DWORD PTR [rsp + 0164h], 0
+    je      save_cleanup
+    mov     rcx, r15
+    call    DeleteFileW
+    mov     DWORD PTR [rsp + 0164h], 0
+    mov     eax, DWORD PTR [rsp + 0160h]
     jmp     save_cleanup
 
 save_overflow:
@@ -543,6 +555,8 @@ save_bad:
     mov     eax, GEN_ERR_ARGS
 
 save_cleanup:
+    ; Preserve the original status across VirtualFree.
+    mov     DWORD PTR [rsp + 0160h], eax
     ; Free file image if allocated
     cmp     QWORD PTR [rsp + 0148h], 0
     jz      save_cleanup_done
@@ -551,6 +565,7 @@ save_cleanup:
     mov     r8d, MEM_RELEASE
     call    VirtualFree
 save_cleanup_done:
+    mov     eax, DWORD PTR [rsp + 0160h]
     add     rsp, 0600h
     pop     r15
     pop     r14
