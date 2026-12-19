@@ -457,7 +457,10 @@ ParseCliArgs PROC FRAME
     lea     rdx, szMkParseOk
     call    PrintA
 
-    ; Debug: print mode flags
+    ; Debug: print mode flags value
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     edx, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szMkModeFlags
     call    PrintA

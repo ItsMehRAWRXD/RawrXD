@@ -2658,10 +2658,13 @@ else {
     $script:useWebView2 = $false
 }
 
+# Model name validation: allow alphanumeric, hyphens, underscores, colons, dots (e.g. BigDaddyG-F32-FROM-Q4)
+function Test-OllamaModelName { param([string]$Name) return $Name -and $Name.Length -gt 0 -and $Name -match '^[a-zA-Z0-9._:\-]+$' }
+
 # Configuration (Adjust these as needed)
 $OllamaAPIEndpoint = "http://localhost:11434/api/generate"  # Default API Endpoint
 $OllamaSecureEndpoint = "https://localhost:11434/api/generate"  # HTTPS Endpoint (if configured)
-$OllamaModel = "bigdaddyg-fast:latest" # Default Ollama Model
+$OllamaModel = "bigdaddyg-fast:latest" # Default; supports BigDaddyG-F32-FROM-Q4 etc (alphanumeric, hyphens, colons)
 $script:OllamaAPIKey = $null  # API key for authentication (if required)
 $script:UseHTTPS = $false     # Enable HTTPS for Ollama connections
 $script:DebugMode = $false    # Enable debug logging
