@@ -39,6 +39,7 @@ $genesisModules = @(
     "genesis_generation.asm"
     ,"genesis_creative.asm"
     ,"genesis_creative_property.asm"
+    ,"genesis_ramf_v4.asm"
 )
 
 Write-Host "============================================" -Fore Cyan

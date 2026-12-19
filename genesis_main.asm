@@ -79,6 +79,10 @@ szMkAskBegin          DB "ASK_BEGIN", 13, 10, 0
 szMkAskEnd          DB "ASK_END", 13, 10, 0
 szMkDrawBegin       DB "DRAW_BEGIN", 13, 10, 0
 szMkDrawEnd         DB "DRAW_END", 13, 10, 0
+szMkCheckDraw       DB "CHECK_DRAW", 13, 10, 0
+szMkNotDraw         DB "NOT_DRAW", 13, 10, 0
+szMkStepAsk         DB "STEP_ASK", 13, 10, 0
+szMkModeFlags       DB "MODE_FLAGS=", 0
 szMkVerifyB         DB "VERIFY_BEGIN", 13, 10, 0
 szMkVerifyE         DB "VERIFY_END", 13, 10, 0
 szMkInspectB        DB "INSPECT_BEGIN", 13, 10, 0
@@ -451,6 +455,11 @@ ParseCliArgs PROC FRAME
     ; PARSE_OK marker (mode_flags non-zero, returning GEN_OK)
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szMkParseOk
+    call    PrintA
+
+    ; Debug: print mode flags
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkModeFlags
     call    PrintA
 
     xor     eax, eax                      ; GEN_OK
