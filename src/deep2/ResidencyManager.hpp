@@ -312,7 +312,7 @@ private:
 
     // Instance-owned prefetch futures. Teardown drains these before releasing
     // mappings so in-flight async acquisitions cannot publish to a destroyed manager.
-    std::deque<std::future<void>> pendingPrefetches_;
+    std::vector<std::future<void>> pendingPrefetches_;
     std::deque<std::shared_future<ResidencyLease>> pendingAcquires_;
 
     // Prefetch control

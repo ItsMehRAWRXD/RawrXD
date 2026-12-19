@@ -1,5 +1,5 @@
-// ============================================================================
-// ResidencyManager.cpp — Centralized Tensor Residency Implementation
+﻿// ============================================================================
+// ResidencyManager.cpp â€” Centralized Tensor Residency Implementation
 // ============================================================================
 
 #include "ResidencyManager.hpp"
@@ -705,26 +705,101 @@ bool ResidencyManager::EvictToMakeRoomLocked(size_t needBytes, DeferredResidency
 // ============================================================================
 bool ResidencyManager::MapTensor(const std::string& name, ResidentTensor& entry)
 {
-    // Platform-specific memory mapping implementation.
-    // This is a stub; the actual implementation depends on the platform
-    // and whether the source is file-backed or memory-backed.
-    (void)name;
-    (void)entry;
-    return false;
+    auto srcIt = sources_.find(name);
+    if (srcIt == sources_.end()) return false;
+    const SourceTensor& src = srcIt->second;
+    if (src.tensorBytes == 0) return false;
+
+    const size_t align = config_.pageAlignment;
+    const size_t alignedOff = src.fileOffset & ~(align - 1);
+    const size_t delta = src.fileOffset - alignedOff;
+    if (delta > src.tensorBytes || src.tensorBytes > (std::numeric_limits<size_t>::max)() - delta) return false;
+    const size_t mapLen = src.tensorBytes + delta;
+
+    void* base = nullptr;
+    if (src.backingFile) {
+        // File-backed: read into a heap buffer (mmap not available for std::ifstream)
+        auto buf = std::make_unique<uint8_t[]>(src.tensorBytes);
+        if (!buf) return false;
+        src.backingFile->seekg(static_cast<std::streamoff>(src.fileOffset));
+        if (!src.backingFile->read(reinterpret_cast<char*>(buf.get()),
+                                   static_cast<std::streamsize>(src.tensorBytes))) return false;
+        base = buf.release();
+        entry.mappedOffset = src.fileOffset;
+        entry.mappedBytes = src.tensorBytes;
+        entry.data = base;
+    } else if (src.sourceData) {
+#if defined(_WIN32)
+        // Copy from in-memory source into a VirtualAlloc'd buffer for uniform lifetime
+        void* mem = VirtualAlloc(nullptr, mapLen, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!mem) return false;
+        std::memcpy(static_cast<uint8_t*>(mem) + delta, src.sourceData, src.tensorBytes);
+        base = mem;
+#else
+        void* mem = std::malloc(mapLen);
+        if (!mem) return false;
+        std::memcpy(static_cast<uint8_t*>(mem) + delta, src.sourceData, src.tensorBytes);
+        base = mem;
+#endif
+        entry.mappedOffset = alignedOff;
+        entry.mappedBytes = mapLen;
+        entry.data = static_cast<uint8_t*>(base) + delta;
+    } else {
+        return false;
+    }
+
+    entry.tensorOffset = src.fileOffset;
+    entry.tensorBytes = src.tensorBytes;
+    entry.generation = ++nextGeneration_;
+    entry.state = TensorResidencyState::Warm;
+    if (mapLen > (std::numeric_limits<size_t>::max)() - currentResidentBytes_) {
+        UnmapTensor(name, entry); return false;
+    }
+    currentResidentBytes_ += entry.mappedBytes;
+    UpdatePeakBytes();
+    ++totalRemaps_;
+    ResidencyCounters::OnMap(entry.mappedBytes);
+    if (cbOnMap_) cbOnMap_(entry.mappedBytes);
+    return true;
 }
 
 bool ResidencyManager::UnmapTensor(const std::string& name, ResidentTensor& entry)
 {
     (void)name;
-    (void)entry;
-    return false;
+    if (!entry.data) return true;
+    auto srcIt = sources_.find(name);
+    const bool fileBacked = (srcIt != sources_.end() && srcIt->second.backingFile);
+    if (fileBacked) {
+        // Heap buffer allocated by MapTensor for file-backed tensors
+        delete[] static_cast<uint8_t*>(entry.data);
+    } else {
+#if defined(_WIN32)
+        VirtualFree(entry.mappedOffset == entry.tensorOffset
+                    ? entry.data
+                    : static_cast<uint8_t*>(entry.data) - (entry.tensorOffset - entry.mappedOffset),
+                    0, MEM_RELEASE);
+#else
+        std::free(entry.mappedOffset == entry.tensorOffset
+                  ? entry.data
+                  : static_cast<uint8_t*>(entry.data) - (entry.tensorOffset - entry.mappedOffset));
+#endif
+    }
+    entry.data = nullptr;
+    entry.mappedBytes = 0;
+    entry.state = TensorResidencyState::Cold;
+    return true;
 }
 
 bool ResidencyManager::RemapTensor(const std::string& name, ResidentTensor& entry)
 {
-    (void)name;
-    (void)entry;
-    return false;
+    if (entry.leaseCount != 0) return false;
+    const size_t oldBytes = entry.mappedBytes;
+    if (entry.data) {
+        UnmapTensor(name, entry);
+        if (oldBytes <= currentResidentBytes_) currentResidentBytes_ -= oldBytes;
+        else currentResidentBytes_ = 0;
+    }
+    return MapTensor(name, entry);
 }
 
 size_t ResidencyManager::AlignedSize(size_t bytes) const
