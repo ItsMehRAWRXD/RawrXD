@@ -84,6 +84,8 @@ szMkParseEnter      DB "PARSE_ENTER", 13, 10, 0
 szMkParseVerify     DB "PARSE_VERIFY", 13, 10, 0
 
 szDbgCreate         BYTE "[DBG] after Genesis_Create", 13, 10, 0
+szDbgModeFlags      BYTE "MODE_FLAGS=", 0
+szDbgCreativeColor  BYTE "CREATIVE_COLOR=", 0
 szDbgCreateLen      EQU $ - szDbgCreate
 
 szDbgCertify        BYTE "[DBG] before Genesis_Certify", 13, 10, 0
@@ -97,6 +99,7 @@ wOptAsk             DW '-', '-', 'a', 's', 'k', 0
 wOptCreative        DW '-', '-', 'c', 'r', 'e', 'a', 't', 'i', 'v', 'e', 0
 wOptOutput          DW '-', '-', 'o', 'u', 't', 'p', 'u', 't', 0
 wOptSaveV4          DW '-', '-', 's', 'a', 'v', 'e', '-', 'v', '4', 0
+wOptSeedCreative    DW '-', '-', 's', 'e', 'e', 'd', '-', 'c', 'r', 'e', 'a', 't', 'i', 'v', 'e', 0
 wOptLoadV4          DW '-', '-', 'l', 'o', 'a', 'd', '-', 'v', '4', 0
 wOptVerify          DW '-', '-', 'v', 'e', 'r', 'i', 'f', 'y', 0
 wOptInspect         DW '-', '-', 'i', 'n', 's', 'p', 'e', 'c', 't', 0
@@ -130,6 +133,7 @@ StrCmpW ENDP
 ; Stack: entry RSP ≡ 8 (mod 16), 2 pushes (rbx, rsi), sub rsp, 38h
 ;        RSP after prologue ≡ 0 (mod 16) -> safe for CALL WriteFile
 ; ------------------------------------------------------------------------------
+PUBLIC PrintA
 PrintA PROC FRAME
     push    rbx
     .PUSHREG rbx
@@ -309,13 +313,29 @@ ParseCliArgs PROC FRAME
     lea     rdx, wOptSaveV4
     call    StrCmpW
     test    eax, eax
-    jnz     @@chk_load_v4
+    jnz     @@chk_seed_creative
     inc     r12d
     cmp     r12d, esi
     jge     @@bad_args
     mov     rax, QWORD PTR [rdi + r12 * 8]
     mov     [rbx].GENESIS_CTX.pSavePathW, rax
     or      [rbx].GENESIS_CTX.mode_flags, MODE_SAVE_V4
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_seed_creative:
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptSeedCreative
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@chk_load_v4
+    xor     ecx, ecx
+    mov     edx, CREATIVE_PROP_COLOR
+    mov     r8d, CREATIVE_VALUE_RGBA32
+    mov     r9d, 00E87868h
+    call    Genesis_CreativePropertyAcquire
+    test    eax, eax
+    jnz     @@bad_args
     inc     r12d
     jmp     @@arg_loop
 
@@ -329,7 +349,7 @@ ParseCliArgs PROC FRAME
     cmp     r12d, esi
     jge     @@bad_args
     mov     rax, QWORD PTR [rdi + r12 * 8]
-    mov     [rbx].GENESIS_CTX.pLoadPathW, rax
+    mov     [rbx].GENESIS_CTX.pLoadV4PathW, rax
     or      [rbx].GENESIS_CTX.mode_flags, MODE_LOAD_V4
     inc     r12d
     jmp     @@arg_loop
@@ -533,6 +553,14 @@ mainCRTStartup PROC FRAME
     lea     rdx, [szDbgCreate]
     mov     r8d, szDbgCreateLen
     call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgModeFlags
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
 
     ; MODE_DISPATCH_BEGIN
     mov     rcx, r13
@@ -550,7 +578,7 @@ mainCRTStartup PROC FRAME
     ; Step 1: --load <state.ramf> (hydrate from existing RAMF)
 @@step_load:
     test    [rbx].GENESIS_CTX.mode_flags, MODE_LOAD
-    jz      @@step_learn
+    jz      @@step_load_v4
     mov     rcx, r13
     lea     rdx, szMkLoadBegin
     call    PrintA
@@ -565,7 +593,7 @@ mainCRTStartup PROC FRAME
     lea     rdx, szDbgLoadStatus
     call    PrintA
     mov     eax, r12d
-    test    eax, eax
+    test    r12d, r12d
     jnz     @@fail_step
     mov     rcx, r13
     lea     rdx, szMkLoadSuccess
@@ -619,7 +647,7 @@ mainCRTStartup PROC FRAME
     lea     rdx, szMkLoadV4Begin
     call    PrintA
     mov     rcx, rbx
-    mov     rdx, [rbx].GENESIS_CTX.pLoadPathW
+    mov     rdx, [rbx].GENESIS_CTX.pLoadV4PathW
     call    Genesis_RamfV4Load
     mov     r12d, eax
     mov     rcx, r13
@@ -633,8 +661,60 @@ mainCRTStartup PROC FRAME
     mov     rcx, r13
     lea     rdx, szDbgNewline
     call    PrintA
-    test    eax, eax
+    test    r12d, r12d
     jnz     @@fail_step
+    mov     rcx, r13
+    lea     rdx, szDbgPostConcepts
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.concept_count
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPostEdges
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.edge_count
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPostProv
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.prov_count
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPostTriples
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.triple_count
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPostLexicon
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.lexicon_used
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+
+    mov     ecx, 0
+    call    Genesis_CreativePropertyResolveColor
+    mov     r12d, eax
+    mov     rcx, r13
+    lea     rdx, szDbgCreativeColor
+    call    PrintA
+    mov     ecx, r12d
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
 
 @@step_learn:
     ; Step 2: --learn <corpus.txt> (text ingestion)
@@ -704,9 +784,15 @@ mainCRTStartup PROC FRAME
     mov     rcx, rbx
     call    Genesis_Verify
     mov     rcx, r13
-    lea     rdx, szMkVerifyE
+    lea     rdx, szDbgNewline
     call    PrintA
-    test    eax, eax
+    ; --- DIAG: print r12d (save exit code) before final status check ---
+    mov     ecx, r12d
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    test    r12d, r12d
     jnz     @@fail_step
 
 @@step_inspect:
@@ -754,7 +840,7 @@ mainCRTStartup PROC FRAME
 
 @@step_creative:
     test    [rbx].GENESIS_CTX.mode_flags, MODE_CREATIVE
-    jz      @@step_certify
+    jz      @@step_save_v4
     mov     rcx, rbx
     mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
     mov     r8,  [rbx].GENESIS_CTX.pSavePathW
@@ -765,9 +851,44 @@ mainCRTStartup PROC FRAME
     test    eax, eax
     jnz     @@fail_step
 
+    ; Step 7b: --save-v4 <state.ramf> (persist cognitive + creative state)
+@@step_save_v4:
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_SAVE_V4
+    jz      @@step_certify
+    mov     rcx, rbx
+    call    Genesis_CompactCsr
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, r13
+    lea     rdx, szMkSaveV4Begin
+    call    PrintA
+    mov     rcx, rbx
+    mov     rdx, [rbx].GENESIS_CTX.pSavePathW
+    call    Genesis_RamfV4Save
+    mov     r12d, eax
+    mov     rcx, r13
+    lea     rdx, szMkSaveV4End
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgV4SaveStatus
+    call    PrintA
+    mov     ecx, r12d
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    test    r12d, r12d
+    jnz     @@fail_step
+
 @@step_certify:
     ; Step 8: --certify (run certification gates)
     ; Step 8: --certify (run certification gates)
+    ; --- DIAG: print mode_flags ---
+    mov     ecx, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
     test    [rbx].GENESIS_CTX.mode_flags, MODE_CERTIFY
     jz      @@cleanup_ok
 

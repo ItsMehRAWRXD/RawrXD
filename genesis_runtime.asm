@@ -30,6 +30,9 @@ szMkAllocHashTab  DB "ALLOC_HASHTAB", 13, 10, 0
 szMkAllocEdgeHead DB "ALLOC_EDGEHEAD", 13, 10, 0
 szMkAllocEdgeNext DB "ALLOC_EDGENEXT", 13, 10, 0
 
+PUBLIC AllocateArena
+PUBLIC FreeArena
+
 .CODE
 
 AllocateArena PROC FRAME

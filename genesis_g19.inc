@@ -475,10 +475,11 @@ GENESIS_CTX STRUCT 8
     pLearnSourcePathW   DQ ?        ; 88h
     pSavePathW          DQ ?        ; 90h
     pLoadPathW          DQ ?        ; 98h
-    pAskQueryW          DQ ?        ; A0h
-    hStdOut             DQ ?        ; A8h
-    hStdErr             DQ ?        ; B0h
-    reserved0           DQ ?        ; B8h: pads to exact 192 bytes (C0h)
+    pLoadV4PathW        DQ ?        ; A0h
+    pAskQueryW          DQ ?        ; A8h
+    hStdOut             DQ ?        ; B0h
+    hStdErr             DQ ?        ; B8h
+    authoritative_generation DQ ?    ; C0h: persisted logical source generation
 GENESIS_CTX ENDS
 
 ; ------------------------------------------------------------------------------
@@ -492,7 +493,7 @@ GENESIS_CTX ENDS
 .ERRNZ (SIZEOF TRIPLE_REC) - 16
 .ERRNZ (SIZEOF SENTENCE_SLOT) - 16
 .ERRNZ (SIZEOF SENTENCE_CTX) - 1040
-.ERRNZ (SIZEOF GENESIS_CTX) - 192
+.ERRNZ (SIZEOF GENESIS_CTX) - 200
 .ERRNZ (RAMF_FIRST_PAYLOAD_OFFSET AND 3Fh)
 
 ; ------------------------------------------------------------------------------
@@ -509,6 +510,7 @@ EXTERNDEF Genesis_Query:PROC                ; RCX = pCtx, RDX = pQueryW -> EAX =
 EXTERNDEF Genesis_Verify:PROC               ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Inspect:PROC              ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Certify:PROC              ; RCX = pCtx -> EAX = status
+EXTERNDEF Genesis_CreativeInit:PROC         ; RCX = pCtx, RDX = hStdOut, R8D = canvas_w, R9D = canvas_h
 EXTERNDEF Genesis_CreativeDispatch:PROC     ; RCX = pCtx, RDX = pPromptW, R8D = promptLenW, R9 = pSavePathW
 EXTERNDEF Genesis_CreativeParseDrawArgs:PROC; RCX = pCtx, RDX = argc, R8 = argvW
 ENDIF ; GENESIS_G19_INC

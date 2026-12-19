@@ -141,6 +141,14 @@ vd_done:
     call Genesis_CreativeSectionComputeCrc
     cmp rax,r13
     je fail
+    call Genesis_CreativePropertyClear
+    test eax,eax
+    jnz fail
+    xor ecx,ecx
+    mov edx,CREATIVE_PROP_COLOR
+    call Genesis_CreativePropertyLookup
+    test rax,rax
+    jnz fail
     xor ecx,ecx
     call ExitProcess
 fail:

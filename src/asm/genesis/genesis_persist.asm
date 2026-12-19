@@ -1187,6 +1187,28 @@ load_cleanup_done:
     ret
 Genesis_Load ENDP
 
+PUBLIC Genesis_LoadVersioned
+Genesis_LoadVersioned PROC FRAME
+    push rbx
+    .PUSHREG rbx
+    sub rsp,20h
+    .ALLOCSTACK 20h
+    .ENDPROLOG
+    mov rbx,r8
+    cmp ebx,RAMF_VERSION_V2
+    je blv_legacy
+    cmp ebx,RAMF_VERSION_V3
+    je blv_legacy
+    mov eax,GEN_ERR_VERSION
+    jmp blv_done
+blv_legacy:
+    call Genesis_Load
+blv_done:
+    add rsp,20h
+    pop rbx
+    ret
+Genesis_LoadVersioned ENDP
+
 ; ==============================================================================
 ; Genesis_BuildRamfDirectory: RCX = pCtx, RDX = pRAMF_SEC_DESC[6]
 ; Builds live, canonical section descriptors with offsets, strides, lengths.
@@ -1300,6 +1322,31 @@ dir_done:
     pop     rbx
     ret
 Genesis_BuildRamfDirectory ENDP
+
+; Version-aware directory entry point. Legacy formats delegate to the
+; established six-section builder; v4 remains fail-closed until full writer
+; integration is complete.
+PUBLIC Genesis_BuildRamfDirectoryVersioned
+Genesis_BuildRamfDirectoryVersioned PROC FRAME
+    push rbx
+    .PUSHREG rbx
+    sub rsp,20h
+    .ALLOCSTACK 20h
+    .ENDPROLOG
+    mov rbx,r8
+    cmp ebx,RAMF_VERSION_V2
+    je brdv_legacy
+    cmp ebx,RAMF_VERSION_V3
+    je brdv_legacy
+    mov eax,GEN_ERR_VERSION
+    jmp brdv_done
+brdv_legacy:
+    call Genesis_BuildRamfDirectory
+brdv_done:
+    add rsp,20h
+    pop rbx
+    ret
+Genesis_BuildRamfDirectoryVersioned ENDP
 
 ; ------------------------------------------------------------------------------
 ; PrintU32: RCX = hHandle, EDX = value -> writes decimal to stdout

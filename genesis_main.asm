@@ -34,6 +34,10 @@ szDbgPostFree       BYTE "[DBG] post free", 13, 10, 0
 szDbgPreExit        BYTE "[DBG] pre exit", 13, 10, 0
 szDbgPreCertify     BYTE "[DBG] pre certify", 13, 10, 0
 szDbgPostAsk        BYTE "[DBG] post ask", 13, 10, 0
+szDbgCreativeInit   BYTE "[DBG] creative init", 13, 10, 0
+szDbgCreativeInitLen EQU $ - szDbgCreativeInit
+szDbgCreativeInitDone BYTE "[DBG] creative init done", 13, 10, 0
+szDbgCreativeInitDoneLen EQU $ - szDbgCreativeInitDone
 
 ; ------------------------------------------------------------------------------
 ; Genesis_Query memory-only diagnostics (B19: query-path failure isolation)
@@ -50,6 +54,23 @@ g_ask_r13_before  dq 0
 g_ask_r13_after   dq 0
 g_ask_result      dd 0
 g_ask_stage       dd 0
+
+; ------------------------------------------------------------------------------
+; Creative draw fixed-memory diagnostics (crash isolation without call tracing)
+; ------------------------------------------------------------------------------
+ALIGN 8
+PUBLIC g_DrawStage
+PUBLIC g_DrawContext
+PUBLIC g_DrawScene
+PUBLIC g_DrawArena
+PUBLIC g_DrawStack
+PUBLIC g_DrawResult
+g_DrawStage       DWORD 0
+g_DrawContext     QWORD 0
+g_DrawScene       QWORD 0
+g_DrawArena       QWORD 0
+g_DrawStack       QWORD 0
+g_DrawResult      QWORD 0
 
 ; ------------------------------------------------------------------------------
 ; Instrumentation markers (flushed via synchronous WriteFile in PrintA)
@@ -585,6 +606,26 @@ mainCRTStartup PROC FRAME
     mov     r8d, szDbgCreateLen
     call    PrintA
 
+    ; Initialize creative context when MODE_DRAW is active
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_DRAW
+    jz      @@skip_creative_init
+    mov     rcx, r13
+    lea     rdx, [szDbgCreativeInit]
+    mov     r8d, szDbgCreativeInitLen
+    call    PrintA
+    mov     rcx, rbx                      ; pCtx
+    mov     rdx, r13                      ; hStdOut
+    mov     r8d, 800                      ; canvas width
+    mov     r9d, 600                      ; canvas height
+    call    Genesis_CreativeInit
+    mov     rcx, r13
+    lea     rdx, [szDbgCreativeInitDone]
+    mov     r8d, szDbgCreativeInitDoneLen
+    call    PrintA
+    test    eax, eax
+    jnz     @@fail_init
+@@skip_creative_init:
+
     ; MODE_DISPATCH_BEGIN
     mov     rcx, r13
     lea     rdx, szMkModeDispatch
@@ -753,7 +794,7 @@ mainCRTStartup PROC FRAME
 @@step_ask:
     ; Step 7: --ask <query> (multi-hop reasoning + synthesis)
     test    [rbx].GENESIS_CTX.mode_flags, MODE_ASK
-    jz      @@step_certify
+    jz      @@check_draw_mode
     cmp     [rbx].GENESIS_CTX.csr_dirty, 0
     je      @@do_ask
     mov     rcx, rbx
@@ -766,6 +807,13 @@ mainCRTStartup PROC FRAME
     call    PrintA
     mov     rcx, rbx
     mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
+
+@@check_draw_mode:
+    ; If MODE_DRAW is set, pAskQueryW holds a creative prompt,
+    ; not a semantic query. Bypass query path and go to draw step.
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_DRAW
+    jnz     @@step_draw
+    jmp     @@step_certify
 
     test    rdx, rdx
     jz      @@ask_invalid
@@ -828,7 +876,17 @@ mainCRTStartup PROC FRAME
     mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
     mov     r8d, r8d
     mov     r9, [rbx].GENESIS_CTX.pSavePathW
+
+    ; Fixed-memory stage capture before creative dispatch
+    mov     DWORD PTR [g_DrawStage], 1
+    mov     QWORD PTR [g_DrawContext], rbx
+    mov     QWORD PTR [g_DrawScene], rdx
+    mov     QWORD PTR [g_DrawStack], rsp
+
     call    Genesis_CreativeDispatch
+
+    mov     QWORD PTR [g_DrawResult], rax
+    mov     DWORD PTR [g_DrawStage], 2
     mov     rcx, r13
     lea     rdx, szMkDrawEnd
     call    PrintA

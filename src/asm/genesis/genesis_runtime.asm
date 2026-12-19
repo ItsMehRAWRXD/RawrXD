@@ -97,8 +97,10 @@ Genesis_Create PROC FRAME
     mov     QWORD PTR [rsp + 0048h], rax
     mov     rax, [rbx].GENESIS_CTX.pLoadPathW
     mov     QWORD PTR [rsp + 0050h], rax
-    mov     rax, [rbx].GENESIS_CTX.pAskQueryW
+    mov     rax, [rbx].GENESIS_CTX.pLoadV4PathW
     mov     QWORD PTR [rsp + 0058h], rax
+    mov     rax, [rbx].GENESIS_CTX.pAskQueryW
+    mov     QWORD PTR [rsp + 0060h], rax
 
     ; CREATE_START marker (before zeroing, handles still valid)
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
@@ -130,6 +132,8 @@ Genesis_Create PROC FRAME
     mov     rax, QWORD PTR [rsp + 0050h]
     mov     [rbx].GENESIS_CTX.pLoadPathW, rax
     mov     rax, QWORD PTR [rsp + 0058h]
+    mov     [rbx].GENESIS_CTX.pLoadV4PathW, rax
+    mov     rax, QWORD PTR [rsp + 0060h]
     mov     [rbx].GENESIS_CTX.pAskQueryW, rax
 
     ; Generation zero is reserved for an uncommitted/invalid context.

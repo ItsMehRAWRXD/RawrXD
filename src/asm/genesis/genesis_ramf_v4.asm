@@ -14,12 +14,15 @@ EXTERNDEF SectionSourcePtr:PROC
 EXTERNDEF SectionDestPtr:PROC
 EXTERNDEF CheckedAdd64:PROC
 EXTERNDEF WStrLenW:PROC
+EXTERNDEF PrintA:PROC
 
 CREATE_NEW EQU 1
 
 .DATA
 ALIGN 8
 szTmpSuffixV4 DW '.', 't', 'm', 'p', 0
+szMkV4L7 DB "V4_L7_DESER",13,10,0
+szMkV4L7Done DB "V4_L7_DONE",13,10,0
 
 .CODE
 
@@ -65,7 +68,7 @@ Genesis_RamfV4Save PROC FRAME
     ; Build 7-section directory on stack (zero-initialized)
     ; r12 = directory buffer base (nonvolatile)
     ; ------------------------------------------------------------------
-    lea     r12, [rsp + 0020h]
+    lea     r12, [rsp + 0200h]
     xor     eax, eax
     mov     rdi, r12
     mov     ecx, RAMF_SECTION_DESC_SIZE * RAMF_SECTION_COUNT_V4 ; 336
@@ -85,13 +88,12 @@ Genesis_RamfV4Save PROC FRAME
     mov     DWORD PTR [rsi + 00h], SEC_ID_CSR_ROW_PTR
     mov     eax, [rbx].GENESIS_CTX.concept_count
     inc     eax
-    mov     DWORD PTR [rsi + 18h], eax
-    mov     DWORD PTR [rsi + 1Ch], 4
-    mov     eax, 4
-    imul    eax, [rbx].GENESIS_CTX.concept_count
-    inc     eax
-    imul    eax, 4
-    mov     QWORD PTR [rsi + 10h], rax
+    mov     DWORD PTR [rsi + 18h], eax          ; record_count = concept_count + 1 = 24
+    mov     DWORD PTR [rsi + 1Ch], 4             ; record_stride = 4 bytes
+    mov     eax, [rbx].GENESIS_CTX.concept_count
+    inc     eax                                   ; eax = concept_count + 1 = 24
+    imul    eax, 4                                ; eax = (concept_count + 1) * 4 = 96
+    mov     QWORD PTR [rsi + 10h], rax           ; byte_length = 96 (not (4n+1)*4)
 
     ; Section 3: CSR edges
     lea     rsi, [r12 + RAMF_SECTION_DESC_SIZE * 2]
@@ -457,7 +459,7 @@ v4s_dir_copy:
     ; Copy updated directory (with checksums) to file image at 0x40
     ; ------------------------------------------------------------------
     mov     rcx, (RAMF_SECTION_DESC_SIZE * RAMF_SECTION_COUNT_V4) / 8 ; 42 qwords
-    lea     rsi, [rsp + 0020h]       ; source: directory buffer on stack
+    lea     rsi, [rsp + 0200h]       ; source: directory buffer on stack
     mov     rdi, [rsp + 0158h]       ; dest: pFileImage
     add     rdi, 40h                 ; offset 0x40
     rep     movsq
@@ -749,13 +751,13 @@ Genesis_RamfV4Load PROC FRAME
     ; ------------------------------------------------------------------
     mov     rcx, (RAMF_SECTION_DESC_SIZE * RAMF_SECTION_COUNT_V4) / 8 ; 42 qwords
     lea     rsi, [rdi + 40h]
-    lea     rdi, [rsp + 0020h]
+    lea     rdi, [rsp + 0200h]
     rep     movsq
 
     ; ------------------------------------------------------------------
     ; Step 6: Validate section directory (7 unique IDs, alignment, bounds)
     ; ------------------------------------------------------------------
-    lea     rdi, [rsp + 0020h]
+    lea     rdi, [rsp + 0200h]
     xor     r12, r12
 
 v4l_dir_outer:
@@ -770,7 +772,7 @@ v4l_dir_outer:
 
     ; Duplicate check
     xor     r13, r13
-    lea     rsi, [rsp + 0020h]
+    lea     rsi, [rsp + 0200h]
 v4l_dir_dup:
     cmp     r13d, r12d
     je      v4l_dir_dup_checked
@@ -815,7 +817,7 @@ v4l_overlap_outer:
     cmp     r12d, RAMF_SECTION_COUNT_V4
     jae     v4l_overlap_done
 
-    lea     rdi, [rsp + 0020h]
+    lea     rdi, [rsp + 0200h]
     mov     rax, r12
     imul    rax, RAMF_SECTION_DESC_SIZE
     add     rdi, rax
@@ -832,7 +834,7 @@ v4l_overlap_inner:
     cmp     r13d, r12d
     je      v4l_overlap_inner_next
 
-    lea     rsi, [rsp + 0020h]
+    lea     rsi, [rsp + 0200h]
     mov     rax, r13
     imul    rax, RAMF_SECTION_DESC_SIZE
     add     rsi, rax
@@ -860,7 +862,7 @@ v4l_overlap_done:
     ; Step 8a: Preflight CRC check on all sections (from file image)
     ; ------------------------------------------------------------------
     xor     r12d, r12d
-    lea     rdi, [rsp + 0020h]
+    lea     rdi, [rsp + 0200h]
 v4l_preflight:
     cmp     r12d, RAMF_SECTION_COUNT_V4
     jae     v4l_preflight_file_crc
@@ -893,7 +895,7 @@ v4l_preflight_file_crc:
     ; Step 8b: Copy payloads into arenas
     ; ------------------------------------------------------------------
     xor     r12, r12
-    lea     rdi, [rsp + 0020h]
+    lea     rdi, [rsp + 0200h]
 
 v4l_section_loop:
     cmp     r12d, RAMF_SECTION_COUNT_V4
@@ -923,7 +925,7 @@ v4l_section_loop:
     ; recompute directory pointer
     mov     rax, r12
     imul    rax, RAMF_SECTION_DESC_SIZE
-    lea     rdi, [rsp + 0020h]
+    lea     rdi, [rsp + 0200h]
     add     rdi, rax
 
 v4l_sec_verify_crc:
@@ -940,12 +942,18 @@ v4l_sec_verify_crc:
 
 v4l_sec7_deserialize:
     ; Deserialize creative properties from file image into arena
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkV4L7
+    call    PrintA
     mov     rcx, [rsp + 0158h]            ; source = file image
     add     rcx, QWORD PTR [rdi + 08h]    ; + section 7 offset
     mov     rdx, QWORD PTR [rdi + 10h]    ; byte_length
     call    Genesis_CreativeSectionDeserialize
     test    eax, eax
     jnz     v4l_checksum
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkV4L7Done
+    call    PrintA
     jmp     v4l_sec_next
 
 v4l_sec_next:
@@ -954,6 +962,16 @@ v4l_sec_next:
     jmp     v4l_section_loop
 
 v4l_section_done:
+
+    ; Ensure the typed creative section is restored even though it has no
+    ; ordinary context arena destination.
+    lea     rdi, [rsp + 0200h + (RAMF_SECTION_DESC_SIZE * 6)]
+    mov     rcx, [rsp + 0158h]
+    add     rcx, QWORD PTR [rdi + 08h]
+    mov     rdx, QWORD PTR [rdi + 10h]
+    call    Genesis_CreativeSectionDeserialize
+    test    eax, eax
+    jnz     v4l_checksum
 
     ; ------------------------------------------------------------------
     ; Step 9: Verify file CRC64

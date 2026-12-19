@@ -56,6 +56,13 @@ cpl_none:
     ret
 Genesis_CreativePropertyLookup ENDP
 
+Genesis_CreativePropertyClear PROC FRAME
+    .ENDPROLOG
+    mov g_CreativePropertyCount,0
+    xor eax,eax
+    ret
+Genesis_CreativePropertyClear ENDP
+
 ; RCX=entity. Returns RAX=RGBA/value0 for the color property, or zero if absent.
 ; The caller can distinguish absence from black through the carry flag contract:
 ; CF=1 absent, CF=0 present. No default substitution occurs here.

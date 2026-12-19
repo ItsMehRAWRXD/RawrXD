@@ -36,6 +36,16 @@ EXTERNDEF Genesis_AnimationEmit:PROC
 EXTERNDEF Genesis_VerifyAnatomy:PROC
 EXTERNDEF Genesis_CreativeMemStoreObject:PROC
 EXTERNDEF Genesis_CreativeMemLookupObject:PROC
+
+; ------------------------------------------------------------------------------
+; Fixed-memory diagnostics (defined in genesis_main.asm)
+; ------------------------------------------------------------------------------
+EXTERNDEF g_DrawStage:DWORD
+EXTERNDEF g_DrawContext:QWORD
+EXTERNDEF g_DrawScene:QWORD
+EXTERNDEF g_DrawArena:QWORD
+EXTERNDEF g_DrawStack:QWORD
+EXTERNDEF g_DrawResult:QWORD
 EXTERNDEF AllocateArena:PROC
 EXTERNDEF FreeArena:PROC
 
@@ -188,10 +198,22 @@ Genesis_CreativeDraw PROC FRAME
     .ALLOCSTACK 40h
     .ENDPROLOG
 
+    mov     DWORD PTR [g_DrawStage], 1
+    mov     QWORD PTR [g_DrawContext], rcx
+    mov     QWORD PTR [g_CDEntryRsp], rsp
+    lea     r11, [rsp + 68h]
+    mov     QWORD PTR [g_CDEntryReturnSlot], r11
+    mov     r11, QWORD PTR [rsp + 68h]
+    mov     QWORD PTR [g_CDEntryReturn], r11
+
     mov     rbx, rcx
     mov     rsi, rdx
     mov     r12d, r8d
     mov     r13, r9
+
+    mov     rcx, [rbx + CR_off_hStdOut]
+    lea     rdx, [szDbgDrawEntered]
+    call    PrintA
 
     test    rbx, rbx
     jz      cd_bad_args
@@ -201,6 +223,9 @@ Genesis_CreativeDraw PROC FRAME
     jz      cd_bad_args
 
     ; Stage 0: normalize prompt
+    mov     rcx, [rbx + CR_off_hStdOut]
+    lea     rdx, [szDbgDrawNormalize]
+    call    PrintA
     mov     rcx, rbx
     mov     rdx, rsi
     mov     r8d, r12d
@@ -208,62 +233,111 @@ Genesis_CreativeDraw PROC FRAME
     call    Genesis_CreativeNormalizePrompt
     test    eax, eax
     jnz     cd_ret
+    mov     rcx, [rbx + CR_off_hStdOut]
+    lea     rdx, [szDbgDrawNormalizeDone]
+    call    PrintA
+    mov     DWORD PTR [g_DrawStage], 10
+    mov     rcx, rbx
+    lea     rdx, [szMkStage10]
+    call    PrintA
 
     ; Stage 1: objects
     mov     rcx, rbx
     call    Genesis_CreativeParseObjects
     test    eax, eax
     jnz     cd_ret
+    mov     DWORD PTR [g_DrawStage], 20
+    mov     rcx, rbx
+    lea     rdx, [szMkStage20]
+    call    PrintA
 
     ; Stage 2: relationships
     mov     rcx, rbx
     call    Genesis_CreativeParseRelationships
     test    eax, eax
     jnz     cd_ret
+    mov     DWORD PTR [g_DrawStage], 30
+    mov     rcx, rbx
+    lea     rdx, [szMkStage30]
+    call    PrintA
 
     ; Stage 3: geometry
     mov     rcx, rbx
     call    Genesis_CreativeBuildGeometry
     test    eax, eax
     jnz     cd_ret
+    mov     DWORD PTR [g_DrawStage], 40
+    mov     rcx, rbx
+    lea     rdx, [szMkStage40]
+    call    PrintA
 
     ; Stage 4: spatial solve
     mov     rcx, rbx
     call    Genesis_SpatialSolve
     test    eax, eax
     jnz     cd_ret
+    mov     DWORD PTR [g_DrawStage], 50
+    mov     rcx, rbx
+    lea     rdx, [szMkStage50]
+    call    PrintA
 
     ; Stage 5: SVG
     mov     rcx, rbx
     call    Genesis_SvgSerialize
     test    eax, eax
     jnz     cd_ret
+    mov     DWORD PTR [g_DrawStage], 60
+    mov     rcx, rbx
+    lea     rdx, [szMkStage60]
+    call    PrintA
 
     ; Stage 6: animation
     mov     rcx, rbx
     call    Genesis_AnimationEmit
     test    eax, eax
     jnz     cd_ret
+    mov     DWORD PTR [g_DrawStage], 70
+    mov     rcx, rbx
+    lea     rdx, [szMkStage70]
+    call    PrintA
 
     ; Stage 7: HTML
     mov     rcx, rbx
     call    Genesis_HtmlAssemble
     test    eax, eax
     jnz     cd_ret
+    mov     DWORD PTR [g_DrawStage], 80
+    mov     rcx, rbx
+    lea     rdx, [szMkStage80]
+    call    PrintA
 
     ; Stage 8: verify
     mov     rcx, rbx
     call    Genesis_VerifyAnatomy
     test    eax, eax
     jnz     cd_ret
+    mov     DWORD PTR [g_DrawStage], 90
+    mov     rcx, rbx
+    lea     rdx, [szMkStage90]
+    call    PrintA
 
     ; Stage 9: emit
     mov     rcx, rbx
     mov     rdx, r13
     call    Genesis_CreativeEmitOutput
+    mov     DWORD PTR [g_DrawStage], 100
+    mov     rcx, rbx
+    lea     rdx, [szMkStage100]
+    call    PrintA
 
 cd_ret:
     mov     DWORD PTR [rsp + 38h], eax
+    mov     QWORD PTR [g_CDExitRsp], rsp
+    mov     r11, QWORD PTR [rsp]
+    mov     QWORD PTR [g_CDExitReturnSlot], r11
+    mov     r11, QWORD PTR [rsp + 8]
+    mov     QWORD PTR [g_CDExitReturn], r11
+    mov     DWORD PTR [g_CDReturnStage], 110
     add     rsp, 40h
     pop     r13
     pop     r12
@@ -288,8 +362,8 @@ Genesis_CreativeNormalizePrompt PROC FRAME
     .PUSHREG rsi
     push    rdi
     .PUSHREG rdi
-    sub     rsp, 28h
-    .ALLOCSTACK 28h
+    sub     rsp, 30h
+    .ALLOCSTACK 30h
     .ENDPROLOG
 
     mov     rbx, rcx
@@ -298,7 +372,11 @@ Genesis_CreativeNormalizePrompt PROC FRAME
 
     mov     rcx, CR_MAX_PROMPT_BYTES
     mov     edx, PAGE_READWRITE
+    push    rsi
+    push    r9                     ; preserve output pointer (volatile R9)
     call    AllocateArena
+    pop     r9                     ; restore output pointer
+    pop     rsi
     test    rax, rax
     jz      np_oom
     mov     [rbx + CR_off_pPromptA], rax
@@ -366,16 +444,15 @@ np_len_loop:
     jmp     np_len_loop
 np_len_done:
     mov     [rbx + CR_off_prompt_len], eax
-    mov     rax, QWORD PTR [rsp + 20h]
     mov     rcx, [rbx + CR_off_pPromptA]
-    mov     QWORD PTR [rax], rcx
+    mov     QWORD PTR [r9], rcx
     xor     eax, eax
     jmp     np_ret
 
 np_oom:
     mov     eax, CR_ERR_OOM
 np_ret:
-    add     rsp, 28h
+    add     rsp, 30h
     pop     rdi
     pop     rsi
     pop     rbx
@@ -943,6 +1020,33 @@ szKwPink       DB "pink", 0
 szKwBlue       DB "blue", 0
 szKwRed        DB "red", 0
 szKwYellow     DB "yellow", 0
+szMkStage10    DB "STAGE_10_NORMALIZE", 13, 10, 0
+szMkStage20    DB "STAGE_20_OBJECTS", 13, 10, 0
+szMkStage30    DB "STAGE_30_RELATIONS", 13, 10, 0
+szMkStage40    DB "STAGE_40_GEOMETRY", 13, 10, 0
+szMkStage50    DB "STAGE_50_SPATIAL", 13, 10, 0
+szMkStage60    DB "STAGE_60_SVG", 13, 10, 0
+szMkStage70    DB "STAGE_70_ANIMATION", 13, 10, 0
+szMkStage80    DB "STAGE_80_HTML", 13, 10, 0
+szMkStage90    DB "STAGE_90_VERIFY", 13, 10, 0
+szMkStage100   DB "STAGE_100_EMIT", 13, 10, 0
+szDbgDrawEntered DB "DRAW_ENTERED", 13, 10, 0
+szDbgDrawNormalize DB "DRAW_NORMALIZE", 13, 10, 0
+szDbgDrawNormalizeDone DB "DRAW_NORMALIZE_DONE", 13, 10, 0
+szDbgNpEntered DB "NP_ENTERED", 13, 10, 0
+szDbgNpAllocOk DB "NP_ALLOC_OK", 13, 10, 0
+
+; ------------------------------------------------------------------------------
+; Fixed-memory entry/exit diagnostics for Genesis_CreativeDraw
+; ------------------------------------------------------------------------------
+ALIGN 8
+g_CDEntryRsp      QWORD 0
+g_CDEntryReturnSlot QWORD 0
+g_CDEntryReturn   QWORD 0
+g_CDExitRsp       QWORD 0
+g_CDExitReturnSlot QWORD 0
+g_CDExitReturn    QWORD 0
+g_CDReturnStage   DWORD 0
 
 ENDIF ; GENESIS_CREATIVE_INC
 

@@ -493,7 +493,7 @@ SENTENCE_CTX STRUCT 8
     slots               SENTENCE_SLOT SENTENCE_WINDOW_CAP DUP(<>) ; 10h..40Fh
 SENTENCE_CTX ENDS
 
-; GENESIS_CTX — Runtime arena & state descriptor (192 bytes / C0h)
+; GENESIS_CTX — Runtime arena & state descriptor (200 bytes / C8h)
 GENESIS_CTX STRUCT 8
     pConcepts           DQ ?        ; 00h: CONCEPT_REC[cap_concepts]
     pRowPtr             DQ ?        ; 08h: DWORD[cap_concepts + 1]
@@ -522,10 +522,11 @@ GENESIS_CTX STRUCT 8
     pLearnSourcePathW   DQ ?        ; 88h
     pSavePathW          DQ ?        ; 90h
     pLoadPathW          DQ ?        ; 98h
-    pAskQueryW          DQ ?        ; A0h
-    hStdOut             DQ ?        ; A8h
-    hStdErr             DQ ?        ; B0h
-    authoritative_generation DQ ?    ; B8h: persisted logical source generation
+    pLoadV4PathW        DQ ?        ; A0h
+    pAskQueryW          DQ ?        ; A8h
+    hStdOut             DQ ?        ; B0h
+    hStdErr             DQ ?        ; B8h
+    authoritative_generation DQ ?    ; C0h: persisted logical source generation
 GENESIS_CTX ENDS
 
 ; ------------------------------------------------------------------------------
@@ -539,7 +540,7 @@ GENESIS_CTX ENDS
 .ERRNZ (SIZEOF TRIPLE_REC) - 16
 .ERRNZ (SIZEOF SENTENCE_SLOT) - 16
 .ERRNZ (SIZEOF SENTENCE_CTX) - 1040
-.ERRNZ (SIZEOF GENESIS_CTX) - 192
+.ERRNZ (SIZEOF GENESIS_CTX) - 200
 .ERRNZ (RAMF_FIRST_PAYLOAD_OFFSET AND 3Fh)
 
 ; ------------------------------------------------------------------------------
@@ -551,13 +552,16 @@ EXTERNDEF Genesis_LearnText:PROC            ; RCX = pCtx, RDX = pPathW -> EAX = 
 EXTERNDEF Genesis_LearnSource:PROC          ; RCX = pCtx, RDX = pPathW -> EAX = status
 EXTERNDEF Genesis_CompactCsr:PROC           ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Save:PROC                 ; RCX = pCtx, RDX = pPathW -> EAX = status
+EXTERNDEF Genesis_BuildRamfDirectoryVersioned:PROC
 EXTERNDEF Genesis_Load:PROC                 ; RCX = pCtx, RDX = pPathW -> EAX = status
+EXTERNDEF Genesis_LoadVersioned:PROC
 EXTERNDEF Genesis_Query:PROC                ; RCX = pCtx, RDX = pQueryW -> EAX = status
 EXTERNDEF Genesis_Verify:PROC               ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Inspect:PROC              ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Certify:PROC              ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_CreativePropertyAcquire:PROC
 EXTERNDEF Genesis_CreativePropertyLookup:PROC
+EXTERNDEF Genesis_CreativePropertyClear:PROC
 EXTERNDEF Genesis_CreativePropertyResolveColor:PROC
 EXTERNDEF Genesis_CreativeSectionValidateHeader:PROC
 EXTERNDEF Genesis_CreativeSectionMeasure:PROC
@@ -574,6 +578,7 @@ EXTERNDEF Genesis_RamfVersionContract:PROC
 EXTERNDEF Genesis_RamfExpectedSections:PROC
 EXTERNDEF Genesis_RamfV4Save:PROC
 EXTERNDEF Genesis_RamfV4Load:PROC
+EXTERNDEF PrintA:PROC
 EXTERNDEF Genesis_CreativeGenerate:PROC     ; RCX = pCtx, RDX = prompt, R8 = output -> EAX = status
 EXTERNDEF Genesis_AdvanceGeneration:PROC    ; RCX = pCtx -> EAX = 1 / 0
 ENDIF ; GENESIS_G19_INC
