@@ -1,0 +1,4 @@
+engine causes heat.
+heat causes motion.
+engine has-part rotor.
+rotor has-part coil.
