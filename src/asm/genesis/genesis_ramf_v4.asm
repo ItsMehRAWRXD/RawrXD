@@ -85,13 +85,12 @@ Genesis_RamfV4Save PROC FRAME
     mov     DWORD PTR [rsi + 00h], SEC_ID_CSR_ROW_PTR
     mov     eax, [rbx].GENESIS_CTX.concept_count
     inc     eax
-    mov     DWORD PTR [rsi + 18h], eax
-    mov     DWORD PTR [rsi + 1Ch], 4
-    mov     eax, 4
-    imul    eax, [rbx].GENESIS_CTX.concept_count
-    inc     eax
-    imul    eax, 4
-    mov     QWORD PTR [rsi + 10h], rax
+    mov     DWORD PTR [rsi + 18h], eax          ; record_count = concept_count + 1 = 24
+    mov     DWORD PTR [rsi + 1Ch], 4             ; record_stride = 4 bytes
+    mov     eax, [rbx].GENESIS_CTX.concept_count
+    inc     eax                                   ; eax = concept_count + 1 = 24
+    imul    eax, 4                                ; eax = (concept_count + 1) * 4 = 96
+    mov     QWORD PTR [rsi + 10h], rax           ; byte_length = 96 (not (4n+1)*4)
 
     ; Section 3: CSR edges
     lea     rsi, [r12 + RAMF_SECTION_DESC_SIZE * 2]
