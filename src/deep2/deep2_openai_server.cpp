@@ -162,7 +162,7 @@ static std::string buildJsonError(int statusCode,
 }
 
 static std::string buildJsonResponse(const json& j, int statusCode = 200) {
-    return buildHttpResponse(statusCode, "OK", "application/json", j.dump(-1, ' ', false, json::error_handler_t::replace));
+    return buildHttpResponse(statusCode, "OK", "application/json", j.dump());
 }
 
 // ---------------------------------------------------------------------------
@@ -194,7 +194,7 @@ static std::string serializeChatCompletion(const ChatCompletionResponse& resp) {
             {"total_tokens", resp.usage.totalTokens}
         }}
     };
-    return j.dump(-1, ' ', false, json::error_handler_t::replace);
+    return j.dump();
 }
 
 static std::string serializeStreamChunk(const ChatCompletionStreamChunk& chunk) {
@@ -218,7 +218,7 @@ static std::string serializeStreamChunk(const ChatCompletionStreamChunk& chunk) 
         {"model", chunk.model},
         {"choices", choices}
     };
-    return j.dump(-1, ' ', false, json::error_handler_t::replace);
+    return j.dump();
 }
 
 // ---------------------------------------------------------------------------

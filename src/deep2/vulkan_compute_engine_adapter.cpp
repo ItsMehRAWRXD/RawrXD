@@ -45,10 +45,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cctype>
-#include <cmath>
-#include <cfloat>
 #include <cstring>
-#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -86,7 +83,7 @@ void RefreshDeviceInfo(Deep2::VulkanCompute* impl, VulkanDeviceInfo& out) {
 // selection path reads it. MSVC uses _putenv_s; keep the portable form too.
 void SetDeviceHint(const std::string& value) {
     if (value.empty()) return;
-#if defined(_WIN32)
+#if defined(_MSC_VER)
     _putenv_s("RAWRXD_DEEP2_DEVICE", value.c_str());
 #else
     setenv("RAWRXD_DEEP2_DEVICE", value.c_str(), 1);
@@ -194,11 +191,6 @@ bool VulkanCompute::DispatchGEMV(const float* weights, const float* input,
 
     if (in.size < static_cast<size_t>(cols) * sizeof(float) ||
         out.size < static_cast<size_t>(rows) * sizeof(float)) {
-        // This is a compatibility API used by older host-pointer callers.
-        // Once the production forward arena exists, resizing it here would
-        // free/recreate the persistent K/V buffers and invalidate the active
-        // token.  Fail closed so the caller can take its documented host path.
-        if (backend_->ForwardArenaInitialized()) return false;
         // (hidden, intermediate, heads, kvHeads, headDim, maxSeq, layers, kvLayers)
         // GEMV output width is the matrix row count, not the activation
         // width.  Large projection tensors (for example Nemotron's
@@ -245,50 +237,11 @@ bool VulkanCompute::DispatchGEMVQuant(int ggmlType, const void* packed,
 
     if (in.size < static_cast<size_t>(cols) * sizeof(float) ||
         out.size < static_cast<size_t>(rows) * sizeof(float)) {
-        if (!backend_->ForwardArenaInitialized()) {
-            const uint32_t arenaWidth = rows > cols ? rows : cols;
-            if (!backend_->EnsureForwardArena(arenaWidth, arenaWidth, 1, 1, 1, 1, 1)) return false;
-        } else if (in.size < static_cast<size_t>(cols) * sizeof(float)) {
-            // Live arena whose input width it cannot hold (e.g. attn_output
-            // cols=2*hidden): dispatch through a dedicated large-input buffer
-            // sized to the actual geometry instead of failing.
-            if (!backend_->DispatchGemvQuantLargeInput(ggmlType, packed, bytes,
-                                                       input, rows, cols, cacheKey, output))
-                return false;
-            gemv_success_ = static_cast<uint64_t>(backend_->GemvSuccessCount());
-            gemv_weight_uploads_ = static_cast<uint64_t>(backend_->WeightUploadCount());
-            gemv_weight_hits_ = static_cast<uint64_t>(backend_->WeightHitCount());
-            return true;
-        }
-        // else: live arena, output too small (e.g. vocab LM head, rows > arena).
-        // Fall through to the dedicated large-output path below.
+        const uint32_t arenaWidth = rows > cols ? rows : cols;
+        if (!backend_->EnsureForwardArena(arenaWidth, arenaWidth, 1, 1, 1, 1, 1)) return false;
     }
 
     if (!backend_->UploadVector(in, input, cols)) return false;
-    // One-shot Q8 arithmetic isolation: prove the activation upload is
-    // identical before attributing a mismatch to the shader or reduction.
-    // This is deliberately opt-in and never adds a readback to production.
-    if (ggmlType == 8) {
-        static bool s_q8InputChecked = false;
-        const char* e = std::getenv("RAWRXD_GPU_Q8_INPUT_READBACK");
-        if (!s_q8InputChecked && e && e[0] == '1' && e[1] == '\0') {
-            s_q8InputChecked = true;
-            std::vector<float> back(cols, 0.0f);
-            const bool ok = backend_->DownloadVector(in, back.data(), cols);
-            size_t mismatch = 0;
-            float maxAbs = 0.0f;
-            for (uint32_t i = 0; i < cols; ++i) {
-                const float d = std::fabs(back[i] - input[i]);
-                maxAbs = std::max(maxAbs, d);
-                if (d != 0.0f) ++mismatch;
-            }
-            std::fprintf(stderr,
-                         "[GPU_Q8_INPUT_READBACK] dl=%d cols=%u mismatch=%zu maxAbs=%.9g input0=%.9g gpu0=%.9g\n",
-                         ok ? 1 : 0, cols, mismatch, maxAbs,
-                         cols ? input[0] : 0.0f, cols ? back[0] : 0.0f);
-            std::fflush(stderr);
-        }
-    }
     // Diagnostic (RAWRXD_LMHEAD_INPUT_CHECK=1): compare the GPU-resident input
     // vector (ArenaNormed) against the host post-norm vector, at the lm_head.
     // Distinguishes a broken upload/staging/sync from GEMV arithmetic.
@@ -320,17 +273,6 @@ bool VulkanCompute::DispatchGEMVQuant(int ggmlType, const void* packed,
     // Preserve the engine's stable tensor identity through the backend.  A
     // shard-residency pointer may be recycled after eviction; caching by that
     // pointer alone can reuse a different tensor's packed weights.
-    // A projection wider than the live residual arena (vocab LM head) uses a
-    // dedicated output buffer so it dispatches natively instead of failing.
-    if (out.size < static_cast<size_t>(rows) * sizeof(float)) {
-        if (!backend_->DispatchGemvQuantLmHead(ggmlType, packed, bytes, in,
-                                               rows, cols, cacheKey, output))
-            return false;
-        gemv_success_ = static_cast<uint64_t>(backend_->GemvSuccessCount());
-        gemv_weight_uploads_ = static_cast<uint64_t>(backend_->WeightUploadCount());
-        gemv_weight_hits_ = static_cast<uint64_t>(backend_->WeightHitCount());
-        return true;
-    }
     if (!backend_->DispatchGemvQuant(ggmlType, packed, bytes, in, out, rows, cols, cacheKey)) {
         return false;
     }
@@ -340,85 +282,6 @@ bool VulkanCompute::DispatchGEMVQuant(int ggmlType, const void* packed,
     gemv_weight_uploads_ = static_cast<uint64_t>(backend_->WeightUploadCount());
     gemv_weight_hits_ = static_cast<uint64_t>(backend_->WeightHitCount());
     return true;
-}
-
-bool VulkanCompute::DispatchGEMVQuantAccum(
-    int ggmlType, const void* packed, size_t bytes, DeviceBuf& in,
-    DeviceBuf& out, uint32_t rows, uint32_t cols, uint32_t accum,
-    uint32_t colOffset, uint64_t cacheKey) {
-    if (!backend_ || !packed || !in.buffer || !out.buffer ||
-        rows == 0 || cols == 0) return false;
-    Deep2::VulkanCompute::DeviceBuf backendIn{
-        in.buffer, in.memory, in.bytes, 0, 0};
-    Deep2::VulkanCompute::DeviceBuf backendOut{
-        out.buffer, out.memory, out.bytes, 0, 0};
-    const bool ok = backend_->DispatchGemvQuantAccum(
-        ggmlType, packed, bytes, backendIn, backendOut, rows, cols,
-        accum, colOffset, cacheKey);
-    if (ok) {
-        gemv_success_ = static_cast<uint64_t>(backend_->GemvSuccessCount());
-        gemv_weight_uploads_ = static_cast<uint64_t>(backend_->WeightUploadCount());
-        gemv_weight_hits_ = static_cast<uint64_t>(backend_->WeightHitCount());
-    }
-    return ok;
-}
-
-bool VulkanCompute::DispatchGEMVQuantLmHeadArgmax(
-    int ggmlType, const void* packed, size_t bytes, const float* input,
-    uint32_t rows, uint32_t cols, uint64_t cacheKey, uint32_t& token,
-    float& value) {
-    token = 0;
-    value = -FLT_MAX;
-    if (!backend_ || !packed || !input || rows == 0 || cols == 0) return false;
-    if (!initialized_ && backend_->initialize()) {
-        initialized_ = true;
-        RefreshDeviceInfo(backend_.get(), device_info_);
-    }
-    if (!initialized_) return false;
-    auto& in = backend_->ArenaNormed();
-    const size_t inBytes = static_cast<size_t>(cols) * sizeof(float);
-    if (in.size < inBytes) {
-        if (backend_->ForwardArenaInitialized()) return false;
-        const uint32_t width = rows > cols ? rows : cols;
-        if (!backend_->EnsureForwardArena(width, width, 1, 1, 1, 1, 1)) return false;
-    }
-    if (!backend_->UploadVector(in, input, cols)) return false;
-    if (!backend_->DispatchGemvQuantLmHeadArgmax(ggmlType, packed, bytes, in,
-                                                  rows, cols, cacheKey,
-                                                  token, value))
-        return false;
-    gemv_success_ = static_cast<uint64_t>(backend_->GemvSuccessCount());
-    gemv_weight_uploads_ = static_cast<uint64_t>(backend_->WeightUploadCount());
-    gemv_weight_hits_ = static_cast<uint64_t>(backend_->WeightHitCount());
-    return true;
-}
-
-// D03-F F05-E1: forward to the backend numerical-summary dispatch.
-bool VulkanCompute::DispatchGEMVQuantLmHeadArgmaxSummary(
-    int ggmlType, const void* packed, size_t bytes, const float* input,
-    uint32_t rows, uint32_t cols, uint64_t cacheKey, uint32_t& token,
-    float& value, float& minv, uint32_t& nfc, uint32_t& vcc) {
-    token = 0xFFFFFFFFu;
-    value = -FLT_MAX;
-    minv = FLT_MAX;
-    nfc = 0u;
-    vcc = 0u;
-    if (!backend_ || !packed || !input || rows == 0 || cols == 0) return false;
-    if (!initialized_ && backend_->initialize()) {
-        initialized_ = true;
-        RefreshDeviceInfo(backend_.get(), device_info_);
-    }
-    if (!initialized_) return false;
-    auto& in = backend_->ArenaNormed();
-    const size_t inBytes = static_cast<size_t>(cols) * sizeof(float);
-    if (in.size < inBytes) {
-        if (backend_->ForwardArenaInitialized()) return false;
-        const uint32_t width = rows > cols ? rows : cols;
-        if (!backend_->EnsureForwardArena(width, width, 1, 1, 1, 1, 1)) return false;
-    }
-    if (!backend_->UploadVector(in, input, cols)) return false;
-    return backend_->DispatchGemvQuantLmHeadArgmaxSummary(
-        ggmlType, packed, bytes, in, rows, cols, cacheKey, token, value, minv, nfc, vcc);
 }
 
 uint64_t VulkanCompute::GemvSuccess() const {
@@ -485,13 +348,6 @@ bool VulkanCompute::DispatchRouter(const GpuWeightView& routerWeights,
                                    std::vector<float>& weights,
                                    int topK)
 {
-    if (std::getenv("DEEP2_GPU_FORWARD_TRACE")) {
-        std::fprintf(stderr, "[MOE_ROUTER_ADAPTER] init=%d backend=%d valid=%d type=%d rows=%u cols=%u bytes=%zu\n",
-                     initialized_ ? 1 : 0, backend_ ? 1 : 0,
-                     routerWeights.valid() ? 1 : 0, routerWeights.type,
-                     routerWeights.rows, routerWeights.cols, routerWeights.bytes);
-        std::fflush(stderr);
-    }
     if (!initialized_ || backend_ == nullptr || !routerWeights.valid()) {
         return false;
     }
@@ -503,16 +359,13 @@ bool VulkanCompute::RunExpertFFN(const GpuWeightView& gate,
                                  const GpuWeightView& down,
                                  const float* input, float* output,
                                  uint32_t hidden, uint32_t intermediate,
-                                 uint64_t epoch,
-                                 bool reluSquared,
-                                 bool siluOnly)
+                                 uint64_t epoch)
 {
     if (!initialized_ || backend_ == nullptr ||
         !gate.valid() || !up.valid() || !down.valid()) {
         return false;
     }
-    return backend_->RunExpertFFN(gate, up, down, input, output, hidden,
-                                  intermediate, epoch, reluSquared, siluOnly);
+    return backend_->RunExpertFFN(gate, up, down, input, output, hidden, intermediate, epoch);
 }
 
 bool VulkanCompute::DispatchAttnDecodeMLA(DeviceBuf& q, DeviceBuf& kb, DeviceBuf& vb,

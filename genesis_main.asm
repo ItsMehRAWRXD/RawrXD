@@ -287,6 +287,14 @@ ParseCliArgs PROC FRAME
     mov     rdi, r8                       ; argvW
     mov     r12d, 1                       ; index = 1 (skip program name)
 
+    ; Debug: print initial mode flags (should be 0)
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     eax, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkInitFlags
+    call    PrintA
+
     ; Debug: print argc
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     mov     eax, esi
@@ -314,6 +322,12 @@ ParseCliArgs PROC FRAME
     mov     rax, QWORD PTR [rdi + r12 * 8]
     mov     [rbx].GENESIS_CTX.pLearnPathW, rax
     or      [rbx].GENESIS_CTX.mode_flags, MODE_LEARN
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     eax, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkFlagLearn
+    call    PrintA
     inc     r12d
     jmp     @@arg_loop
 
@@ -330,6 +344,12 @@ ParseCliArgs PROC FRAME
     mov     rax, QWORD PTR [rdi + r12 * 8]
     mov     [rbx].GENESIS_CTX.pLearnSourcePathW, rax
     or      [rbx].GENESIS_CTX.mode_flags, MODE_LEARN_SOURCE
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     eax, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkFlagLearnSrc
+    call    PrintA
     inc     r12d
     jmp     @@arg_loop
 
@@ -346,6 +366,12 @@ ParseCliArgs PROC FRAME
     mov     rax, QWORD PTR [rdi + r12 * 8]
     mov     [rbx].GENESIS_CTX.pSavePathW, rax
     or      [rbx].GENESIS_CTX.mode_flags, MODE_SAVE
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     eax, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkFlagSave
+    call    PrintA
     inc     r12d
     jmp     @@arg_loop
 
@@ -362,6 +388,12 @@ ParseCliArgs PROC FRAME
     mov     rax, QWORD PTR [rdi + r12 * 8]
     mov     [rbx].GENESIS_CTX.pLoadPathW, rax
     or      [rbx].GENESIS_CTX.mode_flags, MODE_LOAD
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     eax, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkFlagLoad
+    call    PrintA
     inc     r12d
     jmp     @@arg_loop
 
@@ -389,6 +421,12 @@ ParseCliArgs PROC FRAME
     test    eax, eax
     jnz     @@chk_inspect
     or      [rbx].GENESIS_CTX.mode_flags, MODE_VERIFY
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     eax, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkFlagVerify
+    call    PrintA
     inc     r12d
     jmp     @@arg_loop
 
@@ -400,6 +438,12 @@ ParseCliArgs PROC FRAME
     test    eax, eax
     jnz     @@chk_certify
     or      [rbx].GENESIS_CTX.mode_flags, MODE_INSPECT
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     eax, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkFlagInspect
+    call    PrintA
     inc     r12d
     jmp     @@arg_loop
 
@@ -411,6 +455,12 @@ ParseCliArgs PROC FRAME
     test    eax, eax
     jnz     @@chk_help
     or      [rbx].GENESIS_CTX.mode_flags, MODE_CERTIFY
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     eax, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkFlagCertify
+    call    PrintA
     inc     r12d
     jmp     @@arg_loop
 
@@ -422,6 +472,12 @@ ParseCliArgs PROC FRAME
     test    eax, eax
     jnz     @@chk_draw
     or      [rbx].GENESIS_CTX.mode_flags, MODE_HELP
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     eax, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkFlagHelp
+    call    PrintA
     inc     r12d
     jmp     @@arg_loop
 
@@ -438,6 +494,12 @@ ParseCliArgs PROC FRAME
     mov     rax, QWORD PTR [rdi + r12 * 8]
     mov     [rbx].GENESIS_CTX.pAskQueryW, rax
     or      [rbx].GENESIS_CTX.mode_flags, MODE_DRAW
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     eax, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkFlagDraw
+    call    PrintA
     inc     r12d
     jmp     @@arg_loop
 
@@ -578,14 +640,18 @@ mainCRTStartup PROC FRAME
     test    eax, eax
     jnz     @@fail_args
 
-    ; ARGV_PARSED
-    mov     rcx, r13
-    lea     rdx, szMkArgvParsed
-    call    PrintA
-
-    ; PARSE_OK marker
+    ; Debug: print mode flags after ParseCliArgs
     mov     rcx, r13
     lea     rdx, szMkParseOk
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szMkPostParseFlags
+    call    PrintA
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     eax, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
     call    PrintA
 
     ; Genesis_Create: allocate all arenas
@@ -599,6 +665,17 @@ mainCRTStartup PROC FRAME
     call    PrintA
     test    eax, eax
     jnz     @@fail_init
+
+    ; Debug: print mode flags after Genesis_Create
+    mov     rcx, r13
+    lea     rdx, szMkPostCreateFlags
+    call    PrintA
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    mov     eax, [rbx].GENESIS_CTX.mode_flags
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
 
     ; DEBUG: report after create
     mov     rcx, r13

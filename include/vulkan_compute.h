@@ -65,18 +65,7 @@ struct GpuCounters {
     uint64_t upload_bytes = 0;          // host -> device bytes transferred
     uint64_t download_bytes = 0;        // device -> host bytes transferred
     uint64_t weight_cache_hits = 0;     // re-dispatched an already-resident weight
-    uint64_t weight_cache_misses = 0;  // upload of a weight not currently resident
-    // NP-04D: attribution split of weight_cache_misses. A miss is either the
-    // first-ever device upload of a weight key (initial) or a re-upload of a key
-    // that was resident before but evicted (reupload). Together they sum to
-    // weight_cache_misses; the split makes repeated-transfer cost visible.
-    uint64_t weight_initial_uploads = 0; // first-ever upload of a weight key
-    uint64_t weight_reuploads = 0;       // re-upload after eviction of a seen key
-    // NP-05A: a resident entry whose content fingerprint no longer matches the
-    // source (same key, modified/reused memory) is a REVISION invalidation, not
-    // an eviction re-upload. Counted separately so identity/revision handling is
-    // observable and stale resident handles are provably rejected.
-    uint64_t weight_revision_invalidations = 0;
+    uint64_t weight_cache_misses = 0;  // first upload of a weight tensor
     uint64_t weight_cache_evictions = 0; // LRU/hotness budget evictions (RAWRXD_STRATA_S01)
     // Attribution split for the SAME total above: a block-boundary trim and a
     // capacity/LRU eviction have identical symptoms in the aggregate counter,
@@ -163,30 +152,6 @@ public:
     bool QueueQuantDot(const void* packed, size_t packed_bytes, const void* q8_interleaved,
                        size_t q8_bytes, void* out, size_t out_bytes,
                        size_t n_out, size_t n_in, int kind);
-    // D03-A: device-output quantized dot (RAWRXD_DEVICE_ACTIVATIONS). Binds the
-    // result to a caller-owned device buffer with out_host=nullptr; no dev->host
-    // copy is recorded. The caller (native top-k / a later GPU consumer) reads
-    // the device buffer directly; a host consumer uses DownloadVector (own sync).
-    bool QueueQuantDotDevice(const void* packed, size_t packed_bytes,
-                             const void* q8_interleaved, size_t q8_bytes,
-                             VkBuffer out_device, size_t out_bytes,
-                             size_t n_out, size_t n_in, int kind);
-    // D03-E: native argmax (deep2_argmax.spv). One workgroup per independent
-    // vector; complete per-vocabulary reduction; lowest-index tie-break.
-    struct ArgmaxPush { uint32_t rows; uint32_t batch; };
-    bool EnsureArgmaxPipeline(const char* spirv_path);
-    // Record into an existing command buffer (for LM-head + argmax consolidation).
-    // If outSet is non-null it receives the allocated descriptor set (caller frees
-    // it after completion); otherwise DispatchArgmax manages it internally.
-    bool RecordArgmax(VkCommandBuffer cmd, VkBuffer input, VkBuffer outputIndex,
-                      VkBuffer outputValue, uint32_t rows, uint32_t batch = 1,
-                      VkDescriptorSet* outSet = nullptr);
-    bool DispatchArgmax(VkBuffer input, uint32_t rows, VkBuffer outputIndex,
-                        VkBuffer outputValue, uint32_t batch = 1);
-    // Host-input verification helper (fixtures): uploads hostIn, dispatches,
-    // downloads the selected index/value.
-    bool ArgmaxDevice(const float* hostIn, uint32_t vocab, uint32_t& outToken,
-                      float& outValue);
     bool EndQuantDotBatch();
 
     // DEEP2_VULKAN_SUBMIT_OPT_001: RuntimeGraph command-buffer lifecycle
@@ -424,10 +389,6 @@ private:
         uint64_t pin_count = 0;
     };
     std::unordered_map<const void*, QuantWeight> quant_weight_cache_;;
-    // NP-04D: weight keys ever uploaded. Persists across evictions so a cache
-    // miss can be attributed to a first-ever upload vs a re-upload after
-    // eviction. Cleared with the cache on Cleanup.
-    std::unordered_set<const void*> quant_seen_weights_;
     // 0 = LRU, 1 = hotness (STRATA_S08). Seeded from RR_WEIGHT_CACHE_POLICY at
     // first use so an existing deployment keeps the historical behaviour
     // unless the operator opts in.
@@ -523,7 +484,6 @@ private:
         size_t q8_bytes = 0;
         size_t out_bytes = 0;
         void* out_host = nullptr;   // caller's destination buffer
-        VkBuffer out_device = nullptr; // D03-A: caller device output (out_host null)
         VkDescriptorSet ds = nullptr;
         uint32_t n_out = 0, n_in = 0, n_blocks = 0, kind = 0;   // push constants
     };
@@ -536,10 +496,6 @@ private:
     bool quant_submission_failed_ = false;
     bool cleanup_quarantined_ = false;
     bool quant_fuse_active_ = false;   // DEEP2_VULKAN_SUBMIT_OPT_001
-    // M05-A: a submitted batch whose host fence wait was deferred (no immediate
-    // host consumer). The wait is executed at the start of the next
-    // EndQuantDotBatch, before any conflicting resource reuse. Single slot.
-    bool quant_wait_deferred_ = false;
     uint32_t quant_fuse_submits_ = 0;
 
     // DEEP2_VULKAN_SUBMIT_OPT_001 AttnDecode scratch (QuantDot device)
