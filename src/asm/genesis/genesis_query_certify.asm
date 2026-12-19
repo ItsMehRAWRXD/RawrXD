@@ -185,7 +185,7 @@ Genesis_Query PROC FRAME
     ;   [rsp+120h..12Fh] concept_ids (4 DWORDs)
     ;   [rsp+130h..22Fh] visited bitmap (256 bytes = 2048 bits)
     ;   [rsp+230h..26Fh] BFS queue (16 DWORDs = 64 bytes)
-    ;   [rsp+180h..1AFh] spare (48 bytes)
+    ;   [rsp+180h..1BFh] BFS depth queue (16 DWORDs = 64 bytes)
     ;   [rsp+190h..1A7h] output scratch (24 bytes)
     ;   [rsp+270h] queue base, [rsp+278h] DWORD queue head, [rsp+27Ch] DWORD queue tail
     ;   [rsp+290h] visited-byte scratch, [rsp+294h] output concept scratch
@@ -368,6 +368,9 @@ q_tok_done:
     lea     r11, [rsp + 230h]
     mov     DWORD PTR [r11], eax
     mov     QWORD PTR [rsp + 270h], r11 ; queue base
+    lea     r11, [rsp + 180h]
+    mov     DWORD PTR [r11], 0           ; start concept depth = 0
+    mov     QWORD PTR [rsp + 280h], r11 ; depth queue base
     mov     DWORD PTR [rsp + 278h], 0   ; queue head (next to dequeue)
     mov     DWORD PTR [rsp + 27Ch], 1   ; queue tail
     xor     r14d, r14d              ; r14d = hops_done = 0
@@ -389,6 +392,8 @@ q_bfs_loop:
     ; Dequeue concept_id: queue[head]
     mov     r11, QWORD PTR [rsp + 270h]
     mov     eax, DWORD PTR [r11 + r10*4]
+    mov     r11, QWORD PTR [rsp + 280h]
+    mov     r14d, DWORD PTR [r11 + r10*4] ; depth of dequeued node
     inc     r10d
     mov     DWORD PTR [rsp + 278h], r10d
     mov     DWORD PTR [rsp + 17Ch], eax
@@ -443,6 +448,9 @@ q_edge_loop:
 q_enqueue_edge:
     mov     r11, QWORD PTR [rsp + 270h]
     mov     DWORD PTR [r11 + r10*4], r9d
+    mov     r11, QWORD PTR [rsp + 280h]
+    lea     edx, [r14d + 1]
+    mov     DWORD PTR [r11 + r10*4], edx
     inc     r10d
     mov     DWORD PTR [rsp + 27Ch], r10d
 
