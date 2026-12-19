@@ -38,6 +38,8 @@ struct LifecycleStats {
     bool unloadPassed = false;
     bool reloadPassed = false;
     bool corruptedRejected = false;
+    std::vector<uint32_t> generatedTokens;
+    std::string generatedText;
     uint64_t peakMemoryBytes = 0;
     uint64_t memoryAfterUnload = 0;
     std::vector<std::string> errors;
@@ -167,6 +169,20 @@ static bool runLifecycleTest(const std::string& modelPath, const std::string& ev
     double tps = maxTokens / (decodeMs * 0.001);
     
     stats.generatePassed = true;
+    stats.generatedTokens = generatedTokens;
+    for (const uint32_t id : generatedTokens) {
+        if (id >= tk.tokens.size()) {
+            stats.warnings.push_back("generated token outside tokenizer vocabulary: " + std::to_string(id));
+            continue;
+        }
+        std::string piece = tk.tokens[id];
+        // SentencePiece marks word boundaries with UTF-8 U+2581.
+        for (size_t p = 0; (p = piece.find("\xE2\x96\x81", p)) != std::string::npos;) {
+            piece.replace(p, 3, " ");
+            ++p;
+        }
+        stats.generatedText += piece;
+    }
     checkMemoryAccounting(stats, "after generate");
     printf("G2: PASS - Generated %zu tokens (TPS: %.2f)\n", generatedTokens.size(), tps);
 
@@ -354,6 +370,8 @@ static void writeEvidence(const std::string& evidenceDir, const LifecycleStats& 
     json << "  \"unload_passed\": " << (stats.unloadPassed ? "true" : "false") << ",\n";
     json << "  \"reload_passed\": " << (stats.reloadPassed ? "true" : "false") << ",\n";
     json << "  \"corrupted_rejected\": " << (stats.corruptedRejected ? "true" : "false") << ",\n";
+    json << "  \"generated_token_count\": " << stats.generatedTokens.size() << ",\n";
+    json << "  \"generated_text\": \"" << stats.generatedText << "\",\n";
     json << "  \"errors\": [\n";
     for (size_t i = 0; i < stats.errors.size(); ++i) {
         json << "    \"" << stats.errors[i] << "\"" << (i + 1 < stats.errors.size() ? "," : "") << "\n";
@@ -378,6 +396,11 @@ static void writeEvidence(const std::string& evidenceDir, const LifecycleStats& 
     receipt << "UNLOAD_PASSED=" << (stats.unloadPassed ? "1" : "0") << "\n";
     receipt << "RELOAD_PASSED=" << (stats.reloadPassed ? "1" : "0") << "\n";
     receipt << "CORRUPTED_REJECTED=" << (stats.corruptedRejected ? "1" : "0") << "\n";
+    receipt << "GENERATED_TOKEN_COUNT=" << stats.generatedTokens.size() << "\n";
+    receipt << "GENERATED_TOKEN_IDS=";
+    for (size_t i = 0; i < stats.generatedTokens.size(); ++i)
+        receipt << (i ? "," : "") << stats.generatedTokens[i];
+    receipt << "\nGENERATED_TEXT=" << stats.generatedText << "\n";
     receipt << "ERRORS=" << stats.errors.size() << "\n";
     for (const auto& e : stats.errors) {
         receipt << "ERROR=" << e << "\n";
