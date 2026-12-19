@@ -13,7 +13,7 @@ g_Ctx               GENESIS_CTX <>
 szBanner            BYTE "Genesis B19 Native Engine (x64 MASM64 Zero-CRT)", 13, 10, 0
 szBannerL           EQU $ - szBanner
 
-szUsage             BYTE "Usage: genesis.exe [--learn <txt>] [--learn-source <path>] [--save <ramf>] [--load <ramf>] [--ask <q>] [--verify] [--inspect] [--certify]", 13, 10, 0
+szUsage             BYTE "Usage: genesis.exe [--learn <txt>] [--learn-source <path>] [--save <ramf>] [--load <ramf>] [--ask <q>] [--creative <prompt> --output <html>] [--verify] [--inspect] [--certify]", 13, 10, 0
 szUsageL            EQU $ - szUsage
 
 szErrInit           BYTE "[FAIL] Context arena initialization failed.", 13, 10, 0
@@ -54,6 +54,7 @@ szMkLoadEnd           DB "LOAD_END", 13, 10, 0
 szDbgLoadStatus       DB "LOAD_STATUS=", 0
 szMkAskBegin          DB "ASK_BEGIN", 13, 10, 0
 szMkAskEnd            DB "ASK_END", 13, 10, 0
+szMkCreativeEnd      DB "CREATIVE_END", 13, 10, 0
 szMkVerifyB         DB "VERIFY_BEGIN", 13, 10, 0
 szMkVerifyE         DB "VERIFY_END", 13, 10, 0
 szMkInspectB        DB "INSPECT_BEGIN", 13, 10, 0
@@ -87,6 +88,8 @@ wOptLearnSrc        DW '-', '-', 'l', 'e', 'a', 'r', 'n', '-', 's', 'o', 'u', 'r
 wOptSave            DW '-', '-', 's', 'a', 'v', 'e', 0
 wOptLoad            DW '-', '-', 'l', 'o', 'a', 'd', 0
 wOptAsk             DW '-', '-', 'a', 's', 'k', 0
+wOptCreative        DW '-', '-', 'c', 'r', 'e', 'a', 't', 'i', 'v', 'e', 0
+wOptOutput          DW '-', '-', 'o', 'u', 't', 'p', 'u', 't', 0
 wOptVerify          DW '-', '-', 'v', 'e', 'r', 'i', 'f', 'y', 0
 wOptInspect         DW '-', '-', 'i', 'n', 's', 'p', 'e', 'c', 't', 0
 wOptCertify         DW '-', '-', 'c', 'e', 'r', 't', 'i', 'f', 'y', 0
@@ -268,13 +271,42 @@ ParseCliArgs PROC FRAME
     lea     rdx, wOptAsk
     call    StrCmpW
     test    eax, eax
-    jnz     @@chk_verify
+    jnz     @@chk_creative
     inc     r12d
     cmp     r12d, esi
     jge     @@bad_args
     mov     rax, QWORD PTR [rdi + r12 * 8]
     mov     [rbx].GENESIS_CTX.pAskQueryW, rax
     or      [rbx].GENESIS_CTX.mode_flags, MODE_ASK
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_creative:
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptCreative
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@chk_output
+    inc     r12d
+    cmp     r12d, esi
+    jge     @@bad_args
+    mov     rax, QWORD PTR [rdi + r12 * 8]
+    mov     [rbx].GENESIS_CTX.pAskQueryW, rax
+    or      [rbx].GENESIS_CTX.mode_flags, MODE_CREATIVE
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_output:
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptOutput
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@chk_verify
+    inc     r12d
+    cmp     r12d, esi
+    jge     @@bad_args
+    mov     rax, QWORD PTR [rdi + r12 * 8]
+    mov     [rbx].GENESIS_CTX.pSavePathW, rax
     inc     r12d
     jmp     @@arg_loop
 
@@ -632,7 +664,7 @@ mainCRTStartup PROC FRAME
 @@step_ask:
     ; Step 7: --ask <query> (multi-hop reasoning + synthesis)
     test    [rbx].GENESIS_CTX.mode_flags, MODE_ASK
-    jz      @@step_certify
+    jz      @@step_creative
     cmp     [rbx].GENESIS_CTX.csr_dirty, 0
     je      @@do_ask
     mov     rcx, rbx
@@ -657,7 +689,21 @@ mainCRTStartup PROC FRAME
     test    eax, eax
     jnz     @@fail_step
 
+@@step_creative:
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_CREATIVE
+    jz      @@step_certify
+    mov     rcx, rbx
+    mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
+    mov     r8,  [rbx].GENESIS_CTX.pSavePathW
+    call    Genesis_CreativeGenerate
+    mov     rcx, r13
+    lea     rdx, szMkCreativeEnd
+    call    PrintA
+    test    eax, eax
+    jnz     @@fail_step
+
 @@step_certify:
+    ; Step 8: --certify (run certification gates)
     ; Step 8: --certify (run certification gates)
     test    [rbx].GENESIS_CTX.mode_flags, MODE_CERTIFY
     jz      @@cleanup_ok

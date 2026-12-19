@@ -79,6 +79,7 @@ MODE_INSPECT                    EQU 00000020h
 MODE_CERTIFY                    EQU 00000040h
 MODE_LEARN_SOURCE               EQU 00000080h
 MODE_HELP                       EQU 00000100h
+MODE_CREATIVE                   EQU 00000200h
 
 GEN_OK                          EQU 0
 GEN_ERR_ARGS                    EQU 1
@@ -107,6 +108,9 @@ INIT_HASH_BUCKETS               EQU 2097152     ; 2^21 open-addressed slots
 RAMF_MAGIC_V2                   EQU 464D4152h   ; 'RAMF' little-endian (32-bit)
 RAMF_VERSION_V2                 EQU 0002h       ; Version 2 (16-bit WORD)
 RAMF_VERSION_V3                 EQU 0003h       ; Version 3 adds generation metadata
+RAMF_VERSION_V4                 EQU 0004h       ; Version 4 adds creative properties
+RAMF_SECTION_COUNT_V2V3         EQU 6
+RAMF_SECTION_COUNT_V4           EQU 7
 
 RAMF_HEADER_SIZE                EQU 64          ; 0x40
 RAMF_SECTION_DESC_SIZE          EQU 48          ; 0x30
@@ -115,6 +119,9 @@ RAMF_SECTION_COUNT              EQU 6           ; explicit 6-section layout
 ; 64 + (6 * 48) = 352 -> rounded up to 64-byte boundary = 384 (180h)
 RAMF_FIRST_PAYLOAD_OFFSET       EQU ((RAMF_HEADER_SIZE + (RAMF_SECTION_COUNT * RAMF_SECTION_DESC_SIZE) + 63) AND 0FFFFFFC0h)
 
+; V4 layout: 64 + (7 * 48) = 400 -> rounded up to 64-byte boundary = 448 (1C0h)
+RAMF_FIRST_PAYLOAD_OFFSET_V4    EQU ((RAMF_HEADER_SIZE + (RAMF_SECTION_COUNT_V4 * RAMF_SECTION_DESC_SIZE) + 63) AND 0FFFFFFC0h)
+
 ; Section IDs
 SEC_ID_CONCEPTS                 EQU 1           ; CONCEPT_REC array
 SEC_ID_CSR_ROW_PTR              EQU 2           ; DWORD array (concept_count + 1)
@@ -122,6 +129,7 @@ SEC_ID_CSR_EDGES                EQU 3           ; CSR_EDGE array
 SEC_ID_PROVENANCE               EQU 4           ; PROVENANCE_REC array
 SEC_ID_LEXICON_STR              EQU 5           ; packed UTF-8 NUL-terminated strings
 SEC_ID_TRIPLES                  EQU 6           ; TRIPLE_REC array
+SEC_ID_CREATIVE_PROPERTIES      EQU 7           ; version-4 typed creative records
 
 ; ------------------------------------------------------------------------------
 ; 4. Concept & Relation Enums (legacy numeric IDs preserved)
@@ -273,6 +281,42 @@ TRIPLE_REC STRUCT 8
     obj_id              DD ?        ; 08h
     prov_id             DD ?        ; 0Ch
 TRIPLE_REC ENDS
+
+; Typed visual knowledge record. No process pointers are persisted.
+CREATIVE_PROPERTY_REC STRUCT 8
+    EntityId        DD ?
+    PropertyId      DD ?
+    ValueType       DD ?
+    Flags           DD ?
+    Value0          DQ ?
+    Value1          DQ ?
+    Value2          DQ ?
+    Value3          DQ ?
+    ProvenanceId    DD ?
+    Generation      DD ?
+    Confidence      DD ?
+    Reserved        DD ?
+CREATIVE_PROPERTY_REC ENDS
+.ERRNZ (SIZEOF CREATIVE_PROPERTY_REC) - 64
+
+CREATIVE_VALUE_RGBA32 EQU 1
+CREATIVE_VALUE_FIXED  EQU 2
+CREATIVE_VALUE_CONCEPT EQU 3
+CREATIVE_PROP_COLOR EQU 1
+CREATIVE_PROP_SHAPE EQU 2
+CREATIVE_PROP_RADIUS EQU 3
+CREATIVE_PROP_SCALE EQU 4
+
+CREATIVE_SECTION_HDR STRUCT 8
+    SchemaVersion   DD ?
+    RecordStride    DD ?
+    RecordCount     DQ ?
+    PayloadBytes    DQ ?
+    SectionFlags    DD ?
+    Reserved        DD ?
+CREATIVE_SECTION_HDR ENDS
+.ERRNZ (SIZEOF CREATIVE_SECTION_HDR) - 32
+CREATIVE_SECTION_SCHEMA_V1 EQU 1
 
 ; B20 side-table records. These do not alter CSR_EDGE or PROVENANCE_REC.
 GENESIS_HYPOTHESIS STRUCT 8
@@ -510,5 +554,22 @@ EXTERNDEF Genesis_Query:PROC                ; RCX = pCtx, RDX = pQueryW -> EAX =
 EXTERNDEF Genesis_Verify:PROC               ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Inspect:PROC              ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Certify:PROC              ; RCX = pCtx -> EAX = status
+EXTERNDEF Genesis_CreativePropertyAcquire:PROC
+EXTERNDEF Genesis_CreativePropertyLookup:PROC
+EXTERNDEF Genesis_CreativePropertyResolveColor:PROC
+EXTERNDEF Genesis_CreativeSectionValidateHeader:PROC
+EXTERNDEF Genesis_CreativeSectionMeasure:PROC
+EXTERNDEF Genesis_CreativeSectionMeasureCount:PROC
+EXTERNDEF Genesis_RamfV4DirectoryGeometry:PROC
+EXTERNDEF Genesis_RamfV4BuildDirectory:PROC
+EXTERNDEF Genesis_RamfV4SerializeCreativeSection:PROC
+EXTERNDEF GenesisCrc64_Compute:PROC
+EXTERNDEF Genesis_CreativeSectionComputeCrc:PROC
+EXTERNDEF Genesis_RamfV4ValidateDirectory:PROC
+EXTERNDEF Genesis_CreativeSectionSerialize:PROC
+EXTERNDEF Genesis_CreativeSectionDeserialize:PROC
+EXTERNDEF Genesis_RamfVersionContract:PROC
+EXTERNDEF Genesis_RamfExpectedSections:PROC
+EXTERNDEF Genesis_CreativeGenerate:PROC     ; RCX = pCtx, RDX = prompt, R8 = output -> EAX = status
 EXTERNDEF Genesis_AdvanceGeneration:PROC    ; RCX = pCtx -> EAX = 1 / 0
 ENDIF ; GENESIS_G19_INC

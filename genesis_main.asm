@@ -76,7 +76,9 @@ szMkLoadBegin         DB "LOAD_BEGIN", 13, 10, 0
 szMkLoadEnd           DB "LOAD_END", 13, 10, 0
 szDbgLoadStatus       DB "LOAD_STATUS=", 0
 szMkAskBegin          DB "ASK_BEGIN", 13, 10, 0
-szMkAskEnd            DB "ASK_END", 13, 10, 0
+szMkAskEnd          DB "ASK_END", 13, 10, 0
+szMkDrawBegin       DB "DRAW_BEGIN", 13, 10, 0
+szMkDrawEnd         DB "DRAW_END", 13, 10, 0
 szMkVerifyB         DB "VERIFY_BEGIN", 13, 10, 0
 szMkVerifyE         DB "VERIFY_END", 13, 10, 0
 szMkInspectB        DB "INSPECT_BEGIN", 13, 10, 0
@@ -114,6 +116,8 @@ wOptVerify          DW '-', '-', 'v', 'e', 'r', 'i', 'f', 'y', 0
 wOptInspect         DW '-', '-', 'i', 'n', 's', 'p', 'e', 'c', 't', 0
 wOptCertify         DW '-', '-', 'c', 'e', 'r', 't', 'i', 'f', 'y', 0
 wOptHelp            DW '-', '-', 'h', 'e', 'l', 'p', 0
+wOptDraw            DW '-', '-', 'd', 'r', 'a', 'w', 0
+wOptDrawOut         DW '-', '-', 'o', 'u', 't', 0
 
 ; Question pattern strings (uppercase ASCII for subject extraction)
 wOptWhatIs          DB 'W', 'H', 'A', 'T', ' ', 'I', 'S', ' ', 0
@@ -403,8 +407,39 @@ ParseCliArgs PROC FRAME
     lea     rdx, wOptHelp
     call    StrCmpW
     test    eax, eax
-    jnz     @@bad_args
+    jnz     @@chk_draw
     or      [rbx].GENESIS_CTX.mode_flags, MODE_HELP
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_draw:
+    ; Check --draw
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptDraw
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@chk_draw_out
+    inc     r12d
+    cmp     r12d, esi
+    jge     @@bad_args
+    mov     rax, QWORD PTR [rdi + r12 * 8]
+    mov     [rbx].GENESIS_CTX.pAskQueryW, rax
+    or      [rbx].GENESIS_CTX.mode_flags, MODE_DRAW
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_draw_out:
+    ; Check --out
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptDrawOut
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@bad_args
+    inc     r12d
+    cmp     r12d, esi
+    jge     @@bad_args
+    mov     rax, QWORD PTR [rdi + r12 * 8]
+    mov     [rbx].GENESIS_CTX.pSavePathW, rax
     inc     r12d
     jmp     @@arg_loop
 
@@ -766,6 +801,44 @@ mainCRTStartup PROC FRAME
     jmp     @@cleanup_ok
 
 @@ask_invalid:
+    mov     eax, GEN_ERR_ARGS
+    jmp     @@fail_step
+
+@@step_draw:
+    ; Step 7.5: --draw <prompt> [--out <path>] (creative generation)
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_DRAW
+    jz      @@step_certify
+    mov     rcx, r13
+    lea     rdx, szMkDrawBegin
+    call    PrintA
+
+    ; Compute UTF-16 prompt length in wide chars
+    mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
+    test    rdx, rdx
+    jz      @@draw_invalid
+    xor     r8d, r8d
+@@draw_len:
+    cmp     WORD PTR [rdx + r8*2], 0
+    je      @@draw_len_done
+    inc     r8d
+    jmp     @@draw_len
+@@draw_len_done:
+
+    mov     rcx, rbx
+    mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
+    mov     r8d, r8d
+    mov     r9, [rbx].GENESIS_CTX.pSavePathW
+    call    Genesis_CreativeDispatch
+    mov     rcx, r13
+    lea     rdx, szMkDrawEnd
+    call    PrintA
+    test    eax, eax
+    jnz     @@fail_step
+
+    mov     r12d, 0
+    jmp     @@cleanup_ok
+
+@@draw_invalid:
     mov     eax, GEN_ERR_ARGS
     jmp     @@fail_step
 

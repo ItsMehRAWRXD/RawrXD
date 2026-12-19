@@ -78,6 +78,7 @@ MODE_INSPECT                    EQU 00000020h
 MODE_CERTIFY                    EQU 00000040h
 MODE_LEARN_SOURCE               EQU 00000080h
 MODE_HELP                       EQU 00000100h
+MODE_DRAW                       EQU 00000200h
 
 GEN_OK                          EQU 0
 GEN_ERR_ARGS                    EQU 1
@@ -508,4 +509,6 @@ EXTERNDEF Genesis_Query:PROC                ; RCX = pCtx, RDX = pQueryW -> EAX =
 EXTERNDEF Genesis_Verify:PROC               ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Inspect:PROC              ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Certify:PROC              ; RCX = pCtx -> EAX = status
+EXTERNDEF Genesis_CreativeDispatch:PROC     ; RCX = pCtx, RDX = pPromptW, R8D = promptLenW, R9 = pSavePathW
+EXTERNDEF Genesis_CreativeParseDrawArgs:PROC; RCX = pCtx, RDX = argc, R8 = argvW
 ENDIF ; GENESIS_G19_INC

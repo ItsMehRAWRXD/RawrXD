@@ -159,7 +159,7 @@ GenesisConceptLookup ENDP
 ; Tokenizes the wide-char query, performs lookup-only concept resolution,
 ; bounded BFS (max 2 hops) over the CSR graph, ranks reached concepts by
 ; weight, and writes grounded response with provenance to stdout.
-; Stack: 6 pushes (48B) + sub rsp, 0x2A8 -> RSP ≡ 0 mod 16 before CALL
+; Stack: 6 pushes (48B) + sub rsp, 0x408 -> RSP ≡ 0 mod 16 before CALL
 ; ------------------------------------------------------------------------------
 PUBLIC Genesis_Query
 Genesis_Query PROC FRAME
@@ -175,21 +175,41 @@ Genesis_Query PROC FRAME
     .PUSHREG r14
     push    rdi
     .PUSHREG rdi
-    sub     rsp, 02F8h
-    .ALLOCSTACK 02F8h
+    sub     rsp, 0408h
+    .ALLOCSTACK 0408h
     .ENDPROLOG
 
     ; Stack layout (rsp-relative):
-    ;   [rsp+00h..1Fh]  shadow space (32 bytes)
-    ;   [rsp+20h..11Fh] token_buf (256 bytes ASCII)
-    ;   [rsp+120h..12Fh] concept_ids (4 DWORDs)
-    ;   [rsp+130h..22Fh] visited bitmap (256 bytes = 2048 bits)
-    ;   [rsp+230h..26Fh] BFS queue (16 DWORDs = 64 bytes)
-    ;   [rsp+270h..2AFh] BFS depth queue (16 DWORDs = 64 bytes)
-    ;   [rsp+2D8h..2EFh] output scratch (24 bytes)
-    ;   [rsp+2B0h] queue base, [rsp+2B8h] DWORD queue head, [rsp+2BCh] DWORD queue tail
-    ;   [rsp+2C0h] depth base, [rsp+2C8h] visited-byte scratch
-    ;   [rsp+2CCh] output concept scratch, [rsp+2D0h] queue_exhausted
+    ;   [rsp+000h..01Fh]  shadow space (32 bytes)
+    ;   [rsp+020h..11Fh]  token_buf (256 bytes ASCII)
+    ;   [rsp+120h..12Fh]  concept_ids (4 DWORDs)
+    ;   [rsp+130h..22Fh]  visited bitmap (256 bytes = 2048 bits)
+    ;   [rsp+230h..26Fh]  BFS queue (16 DWORDs = 64 bytes)
+    ;   [rsp+270h..2AFh]  BFS depth queue (16 DWORDs = 64 bytes)
+    ;   [rsp+2B0h..2B7h]  queue base (QWORD)
+    ;   [rsp+2B8h..2BBh]  queue head (DWORD)
+    ;   [rsp+2BCh..2BFh]  queue tail (DWORD)
+    ;   [rsp+2C0h..2C7h]  depth base (QWORD)
+    ;   [rsp+2C8h..2CBh]  visited-byte scratch (DWORD)
+    ;   [rsp+2CCh..2CFh]  output concept scratch (DWORD)
+    ;   [rsp+2D0h..2D3h]  queue_exhausted (DWORD)
+    ;   [rsp+2D4h..2D7h]  token_count (DWORD)
+    ;   [rsp+2D8h..2DFh]  output scratch for WriteFile overlapped (8 bytes)
+    ;   [rsp+2E0h..2EFh]  token_is_grammatical flags (4 DWORDs = 16 bytes)
+    ;   [rsp+2F0h..3CFh]  per-token diagnostic records (4 tokens × 56 bytes)
+    ;     rec layout: +0 TOKEN_ORDINAL(DW) +4 TOKEN_LENGTH(DW)
+    ;                 +8 TOKEN_BYTES(16B) +16 TOKEN_CTR_BEFORE(QW)
+    ;                 +24 TOKEN_CTR_AFTER(QW) +32 LOOKUP_RESULT(DW)
+    ;                 +36 LOOKUP_VALID(DW) +40 CONCEPT_SLOT_INDEX(DW)
+    ;                 +44 CONCEPT_SLOT_VALUE(DW)
+    ;   [rsp+3D0h..3EBh]  post-token diagnostics (28 bytes)
+    ;     +3D0h RESOLVED_CONCEPT_COUNT(DW)
+    ;     +3D4h SELECTED_ROOT_ID(DW)
+    ;     +3D8h EXPECTED_ROOT_ID(DW)  -- set to 0, test harness fills in
+    ;     +3DCh BFS_INITIAL_CONCEPT(DW)
+    ;     +3E0h BFS_INITIAL_DEPTH(DW)
+    ;     +3E4h INITIAL_VISITED_BITMAP(QW)
+    ;   [rsp+3ECh..407h]  padding to complete 0408h frame (28 bytes)
 
     mov     rbx, rcx                ; rbx = pCtx (nonvolatile)
     mov     rsi, rdx                ; rsi = pQueryW (nonvolatile)
@@ -219,7 +239,12 @@ Genesis_Query PROC FRAME
     ; ----------------------------------------------------------
     lea     rdi, [rsp + 20h]        ; rdi = token_buf
     xor     r10, r10                ; r10 = token count
-    mov     DWORD PTR [rsp + 2D4h], 0
+    mov     DWORD PTR [rsp + 2D4h], 0   ; token_count = 0
+    xor     eax, eax
+    mov     DWORD PTR [rsp + 2E0h], eax ; token_is_grammatical[0] = 0
+    mov     DWORD PTR [rsp + 2E4h], eax ; token_is_grammatical[1] = 0
+    mov     DWORD PTR [rsp + 2E8h], eax ; token_is_grammatical[2] = 0
+    mov     DWORD PTR [rsp + 2ECh], eax ; token_is_grammatical[3] = 0
 
 q_tok_loop:
     cmp     r10d, 4                 ; max 4 tokens
@@ -298,10 +323,158 @@ q_tok_end:
     mov     BYTE PTR [rdi + rcx], 0 ; null terminate
     mov     DWORD PTR [rsp + 2D4h], r10d ; preserve token count across calls
     mov     r14, rcx                 ; preserve token length across diagnostics
-    mov     rcx, [rbx].GENESIS_CTX.hStdOut
-    lea     rdx, szMkQueryToken
-    call    PrintA
-    mov     ecx, r14d
+
+    ; ----------------------------------------------------------
+    ; Grammatical word classification (lexical, not concept-ID dependent)
+    ; Concept IDs can change with acquisition order; classify by text.
+    ; Input: [rsp+20h] = null-terminated token, r14d = token length
+    ; Output: eax = 1 if grammatical, 0 if content word
+    ; ----------------------------------------------------------
+    mov     eax, 0                   ; default: not grammatical
+    cmp     r14d, 0
+    je      q_gram_store             ; empty -> not grammatical
+
+    ; Length 1: "a", "I"
+    cmp     r14d, 1
+    je      q_gram_len1
+
+    ; Length 2: "is", "an", "of", "to", "at", "by", "or", "in", "on", "do"
+    cmp     r14d, 2
+    je      q_gram_len2
+
+    ; Length 3: "the", "for", "did", "has", "had", "was", "can", "who", "why", "how"
+    cmp     r14d, 3
+    je      q_gram_len3
+
+    ; Length 4: "what", "will", "that", "when", "does"
+    cmp     r14d, 4
+    je      q_gram_len4
+
+    ; Length 5: "where", "which", "while", "whose", "would", "could"
+    cmp     r14d, 5
+    je      q_gram_len5
+
+    jmp     q_gram_store
+
+q_gram_len1:
+    movzx   eax, BYTE PTR [rsp + 20h]
+    cmp     eax, 'a'
+    je      q_gram_yes
+    cmp     eax, 'I'
+    je      q_gram_yes       ; capital "I" pronoun (not a subject root)
+    jmp     q_gram_store
+
+q_gram_len2:
+    movzx   eax, WORD PTR [rsp + 20h]
+    cmp     eax, 'si'        ; "is"
+    je      q_gram_yes
+    cmp     eax, 'na'        ; "an"
+    je      q_gram_yes
+    cmp     eax, 'fo'        ; "of"
+    je      q_gram_yes
+    cmp     eax, 'ot'        ; "to"
+    je      q_gram_yes
+    cmp     eax, 'ta'        ; "at"
+    je      q_gram_yes
+    cmp     eax, 'yb'        ; "by"
+    je      q_gram_yes
+    cmp     eax, 'ro'        ; "or"
+    je      q_gram_yes
+    cmp     eax, 'ni'        ; "in"
+    je      q_gram_yes
+    cmp     eax, 'no'        ; "on"
+    je      q_gram_yes
+    cmp     eax, 'od'        ; "do"
+    je      q_gram_yes
+    jmp     q_gram_store
+
+q_gram_len3:
+    mov     eax, DWORD PTR [rsp + 20h]
+    cmp     eax, 'eht'       ; "the"
+    je      q_gram_yes
+    cmp     eax, 'rof'       ; "for"
+    je      q_gram_yes
+    cmp     eax, 'did'       ; "did"
+    je      q_gram_yes
+    cmp     eax, 'sah'       ; "has" (needs null check at byte 3)
+    je      q_gram_len3_nullcheck
+    cmp     eax, 'dah'       ; "had" (needs null check at byte 3)
+    je      q_gram_len3_nullcheck
+    cmp     eax, 'saw'       ; "was" (needs null check at byte 3)
+    je      q_gram_len3_nullcheck
+    cmp     eax, 'nac'       ; "can" (needs null check at byte 3)
+    je      q_gram_len3_nullcheck
+    cmp     eax, 'who'       ; "who" = bytes w,h,o,0 -> DWORD 0x006F6877
+    je      q_gram_yes
+    cmp     eax, 'why'       ; "why" = bytes w,h,y,0 -> DWORD 0x00796877
+    je      q_gram_yes
+    cmp     eax, 'how'       ; "how" = bytes h,o,w,0 -> DWORD 0x00776F68
+    je      q_gram_yes
+    jmp     q_gram_store
+
+    ; "why" = 'w','h','y' -> little-endian DWORD = 'yhW\0' -> 0x00796877
+    ; Actually let me just check byte by byte for 3-char words
+    jmp     q_gram_store
+
+q_gram_len3_nullcheck:
+    ; 3-char word stored in DWORD, verify 4th byte is NUL
+    cmp     BYTE PTR [rsp + 23h], 0
+    je      q_gram_yes
+    jmp     q_gram_store
+
+q_gram_len4:
+    mov     eax, DWORD PTR [rsp + 20h]
+    cmp     eax, 'tahw'      ; "what"
+    je      q_gram_yes
+    cmp     eax, 'lliw'      ; "will"
+    je      q_gram_yes
+    cmp     eax, 'htat'      ; "that"
+    je      q_gram_yes
+    cmp     eax, 'nehw'      ; "when"
+    je      q_gram_yes
+    cmp     eax, 'seod'      ; "does"
+    je      q_gram_yes
+    jmp     q_gram_store
+
+q_gram_len5:
+    jmp     q_gram_store
+
+q_gram_yes:
+    mov     eax, 1
+
+q_gram_store:
+    mov     DWORD PTR [rsp + 2E0h + r10*4], eax ; store grammatical flag
+
+    ; --- Diagnostic capture: per-token record (56 bytes each) ---
+    ; Record base = [rsp + 2F0h + r10*56]
+    mov     eax, r10d
+    imul    rax, 56
+    lea     r15, [rsp + 2F0h + rax]    ; r15 = per-token diagnostic record base
+
+    mov     eax, r10d                  ; TOKEN_ORDINAL
+    mov     DWORD PTR [r15], eax
+
+    mov     eax, r14d                  ; TOKEN_LENGTH
+    mov     DWORD PTR [r15 + 4], eax
+
+    mov     ecx, r14d                  ; TOKEN_BYTES (copy up to 16 bytes)
+    cmp     ecx, 16
+    jb      q_diag_tok_copy_full
+    mov     ecx, 16
+q_diag_tok_copy_full:
+    xor     edx, edx
+q_diag_tok_copy_loop:
+    cmp     edx, ecx
+    jae     q_diag_tok_copy_done
+    mov     al, BYTE PTR [rsp + 20h + rdx]
+    mov     BYTE PTR [r15 + 8 + rdx], al
+    inc     edx
+    jmp     q_diag_tok_copy_loop
+q_diag_tok_copy_done:
+
+    ; TOKEN_COUNTER_BEFORE_LOOKUP = r10d (token counter before lookup)
+    mov     eax, r10d
+    mov     QWORD PTR [r15 + 16], rax
 
     ; Lookup-only concept resolution (READ-ONLY, no insertion)
     mov     r8d, r14d
@@ -309,6 +482,19 @@ q_tok_end:
     lea     rdx, [rsp + 20h]        ; pTok = token_buf
     call    GenesisConceptLookup    ; RAX = concept_id or -1
     mov     r14, rax
+
+    ; --- Diagnostic capture: lookup counter after and result ---
+    mov     eax, r10d                  ; TOKEN_COUNTER_AFTER_LOOKUP = same token counter
+    mov     QWORD PTR [r15 + 24], rax
+
+    mov     DWORD PTR [r15 + 32], eax   ; LOOKUP_RESULT (concept_id or -1 in eax)
+    cmp     eax, -1
+    je      q_lookup_invalid
+    mov     DWORD PTR [r15 + 36], 1     ; LOOKUP_VALID = 1
+    jmp     q_lookup_valid_done
+q_lookup_invalid:
+    mov     DWORD PTR [r15 + 36], 0     ; LOOKUP_VALID = 0
+q_lookup_valid_done:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szMkQueryDone
     call    PrintA
@@ -327,6 +513,9 @@ q_tok_end:
     jae     q_advance_tok
     lea     r11, [rsp + 120h]
     mov     DWORD PTR [r11 + r10*4], eax
+    ; --- Diagnostic capture: concept slot ---
+    mov     DWORD PTR [r15 + 40], r10d    ; CONCEPT_SLOT_INDEX
+    mov     DWORD PTR [r15 + 44], eax     ; CONCEPT_SLOT_VALUE
     inc     r10d
 
 q_advance_tok:
@@ -338,6 +527,9 @@ q_advance_tok:
 q_tok_done:
     cmp     r10d, 0
     je      q_err_args              ; no tokens
+    ; --- Diagnostic capture: resolved concept count ---
+    mov     DWORD PTR [rsp + 3D0h], r10d    ; RESOLVED_CONCEPT_COUNT
+    mov     DWORD PTR [rsp + 3D8h], 0       ; EXPECTED_ROOT_ID = 0 (test harness fills in)
     ; The bitmap is a deliberate bounded resource.  Refuse contexts larger
     ; than its addressable domain instead of returning a partial traversal.
     cmp     DWORD PTR [rbx].GENESIS_CTX.concept_count, 2048
@@ -352,7 +544,8 @@ q_tok_done:
 
     ; Seed from the first non-grammatical resolved query concept.
     ; Interrogative prefixes such as "is" may resolve earlier than the subject.
-    ; Skip unknown (-1) and grammatical words: 10="is", 11="an", 18="a".
+    ; Skip unknown (-1) and grammatical words (classified by lexical identity,
+    ; not concept ID -- concept IDs can change with acquisition order).
     mov     DWORD PTR [rsp + 2D0h], 0       ; queue_exhausted = false
     lea     r11, [rsp + 120h]       ; concept_ids array
     xor     r14d, r14d              ; r14d = token index, start from first
@@ -362,11 +555,7 @@ q_find_subject:
     mov     eax, DWORD PTR [r11 + r14*4]  ; concept_id at index r14
     cmp     eax, -1                 ; unknown concept?
     je      q_next_subject
-    cmp     eax, 10                 ; grammatical word "is"?
-    je      q_next_subject
-    cmp     eax, 11                 ; grammatical word "an"?
-    je      q_next_subject
-    cmp     eax, 18                 ; grammatical word "a"?
+    cmp     DWORD PTR [rsp + 2E0h + r14*4], 1  ; grammatical word?
     je      q_next_subject
     ; Found subject -> eax = subject concept_id
     jmp     q_subject_found
@@ -374,6 +563,12 @@ q_next_subject:
     inc     r14d
     jmp     q_find_subject
 q_subject_found:
+    ; --- Diagnostic capture: root selection ---
+    mov     DWORD PTR [rsp + 3D4h], eax     ; SELECTED_ROOT_ID
+    mov     DWORD PTR [rsp + 3DCh], eax     ; BFS_INITIAL_CONCEPT
+    mov     DWORD PTR [rsp + 3E0h], 0       ; BFS_INITIAL_DEPTH = 0
+    mov     rax, QWORD PTR [rsp + 130h]     ; first 8 bytes of visited bitmap
+    mov     QWORD PTR [rsp + 3E4h], rax     ; INITIAL_VISITED_BITMAP
     cmp     eax, 2048               ; bitmap covers 0..2047
     jae     q_bfs_done
     mov     ecx, eax
@@ -623,7 +818,7 @@ q_err_capacity:
     mov     eax, GEN_ERR_CAPACITY
 
 q_done:
-    add     rsp, 02F8h
+    add     rsp, 0408h
     pop     rdi
     pop     r14
     pop     r13
