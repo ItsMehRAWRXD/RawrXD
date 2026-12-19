@@ -429,6 +429,11 @@ q_edge_loop:
     ; relations.  Do not let them create shortcut paths during BFS.
     cmp     WORD PTR [r11 + CSR_EDGE.rel_type], REL_TRANSITION
     je      q_edge_next
+    ; Only the explicitly transitive IS-A relation may expand a semantic
+    ; path.  Other relation types remain retrievable as direct facts but must
+    ; not produce unsupported multi-hop deductions.
+    cmp     WORD PTR [r11 + CSR_EDGE.rel_type], REL_IS_A
+    jne     q_edge_next
     mov     r9d, DWORD PTR [r11 + CSR_EDGE.dst_concept_id]
     cmp     r9d, [rbx].GENESIS_CTX.concept_count
     jae     q_err_args             ; dst out of bounds
