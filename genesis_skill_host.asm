@@ -1096,6 +1096,9 @@ ENDIF
     call    VirtualFree
 
 @@exit:
+IFDEF GI09_STAGE_ONLY
+    mov     r12d, DWORD PTR [g_gi09_stage]
+ENDIF
     mov     ecx, r12d
     call    ExitProcess
 mainCRTStartup ENDP

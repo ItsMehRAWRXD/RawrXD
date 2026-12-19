@@ -650,11 +650,92 @@ Genesis_Certify PROC FRAME
     jz      c_err_args
     mov     rbx, rcx                ; rbx = pCtx
 
-    ; Snapshot counts for immutability check
+    ; Validate context pointers before any dereference
+    mov     rax, [rbx].GENESIS_CTX.pConcepts
+    test    rax, rax
+    jz      c_err_null_ptr
+    mov     rax, [rbx].GENESIS_CTX.pLexicon
+    test    rax, rax
+    jz      c_err_null_ptr
+    mov     rax, [rbx].GENESIS_CTX.pRowPtr
+    test    rax, rax
+    jz      c_err_null_ptr
+    mov     rax, [rbx].GENESIS_CTX.pEdges
+    test    rax, rax
+    jz      c_err_null_ptr
+
+    ; Validate counts are reasonable
     mov     eax, [rbx].GENESIS_CTX.concept_count
+    cmp     eax, 1000000
+    ja      c_err_corrupt
     mov     DWORD PTR [rsp + 20h], eax      ; saved concept_count
     mov     eax, [rbx].GENESIS_CTX.edge_count
+    cmp     eax, 10000000
+    ja      c_err_corrupt
     mov     DWORD PTR [rsp + 24h], eax      ; saved edge_count
+
+    ; ----------------------------------------------------------
+    ; Validate each concept's lexicon offset/length
+    ; ----------------------------------------------------------
+    mov     rdi, [rbx].GENESIS_CTX.pConcepts   ; rdi = concept table pointer
+    mov     rcx, [rbx].GENESIS_CTX.concept_count   ; rcx = loop bound
+    xor     r8d, r8d                               ; r8d = concept index
+cert_lex_loop:
+    cmp     r8d, ecx                               ; index vs bound
+    jae     cert_lex_done                          ; all concepts validated
+    
+    mov     rax, r8
+    shl     rax, 5                                 ; rax = index * 32 (SIZEOF CONCEPT_REC)
+    add     rax, rdi                               ; rax = &concepts[index]
+    mov     rax, [rax]                             ; rax = concept pointer
+    
+    mov     rsi, [rax + CONCEPT_LEX_OFFSET]        ; rsi = lex_offset (offset value)
+    mov     rdx, [rax + CONCEPT_LEX_LEN]           ; rdx = lex_len (length value)
+    
+    ; Validate lex_offset is within lexicon
+    cmp     rax, [rbx].GENESIS_CTX.lexicon_bytes
+    ja      c_err_lex_bounds
+    
+    ; Validate offset + length doesn't overflow or exceed lexicon
+    add     rax, rdx
+    jc      .cert_fail_lex_overflow
+    cmp     rax, [rbx].GENESIS_CTX.lexicon_bytes
+    ja      c_err_lex_beyond_end
+    
+    inc     r8d
+    jmp     cert_lex_loop
+cert_lex_done:
+
+    ; ----------------------------------------------------------
+    ; Validate each concept's lexicon offset/length
+    ; ----------------------------------------------------------
+    mov     rdi, [rbx].GENESIS_CTX.pConcepts   ; rdi = concept table pointer
+    mov     rcx, [rbx].GENESIS_CTX.concept_count   ; rcx = loop bound
+    xor     r8d, r8d                               ; r8d = concept index
+cert_lex_loop:
+    cmp     r8d, ecx                               ; index vs bound
+    jae     cert_lex_done                          ; all concepts validated
+    
+    mov     rax, r8
+    shl     rax, 5                                ; rax = index * 32 (SIZEOF CONCEPT_REC)
+    add     rax, rdi                              ; rax = &concepts[index]
+    mov     rax, [rax]                            ; rax = concept pointer
+    mov     rsi, [rax + CONCEPT_LEX_OFFSET]        ; lex_offset (offset value)
+    mov     rdx, [rax + CONCEPT_LEX_LEN]           ; lex_len   (rdx = length value, NOT pointer!)
+    
+    ; Validate offset is within lexicon
+    cmp     rax, [rbx].GENESIS_CTX.lexicon_bytes
+    ja      c_err_lex_bounds
+    
+    ; Validate offset + length doesn't overflow or exceed lexicon
+    add     rax, rdx
+    jc      .cert_fail_lex_overflow
+    cmp     rax, [rbx].GENESIS_CTX.lexicon_bytes
+    ja      c_err_lex_beyond_end
+    
+    inc     r8d
+    jmp     cert_lex_loop
+cert_lex_done:
 
     ; ----------------------------------------------------------
     ; Gate 1: Genesis_Verify — structural integrity

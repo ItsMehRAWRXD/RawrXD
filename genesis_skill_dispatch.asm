@@ -251,14 +251,14 @@ SkillDispatchByIndex PROC FRAME
     .endprolog
 
 IFDEF COMPOSE_DIAGNOSTICS
-    mov     QWORD PTR [g_compose_diag+78h], rsp
-    mov     QWORD PTR [g_compose_diag+80h], rax
-    mov     QWORD PTR [g_compose_diag+88h], rdx
-    mov     QWORD PTR [g_compose_diag+90h], r8
-    mov     QWORD PTR [g_compose_diag+98h], r9
-    mov     QWORD PTR [g_compose_diag+0A0h], r10
-    mov     QWORD PTR [g_compose_diag+0A8h], 0A11CE003h
-    call    ComposeDiagExport
+    lea     r11, g_compose_diag
+    mov     QWORD PTR [r11+78h], rsp
+    mov     QWORD PTR [r11+80h], rax
+    mov     QWORD PTR [r11+88h], rdx
+    mov     QWORD PTR [r11+90h], r8
+    mov     QWORD PTR [r11+98h], r9
+    mov     QWORD PTR [r11+0A0h], r10
+    mov     QWORD PTR [r11+0A8h], 0A11CE003h
 ENDIF
 
     mov     r13d, eax                ; skill index

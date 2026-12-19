@@ -5,6 +5,9 @@
 param(
     [string]$OutDir = "F:\rawrxd\bin\genesis",
     [string]$ObjDir = "F:\rawrxd\bin\genesis\objs",
+    [ValidateSet("Debug","Release")][string]$Config = "Debug",
+    [ValidateSet(0,1)][int]$ReleaseNoProbes = 0,
+    [string]$MapFile = "",
     [switch]$LinkOnly,
     [switch]$AssembleOnly
 )
@@ -18,9 +21,11 @@ if (!(Test-Path $link)) { throw "link.exe not found at $link" }
 if (!(Test-Path $OutDir)) { New-Item -ItemType Directory -Path $OutDir -Force | Out-Null }
 if (!(Test-Path $ObjDir)) { New-Item -ItemType Directory -Path $ObjDir -Force | Out-Null }
 
-$root = "F:\rawrxd"
+$root = "F:\rawrxd\src\asm\genesis"
 
-# Canonical nine-module Genesis source manifest (exact, no wildcard discovery)
+# Canonical Genesis source manifest (exact, no wildcard discovery).
+# Keep the generation producer in the graph; it supplies
+# Genesis_AdvanceGeneration used by genesis_learn.asm.
 $genesisModules = @(
     "genesis_main.asm",
     "genesis_persist.asm",
@@ -30,7 +35,8 @@ $genesisModules = @(
     "genesis_learn.asm",
     "genesis_exec_graph.asm",
     "genesis_curriculum.asm",
-    "genesis_csr_ramf.asm"
+    "genesis_csr_ramf.asm",
+    "genesis_generation.asm"
 )
 
 Write-Host "============================================" -Fore Cyan
@@ -41,6 +47,7 @@ Write-Host " Obj dir:    $ObjDir" -Fore White
 Write-Host " Out dir:    $OutDir" -Fore White
 Write-Host " Modules:    $($genesisModules.Count)" -Fore White
 Write-Host " Flags:      /c /nologo /W3 /WX" -Fore White
+Write-Host " Config:     $Config (GENESIS_RELEASE_NO_PROBES=$ReleaseNoProbes)" -Fore White
 Write-Host ""
 
 # ---------------------------------------------------------------
@@ -64,7 +71,8 @@ if (!$LinkOnly) {
         }
 
         $errLog = Join-Path $ObjDir "$([System.IO.Path]::GetFileNameWithoutExtension($mod)).err"
-        $proc = Start-Process -FilePath $ml64 -ArgumentList "/c /nologo /W3 /WX /Fo`"$objPath`" `"$srcPath`"" `
+        $define = "/DGENESIS_RELEASE_NO_PROBES=$ReleaseNoProbes"
+        $proc = Start-Process -FilePath $ml64 -ArgumentList "/c /nologo /W3 /WX $define /Fo`"$objPath`" `"$srcPath`"" `
             -Wait -PassThru -NoNewWindow -RedirectStandardError $errLog -RedirectStandardOutput "$ObjDir\$([System.IO.Path]::GetFileNameWithoutExtension($mod)).log"
 
         if ($proc.ExitCode -eq 0) {
@@ -121,24 +129,33 @@ $shell = "C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64\shell32
 
 $linkArgs = @(
     "/NOLOGO",
-    "/OUT:`"$finalExe`"",
+    "/OUT:$finalExe",
     "/ENTRY:mainCRTStartup",
     "/SUBSYSTEM:CONSOLE",
     "/MACHINE:X64",
     "/FIXED:NO",
     "/INCREMENTAL:NO",
     "/NODEFAULTLIB",
-    "/LIBPATH:`"$kern`"",
-    "/LIBPATH:`"$shell`"",
-    "`"$kern`"",
-    "`"$shell`"",
-    "@`"$rspFile`""
+    "/LIBPATH:$([System.IO.Path]::GetDirectoryName($kern))",
+    "/LIBPATH:$([System.IO.Path]::GetDirectoryName($shell))",
+    $kern,
+    $shell,
+    "@$rspFile"
 )
+
+if ($MapFile) {
+    $mapDir = Split-Path -Parent $MapFile
+    if ($mapDir -and !(Test-Path $mapDir)) { New-Item -ItemType Directory -Path $mapDir -Force | Out-Null }
+    $linkArgs += "/MAP:$MapFile"
+    $linkArgs += "/MAPINFO:EXPORTS"
+}
 
 Write-Host "  Linking exactly 9 objects into: $finalExe" -Fore White
 
-$proc = Start-Process -FilePath $link -ArgumentList $linkArgs -Wait -PassThru -NoNewWindow `
-    -RedirectStandardOutput $linkOut -RedirectStandardError $linkErr
+$linkText = & $link @linkArgs 2>&1
+$linkExit = $LASTEXITCODE
+$linkText | Out-File -FilePath $linkOut -Encoding ASCII
+$proc = [pscustomobject]@{ ExitCode = $linkExit }
 
 $errors = Get-Content $linkOut -Raw -ErrorAction SilentlyContinue
 $fatals = ($errors -split "`n") | Where-Object { $_ -match "fatal error" }

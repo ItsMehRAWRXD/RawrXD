@@ -1306,6 +1306,37 @@ Genesis_Verify PROC FRAME
     jz      verify_bad
     mov     rbx, rcx                ; pCtx
 
+    ; Every persisted table is validated before any indexed dereference.
+    ; Empty tables may be null; non-empty tables may not.
+    mov     eax, [rbx].GENESIS_CTX.concept_count
+    test    eax, eax
+    jz      verify_no_concepts
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pConcepts, 0
+    je      verify_bad
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pLexicon, 0
+    je      verify_bad
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pConceptHashTab, 0
+    je      verify_bad
+verify_no_concepts:
+    mov     eax, [rbx].GENESIS_CTX.edge_count
+    test    eax, eax
+    jz      verify_no_edges
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pEdges, 0
+    je      verify_bad
+verify_no_edges:
+    mov     eax, [rbx].GENESIS_CTX.prov_count
+    test    eax, eax
+    jz      verify_no_prov
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pProvenance, 0
+    je      verify_bad
+verify_no_prov:
+    mov     eax, [rbx].GENESIS_CTX.triple_count
+    test    eax, eax
+    jz      verify_no_triples
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pTriples, 0
+    je      verify_bad
+verify_no_triples:
+
     ; Validate concept count <= capacity
     mov     eax, [rbx].GENESIS_CTX.concept_count
     cmp     eax, [rbx].GENESIS_CTX.cap_concepts
@@ -1330,6 +1361,47 @@ Genesis_Verify PROC FRAME
     mov     eax, [rbx].GENESIS_CTX.lexicon_used
     cmp     eax, [rbx].GENESIS_CTX.cap_lexicon
     ja      verify_bad
+
+    ; Validate each concept record and its lexical span using offset-only
+    ; arithmetic.  The add is deliberately checked for overflow.
+    mov     rsi, [rbx].GENESIS_CTX.pConcepts
+    xor     ecx, ecx
+verify_concept_loop:
+    cmp     ecx, [rbx].GENESIS_CTX.concept_count
+    jae     verify_concepts_done
+    mov     rax, rcx
+    imul    rax, SIZEOF CONCEPT_REC
+    jo      verify_bad
+    add     rax, rsi
+    jc      verify_bad
+    cmp     DWORD PTR [rax].CONCEPT_REC.concept_id, ecx
+    jne     verify_bad
+    mov     edx, DWORD PTR [rax].CONCEPT_REC.lex_offset
+    movzx   r8d, WORD PTR [rax].CONCEPT_REC.lex_len
+    cmp     edx, [rbx].GENESIS_CTX.lexicon_used
+    jae     verify_bad
+    mov     r9d, edx
+    add     r9d, r8d
+    jc      verify_bad
+    cmp     r9d, [rbx].GENESIS_CTX.lexicon_used
+    ja      verify_bad
+    ; A span ending exactly at lexicon_used is valid; only inspect the
+    ; terminator when it lies inside the allocated lexicon arena.
+    je      verify_concept_next
+    mov     r10, [rbx].GENESIS_CTX.pLexicon
+    add     r10, r9
+    jc      verify_bad
+    cmp     BYTE PTR [r10], 0
+    jne     verify_bad
+    mov     r8d, DWORD PTR [rax].CONCEPT_REC.first_prov_id
+    cmp     r8d, INVALID_ID
+    je      verify_concept_next
+    cmp     r8d, [rbx].GENESIS_CTX.prov_count
+    jae     verify_bad
+verify_concept_next:
+    inc     ecx
+    jmp     verify_concept_loop
+verify_concepts_done:
 
     ; Validate CSR row pointers: monotonic and terminal = edge_count
     mov     rsi, [rbx].GENESIS_CTX.pRowPtr
@@ -1361,11 +1433,19 @@ verify_rows_done:
 verify_edge_loop:
     cmp     eax, ecx
     jae     verify_edges_done
-    imul    r9d, eax, 24
+    mov     r9, rax
+    imul    r9, SIZEOF CSR_EDGE
+    jo      verify_bad
     lea     r11, [rdi + r9]
     mov     r9d, DWORD PTR [r11 + 0]   ; dst_concept_id
     cmp     r9d, [rbx].GENESIS_CTX.concept_count
     jae     verify_bad
+    mov     r9d, DWORD PTR [r11 + CSR_EDGE.prov_id]
+    cmp     r9d, INVALID_ID
+    je      verify_edge_next
+    cmp     r9d, [rbx].GENESIS_CTX.prov_count
+    jae     verify_bad
+verify_edge_next:
     inc     eax
     jmp     verify_edge_loop
 verify_edges_done:
@@ -1379,11 +1459,22 @@ verify_edges_done:
 verify_prov_loop:
     cmp     eax, ecx
     jae     verify_prov_done
-    imul    r9d, eax, SIZEOF PROVENANCE_REC
+    mov     r9, rax
+    imul    r9, SIZEOF PROVENANCE_REC
+    jo      verify_bad
     lea     r11, [rsi + r9]
     movzx   r9d, WORD PTR [r11 + PROVENANCE_REC.source_kind]
     cmp     r9d, SRC_KIND_HEADER
     ja      verify_bad              ; invalid source_kind
+    mov     edx, DWORD PTR [r11 + PROVENANCE_REC.path_lex_offset]
+    mov     r8d, DWORD PTR [r11 + PROVENANCE_REC.path_lex_len]
+    cmp     edx, [rbx].GENESIS_CTX.lexicon_used
+    jae     verify_bad
+    mov     r9d, edx
+    add     r9d, r8d
+    jc      verify_bad
+    cmp     r9d, [rbx].GENESIS_CTX.lexicon_used
+    ja      verify_bad
     inc     eax
     jmp     verify_prov_loop
 verify_prov_done:
@@ -1397,7 +1488,9 @@ verify_prov_done:
 verify_triple_loop:
     cmp     eax, ecx
     jae     verify_done
-    imul    r9d, eax, SIZEOF TRIPLE_REC
+    mov     r9, rax
+    imul    r9, SIZEOF TRIPLE_REC
+    jo      verify_bad
     lea     r11, [rsi + r9]
     mov     edx, DWORD PTR [r11 + TRIPLE_REC.subj_id]
     cmp     edx, [rbx].GENESIS_CTX.concept_count
@@ -1405,6 +1498,19 @@ verify_triple_loop:
     mov     edx, DWORD PTR [r11 + TRIPLE_REC.obj_id]
     cmp     edx, [rbx].GENESIS_CTX.concept_count
     jae     verify_bad
+    ; Relation IDs are a separate typed namespace, not concept IDs.
+    ; REL_NONE is not a persisted relation; accept only the declared range.
+    movzx   edx, WORD PTR [r11 + TRIPLE_REC.rel_type]
+    cmp     edx, REL_TRANSITION
+    jb      verify_bad
+    cmp     edx, REL_CONTRADICTS
+    ja      verify_bad
+    mov     edx, DWORD PTR [r11 + TRIPLE_REC.prov_id]
+    cmp     edx, INVALID_ID
+    je      verify_triple_next
+    cmp     edx, [rbx].GENESIS_CTX.prov_count
+    jae     verify_bad
+verify_triple_next:
     inc     eax
     jmp     verify_triple_loop
 verify_done:

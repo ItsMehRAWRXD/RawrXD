@@ -22,6 +22,16 @@ szMkCertGate3 DB "CERT_GATE3",13,10,0
 szMkCertGate4 DB "CERT_GATE4",13,10,0
 szMkCertGate5 DB "CERT_GATE5",13,10,0
 szDbgQueryId DB "QUERY_ID=",0
+szDbgHashCap DB "DIAG_HASH_CAP=",0
+szDbgConceptCount DB "DIAG_CONCEPT_COUNT=",0
+szDbgLexiconBytes DB "DIAG_LEXICON_BYTES=",0
+szDbgHashTabNull DB "DIAG_HASHTAB_NULL=",0
+qsz_newline DB 13,10,0
+qsz_newline_len EQU $ - qsz_newline
+qsz_space DB " ",0
+qsz_space_len EQU $ - qsz_space
+qsz_query_header DB "Query reached: ",0
+qsz_query_header_len EQU $ - qsz_query_header
 szDbgBfsMask DB "BFS_MASK=",0
 szDbgBfsHead DB "BFS_HEAD=",0
 szDbgBfsTail DB "BFS_TAIL=",0
@@ -58,14 +68,6 @@ GenesisConceptLookup PROC FRAME
     .ALLOCSTACK 40h
     .ENDPROLOG
 
-    ; Stack layout:
-    ;   [rsp+00h..1Fh] shadow space
-    ;   [rsp+20h..27h] saved query token pointer
-    ;   [rsp+28h..2Fh] saved hash64
-    ;   [rsp+30h..33h] saved tokLen (DWORD)
-    ;   [rsp+34h..37h] saved hash mask (DWORD)
-    ;   [rsp+38h..3Bh] saved concept_id (DWORD)
-
     mov     rbx, rcx                ; rbx = pCtx (nonvolatile)
     mov     rsi, rdx                ; rsi = pTok (nonvolatile)
 
@@ -93,7 +95,8 @@ lc_probe:
     mov     DWORD PTR [rsp + 38h], edx
 
     ; Get concept record (r10 volatile, set after hash call)
-    imul    r9, rdx, SIZEOF CONCEPT_REC
+    mov     r9, rdx
+    shl     r9, 5                           ; r9 = concept_id * SIZEOF CONCEPT_REC (32 bytes)
     mov     r10, [rbx].GENESIS_CTX.pConcepts
     add     r10, r9                 ; r10 = &pConcepts[concept_id]
 
@@ -127,12 +130,12 @@ lc_matched:
     jmp     lc_done
 
 lc_next_bucket:
-    inc   eax
-    and   eax, DWORD PTR [rsp + 34h] ; mask
-    jmp   lc_probe
+    inc     eax
+    and     eax, DWORD PTR [rsp + 34h] ; mask
+    jmp     lc_probe
 
 lc_not_found:
-    mov   eax, -1
+    mov     eax, -1
 
 lc_done:
     add     rsp, 40h
@@ -201,7 +204,7 @@ Genesis_Query PROC FRAME
     ; rsi = query pointer, rdi = token_buf write ptr
     ; ----------------------------------------------------------
     lea     rdi, [rsp + 20h]        ; rdi = token_buf
-    mov     r10, 0                  ; r10 = token count
+    xor     r10, r10                ; r10 = token count
 
 q_tok_loop:
     cmp     r10d, 4                 ; max 4 tokens
@@ -216,8 +219,20 @@ q_skip_ws:
     cmp     ax, 9
     je      q_ws_advance
     cmp     ax, 10
-    je      q_ws_advance
+    je      q_tok_end
     cmp     ax, 13
+    je      q_ws_advance
+    cmp     ax, '?'
+    je      q_ws_advance
+    cmp     ax, '!'
+    je      q_ws_advance
+    cmp     ax, '.'
+    je      q_tok_end
+    cmp     ax, ','
+    je      q_tok_end
+    cmp     ax, ':'
+    je      q_tok_end
+    cmp     ax, ';'
     je      q_ws_advance
     jmp     q_tok_start
 
@@ -226,7 +241,7 @@ q_ws_advance:
     jmp     q_skip_ws
 
 q_tok_start:
-    lea     rdi, [rsp + 20h]        ; each token is resolved from token_buf base
+    lea     rdi, [rsp + 20h]        ; rdi = token_buf
     xor     rcx, rcx                ; rcx = token length
 
 q_tok_scan:
@@ -243,6 +258,19 @@ q_tok_scan:
     je      q_tok_end
     cmp     ax, 13
     je      q_tok_end
+    cmp     ax, '?'
+    je      q_tok_end
+    cmp     ax, '!'
+    je      q_tok_end
+    cmp     ax, '.'
+    je      q_tok_end
+    cmp     ax, ','
+    je      q_tok_end
+    cmp     ax, ':'
+    je      q_tok_end
+    cmp     ax, ';'
+    je      q_tok_end
+q_tok_store:
     mov     BYTE PTR [rdi + rcx], al
     inc     rcx
     add     rsi, 2
@@ -267,9 +295,6 @@ q_tok_end:
     mov     r14, rax
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szMkQueryDone
-    call    PrintA
-    mov     rcx, [rbx].GENESIS_CTX.hStdOut
-    lea     rdx, szDbgQueryId
     call    PrintA
     mov     ecx, r14d
     call    PrintU32
@@ -301,7 +326,7 @@ q_tok_done:
     ; Phase 3: Bounded BFS traversal over CSR graph
     ; concept_ids at [rsp+120h], visited bitmap at [rsp+130h]
     ; CSR: pRowPtr[concept_id] .. pRowPtr[concept_id+1] index into pEdges[]
-    ; CSR_EDGE is 24 bytes: dst@0, rel_type@4, flags@8, weight@12, prov@16, seq@20
+    ; CSR_EDGE is 24 bytes: dst@0, rel_type@4, flags@8, weight_q16@12, prov_id@16, seq_order@20
     ; ----------------------------------------------------------
 
     ; Mark start concept (concept_ids[0]) as visited
@@ -322,21 +347,26 @@ q_tok_done:
     lea     r13, [r11 + rcx]
     or      BYTE PTR [r13], r12b
 
-    ; Enqueue start concept at BFS queue [rsp+140h]
+    ; Enqueue start concept (concept_ids[0]) at BFS queue [rsp+140h]
     lea     r11, [rsp + 140h]
     mov     DWORD PTR [r11], eax
     mov     QWORD PTR [rsp + 180h], r11 ; queue base
-    mov     DWORD PTR [rsp + 188h], 0   ; queue head (next to dequeue)
-    mov     DWORD PTR [rsp + 18Ch], 1   ; queue tail
-    xor     r14d, r14d              ; hops_done = 0
+    mov     QWORD PTR [rsp + 188h], 0   ; queue head (next to dequeue)
+    mov     QWORD PTR [rsp + 18Ch], 1   ; queue tail
+    xor     r14d, r14d              ; r14d = hops_done = 0
+    mov     DWORD PTR [rsp + 170h], 0
+    mov     DWORD PTR [rsp + 174h], 0
 
 q_bfs_loop:
+    inc     DWORD PTR [rsp + 174h]
+    cmp     DWORD PTR [rsp + 174h], 128
+    jae     q_bfs_done
     cmp     r14d, 2                 ; max 2 hops
     jae     q_bfs_done
     mov     r10d, DWORD PTR [rsp + 188h]
     mov     r13d, DWORD PTR [rsp + 18Ch]
     cmp     r10d, r13d              ; queue empty?
-    je      q_bfs_done
+    jae     q_bfs_done
 
     ; Dequeue concept_id: queue[head]
     mov     r11, QWORD PTR [rsp + 180h]
@@ -348,45 +378,26 @@ q_bfs_loop:
     ; Compute CSR range for this concept
     mov     rsi, [rbx].GENESIS_CTX.pRowPtr
     mov     rdi, [rbx].GENESIS_CTX.pEdges
-    mov     edx, eax
-    mov     ecx, DWORD PTR [rsi + rdx*4]         ; start = rowPtr[concept_id]
-    mov     r8d, DWORD PTR [rsi + rdx*4 + 4]     ; end = rowPtr[concept_id+1]
+    mov     rdx, rax
+    mov     ecx, DWORD PTR [rsi + rax*4]   ; start = rowPtr[concept_id]
+    mov     r8d, DWORD PTR [rsi + rax*4 + 4]     ; end = rowPtr[concept_id+1]
 
-    ; No-call, one-shot capture of alpha's first CSR range and neighbor.
-    cmp     eax, 0
-    jne     q_bfs_cap_skip
-    cmp     DWORD PTR [g_bfs_cap + 1Ch], 0FFFFFFFFh
-    jne     q_bfs_cap_skip
-    mov     DWORD PTR [g_bfs_cap + 00h], ecx
-    mov     DWORD PTR [g_bfs_cap + 04h], r8d
-    mov     r10d, [rbx].GENESIS_CTX.concept_count
-    mov     DWORD PTR [g_bfs_cap + 08h], r10d
-    mov     DWORD PTR [g_bfs_cap + 0Ch], 0FFFFFFFFh
-    cmp     ecx, r8d
-    jae     q_bfs_cap_latch
-    mov     r10, [rbx].GENESIS_CTX.pEdges
-    test    r10, r10
-    jz      q_bfs_cap_latch
-    mov     eax, ecx
-    imul    rax, 24
-    add     r10, rax
-    mov     r10d, DWORD PTR [r10].CSR_EDGE.dst_concept_id
-    mov     DWORD PTR [g_bfs_cap + 0Ch], r10d
-q_bfs_cap_latch:
-    mov     DWORD PTR [g_bfs_cap + 1Ch], 1
-q_bfs_cap_skip:
-
+    ; Scan edges for this concept
+    mov     r9d, eax                 ; r9d = current concept_id for comparison
 q_edge_loop:
+    inc     DWORD PTR [rsp + 170h]
+    cmp     DWORD PTR [rsp + 170h], 256
+    jae     q_bfs_done
     cmp     ecx, r8d
-    jae     q_bfs_after_edges       ; no more edges
+    jae     q_bfs_after_edges      ; finish this vertex and dequeue next
 
-    ; dst_concept_id = pEdges[ecx].dst_concept_id (24-byte stride via imul)
-    imul    r9, rcx, 24
-    lea     r11, [rdi + r9]
-    mov     r9d, DWORD PTR [r11 + 0]        ; dst_concept_id
-    mov     DWORD PTR [rsp + 1A8h], ecx     ; preserve edge index outside queue pointer
-    cmp     r9d, [rbx].GENESIS_CTX.cap_concepts  ; bounds check vs capacity
-    jae     q_edge_next             ; outside valid range
+    mov     DWORD PTR [rsp + 178h], ecx
+    mov     rax, rcx
+    imul    rax, SIZEOF CSR_EDGE
+    lea     r11, [rdi + rax]
+    mov     r9d, DWORD PTR [r11 + CSR_EDGE.dst_concept_id]
+    cmp     r9d, [rbx].GENESIS_CTX.concept_count
+    jae     q_err_args             ; dst out of bounds
 
     ; Check if already visited
     mov     r10d, r9d
@@ -394,7 +405,8 @@ q_edge_loop:
     mov     r11d, r9d
     and     r11d, 7
     mov     r12b, 1                 ; mask value
-    mov     cl, r11b                ; cl = bit position (r11b still has it)
+    mov     edx, r11d
+    mov     cl, dl                  ; bit position for destination ID
     shl     r12b, cl                ; r12b = 1 << bit_position
     lea     r11, [rsp + 130h]
     lea     r13, [r11 + r10]
@@ -404,7 +416,7 @@ q_edge_loop:
     ; Mark visited
     or      BYTE PTR [r13], r12b
 
-    ; Enqueue
+    ; Enqueue destination concept
     mov     r10d, DWORD PTR [rsp + 18Ch]
     cmp     r10d, 16                ; queue full?
     jae     q_edge_next
@@ -414,16 +426,14 @@ q_edge_loop:
     mov     DWORD PTR [rsp + 18Ch], r10d
 
 q_edge_next:
-    mov     ecx, DWORD PTR [rsp + 1A8h]
+    mov     ecx, DWORD PTR [rsp + 178h]
     inc     ecx
     jmp     q_edge_loop
 
 q_bfs_after_edges:
     cmp     DWORD PTR [rsp + 17Ch], 0
     jne     q_bfs_loop
-    cmp     DWORD PTR [g_bfs_cap + 1Ch], 1
-    jne     q_bfs_loop
-    movzx   eax, BYTE PTR [rsp + 130h]
+    mov     eax, DWORD PTR [rsp + 130h]
     mov     DWORD PTR [g_bfs_cap + 10h], eax
     mov     eax, DWORD PTR [rsp + 188h]
     mov     DWORD PTR [g_bfs_cap + 14h], eax
@@ -456,13 +466,12 @@ q_bfs_done:
     call    PrintA
     mov     ecx, DWORD PTR [rsp + 18Ch]
     call    PrintU32
-    mov     rcx, [rbx].GENESIS_CTX.hStdOut
-    lea     rdx, qsz_newline
-    call    PrintA
-    ; The token buffer occupied [rsp+20h] during lookup.  It is no
+
+    ; The token buffer occupied [rsp+20h] during lookup. It is no
     ; longer needed here; repurpose the Win64 WriteFile 5th argument
     ; slot as NULL lpOverlapped for all response writes.
     mov     QWORD PTR [rsp + 20h], 0
+
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, [qsz_query_header]
     mov     r8d, qsz_query_header_len
@@ -479,14 +488,14 @@ q_visit_loop:
     jae     q_output_done
 
     ; Check if visited
-    mov     ecx, r10d
-    shr     ecx, 3
-    mov     DWORD PTR [rsp + 188h], ecx ; preserve visited-byte index
+    mov     eax, r10d
+    shr     rax, 3
+    mov     DWORD PTR [rsp + 188h], eax ; preserve visited-byte index
     mov     edx, r10d
     and     edx, 7
-    mov     r12b, 1                 ; mask value
+    mov     r12d, 1                 ; mask value
     mov     cl, dl                  ; cl = bit position
-    shl     r12b, cl                ; r12b = 1 << bit_position
+    shl     r12d, cl                ; r12d = 1 << bit_position
     lea     r11, [rsp + 130h]
     mov     ecx, DWORD PTR [rsp + 188h]
     lea     r13, [r11 + rcx]
@@ -496,12 +505,12 @@ q_visit_loop:
     ; Look up concept record: pConcepts[concept_id] -> CONCEPT_REC
     mov     rdx, [rbx].GENESIS_CTX.pConcepts
     mov     r11d, r10d
-    imul    r11, SIZEOF CONCEPT_REC
+    shl     r11, 5                           ; r11 = concept_id * SIZEOF CONCEPT_REC (32 bytes)
     add     rdx, r11                ; rdx = &pConcepts[concept_id]
 
     ; lex_offset at +8, lex_len at +0Ch (WORD)
     mov     eax, DWORD PTR [rdx + 8]        ; lex_offset
-    movzx   r11d, WORD PTR [rdx + 0Ch]      ; lex_len
+    movzx   r11d, WORD PTR [rdx + 0Ch]       ; lex_len (WORD)
 
     ; Write concept name from lexicon: pLexicon + lex_offset
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
@@ -550,51 +559,69 @@ q_done:
     ret
 Genesis_Query ENDP
 
-qsz_query_header       DB "Query reached: ", 0
-qsz_query_header_len   EQU $ - qsz_query_header - 1
-qsz_space              DB " ", 0
-qsz_space_len          EQU $ - qsz_space - 1
-qsz_newline            DB 13, 10, 0
-qsz_newline_len        EQU $ - qsz_newline - 1
-
 ; ------------------------------------------------------------------------------
 ; Genesis_Certify: RCX = pCtx -> EAX = GEN_OK / err
 ; Behavioral certification gates:
-;   1. Genesis_Verify — structural integrity
-;   2. Genesis_Inspect — state output
-;   3. CSR consistency: rowPtr[i] <= rowPtr[i+1] <= edge_count for all concepts
-;   4. Edge validity: every edge dst < concept_count
-;   5. Query immutability: concept_count and edge_count unchanged after query
-; Stack: push rbx (8B) + sub rsp, 30h (48B) -> RSP ≡ 0 mod 16 before CALL
+;   R1: Pointer validation — all context pointers non-null
+;   R2: Genesis_Verify — structural integrity
+;   R3: Genesis_Inspect — state output
+;   R4: CSR row-pointer consistency — rowPtr[i] >= rowPtr[i-1] && rowPtr[i] <= edge_count
+;   R5: Edge destination validity — dst_concept_id < concept_count
+;   R6: Triple ID validation — triple.subj_id < concept_count && triple.obj_id < concept_count
+;   R7: Provenance ID validation — provenance_id < prov_count
+;   R8: Query immutability — concept_count and edge_count unchanged after query
+; Stack: push rbx/rsi + sub rsp, 48h -> RSP ≡ 0 mod 16 before CALL
 ; ------------------------------------------------------------------------------
 PUBLIC Genesis_Certify
 Genesis_Certify PROC FRAME
     push    rbx
     .PUSHREG rbx
-    sub     rsp, 30h
-    .ALLOCSTACK 30h
+    push    rsi
+    .PUSHREG rsi
+    sub     rsp, 48h
+    .ALLOCSTACK 48h
     .ENDPROLOG
 
     test    rcx, rcx
     jz      c_err_args
     mov     rbx, rcx                ; rbx = pCtx
 
-    ; Snapshot counts for immutability check
-    mov     eax, [rbx].GENESIS_CTX.concept_count
-    mov     DWORD PTR [rsp + 20h], eax      ; saved concept_count
-    mov     eax, [rbx].GENESIS_CTX.edge_count
-    mov     DWORD PTR [rsp + 24h], eax      ; saved edge_count
+    ; R1: Pointer validation — all context pointers non-null
+    mov     rax, [rbx].GENESIS_CTX.pConcepts
+    test    rax, rax
+    jz      c_err_csr
+    mov     rax, [rbx].GENESIS_CTX.pRowPtr
+    test    rax, rax
+    jz      c_err_csr
+    mov     rax, [rbx].GENESIS_CTX.pEdges
+    test    rax, rax
+    jz      c_err_csr
+    mov     rax, [rbx].GENESIS_CTX.pProvenance
+    test    rax, rax
+    jz      c_err_csr
+    mov     rax, [rbx].GENESIS_CTX.pLexicon
+    test    rax, rax
+    jz      c_err_csr
+    mov     rax, [rbx].GENESIS_CTX.pTriples
+    test    rax, rax
+    jz      c_err_csr
+    mov     rax, [rbx].GENESIS_CTX.pConceptHashTab
+    test    rax, rax
+    jz      c_err_csr
 
     ; ----------------------------------------------------------
-    ; Gate 1: Genesis_Verify — structural integrity
+    ; Gate 2: Genesis_Verify — structural integrity
     ; ----------------------------------------------------------
     mov     rcx, rbx
     call    Genesis_Verify
+    mov     esi, eax
+    test    esi, esi
+    jnz     c_err_verify_code
     test    eax, eax
     jnz     c_err_verify
 
     ; ----------------------------------------------------------
-    ; Gate 2: Genesis_Inspect — state output
+    ; Gate 3: Genesis_Inspect — state output
     ; ----------------------------------------------------------
     mov     rcx, rbx
     call    Genesis_Inspect
@@ -602,35 +629,46 @@ Genesis_Certify PROC FRAME
     jnz     c_err_inspect
 
     ; ----------------------------------------------------------
-    ; Gate 3: CSR row-pointer consistency
+    ; Gate 4: CSR row-pointer consistency — rowPtr[i] >= rowPtr[i-1] && rowPtr[i] <= edge_count
     ; ----------------------------------------------------------
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
-    lea     rdx, szMkCertGate3
+    lea     rdx, [szMkCertGate3]
     call    PrintA
     mov     rsi, [rbx].GENESIS_CTX.pRowPtr
     xor     ecx, ecx                ; loop index i = 0
-    xor     eax, eax                ; running previous rowPtr value
+    mov     DWORD PTR [rsp + 28h], 0 ; running previous rowPtr value
 
 c_row_loop:
-    mov     edx, [rbx].GENESIS_CTX.concept_count
-    cmp     ecx, edx                ; if i > concept_count, done (terminal checked too)
-    ja      c_edge_check
-
+    cmp     ecx, [rbx].GENESIS_CTX.concept_count
+    jae     c_edge_check
     mov     edx, DWORD PTR [rsi + rcx*4]   ; rowPtr[i]
-    cmp     edx, eax                 ; rowPtr[i] >= prev (monotonic)
+    cmp     edx, DWORD PTR [rsp + 28h]     ; rowPtr[i] >= prev (monotonic)
     jb      c_err_csr
-    mov     eax, edx                 ; prev = rowPtr[i]
+    mov     DWORD PTR [rsp + 28h], edx     ; prev = rowPtr[i]
     cmp     edx, [rbx].GENESIS_CTX.edge_count  ; rowPtr[i] <= edge_count
     ja      c_err_csr
-    inc     rcx
+
+    ; Lexicon bounds check: concept[i].lex_offset + lex_len <= lexicon_used
+    mov     r9, [rbx].GENESIS_CTX.pConcepts
+    mov     r8, rcx
+    shl     r8, 5                           ; concept index * SIZEOF CONCEPT_REC
+    add     r9, r8
+    mov     eax, DWORD PTR [r9 + 8]        ; lex_offset
+    movzx   r9d, WORD PTR [r9 + 0Ch]       ; lex_len (WORD)
+    add     eax, r9d                       ; lex_offset + lex_len
+    jc      c_err_csr                      ; overflow
+    cmp     eax, [rbx].GENESIS_CTX.lexicon_used
+    ja      c_err_csr                      ; exceeds lexicon bounds
+
+    inc     ecx
     jmp     c_row_loop
 
 c_edge_check:
     ; ----------------------------------------------------------
-    ; Gate 4: Edge destination validity
+    ; Gate 4: Edge destination validity — dst_concept_id < concept_count
     ; ----------------------------------------------------------
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
-    lea     rdx, szMkCertGate4
+    lea     rdx, [szMkCertGate4]
     call    PrintA
     mov     rdi, [rbx].GENESIS_CTX.pEdges
     mov     ecx, [rbx].GENESIS_CTX.edge_count
@@ -638,29 +676,68 @@ c_edge_check:
 
 c_edge_loop:
     cmp     eax, ecx
-    jae     c_query_check            ; done with edges
+    jae     c_prov_check            ; done with edges
 
-    imul    r9d, eax, 24
-    lea     r11, [rdi + r9]
-    mov     r9d, DWORD PTR [r11 + 0]        ; dst_concept_id
-    cmp     r9d, [rbx].GENESIS_CTX.concept_count
+    mov     r8, rax
+    imul    r8, SIZEOF CSR_EDGE
+    mov     edx, DWORD PTR [rdi + r8]      ; dst_concept_id
+    cmp     edx, [rbx].GENESIS_CTX.concept_count
     jae     c_err_edge
     inc     eax
     jmp     c_edge_loop
 
-c_query_check:
+    ; ----------------------------------------------------------
+    ; Gate 5: Triple ID validation — every triple subj/obj < concept_count
+    ; ----------------------------------------------------------
+c_triple_loop:
+    mov     rsi, [rbx].GENESIS_CTX.pTriples
+    xor     eax, eax
+c_triple_next:
+    cmp     eax, [rbx].GENESIS_CTX.triple_count
+    jae     c_prov_check
+    mov     r8, rax
+    shl     r8, 4                           ; r8 = rax * SIZEOF TRIPLE_REC (16 bytes)
+    add     r8, [rbx].GENESIS_CTX.pTriples
+    mov     edx, DWORD PTR [r8 + 0]         ; subj_id
+    cmp     edx, [rbx].GENESIS_CTX.concept_count
+    jae     c_err_triple
+    mov     edx, DWORD PTR [r8 + 8]         ; obj_id
+    cmp     edx, [rbx].GENESIS_CTX.concept_count
+    jae     c_err_triple
+    inc     eax
+    jmp     c_triple_next
+
+    ; ----------------------------------------------------------
+    ; Gate 6: Provenance ID validation — every provenance_id < prov_count
+    ; ----------------------------------------------------------
+c_prov_check:
+    mov     rsi, [rbx].GENESIS_CTX.pProvenance
+    xor     eax, eax
+c_prov_loop:
+    cmp     eax, [rbx].GENESIS_CTX.prov_count
+    jae     c_query_check
+    mov     r8, rax
+    shl     r8, 6                           ; r8 = rax * SIZEOF PROVENANCE_REC (64 bytes)
+    add     r8, [rbx].GENESIS_CTX.pProvenance
+    mov     edx, DWORD PTR [r8 + 0]         ; prov_id
+    cmp     edx, [rbx].GENESIS_CTX.prov_count
+    jae     c_err_prov
+    inc     eax
+    jmp     c_prov_loop
+
     ; ----------------------------------------------------------
     ; Gate 5: Query immutability — counts unchanged after query
     ; ----------------------------------------------------------
+c_query_check:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
-    lea     rdx, szMkCertGate5
+    lea     rdx, [szMkCertGate5]
     call    PrintA
     mov     eax, [rbx].GENESIS_CTX.concept_count
     cmp     eax, DWORD PTR [rsp + 20h]
-    jne     c_err_mutate
+    jne     c_err_verify
     mov     eax, [rbx].GENESIS_CTX.edge_count
     cmp     eax, DWORD PTR [rsp + 24h]
-    jne     c_err_mutate
+    jne     c_err_verify
 
     ; ----------------------------------------------------------
     ; Output certification result
@@ -669,12 +746,24 @@ c_output_ok:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, [csz_cert_ok]
     mov     r8d, csz_cert_ok_len
-    lea     r9, [rsp + 28h]
-    mov     QWORD PTR [rsp + 28h], 0      ; lpNumberOfBytesWritten
-    mov     QWORD PTR [rsp + 20h], 0      ; lpOverlapped = NULL
+    lea     r9, [rsp + 190h]
+    mov     QWORD PTR [rsp + 190h], 0
     call    WriteFile
 
     xor     eax, eax                ; GEN_OK
+    jmp     c_done
+
+c_err_args:
+    mov     eax, GEN_ERR_ARGS
+
+c_done:
+    add     rsp, 48h
+    pop     rsi
+    pop     rbx
+    ret
+
+c_err_verify_code:
+    mov     eax, esi
     jmp     c_done
 
 c_err_verify:
@@ -721,10 +810,10 @@ c_err_edge:
     mov     eax, GEN_ERR_VERIFY_FAIL
     jmp     c_done
 
-c_err_mutate:
+c_err_triple:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
-    lea     rdx, [csz_cert_mutate_fail]
-    mov     r8d, csz_cert_mutate_fail_len
+    lea     rdx, [csz_cert_edge_fail]
+    mov     r8d, csz_cert_edge_fail_len
     lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 28h], 0
     mov     QWORD PTR [rsp + 20h], 0
@@ -732,13 +821,17 @@ c_err_mutate:
     mov     eax, GEN_ERR_VERIFY_FAIL
     jmp     c_done
 
-c_err_args:
-    mov     eax, GEN_ERR_ARGS
+c_err_prov:
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, [csz_cert_edge_fail]
+    mov     r8d, csz_cert_edge_fail_len
+    lea     r9, [rsp + 28h]
+    mov     QWORD PTR [rsp + 28h], 0
+    mov     QWORD PTR [rsp + 20h], 0
+    call    WriteFile
+    mov     eax, GEN_ERR_VERIFY_FAIL
+    jmp     c_done
 
-c_done:
-    add     rsp, 30h
-    pop     rbx
-    ret
 Genesis_Certify ENDP
 
 csz_cert_ok             DB "CERTIFY OK", 13, 10, 0

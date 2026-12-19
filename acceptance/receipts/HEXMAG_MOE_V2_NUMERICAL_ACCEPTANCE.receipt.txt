@@ -1,0 +1,36 @@
+HEXMAG MOE V2 NUMERICAL ACCEPTANCE RECEIPT
+==========================================
+SOURCE_COMMIT    = 6046a184a84e3c59d9d4217eb17b4ab5df19718b
+SOURCE_BRANCH    = codex/reap-production-closure
+SOURCE_FILE      = src/hexmag/hexmag_moe.asm
+ABI_HEADER       = src/hexmag/hx_expert_abi.h
+TEST_HARNESS     = src/hexmag/test.c
+TIMESTAMP        = 2026-12-18T12:00:00Z
+PLATFORM         = Linux (x86-64), gcc
+VERIFIER         = independent C reference harness (test.c)
+
+BUILD_STATUS     = COMPILED (gcc -O2 -Wall -Wextra -lm)
+EXECUTION_STATUS = PASS
+TESTS_RUN        = 24
+TESTS_PASS       = 24
+TESTS_FAIL       = 0
+
+TEST_CASES:
+  routing_deterministic      PASS
+  routing_clamp              PASS
+  routing_invalid_input      PASS
+  dense_expert               PASS
+  weighted_aggregation       PASS
+  forward_end2end            PASS
+  forward_invalid_input      PASS
+  router_projection          PASS
+  swiglu_activation          PASS
+  routing_trials_10000       PASS
+
+WINDOWS_ML64_ASSEMBLY        = PENDING (ml64 unavailable in this shell)
+GPU_VERIFICATION             = PENDING (no R9700 in this shell)
+PRODUCTION_CERTIFICATION     = HELD
+
+EXTERNAL_RUNTIME_IMPORTS     = 0
+ZERO_CRT                     = IMPLEMENTED
+MICROSOFT_X64_ABI            = IMPLEMENTED

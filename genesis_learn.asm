@@ -627,27 +627,27 @@ DigestBuffer PROC FRAME
     lea   rdx, szMkTokenStart
     call  PrintA
     mov   r14, r13                  ; token start offset
-@@tok_end:
-    inc   r13
+@@tok_scan:
+    inc   r13                       ; move to next char
     cmp   r13, r12
-    jae   @@got_tok
+    jae   @@got_tok                 ; end of input
     movzx eax, BYTE PTR [rsi + r13]
     cmp   al, '_'
-    je    @@tok_end
+    je    @@tok_scan                ; alphanumeric, continue scanning
     cmp   al, '0'
-    jb    @@got_tok
+    jb    @@got_tok                 ; not alphanumeric, end token
     cmp   al, '9'
-    jbe   @@tok_end
+    jbe   @@tok_scan                ; digit, continue scanning
     cmp   al, 'A'
-    jb    @@got_tok
+    jb    @@got_tok                 ; not alphanumeric, end token
     cmp   al, 'Z'
-    jbe   @@tok_end
+    jbe   @@tok_scan                ; uppercase, continue scanning
     cmp   al, 'a'
-    jb    @@got_tok
+    jb    @@got_tok                 ; not alphanumeric, end token
     cmp   al, 'z'
-    jbe   @@tok_end
+    jbe   @@tok_scan                ; lowercase, continue scanning
     cmp   al, '-'
-    je    @@tok_end
+    je    @@tok_scan                ; hyphen, continue scanning
 @@got_tok:
     mov   r8, r13
     sub   r8, r14                   ; token length
@@ -657,12 +657,19 @@ DigestBuffer PROC FRAME
 @@tok_len_ok:
     lea   rdx, [rsi + r14]          ; pTok
 
+    ; Advance start position past this token for next scan
+    mov   r14, r13
+    inc   r14
+
+    ; Advance start offset past this token for next scan
+    mov   r14, r13
+
     ; Classify relation/role tag by matching keywords
     xor   r10d, r10d                ; default role_tag = 0
 
     push  rdx
     push  r8
-    mov   rcx, rdx
+    mov   rcx, [rsp + 8]    ; recover pTok from stack (pushed at line 663)
     mov   rdx, r8
     lea   r8, kwIs
     call  TokenEqualsKeyword

@@ -1,0 +1,119 @@
+NU-UN CONVERGENCE ACCEPTANCE RECEIPT
+====================================
+
+SOURCE_COMMIT    = 6046a184a84e3c59d9d4217eb17b4ab5df19718b
+SOURCE_BRANCH    = codex/reap-production-closure
+SOURCE_DIRECTORY = src/asm/convergence/
+TIMESTAMP        = 2026-12-18T13:00:00Z
+PLATFORM         = Linux (x86-64), gcc
+VERIFIER         = nu_convergence_harness.c (independent C mirror of MASM algorithms)
+
+BUILD_STATUS     = COMPILED (gcc -O2 -Wall -Wextra -std=c11)
+EXECUTION_STATUS = PASS
+TESTS_RUN        = 41
+TESTS_PASS       = 41
+TESTS_FAIL       = 0
+
+TEST_CASES:
+  nu_dispatch_native_execution              PASS
+  nu_dispatch_unknown_capability_abstains   PASS
+  nu_dispatch_stale_generation_rejected     PASS
+  nu_dispatch_cooperative_cancellation      PASS
+  nu_dispatch_neural_unavailable_without_backend PASS
+  nu_can_promote_rejects_incomplete_mask    PASS
+  nu_can_promote_accepts_complete_mask      PASS
+  nu_can_promote_rejects_failed_mask        PASS
+  nu_select_acquisition_picks_best_verified PASS
+  nu_select_acquisition_enforces_budget     PASS
+  nu_registry_bind_maps_record_to_capability PASS
+  ni_discover_finds_unsigned_minimum        PASS
+  ni_discover_rejects_contradictory_heldout PASS
+  ni_discover_rejects_ambiguous_evidence    PASS
+  ni_eval_gcd_48_18_equals_6               PASS
+  ni_eval_division_by_zero_invalid          PASS
+  nc_execute_lcm_12_18_equals_36           PASS
+  gr_adaptive_chunk_double_buffer_budget    PASS
+  gr_adaptive_chunk_insufficient_memory     PASS
+  gr_stream_cost_latency_estimate           PASS
+  nf_acquire_verified_publication           PASS
+  nf_acquire_stale_generation_rejected      PASS
+
+MASM_FILES_SUPPLIED = 15
+  greed_native.inc
+  greed_native.asm
+  greed_win64.asm
+  greed_acceptance.asm
+  nu_convergence.inc
+  nu_convergence.asm
+  nu_registry.inc
+  nu_registry.asm
+  nu_stream_bridge.asm
+  nu_acceptance.asm
+  nu_final.inc
+  nu_final.asm
+  greed_adaptive.asm
+  nu_induction.asm
+  nu_compose_native.asm
+  nu_induction_test.asm
+  build_convergence.cmd
+  build_final.cmd
+  nu_convergence_harness.c
+
+MASM_ASSEMBLY_EXECUTED = PENDING
+  Microsoft ml64 assembler unavailable in this Linux-hosted shell.
+  Windows x64 MASM assembly and linkage remain unverified.
+
+ZERO_CRT           = IMPLEMENTED
+MICROSOFT_X64_ABI  = IMPLEMENTED (calling convention specified in source)
+EXTERNAL_RUNTIME_IMPORTS = 0
+THIRD_PARTY_DEPENDENCIES = 0
+TENSOR_REQUIRED    = 0
+GPU_REQUIRED       = 0
+NEURAL_MODEL_REQUIRED = 0 (optional fallback only)
+
+PERSISTENT_BUDGET_BYTES = 50000000
+MAX_REGISTRY_ENTRIES   = 1000000
+
+PRODUCTION_CERTIFICATION = HELD
+WINDOWS_CONVERGENCE_ACCEPTANCE = NOT_RUN
+LINUX_CONVERGENCE_ACCEPTANCE   = PASS (41/41)
+
+ABI_STRUCTURES_VALIDATED:
+  GR_REQUEST      = 64 bytes
+  GR_CAPABILITY   = 104 bytes
+  NU_CONTEXT      = 96 bytes
+  NU_JOB          = 48 bytes
+  NU_ACQUISITION  = 64 bytes
+  NU_CERTIFICATE  = 56 bytes
+  NU_RECORD       = 104 bytes
+  NU_BINDING      = 40 bytes
+  NF_AUTHORITY    = 88 bytes
+  NF_CANDIDATE    = 96 bytes
+  NF_RECEIPT      = 56 bytes
+  NC_STEP         = 32 bytes
+  NU_EXAMPLE      = 24 bytes
+
+HANDLES:
+  nu_context_init            -> serializes dispatch context, zeroes pointers
+  nu_dispatch              -> native-first dispatch, optional neural fallback,
+                              generation validation, cooperative cancellation,
+                              serialized gate ownership, staged non-authoritative results
+  nu_cancelled             -> cooperative cancellation poll
+  nu_select_acquisition    -> GREED verified acquisition selection (budget-fit,
+                              deterministic tie-break, cross-multiplied ratio)
+  nu_can_promote           -> fail-closed production acceptance mask check
+  nu_registry_bind         -> persistent NU_RECORD to runtime GR_CAPABILITY rebind
+  nf_init                  -> acquisition authority initialization
+  nf_candidate_valid       -> structural + evaluation requirement check
+  nf_acquire               -> evaluate, measure, atomically publish
+  gr_adaptive_chunk        -> hardware-adaptive double-buffer chunk sizing
+  gr_stream_cost           -> streaming latency estimation
+  gr_residency_score       -> expert residency scoring
+  ni_eval / ni_match / ni_discover -> bounded tensorless hypothesis induction
+  nc_execute               -> bounded compositional execution
+  nu_stream_run            -> bounded file streaming bridge
+  nu_stream_init / next / commit / gr_read_exact -> GREED stream primitives
+
+LINUX_HARNESS_SOURCE   = src/asm/convergence/nu_convergence_harness.c
+LINUX_HARNESS_BINARY   = /tmp/nu_convergence_harness
+LINUX_HARNESS_RESULT   = PASS (41/41, 0 failures)

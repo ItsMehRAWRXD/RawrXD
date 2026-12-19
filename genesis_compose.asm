@@ -43,6 +43,9 @@ MAX_SKILLS      EQU 256
 
 EXTERN SkillLookup:PROC
 EXTERN SkillDispatchByIndex:PROC
+IFDEF COMPOSE_DIAGNOSTICS
+EXTERN ComposeDiagExport:PROC
+ENDIF
 
 .code
 
@@ -76,16 +79,23 @@ ComposeEval PROC FRAME
     .allocstack 60h
     .endprolog
 
+IFDEF COMPOSE_DIAGNOSTICS
+    lea     r11, g_compose_diag
+    mov     QWORD PTR [r11+0C0h], 0A11CE200h
+    mov     QWORD PTR [r11+0C8h], rsp
+ENDIF
+
     mov     rbx, rcx                 ; rbx = pNameA
     mov     rsi, rdx                 ; rsi = nameLenA
     mov     rdi, r8                  ; rdi = pNameB
     mov     r12, r9                  ; r12 = nameLenB
+    mov     QWORD PTR [rsp + 48h], r10 ; preserve registry for diagnostic export/reloads
 
     ; Read stack-passed args (standard ABI: arg5 at [entry_rsp+40],
     ; arg6 at [entry_rsp+48]; after 0x88 prologue adjustment: [rsp+0xB0], [rsp+0xB8])
-    mov     rax, QWORD PTR [rsp + 0B0h] ; pArgs
+    mov     rax, QWORD PTR [rsp + 0B0h] ; pArgs from standard Win64 stack arg 5
     mov     QWORD PTR [rsp + 20h], rax  ; save pArgs
-    mov     rax, QWORD PTR [rsp + 0B8h] ; pResult
+    mov     rax, QWORD PTR [rsp + 0B8h] ; pResult from standard Win64 stack arg 6
     mov     QWORD PTR [rsp + 28h], rax  ; save pResult
 
     test    rbx, rbx
@@ -117,13 +127,20 @@ ComposeEval PROC FRAME
     mov     edx, 2                   ; argCount = 2
     mov     r8, QWORD PTR [rsp + 20h] ; pArgs -> args[0] at [r8], args[1] at [r8+8]
     lea     r9, [rsp + 30h]          ; tmp on stack
+    mov     r10, QWORD PTR [rsp + 48h]
 IFDEF COMPOSE_DIAGNOSTICS
-    mov     QWORD PTR [g_compose_diag+00h], rsp
-    mov     QWORD PTR [g_compose_diag+08h], r13
-    mov     QWORD PTR [g_compose_diag+10h], r10
-    mov     QWORD PTR [g_compose_diag+18h], r8
-    mov     QWORD PTR [g_compose_diag+20h], r9
-    mov     QWORD PTR [g_compose_diag+28h], 0A11CE001h
+    lea     r11, g_compose_diag
+    mov     QWORD PTR [r11+00h], rsp
+    mov     QWORD PTR [r11+08h], r13
+    mov     QWORD PTR [r11+10h], r10
+    mov     QWORD PTR [r11+18h], r8
+    mov     QWORD PTR [r11+20h], r9
+    mov     QWORD PTR [r11+28h], 0A11CE001h
+    mov     eax, r13d
+    mov     edx, 2
+    mov     r8, QWORD PTR [rsp + 20h]
+    lea     r9, [rsp + 30h]
+    mov     r10, QWORD PTR [rsp + 48h]
 ENDIF
     call    SkillDispatchByIndex
     test    eax, eax
@@ -152,14 +169,17 @@ ENDIF
     mov     QWORD PTR [rsp + 40h], rax      ; composed[1] = args[2]
     lea     r8, [rsp + 38h]                 ; r8 = pointer to {tmp, args[2]}
     mov     r9, QWORD PTR [rsp + 28h]       ; pResult
+    mov     eax, r13d
+    mov     r10, QWORD PTR [rsp + 48h]
 IFDEF COMPOSE_DIAGNOSTICS
-    mov     QWORD PTR [g_compose_diag+40h], rsp
-    mov     QWORD PTR [g_compose_diag+48h], r13
-    mov     QWORD PTR [g_compose_diag+50h], r10
-    mov     QWORD PTR [g_compose_diag+58h], r8
-    mov     QWORD PTR [g_compose_diag+60h], r9
-    mov     QWORD PTR [g_compose_diag+68h], rax
-    mov     QWORD PTR [g_compose_diag+70h], 0A11CE002h
+    lea     r11, g_compose_diag
+    mov     QWORD PTR [r11+40h], rsp
+    mov     QWORD PTR [r11+48h], r13
+    mov     QWORD PTR [r11+50h], r10
+    mov     QWORD PTR [r11+58h], r8
+    mov     QWORD PTR [r11+60h], r9
+    mov     QWORD PTR [r11+68h], rax
+    mov     QWORD PTR [r11+70h], 0A11CE002h
 ENDIF
     call    SkillDispatchByIndex
     test    eax, eax

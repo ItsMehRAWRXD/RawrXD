@@ -5,6 +5,10 @@
 
 INCLUDE genesis_g19.inc
 
+IFNDEF GENESIS_RELEASE_NO_PROBES
+GENESIS_RELEASE_NO_PROBES EQU 0
+ENDIF
+
 .DATA
 szMkIngestOpen DB "INGEST_OPEN",13,10,0
 szMkIngestSize DB "INGEST_SIZE",13,10,0
@@ -22,6 +26,30 @@ szMkSha256Block DB "SHA256_BLOCK",13,10,0
 szMkSha256Pad   DB "SHA256_PAD  ",13,10,0
 szMkSha256Out   DB "SHA256_OUT  ",13,10,0
 szMkProvBegin DB "PROV_BEGIN",13,10,0
+IFE GENESIS_RELEASE_NO_PROBES
+szTraceSubj DB "TRACE_SUBJECT_ID=",0
+szTraceRel DB "TRACE_RELATION_CLASS=",0
+szTraceObj DB "TRACE_OBJECT_ID=",0
+szTraceSlots DB "TRACE_SLOTS=",0
+szTraceIntern DB "TRACE_INTERN_ID=",0
+szTraceReload DB "TRACE_SLOT_RELOAD=",0
+szTraceRecord DB "TRACE_RECORD_CALLS=",0
+szTraceRecordRet DB "TRACE_RECORD_RET=",0
+szTraceRoleOut DB "TRACE_CLASSIFIER_ROLE=",0
+szTraceRoleStore DB "TRACE_SLOT_ROLE=",0
+ENDIF
+.CODE
+
+IFE GENESIS_RELEASE_NO_PROBES
+.DATA?
+ALIGN 8
+g_RecordCalls DWORD ?
+g_RecordReturn DWORD ?
+g_RecordBefore DWORD ?
+g_RecordAfter DWORD ?
+g_RoleOut DWORD ?
+g_RoleStore DWORD ?
+ENDIF
 .CODE
 
 .DATA
@@ -532,6 +560,19 @@ InternConcept ENDP
 ; ------------------------------------------------------------------------------
 RecordTriple PROC FRAME
     .ENDPROLOG
+    mov     r10d, eax              ; preserve incoming provenance ID
+    mov     eax, [rcx].GENESIS_CTX.triple_count
+    mov     r11d, r10d
+    ; Triple publication is transactional: validate both concept IDs before
+    ; touching triple_count or the record payload.
+    cmp     edx, INVALID_ID
+    je      @@bad_ids
+    cmp     r9d, INVALID_ID
+    je      @@bad_ids
+    cmp     edx, [rcx].GENESIS_CTX.concept_count
+    jae     @@bad_ids
+    cmp     r9d, [rcx].GENESIS_CTX.concept_count
+    jae     @@bad_ids
     mov     eax, [rcx].GENESIS_CTX.triple_count
     cmp     eax, [rcx].GENESIS_CTX.cap_triples
     jae   @@full
@@ -542,10 +583,13 @@ RecordTriple PROC FRAME
     mov     [r10].TRIPLE_REC.rel_type, r8w
     mov     [r10].TRIPLE_REC.flags, 1
     mov     [r10].TRIPLE_REC.obj_id, r9d
-    mov     [r10].TRIPLE_REC.prov_id, -1
+    mov     [r10].TRIPLE_REC.prov_id, r11d
     inc     [rcx].GENESIS_CTX.triple_count
     mov     [rcx].GENESIS_CTX.csr_dirty, 1
     xor     eax, eax
+    ret
+@@bad_ids:
+    mov     eax, GEN_ERR_VERIFY_FAIL
     ret
 @@full:
     mov     eax, GEN_ERR_CAPACITY
@@ -574,6 +618,14 @@ EmitSentenceRelations PROC FRAME
     mov     rbx, rcx                ; pCtx
     mov     rsi, rdx                ; pSentCtx
     mov     r12d, [rsi].SENTENCE_CTX.count
+    mov     DWORD PTR [rsp+20h], r12d ; stable count across transition calls
+IFE GENESIS_RELEASE_NO_PROBES
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szTraceSlots
+    call    PrintA
+    mov     ecx, r12d
+    call    PrintU32
+ENDIF
     cmp     r12d, 2
     jl    @@done
 
@@ -587,18 +639,41 @@ EmitSentenceRelations PROC FRAME
 
     ; Transition slot[i] -> slot[i+1]
     imul  r8, rdi, SIZEOF SENTENCE_SLOT
-    lea   r8, [rsi + r8 + SIZEOF SENTENCE_CTX - (SENTENCE_WINDOW_CAP * SIZEOF SENTENCE_SLOT)]
+    lea   r8, [rsi + r8 + 10h]       ; SENTENCE_CTX.slots offset
+    mov   edx, [r8].SENTENCE_SLOT.concept_id
+    mov   r9d, [r8 + SIZEOF SENTENCE_SLOT].SENTENCE_SLOT.concept_id
+IFE GENESIS_RELEASE_NO_PROBES
+    mov   rcx, [rbx].GENESIS_CTX.hStdOut
+    lea   rdx, szTraceSubj
+    call  PrintA
+    imul  rax, rdi, SIZEOF SENTENCE_SLOT
+    lea   r8, [rsi + rax + 10h]
+    mov   ecx, [r8].SENTENCE_SLOT.concept_id
+    call  PrintU32
+    mov   rcx, [rbx].GENESIS_CTX.hStdOut
+    lea   rdx, szTraceObj
+    call  PrintA
+    imul  rax, rdi, SIZEOF SENTENCE_SLOT
+    lea   r8, [rsi + rax + 10h]
+    mov   ecx, [r8 + SIZEOF SENTENCE_SLOT].SENTENCE_SLOT.concept_id
+    call  PrintU32
+ENDIF
+    imul  rax, rdi, SIZEOF SENTENCE_SLOT
+    lea   r8, [rsi + rax + 10h]
     mov   edx, [r8].SENTENCE_SLOT.concept_id
     mov   r9d, [r8 + SIZEOF SENTENCE_SLOT].SENTENCE_SLOT.concept_id
     mov   rcx, rbx
     mov   r8w, REL_TRANSITION
     mov   eax, [rsi].SENTENCE_CTX.prov_id
     call  RecordTriple
+    test  eax, eax
+    jnz   @@error
     inc   edi
     jmp   @@seq_loop
 
 @@semantic_pass:
     ; Extract subject-predicate-object triples where middle token is a relation keyword
+    mov     r12d, DWORD PTR [rsp+20h]
     cmp     r12d, 3
     jl    @@done
     xor     edi, edi
@@ -609,8 +684,45 @@ EmitSentenceRelations PROC FRAME
     jge   @@done
 
     imul  r8, rdi, SIZEOF SENTENCE_SLOT
-    lea   r8, [rsi + r8 + SIZEOF SENTENCE_CTX - (SENTENCE_WINDOW_CAP * SIZEOF SENTENCE_SLOT)]
+    lea   r8, [rsi + r8 + 10h]       ; SENTENCE_CTX.slots offset
     movzx   r13d, WORD PTR [r8 + SIZEOF SENTENCE_SLOT + 4]
+
+    ; Boundary trace: typed relation plus the two concept IDs, before the
+    ; emission decision.  PrintU32 preserves the nonvolatile parser state;
+    ; reload the slot address after diagnostics because R8 is volatile.
+IFE GENESIS_RELEASE_NO_PROBES
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szTraceSlots
+    call    PrintA
+    mov     ecx, edi
+    call    PrintU32
+ENDIF
+IFE GENESIS_RELEASE_NO_PROBES
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szTraceSubj
+    call    PrintA
+    imul    rax, rdi, SIZEOF SENTENCE_SLOT
+    lea     r8, [rsi + rax + 10h]
+    mov     ecx, [r8].SENTENCE_SLOT.concept_id
+    call    PrintU32
+ENDIF
+IFE GENESIS_RELEASE_NO_PROBES
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szTraceRel
+    call    PrintA
+    mov     ecx, r13d
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szTraceObj
+    call    PrintA
+    imul    rax, rdi, SIZEOF SENTENCE_SLOT
+    lea     r8, [rsi + rax + 10h]
+    mov     ecx, [r8 + 2 * SIZEOF SENTENCE_SLOT].SENTENCE_SLOT.concept_id
+    call    PrintU32
+ENDIF
+
+    imul    rax, rdi, SIZEOF SENTENCE_SLOT
+    lea     r8, [rsi + rax + 10h]
     test  r13d, r13d
     jz    @@next_tri
 
@@ -633,6 +745,8 @@ EmitSentenceRelations PROC FRAME
     mov   r8w, REL_CONTRADICTS
     mov   eax, [rsi].SENTENCE_CTX.prov_id
     call  RecordTriple
+    test  eax, eax
+    jnz   @@error
     jmp   @@next_tri
 
 @@emit_sem:
@@ -642,12 +756,18 @@ EmitSentenceRelations PROC FRAME
     mov   r8w, r13w
     mov   eax, [rsi].SENTENCE_CTX.prov_id
     call  RecordTriple
+    test  eax, eax
+    jnz   @@error
 
 @@next_tri:
     inc   edi
     jmp   @@tri_loop
 
 @@done:
+    xor   eax, eax
+    jmp   @@return
+@@error:
+@@return:
     add     rsp, 30h
     pop     r13
     pop     r12
@@ -735,6 +855,28 @@ DigestBuffer PROC FRAME
     mov   rcx, rbx
     mov   rdx, rdi
     call  EmitSentenceRelations
+IFE GENESIS_RELEASE_NO_PROBES
+    mov   rcx, [rbx].GENESIS_CTX.hStdOut
+    lea   rdx, szTraceRecord
+    call  PrintA
+    mov   ecx, DWORD PTR [g_RecordCalls]
+    call  PrintU32
+    mov   rcx, [rbx].GENESIS_CTX.hStdOut
+    lea   rdx, szTraceRecordRet
+    call  PrintA
+    mov   ecx, DWORD PTR [g_RecordReturn]
+    call  PrintU32
+    mov   rcx, [rbx].GENESIS_CTX.hStdOut
+    lea   rdx, szTraceRoleOut
+    call  PrintA
+    mov   ecx, DWORD PTR [g_RoleOut]
+    call  PrintU32
+    mov   rcx, [rbx].GENESIS_CTX.hStdOut
+    lea   rdx, szTraceRoleStore
+    call  PrintA
+    mov   ecx, DWORD PTR [g_RoleStore]
+    call  PrintU32
+ENDIF
     mov   rcx, [rbx].GENESIS_CTX.hStdOut
     lea   rdx, szMkEmitDone
     call  PrintA
@@ -771,10 +913,11 @@ DigestBuffer PROC FRAME
     je    @@tok_end
 @@got_tok:
     mov   r8, r13
-    sub   r8, r14                   ; token length
+    cmp   r8, r14
+    jbe   @@skip_char              ; fail closed: never publish empty spans
+    sub   r8, r14                   ; token_len = token_end - token_start
     cmp   r8, 64
-    jbe   @@tok_len_ok
-    mov   r8, 64
+    ja   @@skip_char               ; bounded publication, no truncation
 @@tok_len_ok:
     lea   rdx, [rsi + r14]          ; pTok
 
@@ -784,7 +927,7 @@ DigestBuffer PROC FRAME
     push  rdx
     push  r8
     mov   rcx, rdx
-    mov   rdx, r8
+    mov   rdx, r8                   ; RDX = token length for TokenEqualsKeyword
     lea   r8, kwIs
     call  TokenEqualsKeyword
     test  eax, eax
@@ -831,20 +974,41 @@ DigestBuffer PROC FRAME
     jnz   @@role_done
     mov   r10d, REL_CALLS
 @@role_done:
+    ; Non-intrusive probe: retain the non-zero classifier result in fixed
+    ; storage; diagnostics are emitted only after the sentence emitter returns.
+IFE GENESIS_RELEASE_NO_PROBES
+    test  r10d, r10d
+    jz    @@role_probe_done
+    mov   [g_RoleOut], r10d
+@@role_probe_done:
+ENDIF
     pop   r8
     pop   rdx
 
     ; Intern the concept token
-    sub   rsp, 10h                 ; preserve alignment and role tag
+    mov   DWORD PTR [rsp+38h], r10d   ; preserve classified role before call
+    sub   rsp, 20h                 ; preserve alignment and diagnostics
     mov   QWORD PTR [rsp], r10
     mov   rcx, rbx
     mov   r9w, CONCEPT_KIND_TERM
     call  InternConcept
-    mov   r10, QWORD PTR [rsp]
-    add   rsp, 10h
+    mov   DWORD PTR [rsp+30h], eax     ; stable DigestBuffer local
+    add   rsp, 20h
     mov   rcx, [rbx].GENESIS_CTX.hStdOut
     lea   rdx, szMkTokenDone
     call  PrintA
+    mov   r10d, DWORD PTR [rsp+38h]     ; restored role tag
+    mov   eax, DWORD PTR [rsp+10h]      ; restored concept id
+
+IFE GENESIS_RELEASE_NO_PROBES
+    mov   DWORD PTR [rsp+20h], eax
+    mov   rcx, [rbx].GENESIS_CTX.hStdOut
+    lea   rdx, szTraceIntern
+    call  PrintA
+    mov   ecx, DWORD PTR [rsp+10h]
+    call  PrintU32
+ENDIF
+    mov   eax, DWORD PTR [rsp+10h]
 
     cmp   eax, -1
     je    @@scan_loop
@@ -852,27 +1016,75 @@ DigestBuffer PROC FRAME
     ; Append concept to SENTENCE_CTX.slots
     mov   ecx, [rdi].SENTENCE_CTX.count
     imul  r9, rcx, SIZEOF SENTENCE_SLOT
-    lea   r9, [rdi + r9 + SIZEOF SENTENCE_CTX - (SENTENCE_WINDOW_CAP * SIZEOF SENTENCE_SLOT)]
+    lea   r9, [rdi + r9 + 10h]       ; SENTENCE_CTX.slots offset
     mov   [r9].SENTENCE_SLOT.concept_id, eax
+IFE GENESIS_RELEASE_NO_PROBES
+    mov   r10d, DWORD PTR [g_RoleOut]
+ENDIF
     mov   [r9].SENTENCE_SLOT.role_tag, r10w
+IFE GENESIS_RELEASE_NO_PROBES
+    test  r10d, r10d
+    jz    @@role_store_probe_done
+    movzx eax, WORD PTR [r9].SENTENCE_SLOT.role_tag
+    mov   [g_RoleStore], eax
+@@role_store_probe_done:
+ENDIF
     inc   ecx
     mov   [rdi].SENTENCE_CTX.count, ecx
-
+    mov   eax, [r9].SENTENCE_SLOT.concept_id
+    mov   DWORD PTR [rsp+10h], eax
+IFE GENESIS_RELEASE_NO_PROBES
+    mov   rcx, [rbx].GENESIS_CTX.hStdOut
+    lea   rdx, szTraceReload
+    call  PrintA
+    mov   ecx, DWORD PTR [rsp+10h]
+    call  PrintU32
+ENDIF
     cmp   ecx, SENTENCE_WINDOW_CAP
     jl    @@scan_loop
     ; Window full: emit relations and reset
     mov   rcx, rbx
     mov   rdx, rdi
     call  EmitSentenceRelations
+    test  eax, eax
+    jnz   @@exit
+IFE GENESIS_RELEASE_NO_PROBES
+    mov   rcx, [rbx].GENESIS_CTX.hStdOut
+    lea   rdx, szTraceRecord
+    call  PrintA
+    mov   ecx, DWORD PTR [g_RecordCalls]
+    call  PrintU32
+    mov   rcx, [rbx].GENESIS_CTX.hStdOut
+    lea   rdx, szTraceRecordRet
+    call  PrintA
+    mov   ecx, DWORD PTR [g_RecordReturn]
+    call  PrintU32
+ENDIF
     mov   [rdi].SENTENCE_CTX.count, 0
     jmp   @@scan_loop
 
 @@flush_end:
     cmp   [rdi].SENTENCE_CTX.count, 0
-    je    @@exit
+    je    @@success_exit
     mov   rcx, rbx
     mov   rdx, rdi
     call  EmitSentenceRelations
+    test  eax, eax
+    jnz   @@exit
+IFE GENESIS_RELEASE_NO_PROBES
+    mov   rcx, [rbx].GENESIS_CTX.hStdOut
+    lea   rdx, szTraceRecord
+    call  PrintA
+    mov   ecx, DWORD PTR [g_RecordCalls]
+    call  PrintU32
+    mov   rcx, [rbx].GENESIS_CTX.hStdOut
+    lea   rdx, szTraceRecordRet
+    call  PrintA
+    mov   ecx, DWORD PTR [g_RecordReturn]
+    call  PrintU32
+ENDIF
+@@success_exit:
+    xor   eax, eax
 @@exit:
     add     rsp, 1088h
     pop     r14
@@ -1343,7 +1555,7 @@ IngestSingleFileW PROC FRAME
     ; --- ReadFile(hFile, pFileBuf, fileSize, &BytesRead, NULL) ---
     mov     rcx, r13
     mov     rdx, r15
-    mov     r8d, r12d
+    lea     r8d, [r12d + 1]
     lea     r9, [rsp + 38h]
     mov     QWORD PTR [rsp + 20h], 0     ; lpOverlapped = NULL (5th arg)
     call    ReadFile
@@ -1380,6 +1592,7 @@ IngestSingleFileW PROC FRAME
     call    PrintA
 
     dec     eax                          ; exclude NUL terminator
+    mov     DWORD PTR [rsp + 238h], eax  ; preserve path byte length
     mov     edx, eax                     ; byteLen
 
     ; --- Intern UTF-8 path in lexicon ---
@@ -1419,7 +1632,8 @@ IngestSingleFileW PROC FRAME
     mov     [rcx].PROVENANCE_REC.source_kind, r14w
     mov     [rcx].PROVENANCE_REC.attest_flags, 3
     mov     [rcx].PROVENANCE_REC.path_lex_offset, edi
-    mov     [rcx].PROVENANCE_REC.path_lex_len, r12d
+    mov     eax, DWORD PTR [rsp + 238h]
+    mov     [rcx].PROVENANCE_REC.path_lex_len, eax
     mov     [rcx].PROVENANCE_REC.span_offset, 0
     mov     [rcx].PROVENANCE_REC.span_length, r12d
     mov     [rcx].PROVENANCE_REC.line_number, 1
@@ -1442,6 +1656,8 @@ IngestSingleFileW PROC FRAME
     mov     rdx, r15                      ; pFileBuf
     mov     r8, r12                      ; byteLen
     call    DigestBuffer
+    test    eax, eax
+    jnz     @@free_buf_err
 
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szMkIngestReturn
@@ -1530,8 +1746,7 @@ Genesis_LearnText ENDP
 ; Calls IngestSingleFileW, FindFirstFileW, FindNextFileW, FindClose, ClassifySourceFile.
 ; N=4 pushes, sub rsp, 936h.
 ; ------------------------------------------------------------------------------
-PUBLIC Genesis_LearnSource
-Genesis_LearnSource PROC FRAME
+Genesis_LearnSourceInternal PROC FRAME
     push    rbx
     .PUSHREG rbx
     push    rsi
@@ -1555,7 +1770,10 @@ Genesis_LearnSource PROC FRAME
 
     mov     rbx, rcx                ; pCtx
     mov     rsi, rdx                ; pPathW
-    mov     r12d, 0                 ; recursion depth
+    ; R8D carries the current recursion depth from the public wrapper.
+    mov     r12d, r8d
+    cmp     r12d, 32                ; bounded directory traversal
+    jae     @@depth_err
 
     ; --- Try ingesting directly as a file ---
     mov     rcx, rbx
@@ -1651,7 +1869,8 @@ Genesis_LearnSource PROC FRAME
     lea     rdx, [rsp + 480h]
     mov     r8d, r12d
     inc     r8d
-    call    Genesis_LearnSource
+    mov     r8d, r12d
+    call    Genesis_LearnSourceInternal
     test    eax, eax
     jnz   @@close_find_err
     jmp   @@next_file
@@ -1688,6 +1907,10 @@ Genesis_LearnSource PROC FRAME
     mov     eax, GEN_ERR_IO
     jmp   @@ret
 
+@@depth_err:
+    mov     eax, GEN_ERR_CAPACITY
+    jmp   @@ret
+
 @@ok:
     xor     eax, eax
 @@ret:
@@ -1697,6 +1920,18 @@ Genesis_LearnSource PROC FRAME
     pop     rdi
     pop     rsi
     pop     rbx
+    ret
+Genesis_LearnSourceInternal ENDP
+
+; Public entry point: establish depth exactly once for recursive traversal.
+PUBLIC Genesis_LearnSource
+Genesis_LearnSource PROC FRAME
+    sub     rsp, 28h
+    .ALLOCSTACK 28h
+    .ENDPROLOG
+    xor     r8d, r8d
+    call    Genesis_LearnSourceInternal
+    add     rsp, 28h
     ret
 Genesis_LearnSource ENDP
 
