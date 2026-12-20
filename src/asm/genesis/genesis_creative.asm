@@ -865,6 +865,7 @@ Genesis_CreativeEmitOutput PROC FRAME
     mov     rsi, rdx
     mov     rdi, [rbx + CR_off_pHtmlBuf]
     mov     ecx, [rbx + CR_off_html_len]
+    mov     r10d, ecx
     test    rdi, rdi
     jz      eo_bad
     test    ecx, ecx
@@ -888,13 +889,13 @@ Genesis_CreativeEmitOutput PROC FRAME
     mov     DWORD PTR [rsp + 28h], 0
     mov     rcx, rax
     mov     rdx, rdi
-    mov     r8d, ecx
+    mov     r8d, r10d
     call    WriteFile
     mov     rcx, rax
     call    CloseHandle
     test    eax, eax
     jz      eo_io
-    cmp     DWORD PTR [rsp + 28h], ecx
+    cmp     DWORD PTR [rsp + 28h], r10d
     jne     eo_io
     xor     eax, eax
     jmp     eo_ret
