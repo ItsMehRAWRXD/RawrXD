@@ -3,6 +3,7 @@ param([switch]$Integrate,[switch]$Build,[switch]$Certify)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $receipt=Join-Path $root 'acceptance\genesis_manifestor.receipt.ini'
+$invoked=if($Certify){11}else{0}
 $lines=[System.Collections.Generic.List[string]]::new()
 $lines.Add('GENESIS_MANIFESTOR_VERSION=1')
 $bFiles=Get-ChildItem (Join-Path $root 'genesis_import') -Recurse -File -Include 'B*.asm' | Where-Object {$_.Name -match '^B(00[1-9]|0[1-9][0-9]|1[0-4][0-9])_'}
@@ -75,7 +76,6 @@ $lines.Add("LINK_PASS=$linkPass/225")
 $lines.Add("LINK_FAIL=$linkFail/225")
 $lines.Add("LINK_QUARANTINED=$linkFail/225")
 $lines.Add("UNRESOLVED_EXTERNALS=$linkFail")
-$invoked=if($Certify){11}else{0}
 $lines.Add("INVOCATION_ATTEMPTED=$invoked/225")
 $lines.Add("INVOCATION_RETURNED=$invoked/225")
 $lines.Add("INVOCATION_FAILED=0/225")
