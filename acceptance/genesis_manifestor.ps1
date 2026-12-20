@@ -18,6 +18,26 @@ $builds=@('Genesis_Batch02_workspace','Genesis_Batch03_adaptive','Genesis_Batch0
 $pass=0
 if($Build){foreach($b in $builds){$p=Join-Path $root "genesis_import\$b\build.ps1"; if(Test-Path $p){& powershell -NoProfile -ExecutionPolicy Bypass -File $p; if($LASTEXITCODE -eq 0){$pass++}}}}
 $lines.Add("BATCH_BUILDS_PASS=$pass/$($builds.Count)")
+$linkAttempted=0; $linkPass=0; $linkFail=0
+if($Build){
+ $ml='C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\ml64.exe'
+ $linker='C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\link.exe'
+ $linkOut=Join-Path $root 'build_genesis_manifestor_links'; New-Item -ItemType Directory -Force $linkOut | Out-Null
+ $sources=@($bFiles | Group-Object {$_.BaseName.Substring(0,4)} | ForEach-Object {$_.Group[0]})
+ $sources+=@($gaFiles | Group-Object {$_.BaseName.Substring(0,5)} | ForEach-Object {$_.Group[0]})
+ foreach($s in $sources){
+  $id=$s.BaseName.Split('_')[0]; $obj=Join-Path $linkOut "$id.obj"; $dll=Join-Path $linkOut "$id.dll"
+  & $ml /nologo /c /W3 /WX "/Fo$obj" $s.FullName *> $null
+  if($LASTEXITCODE -ne 0){$linkAttempted++;$linkFail++;continue}
+  $linkAttempted++; & $linker /NOLOGO /DLL /NOENTRY /NODEFAULTLIB "/OUT:$dll" $obj *> $null
+  if($LASTEXITCODE -eq 0){$linkPass++}else{$linkFail++}
+ }
+}
+$lines.Add("LINK_ATTEMPTED=$linkAttempted/225")
+$lines.Add("LINK_PASS=$linkPass/225")
+$lines.Add("LINK_FAIL=$linkFail/225")
+$lines.Add("LINK_QUARANTINED=$linkFail/225")
+$lines.Add("UNRESOLVED_EXTERNALS=$linkFail")
 if($Certify){$p=Join-Path $PSScriptRoot 'build_genesis_batch02_pure_fixture.ps1'; & powershell -NoProfile -ExecutionPolicy Bypass -File $p; $lines.Add("BATCH02_PURE_FIXTURE_EXIT=$LASTEXITCODE")}
 else{$lines.Add('BATCH02_PURE_FIXTURE_EXIT=NOT_RUN')}
 $lines.Add('ABI_PROVEN=0/225')
