@@ -73,20 +73,26 @@ mainCRTStartup PROC
  jne fail2
  lea rcx,lines
  mov edx,5
+ SeedNV
  call GwsLineCount
+ CheckNV fail3
  cmp rax,2
  jne fail3
  lea rcx,lines
  mov edx,5
  mov r8b,10
+ SeedNV
  call GwsFindByte
+ CheckNV fail4
  cmp rax,1
  jne fail4
  lea rcx,editDst
  lea rdx,editExp
  lea r8,editRep
  mov r9d,4
+ SeedNV
  call GwsApplyEqualEdit
+ CheckNV fail5
  test eax,eax
  jz fail5
  cmp BYTE PTR [editDst], 'w'
@@ -96,32 +102,42 @@ mainCRTStartup PROC
  lea rcx,qExpected
  lea rdx,qActual
  mov r8d,3
+ SeedNV
  call GwsMismatchQword
+ CheckNV fail6
  cmp rax,1
  jne fail6
  lea rcx,skills
  mov edx,3
  mov r8,30
+ SeedNV
  call GwsFindSkill
+ CheckNV fail7
  cmp rax,2
  jne fail7
  lea rcx,idsA
  mov edx,3
  lea r8,idsB
  mov r9d,4
+ SeedNV
  call GwsIntersectCount
+ CheckNV fail8
  cmp rax,2
  jne fail8
  lea rcx,statuses
  mov edx,4
+ SeedNV
  call GwsAllPassed
+ CheckNV fail9
  test eax,eax
  jnz fail9
  lea rcx,checkpoint
  lea rdx,a
  mov r8d,3
  mov r9d,4
+ SeedNV
  call GwsCopyCheckpoint
+ CheckNV fail10
  test eax,eax
  jz fail10
  cmp BYTE PTR [checkpoint], 'a'
@@ -130,7 +146,9 @@ mainCRTStartup PROC
  jne fail10
  lea rcx,statuses
  mov edx,4
+ SeedNV
  call GwsCountFailures
+ CheckNV fail11
  cmp rax,1
  jne fail11
  xor ecx,ecx
