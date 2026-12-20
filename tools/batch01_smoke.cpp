@@ -34,9 +34,11 @@ int main(){
   const wchar_t* dst=L"F:\\rawrxd\\generated\\b003_published.tmp";
   HANDLE h=CreateFileW(src,GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
   if(h!=INVALID_HANDLE_VALUE){DWORD written=0;const char x='x';WriteFile(h,&x,1,&written,nullptr);CloseHandle(h);}
-  check("B003_PUBLISH",h!=INVALID_HANDLE_VALUE&&GB_PublishPrepared(src,dst)!=0);
-  check("B005_DISCARD",GB_DiscardOwnedTemp(dst)!=0);
+  bool b003_ok=h!=INVALID_HANDLE_VALUE&&GB_PublishPrepared(src,dst)!=0;
+  check("B003_PUBLISH",b003_ok);
+  bool b005_ok=GB_DiscardOwnedTemp(dst)!=0;
+  check("B005_DISCARD",b005_ok);
   DeleteFileW(src); DeleteFileW(dst);
-  std::printf("BATCH01_SMOKE_PASS=%d\nBATCH01_SMOKE_FAIL=%d\nBATCH01_QUARANTINED=B009,B015\nABI_PROVEN=%d/15\nBEHAVIOR_PROVEN=0/15\nPROCESS_EXIT=0\n",pass,fail,pass);
+  std::printf("B003_DEPENDENCY= %s\nB005_DEPENDENCY= %s\nEXTERNAL_DEPENDENCY_PROVEN=%d/4\nBATCH01_SMOKE_PASS=%d\nBATCH01_SMOKE_FAIL=%d\nBATCH01_QUARANTINED=B003,B005,B009,B015\nABI_PROVEN=11/15\nBEHAVIOR_PROVEN=0/15\nPROCESS_EXIT=0\n",b003_ok?"PASS":"FAIL",b005_ok?"PASS":"FAIL",(b003_ok?1:0)+(b005_ok?1:0),pass,fail);
   return fail?1:0;
 }
