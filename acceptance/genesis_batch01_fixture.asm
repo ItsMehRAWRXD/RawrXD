@@ -60,63 +60,6 @@ mainCRTStartup PROC
     call GB_RestoreV4
     test eax,eax
     jnz fail_load
-    mov ecx,-11
-    call GetStdHandle
-    mov r10,rax
-    lea rcx,ctx2
-    mov rdx,r10
-    mov r8d,800
-    mov r9d,600
-    call Genesis_CreativeInit
-    test eax,eax
-    jnz fail_load
-    lea rcx,prompt
-    call WStrLenW
-    mov r12d,eax
-    lea rcx,ctx2
-    lea rdx,prompt
-    mov r8d,r12d
-    lea r9,[rsp+20h]
-    call Genesis_CreativeNormalizePrompt
-    test eax,eax
-    jnz fail_stage_910
-    lea rcx,ctx2
-    call Genesis_CreativeParseObjects
-    test eax,eax
-    jnz fail_stage_911
-    lea rcx,ctx2
-    call Genesis_CreativeParseRelationships
-    test eax,eax
-    jnz fail_stage_912
-    lea rcx,ctx2
-    call Genesis_CreativeBuildGeometry
-    test eax,eax
-    jnz fail_stage_913
-    lea rcx,ctx2
-    call Genesis_SpatialSolve
-    test eax,eax
-    jnz fail_stage_914
-    lea rcx,ctx2
-    call Genesis_SvgSerialize
-    test eax,eax
-    jnz fail_stage_915
-    lea rcx,ctx2
-    call Genesis_AnimationEmit
-    test eax,eax
-    jnz fail_stage_916
-    lea rcx,ctx2
-    call Genesis_HtmlAssemble
-    test eax,eax
-    jnz fail_stage_917
-    cmp DWORD PTR [ctx2+0C8h],0
-    je fail_stage_920
-    mov rax,QWORD PTR [ctx2+0C0h]
-    cmp DWORD PTR [rax+2Ch],0
-    je fail_stage_921
-    lea rcx,ctx2
-    call Genesis_VerifyAnatomy
-    test eax,eax
-    jnz fail_stage_918
     lea rcx,ctx2
     lea rdx,prompt
     lea r8,output
