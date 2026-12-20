@@ -39,6 +39,7 @@ q4canary BYTE 16 DUP(0A5h)
 q6canon BYTE 210 DUP(0)
 q6planes BYTE 210 DUP(0CCh)
 q6recon BYTE 210 DUP(0CCh)
+q6case DWORD 0
 
 .code
 mainCRTStartup PROC
@@ -233,6 +234,86 @@ q4_pairs:
     call compare_bytes
     test eax,eax
     jz fail84
+
+    ; Exhaustive logical position/code campaign: 256 positions x 64 codes.
+    mov dword ptr [q6case],0
+q6_cases:
+    lea r10,q6canon
+    lea r15,q6canon
+    xor eax,eax
+    mov r11d,24
+q6_clear:
+    mov qword ptr [r10],rax
+    add r10,8
+    dec r11d
+    jnz q6_clear
+    mov eax,dword ptr [q6case]
+    mov r10d,eax
+    shr r10d,6
+    and eax,3fh
+    mov r11d,eax
+    mov eax,r10d
+    shr eax,7
+    mov ecx,r10d
+    shr ecx,5
+    and ecx,3
+    mov r14d,ecx
+    mov edx,ecx
+    and edx,1
+    imul edx,32
+    mov esi,eax
+    imul esi,64
+    add edx,esi
+    mov esi,r10d
+    and esi,31
+    add edx,esi
+    mov esi,r14d
+    shr esi,1
+    imul esi,4
+    mov edi,r11d
+    and edi,0fh
+    mov ecx,esi
+    shl edi,cl
+    or byte ptr [r15+rdx],dil
+    mov ecx,r11d
+    shr ecx,4
+    mov edx,ecx
+    mov eax,r14d
+    imul eax,2
+    mov ecx,eax
+    shl edx,cl
+    mov ecx,edx
+    mov eax,r10d
+    shr eax,7
+    imul eax,32
+    add eax,128
+    mov edx,r10d
+    and edx,31
+    add eax,edx
+    or byte ptr [r15+rax],cl
+    lea rcx,q6canon
+    lea rdx,q6planes
+    mov r8d,210
+    call X1111_Q6K_PlaneSplit
+    test eax,eax
+    jnz fail91
+    lea rcx,q6planes
+    lea rdx,q6recon
+    mov r8d,210
+    call X1111_Q6K_PlaneJoin
+    test eax,eax
+    jnz fail92
+    lea rcx,q6canon
+    lea rdx,q6recon
+    mov r8d,210
+    call compare_bytes
+    test eax,eax
+    jz fail93
+    mov eax,dword ptr [q6case]
+    inc eax
+    mov dword ptr [q6case],eax
+    cmp eax,4000h
+    jb q6_cases
     lea rcx,q4plane
     lea rdx,q4recon
     mov r8d,144
@@ -354,6 +435,12 @@ fail826: mov ecx,826
 fail83: mov ecx,83
     jmp fail
 fail84: mov ecx,84
+    jmp fail
+fail91: mov ecx,91
+    jmp fail
+fail92: mov ecx,92
+    jmp fail
+fail93: mov ecx,93
     jmp fail
 mainCRTStartup ENDP
 
