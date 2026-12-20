@@ -25,6 +25,9 @@ EXTERN WStrLenW:PROC
 EXTERN GetStdHandle:PROC
 EXTERN GetModuleHandleA:PROC
 EXTERN GetProcAddress:PROC
+EXTERN CreateFileA:PROC
+EXTERN WriteFile:PROC
+EXTERN CloseHandle:PROC
 
 .const
 learn_text DW 'A',' ','v','e','l','t','r','i','n',' ','i','s',' ','a',' ','w','i','n','d',0
@@ -33,9 +36,11 @@ prompt     DW 'D','r','a','w',' ','a',' ','s','u','n','s','e','t',0
 output     DW 'g','e','n','e','s','i','s','_','b','a','t','c','h','0','1','.','h','t','m','l',0
 Kernel32Name DB 'kernel32.dll',0
 ExitProcessName DB 'ExitProcess',0
+TerminationRecordPath DB 'b015_exit_record.bin',0
 .data
 FixtureTerminationCode DWORD 0
 FixtureTerminationCaller QWORD 0
+FixtureTerminationRecord DQ 0,0
 ctx GENESIS_CTX <>
 ctx2 GENESIS_CTX <>
 
@@ -44,6 +49,28 @@ ExitProcess PROC
     mov DWORD PTR [FixtureTerminationCode],ecx
     mov rax,QWORD PTR [rsp]
     mov QWORD PTR [FixtureTerminationCaller],rax
+    mov DWORD PTR [FixtureTerminationRecord],ecx
+    mov QWORD PTR [FixtureTerminationRecord+8],rax
+    sub rsp,58h
+    lea rcx,TerminationRecordPath
+    mov edx,40000000h
+    xor r8d,r8d
+    xor r9d,r9d
+    mov QWORD PTR [rsp+20h],2
+    mov QWORD PTR [rsp+28h],80h
+    xor eax,eax
+    mov QWORD PTR [rsp+30h],rax
+    call CreateFileA
+    mov r10,rax
+    mov rcx,r10
+    lea rdx,FixtureTerminationRecord
+    mov r8d,16
+    lea r9,[rsp+38h]
+    mov QWORD PTR [rsp+20h],0
+    call WriteFile
+    mov rcx,r10
+    call CloseHandle
+    add rsp,58h
     sub rsp,28h
     lea rcx,Kernel32Name
     call GetModuleHandleA
