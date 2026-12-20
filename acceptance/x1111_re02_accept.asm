@@ -97,6 +97,7 @@ mainCRTStartup PROC
     test eax,eax
     jz fail22
 
+IFNDEF Q6_ONLY
     ; High-volume bounded synthetic campaign. Real tensor counters remain separate.
     mov r12d,1000000
 mass_q4:
@@ -118,6 +119,7 @@ mass_q6:
     jnz fail52
     dec r12d
     jnz mass_q6
+ENDIF
 
     mov ecx,0FF800001h
     lea rdx,sign
@@ -172,6 +174,7 @@ mass_q6:
     test eax,eax
     jz fail66
 
+IFNDEF Q6_ONLY
     ; Exhaustive two-byte nibble oracle: all 65,536 ordered byte pairs.
     mov dword ptr [q4case],0
 q4_pairs:
@@ -340,7 +343,9 @@ q6_clear:
     mov eax,dword ptr [q4canary]
     cmp eax,0A5A5A5A5h
     jne fail74
+ENDIF
 
+IFNDEF Q6_ONLY
     lea rcx,transin
     lea rdx,transout
     mov r8d,2
@@ -355,6 +360,7 @@ q6_clear:
     jne fail42
     cmp byte ptr [transout+1],18
     jne fail43
+ENDIF
     mov ecx,0
     mov edx,0
     xor ecx,ecx

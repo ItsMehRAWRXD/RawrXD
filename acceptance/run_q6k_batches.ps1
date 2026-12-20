@@ -1,5 +1,6 @@
 param([int]$BatchSize=16)
 $ErrorActionPreference='Stop'
+$env:X1111_Q6_ONLY='1'
 $root=Split-Path $PSScriptRoot -Parent
 $receipt=Join-Path $root 'generated/x1111-re02/q6k_batches.ini'
 New-Item -ItemType Directory -Force (Split-Path $receipt) | Out-Null

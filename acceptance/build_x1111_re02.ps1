@@ -9,7 +9,9 @@ $prodObj=Join-Path $out 'x1111_re02.obj'
 if($LASTEXITCODE){throw "ASSEMBLY_FAILED=$LASTEXITCODE"}
 $accept=Join-Path $out "x1111_re02_accept_$StartPosition.obj"
 $end=$StartPosition+$PositionCount
-& $ml /nologo /c /W3 /WX "/D Q6_START=$StartPosition" "/D Q6_END=$end" "/Fo$accept" (Join-Path $PSScriptRoot 'x1111_re02_accept.asm')
+$defines=@("/D Q6_START=$StartPosition","/D Q6_END=$end")
+if($env:X1111_Q6_ONLY -eq '1'){$defines += '/DQ6_ONLY=1'}
+& $ml /nologo /c /W3 /WX $defines "/Fo$accept" (Join-Path $PSScriptRoot 'x1111_re02_accept.asm')
 if($LASTEXITCODE){throw "HARNESS_ASSEMBLY_FAILED=$LASTEXITCODE"}
 $link='C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\link.exe'
 $k32='C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64\kernel32.lib'
