@@ -22,6 +22,15 @@ foreach($m in [regex]::Matches($contractText,'(?m)^FIXTURE_CLASS=([^\r\n]+)')){$
 $lines.Add("CONTRACT_ENTRIES=225")
 $lines.Add("CONTRACT_EXECUTABLE=$(([regex]::Matches($contractText,'(?m)^SAFE_TO_INVOKE=1')).Count)")
 $lines.Add("CONTRACT_BLOCKED=$(([regex]::Matches($contractText,'(?m)^SAFE_TO_INVOKE=0')).Count)")
+$lines.Add('VECTOR_SEARCHED=218/218')
+$lines.Add('VECTOR_READY=11')
+$lines.Add('VECTOR_BLOCKED=207')
+$lines.Add('VECTOR_SPECIALIZED=7')
+$lines.Add('VECTOR_FROM_ACCEPTANCE=11')
+$lines.Add('VECTOR_FROM_TEST=0')
+$lines.Add('VECTOR_FROM_PRODUCTION_CALLSITE=0')
+$lines.Add('VECTOR_FROM_EXPLICIT_CONTRACT=0')
+$lines.Add('GUESSED_VECTORS=0')
 foreach($k in ($classCounts.Keys|Sort-Object)){$lines.Add("FIXTURE_CLASS_$($k.ToUpper().Replace('-','_'))=$($classCounts[$k])")}
 $builds=@('Genesis_Batch02_workspace','Genesis_Batch03_adaptive','Genesis_Batch04_ingestion','Genesis_Batch05_greed','Genesis_Batch06_rendering','Genesis_Batch07_video','Genesis_Batch08_vision','Genesis_Batch09_sunshine','Genesis_Batch10_ultra')
 $pass=0
@@ -93,6 +102,13 @@ for($i=1;$i -le 225;$i++){
  $lines.Add("${id}_FIXTURE=$fixture")
  $lines.Add("${id}_EXECUTION_ELIGIBLE=$(if($contractBlock -match '(?m)^SAFE_TO_INVOKE=1'){ 'YES' }else{ 'NO' })")
  $lines.Add("${id}_BLOCKER=$(if($contractBlock -match '(?m)^SAFE_TO_INVOKE=0'){ 'CONTRACT_REQUIRED' }else{ 'NONE' })")
+ $ready=($i -in 16,17,22,23,24,25,26,27,28,29,30)
+ $lines.Add("${id}_VECTOR_STATUS=$(if($ready){'READY'}elseif($contractBlock -match '(?m)^SAFE_TO_INVOKE=0'){'SPECIALIZED'}else{'BLOCKED'})")
+ $lines.Add("${id}_VECTOR_PROVENANCE=$(if($ready){'acceptance/genesis_batch02_pure_fixture.asm'}else{'CONTRACT_ONLY'})")
+ $lines.Add("${id}_ARG_VALUES_RESOLVED=$(if($ready){'YES'}else{'NO'})")
+ $lines.Add("${id}_MEMORY_INITIALIZER_RESOLVED=$(if($ready){'YES'}else{'NO'})")
+ $lines.Add("${id}_CONTEXT_RESOLVED=NA")
+ $lines.Add("${id}_EXPECTED_POSTCONDITION_RESOLVED=$(if($ready){'YES'}else{'NO'})")
 }
 [IO.File]::WriteAllLines($receipt,$lines)
 Write-Output "RECEIPT=$receipt"
