@@ -108,6 +108,11 @@ mainCRTStartup PROC
     call Genesis_HtmlAssemble
     test eax,eax
     jnz fail_stage_917
+    cmp DWORD PTR [ctx2+0C8h],0
+    je fail_stage_920
+    mov rax,QWORD PTR [ctx2+0C0h]
+    cmp DWORD PTR [rax+2Ch],0
+    je fail_stage_921
     lea rcx,ctx2
     call Genesis_VerifyAnatomy
     test eax,eax
@@ -138,6 +143,8 @@ fail_stage_915: mov ecx,915; jmp finish
 fail_stage_916: mov ecx,916; jmp finish
 fail_stage_917: mov ecx,917; jmp finish
 fail_stage_918: mov ecx,918; jmp finish
+fail_stage_920: mov ecx,920; jmp finish
+fail_stage_921: mov ecx,921; jmp finish
 finish: call ExitProcess
 mainCRTStartup ENDP
 END
