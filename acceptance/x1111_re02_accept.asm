@@ -45,6 +45,7 @@ q4canary BYTE 16 DUP(0A5h)
 q6canon BYTE 210 DUP(0)
 q6planes BYTE 210 DUP(0CCh)
 q6recon BYTE 210 DUP(0CCh)
+q6oracle BYTE 210 DUP(0CCh)
 q6case DWORD 0
 
 .code
@@ -306,6 +307,59 @@ q6_clear:
     call X1111_Q6K_PlaneSplit
     test eax,eax
     jnz fail91
+    lea r10,q6oracle
+    xor eax,eax
+    mov r11d,24
+q6o_zero:
+    mov qword ptr [r10],rax
+    add r10,8
+    dec r11d
+    jnz q6o_zero
+    lea r15,q6canon
+    lea r14,q6oracle
+    mov rax,qword ptr [r15+192]
+    mov qword ptr [r14+192],rax
+    mov rax,qword ptr [r15+200]
+    mov qword ptr [r14+200],rax
+    movzx eax,word ptr [r15+208]
+    mov word ptr [r14+208],ax
+    mov eax,dword ptr [q6case]
+    mov r10d,eax
+    shr r10d,6
+    and eax,3fh
+    mov r11d,eax
+    mov r9d,0
+q6o_plane:
+    mov eax,r9d
+    imul eax,32
+    mov ecx,r10d
+    shr ecx,3
+    add eax,ecx
+    movzx edx,byte ptr [r14+rax]
+    mov ecx,r9d
+    mov eax,r11d
+    shr eax,cl
+    and eax,1
+    mov ecx,r10d
+    and ecx,7
+    shl eax,cl
+    or edx,eax
+    ; recompute destination offset because EAX now contains the bit value
+    mov eax,r9d
+    imul eax,32
+    mov ecx,r10d
+    shr ecx,3
+    add eax,ecx
+    mov byte ptr [r14+rax],dl
+    inc r9d
+    cmp r9d,6
+    jb q6o_plane
+    lea rcx,q6planes
+    lea rdx,q6oracle
+    mov r8d,210
+    call compare_bytes
+    test eax,eax
+    jz fail94
     lea rcx,q6planes
     lea rdx,q6recon
     mov r8d,210
@@ -453,6 +507,8 @@ fail91: mov ecx,91
 fail92: mov ecx,92
     jmp fail
 fail93: mov ecx,93
+    jmp fail
+fail94: mov ecx,94
     jmp fail
 mainCRTStartup ENDP
 
