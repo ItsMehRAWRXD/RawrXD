@@ -8,6 +8,7 @@ EXTERN Genesis_RamfV4Save:PROC
 EXTERN Genesis_RamfV4Load:PROC
 EXTERN GB_RestoreV4:PROC
 EXTERN Genesis_B015_CreativeGenerate:PROC
+EXTERN Genesis_CreativeLastStage:DWORD
 EXTERN Genesis_CreativeInit:PROC
 EXTERN Genesis_CreativeNormalizePrompt:PROC
 EXTERN Genesis_CreativeParseObjects:PROC
@@ -76,7 +77,7 @@ fail_learn: mov ecx,902; jmp finish
 fail_save: mov ecx,903; jmp finish
 fail_create2: mov ecx,904; jmp finish
 fail_load: mov ecx,905; jmp finish
-fail_b015: mov ecx,eax; jmp finish
+fail_b015: mov ecx,DWORD PTR [Genesis_CreativeLastStage]; add ecx,1000; jmp finish
 fail_stage_910: mov ecx,910; jmp finish
 fail_stage_911: mov ecx,911; jmp finish
 fail_stage_912: mov ecx,912; jmp finish

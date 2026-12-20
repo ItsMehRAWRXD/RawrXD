@@ -42,6 +42,11 @@ EXTERNDEF WStrLenW:PROC
 
 .CODE
 
+.DATA
+PUBLIC Genesis_CreativeLastStage
+Genesis_CreativeLastStage DWORD 0
+.CODE
+
 ; ------------------------------------------------------------------------------
 ; Genesis_CreativeInit
 ;   RCX = pCtx (zeroed caller buffer), RDX = hStdOut,
@@ -206,54 +211,63 @@ Genesis_CreativeDraw PROC FRAME
     mov     rdx, rsi
     mov     r8d, r12d
     lea     r9, [rsp + 20h]
+    mov     DWORD PTR [Genesis_CreativeLastStage], 1
     call    Genesis_CreativeNormalizePrompt
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 1: objects
     mov     rcx, rbx
+    mov     DWORD PTR [Genesis_CreativeLastStage], 2
     call    Genesis_CreativeParseObjects
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 2: relationships
     mov     rcx, rbx
+    mov     DWORD PTR [Genesis_CreativeLastStage], 3
     call    Genesis_CreativeParseRelationships
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 3: geometry
     mov     rcx, rbx
+    mov     DWORD PTR [Genesis_CreativeLastStage], 4
     call    Genesis_CreativeBuildGeometry
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 4: spatial solve
     mov     rcx, rbx
+    mov     DWORD PTR [Genesis_CreativeLastStage], 5
     call    Genesis_SpatialSolve
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 5: SVG
     mov     rcx, rbx
+    mov     DWORD PTR [Genesis_CreativeLastStage], 6
     call    Genesis_SvgSerialize
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 6: animation
     mov     rcx, rbx
+    mov     DWORD PTR [Genesis_CreativeLastStage], 7
     call    Genesis_AnimationEmit
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 7: HTML
     mov     rcx, rbx
+    mov     DWORD PTR [Genesis_CreativeLastStage], 8
     call    Genesis_HtmlAssemble
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 8: verify
     mov     rcx, rbx
+    mov     DWORD PTR [Genesis_CreativeLastStage], 9
     call    Genesis_VerifyAnatomy
     test    eax, eax
     jnz     cd_ret
@@ -261,6 +275,7 @@ Genesis_CreativeDraw PROC FRAME
     ; Stage 9: emit
     mov     rcx, rbx
     mov     rdx, r13
+    mov     DWORD PTR [Genesis_CreativeLastStage], 10
     call    Genesis_CreativeEmitOutput
 
 cd_ret:
