@@ -173,6 +173,29 @@ q4_pairs:
     call X1111_Q4K_NibbleSplit
     test eax,eax
     jnz fail71
+    movzx eax,byte ptr [q4in+10h]
+    movzx ecx,byte ptr [q4in+11h]
+    mov edx,eax
+    and eax,0fh
+    and ecx,0fh
+    shl ecx,4
+    or eax,ecx
+    cmp byte ptr [q4plane+10h],al
+    jne fail75
+    mov ecx,edx
+    shr ecx,4
+    movzx eax,byte ptr [q4in+11h]
+    shr eax,4
+    shl eax,4
+    or ecx,eax
+    cmp byte ptr [q4plane+50h],cl
+    jne fail75
+    lea rcx,q4in
+    lea rdx,q4plane
+    mov r8d,16
+    call compare_bytes
+    test eax,eax
+    jz fail76
     lea rcx,q4plane
     lea rdx,q4recon
     mov r8d,144
@@ -270,6 +293,10 @@ fail72: mov ecx,72
 fail73: mov ecx,73
     jmp fail
 fail74: mov ecx,74
+    jmp fail
+fail75: mov ecx,75
+    jmp fail
+fail76: mov ecx,76
     jmp fail
 mainCRTStartup ENDP
 
