@@ -748,11 +748,12 @@ Genesis_CreativeBuildGeometry PROC FRAME
     test    ecx, ecx
     jz      bg_ok
 
-    xor     r10d, r10d
+    mov     DWORD PTR [rsp + 20h], 0
 bg_loop:
-    cmp     r10d, ecx
+    cmp     DWORD PTR [rsp + 20h], ecx
     jae     bg_ok
-    mov     rax, r10
+    mov     eax, DWORD PTR [rsp + 20h]
+    mov     r10, rax
     imul    rax, SIZEOF SCENE_OBJECT
     add     rax, [rbx + CR_off_pScene]
     mov     rdi, rax
@@ -829,7 +830,7 @@ bg_build_sunset:
     jnz     bg_ret
 
 bg_next:
-    inc     r10d
+    inc     DWORD PTR [rsp + 20h]
     jmp     bg_loop
 
 bg_ok:
