@@ -64,7 +64,7 @@ fail_learn: mov ecx,902; jmp finish
 fail_save: mov ecx,903; jmp finish
 fail_create2: mov ecx,904; jmp finish
 fail_load: mov ecx,905; jmp finish
-fail_b015: mov ecx,906
+fail_b015: mov ecx,eax
 finish: call ExitProcess
 mainCRTStartup ENDP
 END
