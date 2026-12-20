@@ -27,31 +27,31 @@ statuses db 1,1,0,1
 checkpoint db 0,0,0,0
 .code
 SeedNV MACRO
- mov rbx,01111111111111111h
- mov rbp,02222222222222222h
- mov rsi,03333333333333333h
- mov rdi,04444444444444444h
- mov r12,05555555555555555h
- mov r13,06666666666666666h
- mov r14,07777777777777777h
- mov r15,08888888888888888h
+ mov rbx,11111111h
+ mov rbp,22222222h
+ mov rsi,33333333h
+ mov rdi,44444444h
+ mov r12,55555555h
+ mov r13,66666666h
+ mov r14,77777777h
+ mov r15,12345678h
 ENDM
 CheckNV MACRO fail
- cmp rbx,01111111111111111h
+ cmp rbx,11111111h
  jne fail
- cmp rbp,02222222222222222h
+ cmp rbp,22222222h
  jne fail
- cmp rsi,03333333333333333h
+ cmp rsi,33333333h
  jne fail
- cmp rdi,04444444444444444h
+ cmp rdi,44444444h
  jne fail
- cmp r12,05555555555555555h
+ cmp r12,55555555h
  jne fail
- cmp r13,06666666666666666h
+ cmp r13,66666666h
  jne fail
- cmp r14,07777777777777777h
+ cmp r14,77777777h
  jne fail
- cmp r15,08888888888888888h
+ cmp r15,12345678h
  jne fail
 ENDM
 mainCRTStartup PROC
