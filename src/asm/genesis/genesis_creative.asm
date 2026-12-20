@@ -751,7 +751,8 @@ Genesis_CreativeBuildGeometry PROC FRAME
     mov     DWORD PTR [rsp + 20h], 0
     mov     DWORD PTR [rsp + 24h], ecx
 bg_loop:
-    cmp     DWORD PTR [rsp + 20h], DWORD PTR [rsp + 24h]
+    mov     eax, DWORD PTR [rsp + 24h]
+    cmp     DWORD PTR [rsp + 20h], eax
     jae     bg_ok
     mov     eax, DWORD PTR [rsp + 20h]
     mov     r10, rax
