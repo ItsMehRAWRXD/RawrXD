@@ -26,17 +26,49 @@ idsB dq 2,3,5,7
 statuses db 1,1,0,1
 checkpoint db 0,0,0,0
 .code
+SeedNV MACRO
+ mov rbx,0B16B16B16B16B16Bh
+ mov rbp,0B17B17B17B17B17Bh
+ mov rsi,0B18B18B18B18B18Bh
+ mov rdi,0B19B19B19B19B19Bh
+ mov r12,0B1A1A1A1A1A1A1Ah
+ mov r13,0B1B1B1B1B1B1B1Bh
+ mov r14,0B1C1C1C1C1C1C1Ch
+ mov r15,0B1D1D1D1D1D1D1Dh
+ENDM
+CheckNV MACRO fail
+ cmp rbx,0B16B16B16B16B16Bh
+ jne fail
+ cmp rbp,0B17B17B17B17B17Bh
+ jne fail
+ cmp rsi,0B18B18B18B18B18Bh
+ jne fail
+ cmp rdi,0B19B19B19B19B19Bh
+ jne fail
+ cmp r12,0B1A1A1A1A1A1A1Ah
+ jne fail
+ cmp r13,0B1B1B1B1B1B1B1Bh
+ jne fail
+ cmp r14,0B1C1C1C1C1C1C1Ch
+ jne fail
+ cmp r15,0B1D1D1D1D1D1D1Dh
+ jne fail
+ENDM
 mainCRTStartup PROC
  sub rsp,28h
+ SeedNV
  lea rcx,a
  mov edx,3
  call GwsHashBytes
+ CheckNV fail1
  test rax,rax
  jz fail1
  lea rcx,a
  lea rdx,b
  mov r8d,3
+ SeedNV
  call GwsFirstDifference
+ CheckNV fail2
  cmp rax,1
  jne fail2
  lea rcx,lines
