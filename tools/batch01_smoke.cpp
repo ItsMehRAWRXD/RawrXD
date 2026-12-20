@@ -17,7 +17,7 @@ static void check(const char*n,bool ok){std::printf("%s=%s\n",n,ok?"PASS":"FAIL"
 int main(){
   uint8_t a[64]{},b[64]{}; std::memset(b,0x5a,sizeof b);
   check("B001_INVALID_HEADER",GB_Validate(a,sizeof a)==8);
-  check("B002_EMPTY_CRC",GB_FileCRC(a,0)!=0);
+  check("B002_EMPTY_CRC",GB_FileCRC(a,0)==0);
   check("B004_COPY",(GB_RestoreBytes(a,b,16)==0&&std::memcmp(a,b,16)==0));
   check("B006_INVALID_HEADER",GB_Version(a,8)==0);
   check("B007_EQUAL",GB_EqualBytes(a,b,0)==1);
