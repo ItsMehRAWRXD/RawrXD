@@ -37,6 +37,8 @@ SeedNV MACRO
  mov r15,12345678h
 ENDM
 CheckNV MACRO fail
+ cmp QWORD PTR [rsp+40h],055AA55AA55AA55AAh
+ jne fail
  cmp rbx,11111111h
  jne fail
  cmp rbp,22222222h
@@ -55,7 +57,8 @@ CheckNV MACRO fail
  jne fail
 ENDM
 mainCRTStartup PROC
- sub rsp,28h
+ sub rsp,48h
+ mov QWORD PTR [rsp+40h],055AA55AA55AA55AAh
  SeedNV
  lea rcx,a
  mov edx,3
