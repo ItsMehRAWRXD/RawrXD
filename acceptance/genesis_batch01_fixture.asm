@@ -10,6 +10,7 @@ EXTERN GB_RestoreV4:PROC
 EXTERN Genesis_B015_CreativeGenerate:PROC
 EXTERN Genesis_CreativeLastStage:DWORD
 EXTERN SetUnhandledExceptionFilter:PROC
+EXTERN AddVectoredExceptionHandler:PROC
 EXTERN Genesis_CreativeInit:PROC
 EXTERN Genesis_CreativeNormalizePrompt:PROC
 EXTERN Genesis_CreativeParseObjects:PROC
@@ -42,10 +43,22 @@ FixtureUnhandledException PROC
     ret
 FixtureUnhandledException ENDP
 
+FixtureVectoredException PROC
+    mov eax,DWORD PTR [Genesis_CreativeLastStage]
+    add eax,3000
+    mov ecx,eax
+    call ExitProcess
+    xor eax,eax
+    ret
+FixtureVectoredException ENDP
+
 mainCRTStartup PROC
     sub rsp, 28h
     lea rcx,FixtureUnhandledException
     call SetUnhandledExceptionFilter
+    mov ecx,1
+    lea rdx,FixtureVectoredException
+    call AddVectoredExceptionHandler
     lea rcx, ctx
     call Genesis_Create
     test eax,eax
