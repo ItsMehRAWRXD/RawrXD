@@ -79,6 +79,9 @@ for($i=1;$i -le 225;$i++){
  $id=('B{0:d3}' -f $i)
  $impl=if($i -le 150){$id}else{'GA{0:d3}' -f ($i-150)}
  $fixture=if($i -in 16,17,22,23,24,25,26,27,28,29,30){'PURE'}else{'PENDING'}
+ $contractBlock=[regex]::Match($contractText,"(?ms)\[B$('{0:d3}' -f $i)[^\]]*\](.*?)(?=\r?\n\[|\z)").Groups[1].Value
+ $contractClass=[regex]::Match($contractBlock,'(?m)^FIXTURE_CLASS=([^\r\n]+)').Groups[1].Value
+ if($contractClass){$fixture=$contractClass.ToUpper().Replace('-','_')}
  $lines.Add("${id}_IMPLEMENTATION=$impl")
  $lines.Add("${id}_SOURCE=PASS")
  $lines.Add("${id}_ASSEMBLY=PASS")
@@ -88,7 +91,8 @@ for($i=1;$i -le 225;$i++){
  $lines.Add("${id}_ABI=PENDING")
  $lines.Add("${id}_BEHAVIOR=PENDING")
  $lines.Add("${id}_FIXTURE=$fixture")
- $lines.Add("${id}_BLOCKER=FIXTURE_NOT_AVAILABLE")
+ $lines.Add("${id}_EXECUTION_ELIGIBLE=$(if($contractBlock -match '(?m)^SAFE_TO_INVOKE=1'){ 'YES' }else{ 'NO' })")
+ $lines.Add("${id}_BLOCKER=$(if($contractBlock -match '(?m)^SAFE_TO_INVOKE=0'){ 'CONTRACT_REQUIRED' }else{ 'NONE' })")
 }
 [IO.File]::WriteAllLines($receipt,$lines)
 Write-Output "RECEIPT=$receipt"
