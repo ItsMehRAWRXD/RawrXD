@@ -136,6 +136,16 @@ mainCRTStartup PROC
     call GB_RestoreV4
     test eax,eax
     jnz fail_load
+    mov ecx,-11
+    call GetStdHandle
+    mov r10,rax
+    lea rcx,ctx2
+    mov rdx,r10
+    mov r8d,800
+    mov r9d,600
+    call Genesis_CreativeInit
+    test eax,eax
+    jnz fail_creative_init
     lea rcx,ctx2
     lea rdx,prompt
     lea r8,output
@@ -152,6 +162,7 @@ fail_learn: mov ecx,902; jmp finish
 fail_save: mov ecx,903; jmp finish
 fail_create2: mov ecx,904; jmp finish
 fail_load: mov ecx,905; jmp finish
+fail_creative_init: mov ecx,906; jmp finish
 fail_b015: mov ecx,1999; jmp finish
 fail_stage_910: mov ecx,910; jmp finish
 fail_stage_911: mov ecx,911; jmp finish
