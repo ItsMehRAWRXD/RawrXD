@@ -25,7 +25,7 @@ EXTERN ExitProcess:PROC
 .const
 learn_text DW 'A',' ','v','e','l','t','r','i','n',' ','i','s',' ','a',' ','w','i','n','d',0
 ramf_path  DW 'g','e','n','e','s','i','s','_','b','a','t','c','h','0','1','.','r','a','m','f',0
-prompt     DW 'D','r','a','w',' ','a',' ','p','i','n','k',' ','f','l','a','m','i','n','g','o',' ','r','i','d','i','n','g',' ','a',' ','b','i','c','y','c','l','e','.',0
+prompt     DW 'D','r','a','w',' ','a',' ','s','u','n','s','e','t',0
 output     DW 'g','e','n','e','s','i','s','_','b','a','t','c','h','0','1','.','h','t','m','l',0
 .data
 ctx GENESIS_CTX <>
