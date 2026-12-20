@@ -13,6 +13,7 @@ $adapterObj = Join-Path $out 'genesis_batch01_context.obj'
 $ramfObj = Join-Path $out 'genesis_ramf_v4.obj'
 $printObj = Join-Path $out 'genesis_print_bridge.obj'
 $creativeObj = Join-Path $out 'genesis_creative.obj'
+$creativeObjs = @()
 & $ml /nologo /c /W3 /WX "/I$(Join-Path $root 'src\asm\genesis')" "/Fo$hostObj" (Join-Path $root 'acceptance\genesis_batch01_fixture.asm')
 if ($LASTEXITCODE -ne 0) { throw 'HOST_ASSEMBLY_FAILED' }
 & $ml /nologo /c /W3 /WX "/Fo$adapterObj" (Join-Path $root 'src\asm\genesis\genesis_batch01_context.asm')
@@ -23,7 +24,13 @@ if ($LASTEXITCODE -ne 0) { throw 'RAMF_ASSEMBLY_FAILED' }
 if ($LASTEXITCODE -ne 0) { throw 'PRINT_ASSEMBLY_FAILED' }
 & $ml /nologo /c /W3 /WX "/I$(Join-Path $root 'src\asm\genesis')" "/I$root" "/Fo$creativeObj" (Join-Path $root 'src\asm\genesis\genesis_creative.asm')
 if ($LASTEXITCODE -ne 0) { throw 'CREATIVE_ASSEMBLY_FAILED' }
-$objs = @($hostObj,$adapterObj,$ramfObj,$printObj,$creativeObj) + @(Get-ChildItem (Join-Path $root 'build\creative_contract\objs') -Filter '*.obj' | Where-Object { $_.Name -notlike 'genesis_main.obj' } | Select-Object -ExpandProperty FullName)
+foreach ($name in @('genesis_creative_memory','genesis_scene','genesis_geometry','genesis_spatial','genesis_svg','genesis_html','genesis_animation','genesis_visual_verify')) {
+  $src=Join-Path $root "$name.asm"; $obj=Join-Path $out "$name.obj"
+  & $ml /nologo /c /W3 /WX "/I$root\src\asm\genesis" "/I$root" "/Fo$obj" $src
+  if ($LASTEXITCODE -ne 0) { throw "${name}_ASSEMBLY_FAILED" }
+  $creativeObjs += $obj
+}
+$objs = @($hostObj,$adapterObj,$ramfObj,$printObj,$creativeObj) + $creativeObjs + @(Get-ChildItem (Join-Path $root 'build\creative_contract\objs') -Filter '*.obj' | Where-Object { $_.Name -notlike 'genesis_main.obj' -and $_.Name -notlike 'genesis_creative.obj' } | Select-Object -ExpandProperty FullName)
 & $link /nologo /subsystem:console /entry:mainCRTStartup /nodefaultlib "/out:$out\genesis_batch01_fixture.exe" $objs $k32
 if ($LASTEXITCODE -ne 0) { throw 'FIXTURE_LINK_FAILED' }
 & "$out\genesis_batch01_fixture.exe"
