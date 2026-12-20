@@ -57,6 +57,10 @@ mainCRTStartup PROC
  call GwsApplyEqualEdit
  test eax,eax
  jz fail5
+ cmp BYTE PTR [editDst], 'w'
+ jne fail5
+ cmp BYTE PTR [editDst+3], 'z'
+ jne fail5
  lea rcx,qExpected
  lea rdx,qActual
  mov r8d,3
@@ -88,6 +92,10 @@ mainCRTStartup PROC
  call GwsCopyCheckpoint
  test eax,eax
  jz fail10
+ cmp BYTE PTR [checkpoint], 'a'
+ jne fail10
+ cmp BYTE PTR [checkpoint+2], 'c'
+ jne fail10
  lea rcx,statuses
  mov edx,4
  call GwsCountFailures
