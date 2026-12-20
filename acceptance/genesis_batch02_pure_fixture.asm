@@ -64,8 +64,8 @@ mainCRTStartup PROC
  mov edx,3
  call GwsHashBytes
  CheckNV fail1
- test rax,rax
- jz fail1
+ cmp rax,0E71FA2190541574Bh
+ jne fail1
  lea rcx,a
  lea rdx,b
  mov r8d,3
