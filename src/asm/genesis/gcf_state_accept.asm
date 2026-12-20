@@ -7,6 +7,8 @@ EXTERN GCF_StreamOpen:PROC
 EXTERN GCF_StreamClose:PROC
 EXTERN GCF_RegisterSource:PROC
 EXTERN gcf_last_win32_error:DWORD
+EXTERN gcf_debug_io_stage:DWORD
+EXTERN gcf_debug_io_error:DWORD
 EXTERN ExitProcess:PROC
 PUBLIC mainCRTStartup
 
@@ -132,7 +134,9 @@ fail_destroy: mov ecx,LC_DESTROY
     jmp finish
 fail_gate: mov ecx,eax
     jmp finish
-fail_positive_open: mov ecx,gcf_last_win32_error
+fail_positive_open: mov ecx,gcf_debug_io_stage
+    imul ecx,100
+    add ecx,gcf_debug_io_error
     add ecx,1000
     jmp finish
 fail_positive_count: mov ecx,15

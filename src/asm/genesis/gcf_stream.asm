@@ -43,8 +43,26 @@ PUBLIC gcf_debug_count_after_increment
 gcf_debug_register_state QWORD ?
 gcf_debug_register_return DWORD ?
 gcf_debug_count_after_increment DWORD ?
+PUBLIC gcf_debug_io_stage
+PUBLIC gcf_debug_io_error
+gcf_debug_io_stage DWORD ?
+gcf_debug_io_error DWORD ?
 PUBLIC gcf_last_win32_error
 gcf_last_win32_error DWORD ?
+PUBLIC gcf_raw_create_handle
+PUBLIC gcf_raw_getsize_return
+PUBLIC gcf_raw_file_size
+PUBLIC gcf_raw_alloc_pointer
+PUBLIC gcf_raw_read_return
+PUBLIC gcf_raw_bytes_read
+PUBLIC gcf_raw_register_return
+gcf_raw_create_handle QWORD ?
+gcf_raw_getsize_return DWORD ?
+gcf_raw_file_size QWORD ?
+gcf_raw_alloc_pointer QWORD ?
+gcf_raw_read_return DWORD ?
+gcf_raw_bytes_read QWORD ?
+gcf_raw_register_return QWORD ?
 
 .CODE
 
@@ -96,8 +114,14 @@ GCF_StreamOpen PROC FRAME
     mov     DWORD PTR [rsp + 28h], 80h               ; dwFlagsAndAttributes = FILE_ATTRIBUTE_NORMAL
     mov     QWORD PTR [rsp + 30h], 0                 ; hTemplateFile = NULL
     call    CreateFileW
+    mov     QWORD PTR [gcf_raw_create_handle], rax
+    mov     DWORD PTR [gcf_debug_io_stage], 1
     cmp     rax, -1
-    je      @@fail_open
+    jne     @@created_ok
+    call    GetLastError
+    mov     DWORD PTR [gcf_debug_io_error], eax
+    jmp     @@fail_open
+@@created_ok:
 
     mov     r12, rax                                 ; r12 = hFile
 
@@ -105,8 +129,17 @@ GCF_StreamOpen PROC FRAME
     mov     rcx, rax                                 ; hFile
     lea     rdx, [rsp + 20h]                         ; lpFileSize
     call    GetFileSizeEx
-    test    eax, eax
-    jz      @@fail_size
+    mov     DWORD PTR [gcf_raw_getsize_return], eax
+    mov     DWORD PTR [rsp + 3Ch], eax
+    mov     rax, QWORD PTR [rsp + 20h]
+    mov     QWORD PTR [gcf_raw_file_size], rax
+    mov     DWORD PTR [gcf_debug_io_stage], 2
+    cmp     DWORD PTR [rsp + 3Ch], 0
+    jnz     @@size_ok
+    call    GetLastError
+    mov     DWORD PTR [gcf_debug_io_error], eax
+    jmp     @@fail_size
+@@size_ok:
 
     mov     r13d, DWORD PTR [rsp + 20h]             ; r13d = file_size_low
 
@@ -117,8 +150,15 @@ GCF_StreamOpen PROC FRAME
     mov     r8d, MEM_RESERVE or MEM_COMMIT           ; flAllocationType
     mov     r9d, PAGE_READWRITE                      ; flProtect
     call    VirtualAlloc
+    mov     QWORD PTR [gcf_raw_alloc_pointer], rax
+    mov     DWORD PTR [gcf_debug_io_stage], 3
     test    rax, rax
-    jz      @@fail_alloc
+    jnz     @@alloc_ok
+    call    GetLastError
+    mov     DWORD PTR [gcf_debug_io_error], eax
+    jmp     @@fail_alloc
+
+@@alloc_ok:
 
     mov     rdi, rax                                 ; rdi = pBuffer
 
@@ -129,8 +169,17 @@ GCF_StreamOpen PROC FRAME
     lea     r9, [rsp + 28h]                          ; lpNumberOfBytesRead
     mov     QWORD PTR [rsp + 30h], 0                 ; lpOverlapped = NULL
     call    ReadFile
-    test    eax, eax
-    jz      @@fail_read
+    mov     DWORD PTR [gcf_raw_read_return], eax
+    mov     DWORD PTR [rsp + 3Ch], eax
+    mov     rax, QWORD PTR [rsp + 28h]
+    mov     QWORD PTR [gcf_raw_bytes_read], rax
+    mov     DWORD PTR [gcf_debug_io_stage], 4
+    cmp     DWORD PTR [rsp + 3Ch], 0
+    jnz     @@read_ok
+    call    GetLastError
+    mov     DWORD PTR [gcf_debug_io_error], eax
+    jmp     @@fail_read
+@@read_ok:
 
     ; Close handle
     mov     rcx, r12
@@ -141,6 +190,7 @@ GCF_StreamOpen PROC FRAME
     mov     rdx, rdi                                 ; pBuffer data
     mov     r8d, r13d                                ; data size
     call    GCF_RegisterSource                       ; internal helper -> RAX = source_id
+    mov     QWORD PTR [gcf_raw_register_return], rax
     mov     edx, DWORD PTR [rbx + 40h]
     mov     DWORD PTR [gcf_debug_count_after_register], edx
     test    eax, eax
