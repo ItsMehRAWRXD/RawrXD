@@ -45,6 +45,7 @@ qsz_space_len EQU $ - qsz_space
 qsz_query_header DB "Query reached: ",0
 qsz_query_header_len EQU $ - qsz_query_header
 szDbgBfsMask DB "BFS_MASK=",0
+szDbgSelectedRoot DB "SELECTED_ROOT_ID=",0
 szDbgBfsHead DB "BFS_HEAD=",0
 szDbgBfsTail DB "BFS_TAIL=",0
 szDbgBfsStart DB "BFS_START=",0
@@ -487,13 +488,14 @@ q_diag_tok_copy_done:
     mov     rcx, rbx
     lea     rdx, [rsp + 20h]        ; pTok = token_buf
     call    GenesisConceptLookup    ; RAX = concept_id or -1
-    mov     r14, rax
+    mov     QWORD PTR [rsp + 3C4h], rax ; preserve across diagnostic helpers
 
     ; --- Diagnostic capture: lookup counter after and result ---
     mov     eax, r10d                  ; TOKEN_COUNTER_AFTER_LOOKUP = same token counter
     mov     QWORD PTR [r15 + 24], rax
 
-    mov     DWORD PTR [r15 + 32], eax   ; LOOKUP_RESULT (concept_id or -1 in eax)
+    mov     eax, DWORD PTR [rsp + 3C4h]
+    mov     DWORD PTR [r15 + 32], eax   ; LOOKUP_RESULT (concept_id or -1)
     cmp     eax, -1
     je      q_lookup_invalid
     mov     DWORD PTR [r15 + 36], 1     ; LOOKUP_VALID = 1
@@ -504,13 +506,13 @@ q_lookup_valid_done:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szMkQueryDone
     call    PrintA
-    mov     ecx, r14d
+    mov     ecx, DWORD PTR [rsp + 3C4h]
     call    PrintU32
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, qsz_newline
     call    PrintA
     mov     r10d, DWORD PTR [rsp + 2D4h]
-    mov     rax, r14
+    mov     rax, QWORD PTR [rsp + 3C4h]
     cmp     eax, -1
     je      q_advance_tok
 
@@ -577,6 +579,8 @@ q_subject_found:
     mov     DWORD PTR [rsp + 3E0h], 0       ; BFS_INITIAL_DEPTH = 0
     mov     rax, QWORD PTR [rsp + 130h]     ; first 8 bytes of visited bitmap
     mov     QWORD PTR [rsp + 3E4h], rax     ; INITIAL_VISITED_BITMAP
+    mov     eax, DWORD PTR [rsp + 3D4h]
+    mov     DWORD PTR [g_bfs_cap + 1Ch], eax
     cmp     eax, 2048               ; bitmap covers 0..2047
     jae     q_bfs_done
     mov     ecx, eax
@@ -715,9 +719,17 @@ q_bfs_done:
     ; Phase 4: Output reached concept names to stdout
     ; ----------------------------------------------------------
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szDbgSelectedRoot
+    call    PrintA
+    mov     ecx, DWORD PTR [g_bfs_cap + 1Ch]
+    call    PrintU32
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, qsz_newline
+    call    PrintA
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szDbgBfsMask
     call    PrintA
-    movzx   ecx, BYTE PTR [rsp + 130h]
+    mov     ecx, DWORD PTR [rsp + 130h]
     call    PrintU32
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, qsz_newline
