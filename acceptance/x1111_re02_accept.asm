@@ -32,6 +32,8 @@ f32frac DWORD 8 DUP(0)
 f32recon DWORD 8 DUP(0)
 q4plane BYTE 144 DUP(0CCh)
 q4recon BYTE 144 DUP(0CCh)
+q4case DWORD 0
+q4canary BYTE 16 DUP(0A5h)
 
 .code
 mainCRTStartup PROC
@@ -159,10 +161,10 @@ mass_q6:
     jz fail66
 
     ; Exhaustive two-byte nibble oracle: all 65,536 ordered byte pairs.
-    xor r12d,r12d
+    mov dword ptr [q4case],0
 q4_pairs:
-    mov byte ptr [q4in+10h],r12b
-    mov eax,r12d
+    mov eax,dword ptr [q4case]
+    mov byte ptr [q4in+10h],al
     shr eax,8
     mov byte ptr [q4in+11h],al
     lea rcx,q4in
@@ -183,8 +185,14 @@ q4_pairs:
     call compare_bytes
     test eax,eax
     jz fail73
-    inc r12d
-    jnz q4_pairs
+    mov eax,dword ptr [q4case]
+    inc eax
+    mov dword ptr [q4case],eax
+    cmp eax,10000h
+    jb q4_pairs
+    mov eax,dword ptr [q4canary]
+    cmp eax,0A5A5A5A5h
+    jne fail74
 
     lea rcx,transin
     lea rdx,transout
@@ -260,6 +268,8 @@ fail71: mov ecx,71
 fail72: mov ecx,72
     jmp fail
 fail73: mov ecx,73
+    jmp fail
+fail74: mov ecx,74
     jmp fail
 mainCRTStartup ENDP
 
