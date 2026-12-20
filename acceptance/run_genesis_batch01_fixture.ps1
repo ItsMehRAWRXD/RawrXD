@@ -21,7 +21,7 @@ if ($LASTEXITCODE -ne 0) { throw 'ADAPTER_ASSEMBLY_FAILED' }
 if ($LASTEXITCODE -ne 0) { throw 'RAMF_ASSEMBLY_FAILED' }
 & $ml /nologo /c /W3 /WX "/I$(Join-Path $root 'src\asm\genesis')" "/Fo$printObj" (Join-Path $root 'src\asm\genesis\genesis_print_bridge.asm')
 if ($LASTEXITCODE -ne 0) { throw 'PRINT_ASSEMBLY_FAILED' }
-& $ml /nologo /c /W3 /WX "/I$(Join-Path $root 'src\asm\genesis')" "/Fo$creativeObj" (Join-Path $root 'src\asm\genesis\genesis_creative.asm')
+& $ml /nologo /c /W3 /WX "/I$(Join-Path $root 'src\asm\genesis')" "/I$root" "/Fo$creativeObj" (Join-Path $root 'src\asm\genesis\genesis_creative.asm')
 if ($LASTEXITCODE -ne 0) { throw 'CREATIVE_ASSEMBLY_FAILED' }
 $objs = @($hostObj,$adapterObj,$ramfObj,$printObj,$creativeObj) + @(Get-ChildItem (Join-Path $root 'build\creative_contract\objs') -Filter '*.obj' | Where-Object { $_.Name -notlike 'genesis_main.obj' } | Select-Object -ExpandProperty FullName)
 & $link /nologo /subsystem:console /entry:mainCRTStartup /nodefaultlib "/out:$out\genesis_batch01_fixture.exe" $objs $k32
