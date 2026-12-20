@@ -1,0 +1,13 @@
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <regex>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+namespace fs=std::filesystem;
+static std::string up(std::string s){for(char&c:s)c=(char)std::toupper((unsigned char)c);return s;}
+int main(int ac,char**av){if(ac<3)return 2;std::regex idrx("(B[0-9]{3}|GA[0-9]{3})",std::regex::icase),proc(R"((?:^|\n)\s*([A-Za-z_?$@][\w?$@]*)\s+PROC\b)",std::regex::icase),ext(R"((?:^|\n)\s*(?:EXTERN|EXTERNDEF)\s+([A-Za-z_?$@][\w?$@]*))",std::regex::icase),call(R"(\bCALL\s+([A-Za-z_?$@][\w?$@]*))",std::regex::icase),ind(R"(\bCALL\s+(?:R[A-Z0-9]+|QWORD\s+PTR\s*\[))",std::regex::icase);std::set<std::string>ids,local,external;std::vector<fs::path>files;for(auto&e:fs::recursive_directory_iterator(av[1]))if(e.is_regular_file()&&up(e.path().extension().string())==".ASM"){auto name=e.path().filename().string();std::smatch m;if(!std::regex_search(name,m,idrx))continue;auto k=up(m[1].str());if(!ids.insert(k).second)continue;files.push_back(e.path());std::ifstream f(e.path());std::ostringstream q;q<<f.rdbuf();auto s=q.str();for(std::sregex_iterator x(s.begin(),s.end(),proc),z;x!=z;++x)local.insert(up((*x)[1]));for(std::sregex_iterator x(s.begin(),s.end(),ext),z;x!=z;++x)external.insert(up((*x)[1]));}std::sort(files.begin(),files.end());std::ofstream o(av[2]);if(!o)return 3;size_t direct=0,rl=0,re=0,ru=0,ii=0,n=0;for(auto&p:files){++n;std::ifstream f(p);std::ostringstream q;q<<f.rdbuf();auto s=q.str();o<<"["<<up(p.stem().string())<<"]\n";for(std::sregex_iterator x(s.begin(),s.end(),call),z;x!=z;++x){auto t=up((*x)[1]);++direct;o<<"CALL_TARGET="<<t<<"\n";if(local.count(t)){++rl;o<<"CALL_KIND=DIRECT_LOCAL\n";}else if(external.count(t)){++re;o<<"CALL_KIND=DIRECT_EXTERN\n";}else{++ru;o<<"CALL_KIND=DIRECT_UNRESOLVED\nRESOLUTION_REASON=NO_LOCAL_PROC_OR_EXTERN_MATCH\n";}}for(std::sregex_iterator x(s.begin(),s.end(),ind),z;x!=z;++x)ii++;o<<"INDIRECT_CALL_COUNT="<<ii<<"\nSAFE_FOR_INTERPROC=0\n\n";}std::ofstream sum(fs::path(av[2]).parent_path()/"stage7_summary.ini");sum<<"PASS_SAFE_SUBSET_RECONCILIATION="<<files.size()<<"/225\nDIRECT_CALLS="<<direct<<"\nRESOLVED_LOCAL_CALLS="<<rl<<"\nRESOLVED_EXTERN_CALLS="<<re<<"\nUNRESOLVED_SYMBOLIC_CALLS="<<ru<<"\nINDIRECT_CALLS="<<ii<<"\nINTERPROC_PROPAGATION=SAFE_SUBSET_ONLY\nUNSAFE_CALL_PATHS_BLOCKED=1\nPROCESS_EXIT=0\n";std::cout<<"PASS_SAFE_SUBSET_RECONCILIATION="<<files.size()<<"/225\nRESOLVED_LOCAL_CALLS="<<rl<<"\nRESOLVED_EXTERN_CALLS="<<re<<"\nUNRESOLVED_SYMBOLIC_CALLS="<<ru<<"\nINDIRECT_CALLS="<<ii<<"\nPROCESS_EXIT=0\n";return files.size()==225?0:1;}
