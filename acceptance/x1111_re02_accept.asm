@@ -12,7 +12,7 @@ EXTERN ExitProcess:PROC
 PUBLIC mainCRTStartup
 
 .data
-q4in BYTE 144 DUP(0A5h)
+q4in BYTE 16 DUP(0A5h),0A3h,0B7h,126 DUP(0A5h)
 q4out BYTE 144 DUP(0CCh)
 q4round BYTE 144 DUP(0CCh)
 q6in BYTE 210 DUP(05Ah)
@@ -39,6 +39,10 @@ mainCRTStartup PROC
     call X1111_Q4K_Split
     test eax,eax
     jnz fail11
+    cmp byte ptr [q4out+16],73h
+    jne fail13
+    cmp byte ptr [q4out+80],0BAh
+    jne fail13
     lea rcx,q4out
     lea rdx,q4round
     mov r8d,144
@@ -173,6 +177,8 @@ fail:
 fail11: mov ecx,11
     jmp fail
 fail12: mov ecx,12
+    jmp fail
+fail13: mov ecx,13
     jmp fail
 fail21: mov ecx,21
     jmp fail

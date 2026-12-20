@@ -9,15 +9,37 @@ X1111_Q4K_Split PROC
     jz short q4_bad_null
     cmp r8,144
     jb short q4_bad_cap
-    mov rax,rdx
-    mov r9d,18
-q4_loop:
-    mov r10, qword ptr [rcx]
-    mov qword ptr [rdx],r10
-    add rcx,8
+    ; Preserve the 16-byte scale/minimum metadata region.
+    mov r10,rcx
+    mov r9d,2
+q4_meta:
+    mov rax,qword ptr [r10]
+    mov qword ptr [rdx],rax
+    add r10,8
     add rdx,8
     dec r9d
-    jnz q4_loop
+    jnz q4_meta
+    ; Split the 128 packed weight bytes into low/high nibble planes.
+    xor r9d,r9d
+q4_plane:
+    movzx eax,byte ptr [rcx+r9*2+16]
+    movzx r10d,byte ptr [rcx+r9*2+17]
+    mov r11d,eax
+    and eax,0Fh
+    and r10d,0Fh
+    shl r10d,4
+    or eax,r10d
+    mov byte ptr [rdx+r9+0],al
+    mov r10d,r11d
+    shr r10d,4
+    movzx r11d,byte ptr [rcx+r9*2+17]
+    shr r11d,4
+    shl r11d,4
+    or r10d,r11d
+    mov byte ptr [rdx+r9+64],r10b
+    inc r9d
+    cmp r9d,64
+    jb q4_plane
     xor eax,eax
     ret
 q4_bad_null: mov eax,1
@@ -27,7 +49,47 @@ q4_bad_cap: mov eax,2
 X1111_Q4K_Split ENDP
 
 X1111_Q4K_Join PROC
-    jmp X1111_Q4K_Split
+    test rcx,rcx
+    jz short q4j_bad
+    test rdx,rdx
+    jz short q4j_bad
+    cmp r8,144
+    jb short q4j_cap
+    mov r10,rcx
+    mov r9d,2
+q4j_meta:
+    mov rax,qword ptr [r10]
+    mov qword ptr [rdx],rax
+    add r10,8
+    add rdx,8
+    dec r9d
+    jnz q4j_meta
+    xor r9d,r9d
+q4j_plane:
+    movzx eax,byte ptr [rcx+r9+16]
+    movzx r10d,byte ptr [rcx+r9+80]
+    mov r11d,eax
+    and eax,0Fh
+    mov r8d,r10d
+    and r8d,0Fh
+    shl r8d,4
+    or eax,r8d
+    mov byte ptr [rdx+r9*2],al
+    shr r11d,4
+    mov r8d,r10d
+    shr r8d,4
+    shl r8d,4
+    or r11d,r8d
+    mov byte ptr [rdx+r9*2+1],r11b
+    inc r9d
+    cmp r9d,64
+    jb q4j_plane
+    xor eax,eax
+    ret
+q4j_bad: mov eax,1
+    ret
+q4j_cap: mov eax,2
+    ret
 X1111_Q4K_Join ENDP
 
 X1111_Q6K_Split PROC
