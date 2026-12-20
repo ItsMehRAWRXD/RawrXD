@@ -9,6 +9,7 @@ EXTERN Genesis_RamfV4Load:PROC
 EXTERN GB_RestoreV4:PROC
 EXTERN Genesis_B015_CreativeGenerate:PROC
 EXTERN Genesis_CreativeLastStage:DWORD
+EXTERN SetUnhandledExceptionFilter:PROC
 EXTERN Genesis_CreativeInit:PROC
 EXTERN Genesis_CreativeNormalizePrompt:PROC
 EXTERN Genesis_CreativeParseObjects:PROC
@@ -33,8 +34,18 @@ ctx GENESIS_CTX <>
 ctx2 GENESIS_CTX <>
 
 .code
+FixtureUnhandledException PROC
+    mov eax,DWORD PTR [Genesis_CreativeLastStage]
+    add eax,2000
+    mov ecx,eax
+    call ExitProcess
+    ret
+FixtureUnhandledException ENDP
+
 mainCRTStartup PROC
     sub rsp, 28h
+    lea rcx,FixtureUnhandledException
+    call SetUnhandledExceptionFilter
     lea rcx, ctx
     call Genesis_Create
     test eax,eax
