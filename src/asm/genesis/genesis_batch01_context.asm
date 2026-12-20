@@ -6,7 +6,6 @@ INCLUDE genesis_g19.inc
 
 EXTERN Genesis_RamfV4Load:PROC
 EXTERN Genesis_CreativeDraw:PROC
-EXTERN WStrLenW:PROC
 
 .code
 
@@ -39,8 +38,13 @@ Genesis_B015_CreativeGenerate PROC FRAME
     test rdi, rdi
     jz short b015_bad_args
 
-    mov rcx, rsi
-    call WStrLenW
+    xor eax, eax
+b015_len_loop:
+    cmp WORD PTR [rsi + rax*2], 0
+    je short b015_len_done
+    inc eax
+    jmp short b015_len_loop
+b015_len_done:
     mov r8d, eax
     mov rcx, rbx
     mov rdx, rsi
