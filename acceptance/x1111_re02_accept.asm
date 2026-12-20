@@ -48,6 +48,28 @@ mainCRTStartup PROC
     test eax,eax
     jz fail22
 
+    ; High-volume bounded synthetic campaign. Real tensor counters remain separate.
+    mov r12d,1000000
+mass_q4:
+    lea rcx,q4in
+    lea rdx,q4out
+    mov r8d,144
+    call X1111_Q4K_Split
+    test eax,eax
+    jnz fail51
+    dec r12d
+    jnz mass_q4
+    mov r12d,1000000
+mass_q6:
+    lea rcx,q6in
+    lea rdx,q6out
+    mov r8d,210
+    call X1111_Q6K_Split
+    test eax,eax
+    jnz fail52
+    dec r12d
+    jnz mass_q6
+
     mov ecx,0FF800001h
     lea rdx,sign
     lea r8,expo
@@ -116,6 +138,10 @@ fail42: movzx ecx,byte ptr [transout]
     add ecx,4200
     jmp fail
 fail43: mov ecx,43
+    jmp fail
+fail51: mov ecx,51
+    jmp fail
+fail52: mov ecx,52
     jmp fail
 mainCRTStartup ENDP
 
