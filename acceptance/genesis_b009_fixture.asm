@@ -2,12 +2,11 @@ OPTION CASEMAP:NONE
 INCLUDE genesis_g19.inc
 EXTERN Genesis_Create:PROC
 EXTERN Genesis_Destroy:PROC
-EXTERN Genesis_LearnText:PROC
 EXTERN Genesis_RamfV4Save:PROC
 EXTERN GB_RestoreV4:PROC
 EXTERN ExitProcess:PROC
 .const
-text DW 'v','e','l','t','r','i','n',' ','w','i','n','d',0
+text DW 't','e','s','t','s','\\','g','e','n','e','s','i','s','_','r','e','s','t','a','r','t','_','r','e','a','d','e','r','.','a','s','m',0
 path DW 'b','0','0','9','.','r','a','m','f',0
 .data
 ctx GENESIS_CTX <>
@@ -19,11 +18,6 @@ mainCRTStartup PROC
  call Genesis_Create
  test eax,eax
  jnz f1
- lea rcx,ctx
- lea rdx,text
- call Genesis_LearnText
- test eax,eax
- jnz f2
  lea rcx,ctx
  lea rdx,path
  call Genesis_RamfV4Save
