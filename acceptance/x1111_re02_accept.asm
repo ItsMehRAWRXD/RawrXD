@@ -7,6 +7,8 @@ EXTERN X1111_F32_Split:PROC
 EXTERN X1111_F32_Join:PROC
 EXTERN X1111_F32_StreamSplit:PROC
 EXTERN X1111_F32_StreamJoin:PROC
+EXTERN X1111_Q4K_NibbleSplit:PROC
+EXTERN X1111_Q4K_NibbleJoin:PROC
 EXTERN X1111_Q4K_Transpose:PROC
 EXTERN ExitProcess:PROC
 PUBLIC mainCRTStartup
@@ -28,6 +30,8 @@ f32sign BYTE 8 DUP(0)
 f32exp BYTE 8 DUP(0)
 f32frac DWORD 8 DUP(0)
 f32recon DWORD 8 DUP(0)
+q4plane BYTE 144 DUP(0CCh)
+q4recon BYTE 144 DUP(0CCh)
 
 .code
 mainCRTStartup PROC
@@ -62,6 +66,10 @@ mainCRTStartup PROC
     call X1111_Q6K_Split
     test eax,eax
     jnz fail21
+    cmp byte ptr [q6out+16],5Ah
+    jne fail23
+    cmp byte ptr [q6out+18],5Ah
+    jne fail23
     lea rcx,q6out
     lea rdx,q6round
     mov r8d,210
@@ -150,6 +158,34 @@ mass_q6:
     test eax,eax
     jz fail66
 
+    ; Exhaustive two-byte nibble oracle: all 65,536 ordered byte pairs.
+    xor r12d,r12d
+q4_pairs:
+    mov byte ptr [q4in+10h],r12b
+    mov eax,r12d
+    shr eax,8
+    mov byte ptr [q4in+11h],al
+    lea rcx,q4in
+    lea rdx,q4plane
+    mov r8d,144
+    call X1111_Q4K_NibbleSplit
+    test eax,eax
+    jnz fail71
+    lea rcx,q4plane
+    lea rdx,q4recon
+    mov r8d,144
+    call X1111_Q4K_NibbleJoin
+    test eax,eax
+    jnz fail72
+    lea rcx,q4in
+    lea rdx,q4recon
+    mov r8d,144
+    call compare_bytes
+    test eax,eax
+    jz fail73
+    inc r12d
+    jnz q4_pairs
+
     lea rcx,transin
     lea rdx,transout
     mov r8d,2
@@ -184,6 +220,8 @@ fail21: mov ecx,21
     jmp fail
 fail22: mov ecx,22
     jmp fail
+fail23: mov ecx,23
+    jmp fail
 fail31: mov ecx,31
     jmp fail
 fail32: mov ecx,32
@@ -216,6 +254,12 @@ fail64: mov ecx,64
 fail65: mov ecx,65
     jmp fail
 fail66: mov ecx,66
+    jmp fail
+fail71: mov ecx,71
+    jmp fail
+fail72: mov ecx,72
+    jmp fail
+fail73: mov ecx,73
     jmp fail
 mainCRTStartup ENDP
 

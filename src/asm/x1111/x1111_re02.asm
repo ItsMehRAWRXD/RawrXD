@@ -99,16 +99,37 @@ X1111_Q6K_Split PROC
     jz short q6_bad_null
     cmp r8,210
     jb short q6_bad_cap
-    mov r9d,26
-q6_loop:
-    mov r10, qword ptr [rcx]
-    mov qword ptr [rdx],r10
-    add rcx,8
+    mov r10,rcx
+    mov r9d,2
+q6_scale:
+    mov rax,qword ptr [r10+192]
+    mov qword ptr [rdx],rax
+    add r10,8
     add rdx,8
     dec r9d
-    jnz q6_loop
-    mov r10w,word ptr [rcx]
-    mov word ptr [rdx],r10w
+    jnz q6_scale
+    movzx eax,word ptr [rcx+208]
+    mov word ptr [rdx],ax
+    add rdx,2
+    mov r10,rcx
+    mov r9d,24
+q6_low:
+    mov rax,qword ptr [r10]
+    mov qword ptr [rdx],rax
+    add r10,8
+    add rdx,8
+    dec r9d
+    jnz q6_low
+    mov r10,rcx
+    add r10,128
+    mov r9d,8
+q6_high:
+    mov rax,qword ptr [r10]
+    mov qword ptr [rdx],rax
+    add r10,8
+    add rdx,8
+    dec r9d
+    jnz q6_high
     xor eax,eax
     ret
 q6_bad_null: mov eax,1
@@ -118,7 +139,59 @@ q6_bad_cap: mov eax,2
 X1111_Q6K_Split ENDP
 
 X1111_Q6K_Join PROC
-    jmp X1111_Q6K_Split
+    test rcx,rcx
+    jnz q6j_have_src
+    jmp q6j_bad
+q6j_have_src:
+    test rdx,rdx
+    jnz q6j_have_dst
+    jmp q6j_bad
+q6j_have_dst:
+    cmp r8,210
+    jae q6j_have_cap
+    jmp q6j_cap
+q6j_have_cap:
+    mov r10,rcx
+    mov r9d,2
+q6j_scale:
+    mov rax,qword ptr [r10]
+    mov qword ptr [rdx+192],rax
+    add r10,8
+    add rdx,8
+    dec r9d
+    jnz q6j_scale
+    sub rdx,16
+    movzx eax,word ptr [r10]
+    mov word ptr [rdx+208],ax
+    mov r10,rcx
+    add r10,18
+    mov r9d,24
+q6j_low:
+    mov rax,qword ptr [r10]
+    mov qword ptr [rdx],rax
+    add r10,8
+    add rdx,8
+    dec r9d
+    jnz q6j_low
+    mov r10,rcx
+    add r10,146
+    mov rdx,rdx
+    sub rdx,192
+    add rdx,128
+    mov r9d,8
+q6j_high:
+    mov rax,qword ptr [r10]
+    mov qword ptr [rdx],rax
+    add r10,8
+    add rdx,8
+    dec r9d
+    jnz q6j_high
+    xor eax,eax
+    ret
+q6j_bad: mov eax,1
+    ret
+q6j_cap: mov eax,2
+    ret
 X1111_Q6K_Join ENDP
 
 ; RCX=bits, RDX=sign*, R8=exponent*, R9=fraction*.
@@ -234,6 +307,106 @@ fj_bad: mov eax,1
     pop r12
     ret
 X1111_F32_StreamJoin ENDP
+
+; Q4_K nibble-plane transform. RCX=canonical 144-byte block, RDX=plane block,
+; R8=destination capacity. Output: 16-byte metadata, 64 low-nibble bytes,
+; 64 high-nibble bytes. Returns 0,1,2.
+X1111_Q4K_NibbleSplit PROC
+    push r12
+    push r13
+    test rcx,rcx
+    jz short q4ns_bad
+    test rdx,rdx
+    jz short q4ns_bad
+    cmp r8,144
+    jb short q4ns_cap
+    mov r12,qword ptr [rcx]
+    mov qword ptr [rdx],r12
+    mov r12,qword ptr [rcx+8]
+    mov qword ptr [rdx+8],r12
+    xor r10d,r10d
+q4ns_loop:
+    movzx eax,byte ptr [rcx+r10*2+10h]
+    movzx r11d,byte ptr [rcx+r10*2+11h]
+    mov r12d,eax
+    mov r13d,r11d
+    and eax,0fh
+    and r11d,0fh
+    shl r11d,4
+    or eax,r11d
+    mov byte ptr [rdx+r10+10h],al
+    mov r12d,eax
+    movzx eax,byte ptr [rcx+r10*2+10h]
+    shr eax,4
+    mov r11d,r13d
+    shr r11d,4
+    shl r11d,4
+    or eax,r11d
+    mov byte ptr [rdx+r10+50h],al
+    inc r10
+    cmp r10,64
+    jb short q4ns_loop
+    xor eax,eax
+    pop r13
+    pop r12
+    ret
+q4ns_bad: mov eax,1
+    pop r13
+    pop r12
+    ret
+q4ns_cap: mov eax,2
+    pop r13
+    pop r12
+    ret
+X1111_Q4K_NibbleSplit ENDP
+
+; RCX=plane block, RDX=canonical destination, R8=capacity.
+X1111_Q4K_NibbleJoin PROC
+    push r12
+    push r13
+    test rcx,rcx
+    jz short q4nj_bad
+    test rdx,rdx
+    jz short q4nj_bad
+    cmp r8,144
+    jb short q4nj_cap
+    mov r12,qword ptr [rcx]
+    mov qword ptr [rdx],r12
+    mov r12,qword ptr [rcx+8]
+    mov qword ptr [rdx+8],r12
+    xor r10d,r10d
+q4nj_loop:
+    movzx eax,byte ptr [rcx+r10+10h]
+    movzx r11d,byte ptr [rcx+r10+50h]
+    mov r12d,eax
+    and eax,0fh
+    mov r13d,r11d
+    and r13d,0fh
+    shl r13d,4
+    or eax,r13d
+    mov byte ptr [rdx+r10*2+10h],al
+    shr r12d,4
+    mov r13d,r11d
+    shr r13d,4
+    shl r13d,4
+    or r12d,r13d
+    mov byte ptr [rdx+r10*2+11h],r12b
+    inc r10
+    cmp r10,64
+    jb short q4nj_loop
+    xor eax,eax
+    pop r13
+    pop r12
+    ret
+q4nj_bad: mov eax,1
+    pop r13
+    pop r12
+    ret
+q4nj_cap: mov eax,2
+    pop r13
+    pop r12
+    ret
+X1111_Q4K_NibbleJoin ENDP
 
 ; RCX=source, RDX=destination, R8=block count, R9=block size.
 ; Bounded byte transpose: block i byte j -> destination byte j block i.
