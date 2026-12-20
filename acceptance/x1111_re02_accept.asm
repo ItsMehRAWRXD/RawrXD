@@ -1,4 +1,10 @@
 OPTION CASEMAP:NONE
+IFNDEF Q6_START
+Q6_START EQU 0
+ENDIF
+IFNDEF Q6_END
+Q6_END EQU 256
+ENDIF
 EXTERN X1111_Q4K_Split:PROC
 EXTERN X1111_Q4K_Join:PROC
 EXTERN X1111_Q6K_Split:PROC
@@ -236,7 +242,7 @@ q4_pairs:
     jz fail84
 
     ; Exhaustive logical position/code campaign: 256 positions x 64 codes.
-    mov dword ptr [q6case],0
+    mov dword ptr [q6case],Q6_START*64
 q6_cases:
     lea r10,q6canon
     lea r15,q6canon
@@ -312,7 +318,7 @@ q6_clear:
     mov eax,dword ptr [q6case]
     inc eax
     mov dword ptr [q6case],eax
-    cmp eax,4000h
+    cmp eax,Q6_END*64
     jb q6_cases
     lea rcx,q4plane
     lea rdx,q4recon
