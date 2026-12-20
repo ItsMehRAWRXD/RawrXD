@@ -8,6 +8,8 @@ EXTERN Genesis_RamfV4Save:PROC
 EXTERN Genesis_RamfV4Load:PROC
 EXTERN GB_RestoreV4:PROC
 EXTERN Genesis_B015_CreativeGenerate:PROC
+EXTERN Genesis_CreativeInit:PROC
+EXTERN GetStdHandle:PROC
 EXTERN ExitProcess:PROC
 
 .const
@@ -46,6 +48,16 @@ mainCRTStartup PROC
     lea rcx,ctx2
     lea rdx,ramf_path
     call GB_RestoreV4
+    test eax,eax
+    jnz fail_load
+    mov ecx,-11
+    call GetStdHandle
+    mov r10,rax
+    lea rcx,ctx2
+    mov rdx,r10
+    mov r8d,800
+    mov r9d,600
+    call Genesis_CreativeInit
     test eax,eax
     jnz fail_load
     lea rcx,ctx2
