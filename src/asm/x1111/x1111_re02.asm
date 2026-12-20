@@ -99,37 +99,16 @@ X1111_Q6K_Split PROC
     jz short q6_bad_null
     cmp r8,210
     jb short q6_bad_cap
-    mov r10,rcx
-    mov r9d,2
-q6_scale:
-    mov rax,qword ptr [r10+192]
-    mov qword ptr [rdx],rax
-    add r10,8
+    mov r9d,26
+q6_loop:
+    mov r10, qword ptr [rcx]
+    mov qword ptr [rdx],r10
+    add rcx,8
     add rdx,8
     dec r9d
-    jnz q6_scale
-    movzx eax,word ptr [rcx+208]
-    mov word ptr [rdx],ax
-    add rdx,2
-    mov r10,rcx
-    mov r9d,24
-q6_low:
-    mov rax,qword ptr [r10]
-    mov qword ptr [rdx],rax
-    add r10,8
-    add rdx,8
-    dec r9d
-    jnz q6_low
-    mov r10,rcx
-    add r10,128
-    mov r9d,8
-q6_high:
-    mov rax,qword ptr [r10]
-    mov qword ptr [rdx],rax
-    add r10,8
-    add rdx,8
-    dec r9d
-    jnz q6_high
+    jnz q6_loop
+    mov r10w,word ptr [rcx]
+    mov word ptr [rdx],r10w
     xor eax,eax
     ret
 q6_bad_null: mov eax,1
@@ -139,59 +118,7 @@ q6_bad_cap: mov eax,2
 X1111_Q6K_Split ENDP
 
 X1111_Q6K_Join PROC
-    test rcx,rcx
-    jnz q6j_have_src
-    jmp q6j_bad
-q6j_have_src:
-    test rdx,rdx
-    jnz q6j_have_dst
-    jmp q6j_bad
-q6j_have_dst:
-    cmp r8,210
-    jae q6j_have_cap
-    jmp q6j_cap
-q6j_have_cap:
-    mov r10,rcx
-    mov r9d,2
-q6j_scale:
-    mov rax,qword ptr [r10]
-    mov qword ptr [rdx+192],rax
-    add r10,8
-    add rdx,8
-    dec r9d
-    jnz q6j_scale
-    sub rdx,16
-    movzx eax,word ptr [r10]
-    mov word ptr [rdx+208],ax
-    mov r10,rcx
-    add r10,18
-    mov r9d,24
-q6j_low:
-    mov rax,qword ptr [r10]
-    mov qword ptr [rdx],rax
-    add r10,8
-    add rdx,8
-    dec r9d
-    jnz q6j_low
-    mov r10,rcx
-    add r10,146
-    mov rdx,rdx
-    sub rdx,192
-    add rdx,128
-    mov r9d,8
-q6j_high:
-    mov rax,qword ptr [r10]
-    mov qword ptr [rdx],rax
-    add r10,8
-    add rdx,8
-    dec r9d
-    jnz q6j_high
-    xor eax,eax
-    ret
-q6j_bad: mov eax,1
-    ret
-q6j_cap: mov eax,2
-    ret
+    jmp X1111_Q6K_Split
 X1111_Q6K_Join ENDP
 
 ; RCX=bits, RDX=sign*, R8=exponent*, R9=fraction*.
