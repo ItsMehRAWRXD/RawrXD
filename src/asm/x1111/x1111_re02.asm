@@ -99,16 +99,37 @@ X1111_Q6K_Split PROC
     jz short q6_bad_null
     cmp r8,210
     jb short q6_bad_cap
-    mov r9d,26
-q6_loop:
-    mov r10, qword ptr [rcx]
-    mov qword ptr [rdx],r10
-    add rcx,8
+    mov r10,rcx
+    mov r9d,2
+q6_scale:
+    mov rax,qword ptr [r10+192]
+    mov qword ptr [rdx],rax
+    add r10,8
     add rdx,8
     dec r9d
-    jnz q6_loop
-    mov r10w,word ptr [rcx]
-    mov word ptr [rdx],r10w
+    jnz q6_scale
+    movzx eax,word ptr [rcx+208]
+    mov word ptr [rdx],ax
+    add rdx,2
+    mov r10,rcx
+    mov r9d,24
+q6_low:
+    mov rax,qword ptr [r10]
+    mov qword ptr [rdx],rax
+    add r10,8
+    add rdx,8
+    dec r9d
+    jnz q6_low
+    mov r10,rcx
+    add r10,128
+    mov r9d,8
+q6_high:
+    mov rax,qword ptr [r10]
+    mov qword ptr [rdx],rax
+    add r10,8
+    add rdx,8
+    dec r9d
+    jnz q6_high
     xor eax,eax
     ret
 q6_bad_null: mov eax,1
@@ -118,7 +139,58 @@ q6_bad_cap: mov eax,2
 X1111_Q6K_Split ENDP
 
 X1111_Q6K_Join PROC
-    jmp X1111_Q6K_Split
+    test rcx,rcx
+    jnz q6j_have_src
+    jmp q6j_bad
+q6j_have_src:
+    test rdx,rdx
+    jnz q6j_have_dst
+    jmp q6j_bad
+q6j_have_dst:
+    cmp r8,210
+    jae q6j_have_cap
+    jmp q6j_cap
+q6j_have_cap:
+    mov r10,rcx
+    mov r9d,2
+q6j_scale:
+    mov rax,qword ptr [r10]
+    mov qword ptr [rdx+192],rax
+    add r10,8
+    add rdx,8
+    dec r9d
+    jnz q6j_scale
+    sub rdx,16
+    movzx eax,word ptr [r10]
+    mov word ptr [rdx+208],ax
+    mov r10,rcx
+    add r10,18
+    mov r9d,24
+q6j_low:
+    mov rax,qword ptr [r10]
+    mov qword ptr [rdx],rax
+    add r10,8
+    add rdx,8
+    dec r9d
+    jnz q6j_low
+    mov r10,rcx
+    add r10,146
+    sub rdx,192
+    add rdx,128
+    mov r9d,8
+q6j_high:
+    mov rax,qword ptr [r10]
+    mov qword ptr [rdx],rax
+    add r10,8
+    add rdx,8
+    dec r9d
+    jnz q6j_high
+    xor eax,eax
+    ret
+q6j_bad: mov eax,1
+    ret
+q6j_cap: mov eax,2
+    ret
 X1111_Q6K_Join ENDP
 
 ; RCX=bits, RDX=sign*, R8=exponent*, R9=fraction*.
@@ -334,6 +406,220 @@ q4nj_cap: mov eax,2
     pop r12
     ret
 X1111_Q4K_NibbleJoin ENDP
+
+; Q6_K six-plane split/join. RCX=source, RDX=destination, R8=capacity (>=210).
+; Non-overlapping buffers required. Layout: planes [0..191], metadata [192..209].
+X1111_Q6K_PlaneSplit PROC
+    push r12
+    push r13
+    push r14
+    push r15
+    test rcx,rcx
+    jz q6ps_bad
+    test rdx,rdx
+    jz q6ps_bad
+    cmp r8,210
+    jb q6ps_cap
+    mov r12,rcx
+    mov r13,rdx
+    xor eax,eax
+    mov r9d,24
+q6ps_zero:
+    mov qword ptr [r13+rax],0
+    add rax,8
+    dec r9d
+    jnz q6ps_zero
+    mov rax,qword ptr [r12+192]
+    mov qword ptr [r13+192],rax
+    mov rax,qword ptr [r12+200]
+    mov qword ptr [r13+200],rax
+    movzx eax,word ptr [r12+208]
+    mov word ptr [r13+208],ax
+    xor r10d,r10d
+q6ps_i:
+    mov r15d,r10d
+    shr r15d,7
+    mov r14d,r10d
+    shr r14d,5
+    and r14d,3
+    mov eax,r14d
+    and eax,1
+    imul eax,32
+    mov ecx,r15d
+    imul ecx,64
+    add eax,ecx
+    mov ecx,r10d
+    and ecx,31
+    add eax,ecx
+    movzx edx,byte ptr [r12+rax]
+    mov eax,r14d
+    shr eax,1
+    imul eax,4
+    mov ecx,eax
+    mov eax,edx
+    shr eax,cl
+    and eax,0fh
+    mov r11d,eax
+    mov eax,r15d
+    imul eax,32
+    add eax,128
+    mov ecx,r10d
+    and ecx,31
+    add eax,ecx
+    movzx edx,byte ptr [r12+rax]
+    mov eax,r14d
+    imul eax,2
+    mov ecx,eax
+    mov eax,edx
+    shr eax,cl
+    and eax,3
+    shl eax,4
+    or r11d,eax
+    mov r14d,r10d
+    and r14d,7
+    xor r9d,r9d
+q6ps_p:
+    mov eax,r9d
+    imul eax,32
+    mov ecx,r10d
+    shr ecx,3
+    add eax,ecx
+    movzx edx,byte ptr [r13+rax]
+    mov ecx,r9d
+    mov eax,r11d
+    shr eax,cl
+    and eax,1
+    mov ecx,r14d
+    shl eax,cl
+    or edx,eax
+    mov eax,r9d
+    imul eax,32
+    mov ecx,r10d
+    shr ecx,3
+    add eax,ecx
+    or byte ptr [r13+rax],dl
+    inc r9d
+    cmp r9d,6
+    jb q6ps_p
+    inc r10d
+    cmp r10d,256
+    jb q6ps_i
+    xor eax,eax
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    ret
+q6ps_bad: mov eax,1
+    jmp q6ps_out
+q6ps_cap: mov eax,2
+q6ps_out:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    ret
+X1111_Q6K_PlaneSplit ENDP
+
+X1111_Q6K_PlaneJoin PROC
+    push r12
+    push r13
+    push r14
+    push r15
+    test rcx,rcx
+    jz q6pj_bad
+    test rdx,rdx
+    jz q6pj_bad
+    cmp r8,210
+    jb q6pj_cap
+    mov r12,rcx
+    mov r13,rdx
+    xor eax,eax
+    mov r9d,24
+q6pj_zero:
+    mov qword ptr [r13+rax],0
+    add rax,8
+    dec r9d
+    jnz q6pj_zero
+    mov rax,qword ptr [r12+192]
+    mov qword ptr [r13+192],rax
+    mov rax,qword ptr [r12+200]
+    mov qword ptr [r13+200],rax
+    movzx eax,word ptr [r12+208]
+    mov word ptr [r13+208],ax
+    xor r10d,r10d
+q6pj_i:
+    xor r11d,r11d
+    xor r9d,r9d
+q6pj_p:
+    mov eax,r9d
+    imul eax,32
+    mov ecx,r10d
+    shr ecx,3
+    add eax,ecx
+    movzx edx,byte ptr [r12+rax]
+    mov ecx,r10d
+    and ecx,7
+    shr edx,cl
+    and edx,1
+    mov ecx,r9d
+    shl edx,cl
+    or r11d,edx
+    inc r9d
+    cmp r9d,6
+    jb q6pj_p
+    mov r15d,r10d
+    shr r15d,7
+    mov r14d,r10d
+    shr r14d,5
+    and r14d,3
+    mov eax,r14d
+    and eax,1
+    imul eax,32
+    mov ecx,r15d
+    imul ecx,64
+    add eax,ecx
+    mov ecx,r10d
+    and ecx,31
+    add eax,ecx
+    mov ecx,r14d
+    shr ecx,1
+    imul ecx,4
+    mov edx,r11d
+    and edx,0fh
+    shl edx,cl
+    or byte ptr [r13+rax],dl
+    mov eax,r15d
+    imul eax,32
+    add eax,128
+    mov ecx,r10d
+    and ecx,31
+    add eax,ecx
+    mov ecx,r14d
+    imul ecx,2
+    mov edx,r11d
+    shr edx,4
+    shl edx,cl
+    or byte ptr [r13+rax],dl
+    inc r10d
+    cmp r10d,256
+    jb q6pj_i
+    xor eax,eax
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    ret
+q6pj_bad: mov eax,1
+    jmp q6pj_out
+q6pj_cap: mov eax,2
+q6pj_out:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    ret
+X1111_Q6K_PlaneJoin ENDP
 
 ; RCX=source, RDX=destination, R8=block count, R9=block size.
 ; Bounded byte transpose: block i byte j -> destination byte j block i.

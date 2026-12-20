@@ -9,6 +9,8 @@ EXTERN X1111_F32_StreamSplit:PROC
 EXTERN X1111_F32_StreamJoin:PROC
 EXTERN X1111_Q4K_NibbleSplit:PROC
 EXTERN X1111_Q4K_NibbleJoin:PROC
+EXTERN X1111_Q6K_PlaneSplit:PROC
+EXTERN X1111_Q6K_PlaneJoin:PROC
 EXTERN X1111_Q4K_Transpose:PROC
 EXTERN ExitProcess:PROC
 PUBLIC mainCRTStartup
@@ -34,6 +36,9 @@ q4plane BYTE 144 DUP(0CCh)
 q4recon BYTE 144 DUP(0CCh)
 q4case DWORD 0
 q4canary BYTE 16 DUP(0A5h)
+q6canon BYTE 210 DUP(0)
+q6planes BYTE 210 DUP(0CCh)
+q6recon BYTE 210 DUP(0CCh)
 
 .code
 mainCRTStartup PROC
@@ -196,6 +201,38 @@ q4_pairs:
     call compare_bytes
     test eax,eax
     jz fail76
+    mov byte ptr [q6canon+109],0Dh
+    mov byte ptr [q6canon+173],08h
+    lea rcx,q6canon
+    lea rdx,q6planes
+    mov r8d,210
+    call X1111_Q6K_PlaneSplit
+    test eax,eax
+    jnz fail81
+    cmp byte ptr [q6planes+21],20h
+    jne fail821
+    cmp byte ptr [q6planes+53],0
+    jne fail822
+    cmp byte ptr [q6planes+85],20h
+    jne fail823
+    cmp byte ptr [q6planes+117],20h
+    jne fail824
+    cmp byte ptr [q6planes+149],0
+    jne fail825
+    cmp byte ptr [q6planes+181],20h
+    jne fail826
+    lea rcx,q6planes
+    lea rdx,q6recon
+    mov r8d,210
+    call X1111_Q6K_PlaneJoin
+    test eax,eax
+    jnz fail83
+    lea rcx,q6canon
+    lea rdx,q6recon
+    mov r8d,210
+    call compare_bytes
+    test eax,eax
+    jz fail84
     lea rcx,q4plane
     lea rdx,q4recon
     mov r8d,144
@@ -297,6 +334,26 @@ fail74: mov ecx,74
 fail75: mov ecx,75
     jmp fail
 fail76: mov ecx,76
+    jmp fail
+fail81: mov ecx,81
+    jmp fail
+fail82: mov ecx,82
+    jmp fail
+fail821: mov ecx,821
+    jmp fail
+fail822: mov ecx,822
+    jmp fail
+fail823: mov ecx,823
+    jmp fail
+fail824: mov ecx,824
+    jmp fail
+fail825: mov ecx,825
+    jmp fail
+fail826: mov ecx,826
+    jmp fail
+fail83: mov ecx,83
+    jmp fail
+fail84: mov ecx,84
     jmp fail
 mainCRTStartup ENDP
 
