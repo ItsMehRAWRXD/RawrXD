@@ -112,7 +112,8 @@ fail35: mov ecx,35
     jmp fail
 fail41: mov ecx,41
     jmp fail
-fail42: mov ecx,42
+fail42: movzx ecx,byte ptr [transout]
+    add ecx,4200
     jmp fail
 fail43: mov ecx,43
     jmp fail
