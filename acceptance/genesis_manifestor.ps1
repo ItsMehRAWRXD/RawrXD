@@ -29,7 +29,7 @@ if($Build){
   $id=$s.BaseName.Split('_')[0]; $obj=Join-Path $linkOut "$id.obj"; $dll=Join-Path $linkOut "$id.dll"
   & $ml /nologo /c /W3 /WX "/Fo$obj" $s.FullName *> $null
   if($LASTEXITCODE -ne 0){$linkAttempted++;$linkFail++;continue}
-  $linkAttempted++; & $linker /NOLOGO /DLL /NOENTRY /NODEFAULTLIB "/OUT:$dll" $obj *> $null
+  $linkAttempted++; $diag=Join-Path $linkOut "$id.link.log"; & $linker /NOLOGO /DLL /NOENTRY /NODEFAULTLIB "/OUT:$dll" $obj *> $diag
   if($LASTEXITCODE -eq 0){$linkPass++}else{$linkFail++}
  }
 }
