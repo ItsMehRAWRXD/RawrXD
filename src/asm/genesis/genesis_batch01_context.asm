@@ -8,6 +8,8 @@ EXTERN Genesis_RamfV4Load:PROC
 EXTERN Genesis_CreativeDraw:PROC
 
 .code
+PUBLIC Genesis_B015_RawReturn
+Genesis_B015_RawReturn DQ 0
 
 PUBLIC GB_RestoreV4
 ; RCX = pCtx, RDX = pPathW -> EAX = Genesis_RamfV4Load status
@@ -50,6 +52,7 @@ b015_len_done:
     mov rdx, rsi
     mov r9, rdi
     call Genesis_CreativeDraw
+    mov QWORD PTR [Genesis_B015_RawReturn], rax
     jmp short b015_done
 
 b015_bad_args:
