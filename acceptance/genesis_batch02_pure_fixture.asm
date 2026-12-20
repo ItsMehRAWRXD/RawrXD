@@ -25,6 +25,7 @@ idsA dq 1,3,5
 idsB dq 2,3,5,7
 statuses db 1,1,0,1
 checkpoint db 0,0,0,0
+hash_expected dq 0E71FA2190541574Bh
 .code
 SeedNV MACRO
  mov rbx,11111111h
@@ -64,7 +65,7 @@ mainCRTStartup PROC
  mov edx,3
  call GwsHashBytes
  CheckNV fail1
- cmp rax,0E71FA2190541574Bh
+ cmp rax,QWORD PTR [hash_expected]
  jne fail1
  lea rcx,a
  lea rdx,b
