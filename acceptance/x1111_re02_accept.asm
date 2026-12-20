@@ -1,8 +1,12 @@
 OPTION CASEMAP:NONE
 EXTERN X1111_Q4K_Split:PROC
+EXTERN X1111_Q4K_Join:PROC
 EXTERN X1111_Q6K_Split:PROC
+EXTERN X1111_Q6K_Join:PROC
 EXTERN X1111_F32_Split:PROC
 EXTERN X1111_F32_Join:PROC
+EXTERN X1111_F32_StreamSplit:PROC
+EXTERN X1111_F32_StreamJoin:PROC
 EXTERN X1111_Q4K_Transpose:PROC
 EXTERN ExitProcess:PROC
 PUBLIC mainCRTStartup
@@ -10,13 +14,20 @@ PUBLIC mainCRTStartup
 .data
 q4in BYTE 144 DUP(0A5h)
 q4out BYTE 144 DUP(0CCh)
+q4round BYTE 144 DUP(0CCh)
 q6in BYTE 210 DUP(05Ah)
 q6out BYTE 210 DUP(0CCh)
+q6round BYTE 210 DUP(0CCh)
 transin BYTE 8,7,6,5,4,3,2,1, 18,17,16,15,14,13,12,11
 transout BYTE 16 DUP(0CCh)
 sign DWORD ?
 expo DWORD ?
 frac DWORD ?
+f32src DWORD 00000000h,080000000h,03F800000h,0BF800000h,00000001h,07F800000h,07FC12345h,0FFFFFFFFh
+f32sign BYTE 8 DUP(0)
+f32exp BYTE 8 DUP(0)
+f32frac DWORD 8 DUP(0)
+f32recon DWORD 8 DUP(0)
 
 .code
 mainCRTStartup PROC
@@ -28,8 +39,14 @@ mainCRTStartup PROC
     call X1111_Q4K_Split
     test eax,eax
     jnz fail11
+    lea rcx,q4out
+    lea rdx,q4round
+    mov r8d,144
+    call X1111_Q4K_Join
+    test eax,eax
+    jnz fail12
     lea rcx,q4in
-    lea rdx,q4out
+    lea rdx,q4round
     mov r8d,144
     call compare_bytes
     test eax,eax
@@ -41,8 +58,14 @@ mainCRTStartup PROC
     call X1111_Q6K_Split
     test eax,eax
     jnz fail21
+    lea rcx,q6out
+    lea rdx,q6round
+    mov r8d,210
+    call X1111_Q6K_Join
+    test eax,eax
+    jnz fail22
     lea rcx,q6in
-    lea rdx,q6out
+    lea rdx,q6round
     mov r8d,210
     call compare_bytes
     test eax,eax
@@ -89,6 +112,39 @@ mass_q6:
     call X1111_F32_Join
     cmp eax,0FF800001h
     jne fail35
+
+    lea rcx,f32src
+    mov edx,8
+    lea r8,f32sign
+    lea r9,f32exp
+    lea rax,f32frac
+    mov qword ptr [rsp+20h],rax
+    call X1111_F32_StreamSplit
+    test eax,eax
+    jnz fail61
+    cmp byte ptr [f32sign],0
+    jne fail62
+    cmp byte ptr [f32sign+1],1
+    jne fail62
+    cmp byte ptr [f32exp+2],127
+    jne fail63
+    cmp dword ptr [f32frac+6*4],412345h
+    jne fail64
+    lea rcx,f32sign
+    lea rdx,f32exp
+    lea r8,f32frac
+    mov r9d,8
+    lea rax,f32recon
+    mov qword ptr [rsp+20h],rax
+    call X1111_F32_StreamJoin
+    test eax,eax
+    jnz fail65
+    lea rcx,f32src
+    lea rdx,f32recon
+    mov r8d,32
+    call compare_bytes
+    test eax,eax
+    jz fail66
 
     lea rcx,transin
     lea rdx,transout
@@ -142,6 +198,18 @@ fail43: mov ecx,43
 fail51: mov ecx,51
     jmp fail
 fail52: mov ecx,52
+    jmp fail
+fail61: mov ecx,61
+    jmp fail
+fail62: mov ecx,62
+    jmp fail
+fail63: mov ecx,63
+    jmp fail
+fail64: mov ecx,64
+    jmp fail
+fail65: mov ecx,65
+    jmp fail
+fail66: mov ecx,66
     jmp fail
 mainCRTStartup ENDP
 

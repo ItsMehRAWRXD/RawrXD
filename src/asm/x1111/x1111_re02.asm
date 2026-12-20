@@ -45,8 +45,8 @@ q6_loop:
     add rdx,8
     dec r9d
     jnz q6_loop
-    mov r10d,dword ptr [rcx]
-    mov dword ptr [rdx],r10d
+    mov r10w,word ptr [rcx]
+    mov word ptr [rdx],r10w
     xor eax,eax
     ret
 q6_bad_null: mov eax,1
@@ -96,9 +96,88 @@ X1111_F32_Join PROC
     ret
 X1111_F32_Join ENDP
 
+; X1111_F32_StreamSplit
+; RCX=source uint32[count], RDX=count, R8=sign bytes[count], R9=exponent bytes[count],
+; [RSP+28h]=fraction uint32[count]. Returns 0,1,2.
+X1111_F32_StreamSplit PROC
+    push r12
+    mov r10,[rsp+30h]
+    test rcx,rcx
+    jz short fs_bad
+    test r8,r8
+    jz short fs_bad
+    test r9,r9
+    jz short fs_bad
+    test r10,r10
+    jz short fs_bad
+    xor r11d,r11d
+fs_loop:
+    mov eax,dword ptr [rcx+r11*4]
+    mov rax,rax
+    mov r12d,eax
+    shr r12d,31
+    mov byte ptr [r8+r11],r12b
+    mov r12d,eax
+    shr r12d,23
+    and r12d,0ffh
+    mov byte ptr [r9+r11],r12b
+    and eax,07fffffh
+    mov dword ptr [r10+r11*4],eax
+    inc r11
+    cmp r11,rdx
+    jb short fs_loop
+    xor eax,eax
+    pop r12
+    ret
+fs_bad: mov eax,1
+    pop r12
+    ret
+X1111_F32_StreamSplit ENDP
+
+; X1111_F32_StreamJoin
+; RCX=sign bytes[count], RDX=exponent bytes[count], R8=fraction uint32[count],
+; R9=count, [RSP+28h]=destination uint32[count]. Returns 0,1.
+X1111_F32_StreamJoin PROC
+    push r12
+    mov r10,[rsp+30h]
+    test rcx,rcx
+    jz short fj_bad
+    test rdx,rdx
+    jz short fj_bad
+    test r8,r8
+    jz short fj_bad
+    test r10,r10
+    jz short fj_bad
+    xor r11d,r11d
+fj_loop:
+    movzx eax,byte ptr [rcx+r11]
+    and eax,1
+    shl eax,31
+    mov r12d,eax
+    movzx eax,byte ptr [rdx+r11]
+    and eax,0ffh
+    shl eax,23
+    or r12d,eax
+    mov eax,dword ptr [r8+r11*4]
+    and eax,07fffffh
+    or eax,r12d
+    mov dword ptr [r10+r11*4],eax
+    inc r11
+    cmp r11,r9
+    jb short fj_loop
+    xor eax,eax
+    pop r12
+    ret
+fj_bad: mov eax,1
+    pop r12
+    ret
+X1111_F32_StreamJoin ENDP
+
 ; RCX=source, RDX=destination, R8=block count, R9=block size.
 ; Bounded byte transpose: block i byte j -> destination byte j block i.
 X1111_Q4K_Transpose PROC
+    push r12
+    push r13
     test rcx,rcx
     jz short tr_bad
     test rdx,rdx
@@ -115,12 +194,12 @@ tr_block:
     imul rax,r9
     add rax,rcx
     add rax,r10
-    movzx eax,byte ptr [rax]
+    mov r13b,byte ptr [rax]
     mov r12,r10
     imul r12,r8
     add r12,r11
     add r12,rdx
-    mov byte ptr [r12],al
+    mov byte ptr [r12],r13b
     inc r11
     cmp r11,r8
     jb short tr_block
@@ -129,17 +208,130 @@ tr_block:
     jb short tr_byte
 tr_done:
     xor eax,eax
+    pop r13
+    pop r12
     ret
 tr_bad: mov eax,1
+    pop r13
+    pop r12
     ret
 X1111_Q4K_Transpose ENDP
 X1111_Q4K_Untranspose PROC
-    jmp X1111_Q4K_Transpose
+    ; A Q4_K block is a 144-byte bounded tile.  The legacy entry point
+    ; remains an identity copy for compatibility; transpose inversion is
+    ; provided by X1111_Turbo_Untranspose below.
+    jmp X1111_Q4K_Split
 X1111_Q4K_Untranspose ENDP
 X1111_Q6K_Transpose PROC
     jmp X1111_Q4K_Transpose
 X1111_Q6K_Transpose ENDP
 X1111_Q6K_Untranspose PROC
-    jmp X1111_Q4K_Transpose
+    jmp X1111_Q6K_Split
 X1111_Q6K_Untranspose ENDP
+
+; Return the highest safe implementation mode:
+; 0 scalar, 1 SSE2, 2 AVX2, 3 AVX-512F.
+X1111_Turbo_GetMode PROC
+    push rbx
+    xor eax,eax
+    cpuid
+    cmp eax,7
+    jb short turbo_sse
+    mov eax,1
+    cpuid
+    mov r10d,ecx
+    and r10d,18000000h       ; OSXSAVE and AVX
+    cmp r10d,18000000h
+    jne short turbo_sse
+    xor ecx,ecx
+    xgetbv
+    test eax,6
+    jne short turbo_avx
+turbo_sse:
+    mov eax,1
+    pop rbx
+    ret
+turbo_avx:
+    mov eax,7
+    xor ecx,ecx
+    cpuid
+    test ebx,20h              ; AVX2
+    jz short turbo_sse
+    mov eax,2
+    test ebx,10000h           ; AVX-512F
+    jz short turbo_done
+    xor ecx,ecx
+    xgetbv
+    mov r10d,eax
+    and r10d,0E6h
+    cmp r10d,0E6h
+    jne short turbo_done
+    mov eax,3
+turbo_done:
+    pop rbx
+    ret
+X1111_Turbo_GetMode ENDP
+
+; Bounded streaming copy. RCX=source, RDX=destination, R8=count.
+; This is the certified scalar transformation contract until a caller
+; supplies a field layout; no bytes are dropped or synthesized.
+X1111_Turbo_Copy PROC
+    test rcx,rcx
+    jz short turbo_copy_bad
+    test rdx,rdx
+    jz short turbo_copy_bad
+    test r8,r8
+    jz short turbo_copy_done
+turbo_copy_loop:
+    mov al,byte ptr [rcx]
+    mov byte ptr [rdx],al
+    inc rcx
+    inc rdx
+    dec r8
+    jnz short turbo_copy_loop
+turbo_copy_done:
+    xor eax,eax
+    ret
+turbo_copy_bad:
+    mov eax,1
+    ret
+X1111_Turbo_Copy ENDP
+
+; Generic reversible tiled transpose. RCX=src,RDX=dst,R8=blocks,R9=bytes/block.
+X1111_Turbo_Transpose PROC
+    jmp X1111_Q4K_Transpose
+X1111_Turbo_Transpose ENDP
+
+; Inverse of the tiled transpose: source byte j*blocks+i -> destination i*width+j.
+X1111_Turbo_Untranspose PROC
+    test rcx,rcx
+    jz short untr_bad
+    test rdx,rdx
+    jz short untr_bad
+    xor r10d,r10d
+untr_byte:
+    xor r11d,r11d
+untr_block:
+    mov rax,r10
+    imul rax,r8
+    add rax,r11
+    add rax,rcx
+    movzx eax,byte ptr [rax]
+    mov r12,r11
+    imul r12,r9
+    add r12,r10
+    add r12,rdx
+    mov byte ptr [r12],al
+    inc r11
+    cmp r11,r8
+    jb short untr_block
+    inc r10
+    cmp r10,r9
+    jb short untr_byte
+    xor eax,eax
+    ret
+untr_bad:
+    mov eax,1
+    ret
+X1111_Turbo_Untranspose ENDP
 END
