@@ -6,6 +6,8 @@ EXTERN GCF_AcceptanceRunGate:PROC
 EXTERN GCF_StreamOpen:PROC
 EXTERN GCF_StreamClose:PROC
 EXTERN GCF_RegisterSource:PROC
+EXTERN DS001_InstallVeh:PROC
+EXTERN DS001_RemoveVeh:PROC
 EXTERN gcf_last_win32_error:DWORD
 EXTERN gcf_debug_io_stage:DWORD
 EXTERN gcf_debug_io_error:DWORD
@@ -34,6 +36,9 @@ positive_path WORD 'F',':','\','r','a','w','r','x','d','\','a','c','c','e','p','
 .code
 mainCRTStartup PROC
     sub rsp,28h
+    call DS001_InstallVeh
+    test rax,rax
+    jz fail_veh
     call GCF_StateSize
     cmp eax,136
     jne fail_size
@@ -118,9 +123,12 @@ cycle:
     dec r12d
     jnz cycle
     xor ecx,ecx
+    call DS001_RemoveVeh
     add rsp,28h
     jmp ExitProcess
 fail_size: mov ecx,LC_SIZE
+    jmp finish
+fail_veh: mov ecx,20
     jmp finish
 fail_init: mov ecx,LC_INIT
     jmp finish
