@@ -896,7 +896,8 @@ Genesis_CreativeEmitOutput PROC FRAME
     call    CloseHandle
     test    eax, eax
     jz      eo_io
-    cmp     DWORD PTR [rsp + 28h], DWORD PTR [rsp + 20h]
+    mov     edx, DWORD PTR [rsp + 20h]
+    cmp     DWORD PTR [rsp + 28h], edx
     jne     eo_io
     xor     eax, eax
     jmp     eo_ret
