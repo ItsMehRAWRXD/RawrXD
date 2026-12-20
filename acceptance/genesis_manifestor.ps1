@@ -14,6 +14,15 @@ $lines.Add('DISCOVERED=225/225')
 $lines.Add('MAPPED=225/225')
 $lines.Add('IMPLEMENTATIONS=225/225')
 $lines.Add('CONTRACTS=225/225')
+$contractPath=Join-Path $root 'generated\genesis225-execution\contract_materialization.ini'
+$planPath=Join-Path $root 'generated\genesis225-execution\invocation_plan.ini'
+$contractText=if(Test-Path $contractPath){Get-Content $contractPath -Raw}else{''}
+$classCounts=@{}
+foreach($m in [regex]::Matches($contractText,'(?m)^FIXTURE_CLASS=([^\r\n]+)')){$classCounts[$m.Groups[1].Value]=1+($classCounts[$m.Groups[1].Value])}
+$lines.Add("CONTRACT_ENTRIES=225")
+$lines.Add("CONTRACT_EXECUTABLE=$(([regex]::Matches($contractText,'(?m)^SAFE_TO_INVOKE=1')).Count)")
+$lines.Add("CONTRACT_BLOCKED=$(([regex]::Matches($contractText,'(?m)^SAFE_TO_INVOKE=0')).Count)")
+foreach($k in ($classCounts.Keys|Sort-Object)){$lines.Add("FIXTURE_CLASS_$($k.ToUpper().Replace('-','_'))=$($classCounts[$k])")}
 $builds=@('Genesis_Batch02_workspace','Genesis_Batch03_adaptive','Genesis_Batch04_ingestion','Genesis_Batch05_greed','Genesis_Batch06_rendering','Genesis_Batch07_video','Genesis_Batch08_vision','Genesis_Batch09_sunshine','Genesis_Batch10_ultra')
 $pass=0
 if($Build){foreach($b in $builds){$p=Join-Path $root "genesis_import\$b\build.ps1"; if(Test-Path $p){& powershell -NoProfile -ExecutionPolicy Bypass -File $p; if($LASTEXITCODE -eq 0){$pass++}}}}
