@@ -45,6 +45,14 @@ EXTERNDEF WStrLenW:PROC
 .DATA
 PUBLIC Genesis_CreativeLastStage
 Genesis_CreativeLastStage DWORD 0
+PUBLIC Genesis_CreativeDrawEntered
+Genesis_CreativeDrawEntered DWORD 0
+PUBLIC Genesis_CreativeDrawReturned
+Genesis_CreativeDrawReturned DWORD 0
+PUBLIC Genesis_CreativeCallBefore
+Genesis_CreativeCallBefore QWORD 10 DUP(0)
+PUBLIC Genesis_CreativeCallAfter
+Genesis_CreativeCallAfter QWORD 10 DUP(0)
 .CODE
 
 ; ------------------------------------------------------------------------------
@@ -198,6 +206,7 @@ Genesis_CreativeDraw PROC FRAME
     mov     rsi, rdx
     mov     r12d, r8d
     mov     r13, r9
+    mov     DWORD PTR [Genesis_CreativeDrawEntered], 1
 
     test    rbx, rbx
     jz      cd_bad_args
@@ -212,63 +221,81 @@ Genesis_CreativeDraw PROC FRAME
     mov     r8d, r12d
     lea     r9, [rsp + 20h]
     mov     DWORD PTR [Genesis_CreativeLastStage], 1
+    mov     QWORD PTR [Genesis_CreativeCallBefore], rax
     call    Genesis_CreativeNormalizePrompt
+    mov     QWORD PTR [Genesis_CreativeCallAfter], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 1: objects
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 2
+    mov     QWORD PTR [Genesis_CreativeCallBefore+8], rax
     call    Genesis_CreativeParseObjects
+    mov     QWORD PTR [Genesis_CreativeCallAfter+8], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 2: relationships
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 3
+    mov     QWORD PTR [Genesis_CreativeCallBefore+10h], rax
     call    Genesis_CreativeParseRelationships
+    mov     QWORD PTR [Genesis_CreativeCallAfter+10h], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 3: geometry
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 4
+    mov     QWORD PTR [Genesis_CreativeCallBefore+18h], rax
     call    Genesis_CreativeBuildGeometry
+    mov     QWORD PTR [Genesis_CreativeCallAfter+18h], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 4: spatial solve
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 5
+    mov     QWORD PTR [Genesis_CreativeCallBefore+20h], rax
     call    Genesis_SpatialSolve
+    mov     QWORD PTR [Genesis_CreativeCallAfter+20h], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 5: SVG
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 6
+    mov     QWORD PTR [Genesis_CreativeCallBefore+28h], rax
     call    Genesis_SvgSerialize
+    mov     QWORD PTR [Genesis_CreativeCallAfter+28h], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 6: animation
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 7
+    mov     QWORD PTR [Genesis_CreativeCallBefore+30h], rax
     call    Genesis_AnimationEmit
+    mov     QWORD PTR [Genesis_CreativeCallAfter+30h], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 7: HTML
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 8
+    mov     QWORD PTR [Genesis_CreativeCallBefore+38h], rax
     call    Genesis_HtmlAssemble
+    mov     QWORD PTR [Genesis_CreativeCallAfter+38h], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 8: verify
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 9
+    mov     QWORD PTR [Genesis_CreativeCallBefore+40h], rax
     call    Genesis_VerifyAnatomy
+    mov     QWORD PTR [Genesis_CreativeCallAfter+40h], rax
     test    eax, eax
     jnz     cd_ret
 
@@ -276,7 +303,10 @@ Genesis_CreativeDraw PROC FRAME
     mov     rcx, rbx
     mov     rdx, r13
     mov     DWORD PTR [Genesis_CreativeLastStage], 10
+    mov     QWORD PTR [Genesis_CreativeCallBefore+48h], rax
     call    Genesis_CreativeEmitOutput
+    mov     QWORD PTR [Genesis_CreativeCallAfter+48h], rax
+    mov     DWORD PTR [Genesis_CreativeDrawReturned], 1
 
 cd_ret:
     mov     DWORD PTR [rsp + 38h], eax
