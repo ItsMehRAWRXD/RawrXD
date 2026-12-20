@@ -27,26 +27,26 @@ mainCRTStartup PROC
     mov r8d,144
     call X1111_Q4K_Split
     test eax,eax
-    jnz fail
+    jnz fail11
     lea rcx,q4in
     lea rdx,q4out
     mov r8d,144
     call compare_bytes
     test eax,eax
-    jz fail
+    jz fail12
 
     lea rcx,q6in
     lea rdx,q6out
     mov r8d,210
     call X1111_Q6K_Split
     test eax,eax
-    jnz fail
+    jnz fail21
     lea rcx,q6in
     lea rdx,q6out
     mov r8d,210
     call compare_bytes
     test eax,eax
-    jz fail
+    jz fail22
 
     mov ecx,0FF800001h
     lea rdx,sign
@@ -54,19 +54,19 @@ mainCRTStartup PROC
     lea r9,frac
     call X1111_F32_Split
     test eax,eax
-    jnz fail
+    jnz fail31
     cmp sign,1
-    jne fail
+    jne fail32
     cmp expo,0FFh
-    jne fail
+    jne fail33
     cmp frac,1
-    jne fail
+    jne fail34
     mov ecx,sign
     mov edx,expo
     mov r8d,frac
     call X1111_F32_Join
     cmp eax,0FF800001h
-    jne fail
+    jne fail35
 
     lea rcx,transin
     lea rdx,transout
@@ -74,14 +74,14 @@ mainCRTStartup PROC
     mov r9d,8
     call X1111_Q4K_Transpose
     test eax,eax
-    jnz fail
+    jnz fail41
     mov ecx,0
     mov edx,0
     ; deterministic transposition output starts with the first byte of each block
     cmp byte ptr [transout],8
-    jne fail
+    jne fail42
     cmp byte ptr [transout+1],18
-    jne fail
+    jne fail43
     mov ecx,0
     mov edx,0
     xor ecx,ecx
@@ -91,8 +91,31 @@ mainCRTStartup PROC
     jmp ExitProcess
 fail:
     add rsp,28h
-    mov ecx,1
     jmp ExitProcess
+fail11: mov ecx,11
+    jmp fail
+fail12: mov ecx,12
+    jmp fail
+fail21: mov ecx,21
+    jmp fail
+fail22: mov ecx,22
+    jmp fail
+fail31: mov ecx,31
+    jmp fail
+fail32: mov ecx,32
+    jmp fail
+fail33: mov ecx,33
+    jmp fail
+fail34: mov ecx,34
+    jmp fail
+fail35: mov ecx,35
+    jmp fail
+fail41: mov ecx,41
+    jmp fail
+fail42: mov ecx,42
+    jmp fail
+fail43: mov ecx,43
+    jmp fail
 mainCRTStartup ENDP
 
 ; RCX=left, RDX=right, R8D=count. EAX=1 equal, 0 mismatch.
