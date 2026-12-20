@@ -9,6 +9,16 @@ EXTERN Genesis_RamfV4Load:PROC
 EXTERN GB_RestoreV4:PROC
 EXTERN Genesis_B015_CreativeGenerate:PROC
 EXTERN Genesis_CreativeInit:PROC
+EXTERN Genesis_CreativeNormalizePrompt:PROC
+EXTERN Genesis_CreativeParseObjects:PROC
+EXTERN Genesis_CreativeParseRelationships:PROC
+EXTERN Genesis_CreativeBuildGeometry:PROC
+EXTERN Genesis_SpatialSolve:PROC
+EXTERN Genesis_SvgSerialize:PROC
+EXTERN Genesis_AnimationEmit:PROC
+EXTERN Genesis_HtmlAssemble:PROC
+EXTERN Genesis_VerifyAnatomy:PROC
+EXTERN WStrLenW:PROC
 EXTERN GetStdHandle:PROC
 EXTERN ExitProcess:PROC
 
@@ -60,6 +70,48 @@ mainCRTStartup PROC
     call Genesis_CreativeInit
     test eax,eax
     jnz fail_load
+    lea rcx,prompt
+    call WStrLenW
+    mov r12d,eax
+    lea rcx,ctx2
+    lea rdx,prompt
+    mov r8d,r12d
+    lea r9,[rsp+20h]
+    call Genesis_CreativeNormalizePrompt
+    test eax,eax
+    jnz fail_stage_910
+    lea rcx,ctx2
+    call Genesis_CreativeParseObjects
+    test eax,eax
+    jnz fail_stage_911
+    lea rcx,ctx2
+    call Genesis_CreativeParseRelationships
+    test eax,eax
+    jnz fail_stage_912
+    lea rcx,ctx2
+    call Genesis_CreativeBuildGeometry
+    test eax,eax
+    jnz fail_stage_913
+    lea rcx,ctx2
+    call Genesis_SpatialSolve
+    test eax,eax
+    jnz fail_stage_914
+    lea rcx,ctx2
+    call Genesis_SvgSerialize
+    test eax,eax
+    jnz fail_stage_915
+    lea rcx,ctx2
+    call Genesis_AnimationEmit
+    test eax,eax
+    jnz fail_stage_916
+    lea rcx,ctx2
+    call Genesis_HtmlAssemble
+    test eax,eax
+    jnz fail_stage_917
+    lea rcx,ctx2
+    call Genesis_VerifyAnatomy
+    test eax,eax
+    jnz fail_stage_918
     lea rcx,ctx2
     lea rdx,prompt
     lea r8,output
@@ -76,7 +128,16 @@ fail_learn: mov ecx,902; jmp finish
 fail_save: mov ecx,903; jmp finish
 fail_create2: mov ecx,904; jmp finish
 fail_load: mov ecx,905; jmp finish
-fail_b015: mov ecx,eax
+fail_b015: mov ecx,eax; jmp finish
+fail_stage_910: mov ecx,910; jmp finish
+fail_stage_911: mov ecx,911; jmp finish
+fail_stage_912: mov ecx,912; jmp finish
+fail_stage_913: mov ecx,913; jmp finish
+fail_stage_914: mov ecx,914; jmp finish
+fail_stage_915: mov ecx,915; jmp finish
+fail_stage_916: mov ecx,916; jmp finish
+fail_stage_917: mov ecx,917; jmp finish
+fail_stage_918: mov ecx,918; jmp finish
 finish: call ExitProcess
 mainCRTStartup ENDP
 END
