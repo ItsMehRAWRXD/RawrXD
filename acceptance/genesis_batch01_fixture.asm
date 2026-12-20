@@ -23,18 +23,42 @@ EXTERN Genesis_HtmlAssemble:PROC
 EXTERN Genesis_VerifyAnatomy:PROC
 EXTERN WStrLenW:PROC
 EXTERN GetStdHandle:PROC
-EXTERN ExitProcess:PROC
+EXTERN GetModuleHandleA:PROC
+EXTERN GetProcAddress:PROC
 
 .const
 learn_text DW 'A',' ','v','e','l','t','r','i','n',' ','i','s',' ','a',' ','w','i','n','d',0
 ramf_path  DW 'g','e','n','e','s','i','s','_','b','a','t','c','h','0','1','.','r','a','m','f',0
 prompt     DW 'D','r','a','w',' ','a',' ','s','u','n','s','e','t',0
 output     DW 'g','e','n','e','s','i','s','_','b','a','t','c','h','0','1','.','h','t','m','l',0
+Kernel32Name DB 'kernel32.dll',0
+ExitProcessName DB 'ExitProcess',0
 .data
+FixtureTerminationCode DWORD 0
+FixtureTerminationCaller QWORD 0
 ctx GENESIS_CTX <>
 ctx2 GENESIS_CTX <>
 
 .code
+ExitProcess PROC
+    mov DWORD PTR [FixtureTerminationCode],ecx
+    mov rax,QWORD PTR [rsp]
+    mov QWORD PTR [FixtureTerminationCaller],rax
+    sub rsp,28h
+    lea rcx,Kernel32Name
+    call GetModuleHandleA
+    mov rcx,rax
+    lea rdx,ExitProcessName
+    call GetProcAddress
+    mov ecx,DWORD PTR [FixtureTerminationCode]
+    cmp ecx,921
+    jne short fixture_exit_forward
+    mov ecx,2921
+fixture_exit_forward:
+    add rsp,28h
+    jmp rax
+ExitProcess ENDP
+
 FixtureUnhandledException PROC
     mov eax,DWORD PTR [Genesis_CreativeLastStage]
     add eax,2000
