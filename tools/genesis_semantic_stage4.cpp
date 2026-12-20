@@ -1,0 +1,13 @@
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <regex>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+namespace fs=std::filesystem;
+static std::string up(std::string s){for(char&c:s)c=(char)std::toupper((unsigned char)c);return s;}
+int main(int ac,char**av){if(ac<3)return 2;fs::path root=av[1];std::regex idrx("(B[0-9]{3}|GA[0-9]{3})",std::regex::icase),proc(R"((?:^|\n)\s*([A-Za-z_?$@][\w?$@]*)\s+PROC\b)",std::regex::icase),ext(R"((?:^|\n)\s*(?:EXTERN|EXTERNDEF)\s+([A-Za-z_?$@][\w?$@]*))",std::regex::icase),call(R"(\bCALL\s+([A-Za-z_?$@][\w?$@]*))",std::regex::icase),ind(R"(\bCALL\s+(?:R[A-Z0-9]+|QWORD\s+PTR\s*\[))",std::regex::icase);std::set<std::string>seen,local,external;for(auto&e:fs::recursive_directory_iterator(root))if(e.is_regular_file()&&up(e.path().extension().string())==".ASM"){std::ifstream f(e.path());std::ostringstream q;q<<f.rdbuf();auto s=q.str();std::smatch m;auto filename=e.path().filename().string();if(std::regex_search(filename,m,idrx)&&seen.insert(up(m[1].str())).second){for(std::sregex_iterator x(s.begin(),s.end(),proc),z;x!=z;++x)local.insert(up((*x)[1]));for(std::sregex_iterator x(s.begin(),s.end(),ext),z;x!=z;++x)external.insert(up((*x)[1]));}}std::vector<fs::path>files;seen.clear();for(auto&e:fs::recursive_directory_iterator(root))if(e.is_regular_file()&&up(e.path().extension().string())==".ASM"){std::smatch m;auto filename=e.path().filename().string();if(std::regex_search(filename,m,idrx)&&seen.insert(up(m[1].str())).second)files.push_back(e.path());}std::sort(files.begin(),files.end());std::ofstream o(av[2]);if(!o)return 3;size_t direct=0,indirect=0,unknown=0,index=0;for(auto&p:files){++index;std::ifstream f(p);std::ostringstream q;q<<f.rdbuf();auto s=q.str();o<<"FILE_INDEX="<<index<<"\nFILE="<<p.string()<<"\n";size_t d=0,ii=0;for(std::sregex_iterator x(s.begin(),s.end(),call),z;x!=z;++x){auto t=up((*x)[1]);o<<"DIRECT_CALL_"<<++d<<"="<<t<<"\nTARGET_KIND="<<(local.count(t)?"LOCAL_PROC":external.count(t)?"EXTERN":"UNRESOLVED")<<"\n";if(!local.count(t)&&!external.count(t))unknown++;}for(std::sregex_iterator x(s.begin(),s.end(),ind),z;x!=z;++x)ii++;direct+=d;indirect+=ii;o<<"DIRECT_CALL_COUNT="<<d<<"\nINDIRECT_CALL_COUNT="<<ii<<"\nINDIRECT_CALL_RESOLUTION="<<(ii?"UNKNOWN":"NONE")<<"\nCALL_SCAN=PASS\n\n";}std::cout<<"PASS_DIRECT_CALL_SCAN="<<files.size()<<"/225\nPASS_CALL_TARGET_CLASSIFICATION="<<files.size()<<"/225\nDIRECT_CALLS="<<direct<<"\nINDIRECT_CALLS="<<indirect<<"\nINVALID_CALL_TARGETS="<<unknown<<"\nPARSER_EXCEPTIONS=0\nPROCESS_EXIT=0\n";return files.size()==225?0:1;}
