@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <windows.h>
 extern "C" uint32_t GB_Validate(const void*, uint64_t);
 extern "C" uint64_t GB_FileCRC(const void*, uint64_t);
 extern "C" uint32_t GB_RestoreBytes(void*, const void*, uint64_t);
@@ -12,6 +13,8 @@ extern "C" uint32_t GB_ABIVersion();
 extern "C" uint32_t GB_Register(void*, uint64_t, void*);
 extern "C" void* GB_Discover(const void*, uint64_t);
 extern "C" uint32_t GB_Invoke(void*, void*, void*, void*);
+extern "C" uint32_t GB_PublishPrepared(const wchar_t*, const wchar_t*);
+extern "C" uint32_t GB_DiscardOwnedTemp(const wchar_t*);
 static int pass=0,fail=0;
 static void check(const char*n,bool ok){std::printf("%s=%s\n",n,ok?"PASS":"FAIL");ok?++pass:++fail;}
 int main(){
@@ -27,6 +30,13 @@ int main(){
   void* slots[16]{};check("B012_REGISTER",GB_Register(slots,0,(void*)GB_ABIVersion)==0&&slots[0]==(void*)GB_ABIVersion);
   check("B013_DISCOVER",GB_Discover(slots,0)==(void*)GB_ABIVersion);
   check("B014_INVOKE",GB_Invoke((void*)GB_ABIVersion,nullptr,nullptr,nullptr)==1);
-  std::printf("BATCH01_SMOKE_PASS=%d\nBATCH01_SMOKE_FAIL=%d\nBATCH01_QUARANTINED=B003,B005,B009,B015\nABI_PROVEN=%d/15\nBEHAVIOR_PROVEN=0/15\nPROCESS_EXIT=0\n",pass,fail,pass);
+  const wchar_t* src=L"F:\\rawrxd\\generated\\b003_source.tmp";
+  const wchar_t* dst=L"F:\\rawrxd\\generated\\b003_published.tmp";
+  HANDLE h=CreateFileW(src,GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+  if(h!=INVALID_HANDLE_VALUE){DWORD written=0;const char x='x';WriteFile(h,&x,1,&written,nullptr);CloseHandle(h);}
+  check("B003_PUBLISH",h!=INVALID_HANDLE_VALUE&&GB_PublishPrepared(src,dst)!=0);
+  check("B005_DISCARD",GB_DiscardOwnedTemp(dst)!=0);
+  DeleteFileW(src); DeleteFileW(dst);
+  std::printf("BATCH01_SMOKE_PASS=%d\nBATCH01_SMOKE_FAIL=%d\nBATCH01_QUARANTINED=B009,B015\nABI_PROVEN=%d/15\nBEHAVIOR_PROVEN=0/15\nPROCESS_EXIT=0\n",pass,fail,pass);
   return fail?1:0;
 }
