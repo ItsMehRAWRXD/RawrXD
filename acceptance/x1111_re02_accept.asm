@@ -99,6 +99,7 @@ mainCRTStartup PROC
     jz fail22
 
 IFNDEF Q6_ONLY
+IFNDEF FAST_REGRESSION
     ; High-volume bounded synthetic campaign. Real tensor counters remain separate.
     mov r12d,1000000
 mass_q4:
@@ -120,6 +121,7 @@ mass_q6:
     jnz fail52
     dec r12d
     jnz mass_q6
+ENDIF
 ENDIF
 
     mov ecx,0FF800001h
