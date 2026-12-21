@@ -1,0 +1,19 @@
+#include <windows.h>
+#include <cstdint>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <vector>
+#include <algorithm>
+using u8=uint8_t; using u32=uint32_t; using u64=uint64_t;
+struct R { std::ifstream f; u64 p=0; explicit R(const char* n):f(n,std::ios::binary){} u64 u64r(){u64 x{};f.read((char*)&x,8);p+=8;return x;} u32 u32r(){u32 x{};f.read((char*)&x,4);p+=4;return x;} std::string str(){u64 n=u64r();std::string s((size_t)n,'\0');if(n)f.read(&s[0],(std::streamsize)n);p+=n;return s;} };
+static u64 sz(u32 t){return t==0||t==1||t==7?1:t==2||t==3?2:t==4||t==5||t==6?4:t==10||t==11||t==12?8:0;}
+static bool skip(R& r,u32 t){if(t==8){r.str();return true;}if(t==9){u32 e=r.u32r();u64 n=r.u64r();if(e==8){while(n--)r.str();return true;}u64 z=sz(e);if(!z)return false;r.f.seekg((std::streamoff)(n*z),std::ios::cur);r.p+=n*z;return true;}u64 z=sz(t);if(!z)return false;r.f.seekg((std::streamoff)z,std::ios::cur);r.p+=z;return true;}
+struct D{u64 off,bytes;u32 type;};
+static void q4(const u8*s,u8*d){memcpy(d,s,16);for(int i=0;i<64;i++){u8 a=s[16+i],b=s[80+i];d[16+i]=(a&15)|((b&15)<<4);d[80+i]=(a>>4)|((b>>4)<<4);}}
+static void q4j(const u8*s,u8*d){memcpy(d,s,16);for(int i=0;i<64;i++){u8 lo=s[16+i],hi=s[80+i];d[16+i]=(lo&15)|((hi&15)<<4);d[80+i]=(u8)((lo>>4)|((hi>>4)<<4));}}
+static void q6(const u8*s,u8*d){memset(d,0,210);memcpy(d+192,s+192,18);for(int i=0;i<256;i++){int g=i>>7,z=(i>>5)&3,l=i&31,ql=64*g+32*(z&1)+l,qh=128+32*g+l,c=((s[ql]>>(4*(z>>1)))&15)|(((s[qh]>>(2*z))&3)<<4);for(int p=0;p<6;p++)if(c&(1<<p))d[32*p+(i>>3)]|=(u8)(1<<(i&7));}}
+static void q6j(const u8*s,u8*d){memset(d,0,210);memcpy(d+192,s+192,18);for(int i=0;i<256;i++){int c=0;for(int p=0;p<6;p++)c|=((s[32*p+(i>>3)]>>(i&7))&1)<<p;int g=i>>7,z=(i>>5)&3,l=i&31,ql=64*g+32*(z&1)+l,qh=128+32*g+l;d[ql]|=(u8)((c&15)<<(4*(z>>1)));d[qh]|=(u8)(((c>>4)&3)<<(2*z));}}
+static bool same(const char*a,const char*b,u64&n){std::ifstream x(a,std::ios::binary),y(b,std::ios::binary);std::vector<char>A(1<<20),B(1<<20);n=0;for(;;){x.read(A.data(),A.size());y.read(B.data(),B.size());auto k=x.gcount();if(k!=y.gcount()||!std::equal(A.begin(),A.begin()+k,B.begin()))return false;n+=k;if(!k)return true;}}
+int main(int ac,char**av){const char*in=ac>1?av[1]:"models/tinyllama.gguf";const char*out=ac>2?av[2]:"generated/tinyllama.x1111.reconstructed.gguf";R r(in);char m[4];r.f.read(m,4);r.p=4;if(std::string(m,4)!="GGUF"||r.u32r()!=3)return 2;u64 nt=r.u64r(),nm=r.u64r();for(u64 i=0;i<nm;i++){r.str();if(!skip(r,r.u32r()))return 3;}u64 end=r.p;std::vector<D>ds;for(u64 i=0;i<nt;i++){r.str();u32 nd=r.u32r();u64 e=1;for(u32 j=0;j<nd;j++)e*=r.u64r();u32 t=r.u32r();u64 off=r.u64r(),unit=t==0?4:t==12?144:t==14?210:0;if(!unit||((t!=0)&&(e%256)))return 4;ds.push_back({off,t==0?e*4:(e/256)*unit,t});}u64 data=(end+31)&~31ull;if(!CopyFileA(in,out,FALSE))return 5;std::ifstream s(in,std::ios::binary);std::fstream o(out,std::ios::binary|std::ios::in|std::ios::out);if(!s||!o)return 6;std::vector<u8>a(210),b(210),c(210);u64 f=0,q4c=0,q6c=0,done=0;for(auto x:ds){s.clear();s.seekg((std::streamoff)(data+x.off));o.seekp((std::streamoff)(data+x.off));u64 n=x.bytes;while(n){u64 k=x.type==0?4:x.type==12?144:210;s.read((char*)a.data(),k);if((u64)s.gcount()!=k)return 7;if(x.type==0)memcpy(c.data(),a.data(),4),++f;else if(x.type==12){q4(a.data(),b.data());q4j(b.data(),c.data());if(memcmp(a.data(),c.data(),144))return 8;++q4c;}else{q6(a.data(),b.data());q6j(b.data(),c.data());if(memcmp(a.data(),c.data(),210))return 9;++q6c;}o.write((char*)c.data(),k);n-=k;done+=k;}}o.close();u64 restored;bool ok=same(in,out,restored);std::cout<<"GG09_TRANSFORMED_WRITER="<<(ok?"PASS":"FAIL")<<"\nREAL_F32_BLOCKS="<<f<<"\nREAL_Q4K_BLOCKS="<<q4c<<"\nREAL_Q6K_BLOCKS="<<q6c<<"\nTRANSFORMED_BYTES="<<done<<"\nRESTORED_BYTES="<<restored<<"\nFULL_BYTE_PARITY="<<(ok?"PASS":"FAIL")<<"\nPROCESS_EXIT="<<(ok?0:10)<<"\n";return ok?0:10;}
