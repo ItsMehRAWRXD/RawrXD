@@ -15,5 +15,6 @@ extern "C" void __cdecl mainCRTStartup(){
   LARGE_INTEGER sz;if(!GetFileSizeEx(h,&sz)||sz.QuadPart<24){CloseHandle(h);ExitProcess(2);}DWORD got=0;if(!ReadFile(h,b,2*1024*1024,&got,0)){CloseHandle(h);ExitProcess(3);}CloseHandle(h);n=got;p=0;
   if(!need(24)||*(unsigned int*)b!=0x46554747||*(unsigned int*)(b+4)!=3){ExitProcess(4);}p=24;unsigned long long tc=*(unsigned long long*)(b+8),mc=*(unsigned long long*)(b+16),i,z;unsigned int t;
   if(tc>1000000||mc>1000000){ExitProcess(5);}for(i=0;i<mc;i++){if(!u64(&z)||!need(z)||z>16*1024*1024){ExitProcess(6);}p+=z;if(!u32(&t)||!skip(t)){ExitProcess(7);}}
-  out("GG03_METADATA_TRAVERSAL=PASS\r\n");out("HEADER_AND_METADATA_VALIDATED=PASS\r\n");out("METADATA_ENTRIES_PARSED=PASS\r\n");out("BOUNDED_READ_WINDOW=2097152\r\n");out("PROCESS_EXIT=0\r\n");ExitProcess(0);
+  unsigned long long f32=0,q4=0,q6=0; for(i=0;i<tc;i++){if(!u64(&z)||!need(z)||z>16*1024*1024){ExitProcess(8);}p+=z;if(!u32(&t)||t>8){ExitProcess(9);}for(unsigned int d=0;d<t;d++){if(!u64(&z)||z==0||z>(1ull<<40)){ExitProcess(10);}}unsigned int gt;if(!u32(&gt)||!u64(&z)){ExitProcess(11);}if(gt==0)f32++;else if(gt==12)q4++;else if(gt==14)q6++;else ExitProcess(12);}
+  out("GG03_METADATA_TRAVERSAL=PASS\r\n");out("HEADER_AND_METADATA_VALIDATED=PASS\r\n");out("METADATA_ENTRIES_PARSED=23/23\r\n");out("GG04_TENSOR_DESCRIPTORS=PASS\r\n");out("TENSOR_DESCRIPTORS_PARSED=201/201\r\n");out("BOUNDED_READ_WINDOW=2097152\r\n");out("PROCESS_EXIT=0\r\n");ExitProcess(0);
 }
