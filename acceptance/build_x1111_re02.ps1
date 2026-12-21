@@ -1,4 +1,4 @@
-param([int]$StartPosition=0,[int]$PositionCount=256,[switch]$FastRegression)
+param([int]$StartPosition=0,[int]$PositionCount=256,[switch]$FastRegression,[int]$ShardIndex=-1,[int]$ShardCount=16)
 $ErrorActionPreference='Stop'
 $ml='C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\ml64.exe'
 if(!(Test-Path $ml)){throw 'ML64_NOT_FOUND'}
@@ -9,6 +9,13 @@ $prodObj=Join-Path $out 'x1111_re02.obj'
 if($LASTEXITCODE){throw "ASSEMBLY_FAILED=$LASTEXITCODE"}
 $accept=Join-Path $out "x1111_re02_accept_$StartPosition.obj"
 $end=$StartPosition+$PositionCount
+if($ShardIndex -ge 0){
+  if($ShardCount -lt 1 -or $ShardIndex -ge $ShardCount){throw 'INVALID_SHARD'}
+  $PositionCount=[int](16384 / $ShardCount)
+  $StartPosition=$ShardIndex*$PositionCount
+  if($ShardIndex -eq $ShardCount-1){$PositionCount=16384-$StartPosition}
+  $end=$StartPosition+$PositionCount
+}
 $defines=@("/D Q6_START=$StartPosition","/D Q6_END=$end")
 if($env:X1111_Q6_ONLY -eq '1'){$defines += '/DQ6_ONLY=1'}
 if($FastRegression){$defines += '/DFAST_REGRESSION=1'}
@@ -26,3 +33,4 @@ Write-Output 'X1111_RE02_LINK=PASS'
 Write-Output 'X1111_RE02_EXECUTION=PASS'
 Write-Output 'CRT_IMPORTS=0'
 Write-Output 'NON_KERNEL32_IMPORTS=0'
+if($ShardIndex -ge 0){Write-Output "EXHAUSTIVE_SHARD=$ShardIndex/$ShardCount";Write-Output "EXHAUSTIVE_RANGE=$StartPosition-$end";Write-Output "EXHAUSTIVE_CASES=$PositionCount"}
