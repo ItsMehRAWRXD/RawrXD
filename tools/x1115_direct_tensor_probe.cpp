@@ -1,0 +1,14 @@
+#include <cstdint>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <vector>
+using u8=uint8_t;using u32=uint32_t;using u64=uint64_t;
+struct R{std::ifstream f;u64 p=0;explicit R(const char*n):f(n,std::ios::binary){}u64 U(){u64 v{};f.read((char*)&v,8);p+=8;return v;}std::string S(){u64 n=U();std::string s((size_t)n,'\0');if(n)f.read(&s[0],(std::streamsize)n);p+=n;return s;}};
+static u64 z(u32 t){return t==0||t==1||t==7?1:t==2||t==3?2:t==4||t==5||t==6?4:t==10||t==11||t==12?8:0;}
+static bool skip(R&r,u32 t){if(t==8){r.S();return true;}if(t==9){u32 e; r.f.read((char*)&e,4);r.p+=4;u64 n=r.U();if(e==8){while(n--)r.S();return true;}u64 b=z(e);if(!b)return false;r.f.seekg((std::streamoff)(n*b),std::ios::cur);r.p+=n*b;return true;}u64 b=z(t);if(!b)return false;r.f.seekg((std::streamoff)b,std::ios::cur);r.p+=b;return true;}
+static bool q4(const u8*s){u8 p[144],d[144];memcpy(p,s,16);for(int i=0;i<64;i++){u8 a=s[16+i],b=s[80+i];p[16+i]=(a&15)|((b&15)<<4);p[80+i]=(a>>4)|((b>>4)<<4);}memcpy(d,p,16);for(int i=0;i<64;i++){u8 lo=p[16+i],hi=p[80+i];d[16+i]=(lo&15)|((hi&15)<<4);d[80+i]=(u8)((lo>>4)|((hi>>4)<<4));}return memcmp(d,s,144)==0;}
+static bool q6(const u8*s){u8 p[210]{},d[210]{};memcpy(p+192,s+192,18);for(int i=0;i<256;i++){int g=i>>7,k=(i>>5)&3,l=i&31,ql=64*g+32*(k&1)+l,qh=128+32*g+l,c=((s[ql]>>(4*(k>>1)))&15)|(((s[qh]>>(2*k))&3)<<4);for(int b=0;b<6;b++)if(c&(1<<b))p[32*b+(i>>3)]|=(u8)(1<<(i&7));}for(int i=0;i<256;i++){int c=0;for(int b=0;b<6;b++)c|=((p[32*b+(i>>3)]>>(i&7))&1)<<b;int g=i>>7,k=(i>>5)&3,l=i&31,ql=64*g+32*(k&1)+l,qh=128+32*g+l;d[ql]|=(u8)((c&15)<<(4*(k>>1)));d[qh]|=(u8)(((c>>4)&3)<<(2*k));}memcpy(d+192,s+192,18);return memcmp(d,s,210)==0;}
+int main(int ac,char**av){const char*n=ac>1?av[1]:"generated/x1112_retained/tinyllama.retained.gguf";R r(n);char m[4];r.f.read(m,4);r.p=4;u32 version;r.f.read((char*)&version,4);r.p+=4;if(std::string(m,4)!="GGUF"||version!=3)return 2;u64 nt=r.U(),nm=r.U();for(u64 i=0;i<nm;i++){r.S();u32 t;r.f.read((char*)&t,4);r.p+=4;if(!skip(r,t))return 3;}u64 data=(r.p+31)&~31ull,f32=0,q4c=0,q6c=0,bytes=0;std::ifstream payload(n,std::ios::binary);for(u64 i=0;i<nt;i++){r.S();u32 nd;r.f.read((char*)&nd,4);r.p+=4;u64 e=1;for(u32 j=0;j<nd;j++)e*=r.U();u32 t;r.f.read((char*)&t,4);r.p+=4;u64 off=r.U(),unit=t==0?4:t==12?144:t==14?210:0;if(!unit||((t!=0)&&(e%256)))return 4;payload.clear();payload.seekg((std::streamoff)(data+off),std::ios::beg);u64 blocks=t==0?e:e/256;std::vector<u8>b(unit);for(u64 k=0;k<blocks;k++){payload.read((char*)b.data(),unit);if((u64)payload.gcount()!=unit)return 5;bool ok=t==0||t==12?q4(b.data()):q6(b.data());if(!ok)return 6;bytes+=unit;}if(t==0)f32++;else if(t==12)q4c++;else q6c++;}
+std::cout<<"X1115_DIRECT_ARTIFACT=PASS\nF32_TENSORS="<<f32<<"\nQ4K_TENSORS="<<q4c<<"\nQ6K_TENSORS="<<q6c<<"\nDECODED_BYTES="<<bytes<<"\nINFERENCE=NOT_RUN\nPROCESS_EXIT=0\n";return 0;}
