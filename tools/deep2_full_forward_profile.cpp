@@ -698,8 +698,14 @@ int main(int argc, char** argv) {
         // actual output signal is visible (a degenerate all-equal logit
         // vector would mean the forward pass is not producing signal).
         double rawMax = -1e30, rawMin = 1e30, rawSum = 0.0;
+        uint64_t rawHash = 1469598103934665603ull;
         size_t rawNonfinite = 0;
         for (float v : logits) {
+            const uint8_t *bytes = reinterpret_cast<const uint8_t *>(&v);
+            for (size_t bi = 0; bi < sizeof(float); ++bi) {
+                rawHash ^= bytes[bi];
+                rawHash *= 1099511628211ull;
+            }
             if (!std::isfinite(v)) { ++rawNonfinite; continue; }
             if ((double)v > rawMax) rawMax = (double)v;
             if ((double)v < rawMin) rawMin = (double)v;
@@ -708,6 +714,8 @@ int main(int argc, char** argv) {
         const double rawMean = logits.empty() ? 0.0 : rawSum / (double)logits.size();
         std::printf("  token %d raw logits: n=%zu nonfinite=%zu range=[%.4f, %.4f] mean=%.4f\n",
                     t, logits.size(), rawNonfinite, rawMin, rawMax, rawMean);
+        std::printf("  token %d raw logits FNV1A64=%016llX\n", t,
+                    (unsigned long long)rawHash);
         softmaxOp(logits, "sampling");
 
         // A token may only be reported if every operation in this step
