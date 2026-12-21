@@ -41,6 +41,7 @@ def main():
             for d in dims: elems*=d
             ds.append((name,typ,off,elems))
         data=(f.tell()+align-1)&~(align-1); good=0; total=0
+        q4good=0; q4bytes=0
         for name,typ,off,elems in ds:
             if typ!=0: continue
             f.seek(data+off); raw=f.read(elems*4)
@@ -50,5 +51,24 @@ def main():
                 x=int.from_bytes(raw[i:i+4],'little'); y=((x>>31)<<31)|(((x>>23)&255)<<23)|(x&0x7fffff); out[i:i+4]=y.to_bytes(4,'little')
             if bytes(out)!=raw: raise ValueError('parity '+name)
             good+=1; total+=len(raw)
-        print('F32_REAL_TENSORS=%d/45'%good); print('F32_PAYLOAD_BYTES=%d'%total); print('F32_REAL_PARITY=PASS'); print('PROCESS_EXIT=0')
+        for name,typ,off,elems in ds:
+            if typ!=12: continue
+            f.seek(data+off); raw=f.read((elems//256)*144)
+            if len(raw)!=(elems//256)*144: raise ValueError('q4 bounds')
+            rebuilt=bytearray()
+            for b in range(0,len(raw),144):
+                block=raw[b:b+144]; plane=bytearray(block[:16])+bytearray(128)
+                for j in range(64):
+                    a=block[16+2*j]; c=block[17+2*j]
+                    plane[16+j]=(a&15)|((c&15)<<4)
+                    plane[80+j]=(a>>4)|((c>>4)<<4)
+                out=bytearray(block[:16])+bytearray(128)
+                for j in range(64):
+                    lo=plane[16+j]; hi=plane[80+j]
+                    out[16+2*j]=(lo&15)|((hi&15)<<4)
+                    out[17+2*j]=(lo>>4)|((hi>>4)<<4)
+                if bytes(out)!=block: raise ValueError('q4 parity '+name)
+                rebuilt.extend(out)
+            q4good+=1; q4bytes+=len(rebuilt)
+        print('F32_REAL_TENSORS=%d/45'%good); print('F32_PAYLOAD_BYTES=%d'%total); print('F32_REAL_PARITY=PASS'); print('Q4K_REAL_TENSORS=%d/135'%q4good); print('Q4K_PAYLOAD_BYTES=%d'%q4bytes); print('Q4K_REAL_PARITY=PASS'); print('PROCESS_EXIT=0')
 if __name__=='__main__': main()
