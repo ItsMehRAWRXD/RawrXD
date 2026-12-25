@@ -50,11 +50,19 @@ $blockers.Add("COMBINER_ORACLE_REQUIRED")
 $blockers.Add("FABRIC_INTEGRATION_NOT_ESTABLISHED")
 
 $status = [ordered]@{
+    schema_version = 1
+    generated_utc = (Get-Date).ToUniversalTime().ToString("o")
+    baseline_status = "HELD"
+    exit_code = 1
+    release_lock = "PRESERVED"
     checked_utc = (Get-Date).ToUniversalTime().ToString("o")
     git_head = $gitHead; expected_head = $ExpectedSha; commit_matches = ($gitHead -eq $ExpectedSha)
     working_tree_dirty = $gitDirty; shard_root = $ShardRoot; shard_count = @($shards).Count
     shard_bytes = $shardBytes; shortfall_bytes = $shortfall; digest_verify_exit = $digestExit
-    gate_check_exit = $gateExit; promote = 0; certified = 0; release = "HELD"; blockers = $blockers
+    gate_check_exit = $gateExit; promote = 0; certified = 0; release = "HELD"
+    codes = @($blockers | ForEach-Object { ($_ -split ':', 2)[0] })
+    blockers = $blockers
+    shortfall_3200g_bytes = ([string]$shortfall)
 }
 $outPath = Join-Path $IndexRoot "baseline_status.json"
 $status | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $outPath -Encoding utf8
