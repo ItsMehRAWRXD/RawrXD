@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "scope": "single locally installed Ollama model sample; not a NU-3200-wide inventory",
+  "observed_with": {
+    "command": "ollama show --verbose qwen4:latest",
+    "ollama_version": "0.40.26",
+    "list_command": "ollama list"
+  },
+  "model": {
+    "tag": "qwen4:latest",
+    "ollama_id_prefix": "2590105c1e3f",
+    "architecture": "qwen4exp",
+    "declared_parameter_count": 56376690560,
+    "declared_parameter_count_status": "model metadata; not independently derived from tensor records",
+    "quantization": "Q4_K_M",
+    "context_length_tokens": 1048576,
+    "embedding_length": 2048,
+    "block_count": 41,
+    "expert_count": 256,
+    "experts_used": 8,
+    "shared_expert_feed_forward_length": 512,
+    "projector": {
+      "architecture": "clip",
+      "declared_parameter_count": 446570000,
+      "embedding_length": 1152,
+      "dimensions": 2048
+    },
+    "ollama_list_reported_size": "36 GB (rounded display)"
+  },
+  "physical_blobs": [
+    {
+      "sha256": "dae797ee6a0390bb39e5326cc8655400d2adaff038a9ef663991723546af1f5",
+      "bytes": 36078191648,
+      "role": "model layer; inferred from Modelfile order, not tensor inventory"
+    },
+    {
+      "sha256": "fa3362663e3f003bf4b5af85b263beab3f9ca2deb1375b4237445cba3e159b2e",
+      "bytes": 902822112,
+      "role": "additional model layer; inferred from Modelfile order, not tensor inventory"
+    }
+  ],
+  "total_blob_bytes": 36981013760,
+  "evidence_boundary": {
+    "ollama_metadata_observed": true,
+    "physical_blob_sizes_observed": true,
+    "tensor_names_and_ranges": "NOT EXTRACTED",
+    "logical_fabric_mapping": "NOT ESTABLISHED",
+    "reconstruction_parity": "NOT RUN",
+    "cpu_gpu_numerical_parity": "NOT RUN",
+    "capacity_claim": "This one model occupies about 36.98 GB across the two listed blobs; it does not establish the 3,200 GB logical target or full NU coverage."
+  }
+}
