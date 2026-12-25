@@ -44,7 +44,7 @@ def inspect(path, sid):
         for _ in range(count):
             name=r.string(); nd=r.u('I'); dims=[r.u('Q') for _ in range(nd)]; typ=r.u('I'); off=r.u('Q'); n=tensor_bytes(dims,typ)
             rows.append({'name':name,'dims':dims,'type':typ,'offset':data_offset+off,'nbytes':n,'shard_id':sid,'backend':None,'data_offset':data_offset,'unknown_qtype':n is None})
-        return {'path':str(path),'bytes':path.stat().st_size,'version':version,'n_tensors':count,'n_kv':kvcount,'alignment':alignment,'data_offset':data_offset,'metadata':{k:v for k,v in kv.items() if isinstance(v,(str,int,float,bool))}},rows
+        return {'path':str(path),'shard_id':sid,'bytes':path.stat().st_size,'version':version,'n_tensors':count,'n_kv':kvcount,'alignment':alignment,'data_offset':data_offset,'metadata':{k:v for k,v in kv.items() if isinstance(v,(str,int,float,bool))}},rows
 
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('--manifest',required=True); ap.add_argument('--out',required=True); a=ap.parse_args(); out=Path(a.out); out.parent.mkdir(parents=True,exist_ok=True); index=out.parent/'tensor_index.jsonl'; spans=[]; headers=[]
@@ -58,7 +58,7 @@ def main():
             errors.append({'line':line_no,'path':str(p),'error':str(exc)})
             continue
         header['backend']=m.get('backend'); headers.append(header)
-        for row in rows: row['backend']=m.get('backend'); spans.append(row)
+        for row in rows: row['backend']=m.get('backend'); row['source_path']=str(p); spans.append(row)
     with index.open('w',encoding='utf-8') as f:
         for row in spans:f.write(json.dumps(row,separators=(',',':'))+'\n')
     (out.parent/'gguf_headers.json').write_text(json.dumps(headers,indent=2)+'\n',encoding='utf-8')
