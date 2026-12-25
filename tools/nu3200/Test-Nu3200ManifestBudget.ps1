@@ -3,7 +3,7 @@
 param(
     [string]$ManifestPath = "E:\nu3200_audit\manifest.jsonl",
     [int64]$TargetDecimal = 3200000000000,
-    [int64]$TargetBinary = 3200 * 1GiB
+    [int64]$TargetBinary = 3200 * 1GB
 )
 
 Set-StrictMode -Version Latest
@@ -18,7 +18,7 @@ foreach($line in Get-Content -LiteralPath $ManifestPath -Encoding UTF8){
     }
     $total += $bytes
 }
-$result=[ordered]@{total_bytes=$total; total_gib=[math]::Round($total/1GiB,3); meets_decimal_3200gb=($total -ge $TargetDecimal); meets_binary_3200gib=($total -ge $TargetBinary); invalid_entries=$bad.Count; fabric_integration='NOT_ESTABLISHED'; release_decision='HELD'}
+$result=[ordered]@{total_bytes=$total; total_gib=[math]::Round($total/1GB,3); meets_decimal_3200gb=($total -ge $TargetDecimal); meets_binary_3200gib=($total -ge $TargetBinary); invalid_entries=$bad.Count; fabric_integration='NOT_ESTABLISHED'; release_decision='HELD'}
 $result|ConvertTo-Json
 if($bad.Count -gt 0){$bad|Format-Table -AutoSize; exit 1}
 if($total -lt $TargetDecimal){exit 2}

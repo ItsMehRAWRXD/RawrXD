@@ -24,7 +24,7 @@ foreach ($line in Get-Content -LiteralPath $ManifestPath -Encoding UTF8) {
     $rows[$key].bytes += $bytes
 }
 $backends = @($rows.Values | ForEach-Object {
-    [pscustomobject]@{ backend=$_.backend; shards=[int]$_.shards; bytes=[int64]$_.bytes; gib=[math]::Round($_.bytes / 1GiB, 3) }
+    [pscustomobject]@{ backend=$_.backend; shards=[int]$_.shards; bytes=[int64]$_.bytes; gib=[math]::Round($_.bytes / 1GB, 3) }
 } | Sort-Object bytes -Descending)
 $summary = [ordered]@{
     schema_version=1; generated_utc=[DateTime]::UtcNow.ToString('o')
