@@ -43,7 +43,7 @@ if (Test-Path -LiteralPath $gateScript -PathType Leaf) {
 $blockers = [System.Collections.Generic.List[string]]::new()
 if ($gitHead -ne $ExpectedSha) { $blockers.Add("COMMIT_DRIFT:$gitHead!=$ExpectedSha") }
 if (@($shards).Count -eq 0) { $blockers.Add("MISSING_SHARD_LINEAGE") }
-$shortfall = [Math]::Max(0, $TargetBytes - $shardBytes)
+$shortfall = if ($TargetBytes -gt $shardBytes) { $TargetBytes - $shardBytes } else { [long]0 }
 if ($shortfall -gt 0) { $blockers.Add("SHORTFALL_3200G:$shortfall") }
 if ($null -eq $digestExit -or $digestExit -ne 0) { $blockers.Add("DIGEST_VERIFY_REQUIRED") }
 $blockers.Add("COMBINER_ORACLE_REQUIRED")
