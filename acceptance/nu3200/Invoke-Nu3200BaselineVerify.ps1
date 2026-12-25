@@ -5,7 +5,7 @@ param(
     [string] $ShardRoot = "F:\OllamaModels\Kimi-K2-Instruct-0905-GGUF\Q4_K_M",
     [string] $AuditRoot = "E:\nu3200_audit",
     [string] $IndexRoot = "E:\nu3200_idx",
-    [string] $ExpectedSha = "9b834bee49",
+    [string] $ExpectedSha = "7a601d252c",
     [long] $TargetBytes = 3435973836800
 )
 
