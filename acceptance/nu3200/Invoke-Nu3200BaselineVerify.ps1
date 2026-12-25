@@ -57,6 +57,7 @@ $status = [ordered]@{
     release_lock = "PRESERVED"
     checked_utc = (Get-Date).ToUniversalTime().ToString("o")
     git_head = $gitHead; expected_head = $ExpectedSha; commit_matches = ($gitHead -eq $ExpectedSha)
+    observed_commit = $gitHead; expected_commit = $ExpectedSha
     working_tree_dirty = $gitDirty; shard_root = $ShardRoot; shard_count = @($shards).Count
     shard_bytes = $shardBytes; shortfall_bytes = $shortfall; digest_verify_exit = $digestExit
     gate_check_exit = $gateExit; promote = 0; certified = 0; release = "HELD"
