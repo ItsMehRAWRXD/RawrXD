@@ -362,7 +362,12 @@ void AgentOrchestrator::workerLoop() {
         std::string review;
         double tps = 0.0;
 
+        // DA006-B: Capture verification dispatch boundaries for overlap measurement.
+        auto verification_start = std::chrono::steady_clock::now();
         bool verify_ok = verify(rev, review, tps);
+        auto verification_finish = std::chrono::steady_clock::now();
+        rev.verification_start = verification_start;
+        rev.verification_finish = verification_finish;
         rev.verification_result = review;
         rev.verification_tps = tps;
         rev.verified_at = std::chrono::steady_clock::now();
@@ -768,17 +773,103 @@ bool AgentOrchestrator::checkWorkspacePolicy(const std::string& source_file) {
 }
 
 bool AgentOrchestrator::verifyRevisionIdentity(const CandidateRevision& revision) {
-    // DA004: Verify candidate revision identity before accepting results.
-    // The revision_id must be non-empty and match the candidate code hash.
+    // DA004/DA006-F: Content-based revision identity verification using
+    // canonical length-prefixed serialization + SHA-256.
+    // Binds: workspace_id, session_id, base_revision, source_file,
+    //        candidate_code, and submission_generation.
+    // Rejects: modified content, stale results, mismatched hashes, replayed revisions.
     if (revision.revision_id.empty()) return false;
     if (revision.candidate_code.empty()) return false;
+    if (revision.source_file.empty()) return false;
 
-    // Simple identity check: revision_id format must be "rev-<hex>"
+    // Revision ID must use the "rev-" prefix for traceability
     if (revision.revision_id.size() < 6 ||
         revision.revision_id.substr(0, 4) != "rev-") {
         return false;
     }
-    return true;
+
+    // Canonical length-prefixed serialization:
+    // [u32 LE: workspace_id len][workspace_id]
+    // [u32 LE: session_id len][session_id]
+    // [u32 LE: base_revision len][base_revision]
+    // [u32 LE: source_file len][source_file]
+    // [u32 LE: candidate_code len][candidate_code]
+    // [u64 LE: submission_generation]
+    std::string serialized;
+    serialized.reserve(revision.workspace_id.size() +
+                       revision.session_id.size() +
+                       revision.base_revision.size() +
+                       revision.source_file.size() +
+                       revision.candidate_code.size() + 16);
+
+    auto appendLenPrefixed = [&serialized](const std::string& s) {
+        uint32_t len = static_cast<uint32_t>(s.size());
+        serialized.push_back(static_cast<char>(len & 0xFF));
+        serialized.push_back(static_cast<char>((len >> 8) & 0xFF));
+        serialized.push_back(static_cast<char>((len >> 16) & 0xFF));
+        serialized.push_back(static_cast<char>((len >> 24) & 0xFF));
+        serialized.append(s);
+    };
+
+    appendLenPrefixed(revision.workspace_id);
+    appendLenPrefixed(revision.session_id);
+    appendLenPrefixed(revision.base_revision);
+    appendLenPrefixed(revision.source_file);
+    appendLenPrefixed(revision.candidate_code);
+
+    // Append submission generation (8 bytes LE)
+    uint64_t gen = revision.submission_generation;
+    for (int i = 0; i < 8; ++i) {
+        serialized.push_back(static_cast<char>((gen >> (i * 8)) & 0xFF));
+    }
+
+    // SHA-256 via existing BCrypt-based infrastructure (no external deps)
+    std::string hexDigest;
+    if (!rawrxd::agentic::MotdAuthorization::ComputeSha256(serialized, hexDigest)) {
+        return false;  // Fail closed: cannot compute identity hash
+    }
+
+    std::string expected_id = "rev-" + hexDigest;
+    return revision.revision_id == expected_id;
+}
+
+// Compute a content-bound revision ID from source, code, and generation.
+// Returns "rev-" + sha256_hex(length_prefixed_serialization).
+std::string AgentOrchestrator::computeRevisionId(
+    const std::string& source_file,
+    const std::string& candidate_code,
+    uint64_t submission_generation,
+    const std::string& workspace_id,
+    const std::string& session_id,
+    const std::string& base_revision) {
+    std::string serialized;
+    serialized.reserve(source_file.size() + candidate_code.size() + 48);
+
+    auto appendLenPrefixed = [&serialized](const std::string& s) {
+        uint32_t len = static_cast<uint32_t>(s.size());
+        serialized.push_back(static_cast<char>(len & 0xFF));
+        serialized.push_back(static_cast<char>((len >> 8) & 0xFF));
+        serialized.push_back(static_cast<char>((len >> 16) & 0xFF));
+        serialized.push_back(static_cast<char>((len >> 24) & 0xFF));
+        serialized.append(s);
+    };
+
+    appendLenPrefixed(workspace_id);
+    appendLenPrefixed(session_id);
+    appendLenPrefixed(base_revision);
+    appendLenPrefixed(source_file);
+    appendLenPrefixed(candidate_code);
+
+    uint64_t gen = submission_generation;
+    for (int i = 0; i < 8; ++i) {
+        serialized.push_back(static_cast<char>((gen >> (i * 8)) & 0xFF));
+    }
+
+    std::string hexDigest;
+    if (!rawrxd::agentic::MotdAuthorization::ComputeSha256(serialized, hexDigest)) {
+        return "";  // Fail closed
+    }
+    return "rev-" + hexDigest;
 }
 
 std::string AgentOrchestrator::revisionIdSafe(const CandidateRevision& rev) {
@@ -853,7 +944,9 @@ OrchestrationResult AgentOrchestrator::run(const std::string& taskDescription) {
         bool goalReached = false;
 
         // Think — primary agent (R9700) generates
+        auto generation_start = std::chrono::steady_clock::now();
         bool thinkOk = think(taskDescription, trace, thought, toolName, toolArgs, finalAnswer);
+        auto generation_finish = std::chrono::steady_clock::now();
         if (!thinkOk) {
             result.failReason = "Think function failed at iteration " + std::to_string(iter);
             break;
@@ -910,11 +1003,24 @@ OrchestrationResult AgentOrchestrator::run(const std::string& taskDescription) {
         // If a write/edit tool was called, create a candidate revision
         // and dispatch it for verification on the RX 7800 XT
         if ((toolName == "write_file" || toolName == "edit_files") && m_cfg.requireVerification) {
+            uint64_t gen = m_submission_generation.fetch_add(1);
             CandidateRevision rev;
-            rev.revision_id = makeRevisionId();
+            rev.revision_id = computeRevisionId(
+                toolArgs.contains("path") ? toolArgs["path"].get<std::string>() : "",
+                toolArgs.contains("content") ? toolArgs["content"].get<std::string>() : observation,
+                gen,
+                m_cfg.workspace_id,
+                m_cfg.session_id,
+                "");  // base_revision — no lineage tracking yet
             rev.source_file = toolArgs.contains("path") ? toolArgs["path"].get<std::string>() : "";
             rev.candidate_code = toolArgs.contains("content") ? toolArgs["content"].get<std::string>() : observation;
+            rev.workspace_id = m_cfg.workspace_id;
+            rev.session_id = m_cfg.session_id;
+            rev.base_revision = "";
             rev.created_at = std::chrono::steady_clock::now();
+            rev.generation_start = generation_start;
+            rev.generation_finish = generation_finish;
+            rev.submission_generation = gen;
             result.revisions.push_back(rev);
 
             // Dispatch verification asynchronously via bounded worker pool

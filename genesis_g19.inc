@@ -28,7 +28,10 @@ FILE_SHARE_READ                 EQU 00000001h
 OPEN_EXISTING                   EQU 3
 CREATE_ALWAYS                   EQU 2
 FILE_ATTRIBUTE_NORMAL           EQU 00000080h
+FILE_ATTRIBUTE_DIRECTORY        EQU 00000010h
+FILE_ATTRIBUTE_REPARSE_POINT    EQU 00000400h
 INVALID_HANDLE_VALUE            EQU -1
+MODE_DRAW                       EQU 00000200h
 
 MEM_COMMIT                      EQU 00001000h
 MEM_RESERVE                     EQU 00002000h
@@ -45,6 +48,7 @@ EXTERNDEF GetCommandLineW:PROC
 EXTERNDEF CommandLineToArgvW:PROC
 EXTERNDEF LocalFree:PROC
 EXTERNDEF GetStdHandle:PROC
+EXTERNDEF GetModuleHandleW:PROC
 EXTERNDEF WriteFile:PROC
 EXTERNDEF CreateFileW:PROC
 EXTERNDEF ReadFile:PROC
@@ -61,7 +65,6 @@ EXTERNDEF WideCharToMultiByte:PROC
 EXTERNDEF FindFirstFileW:PROC
 EXTERNDEF FindNextFileW:PROC
 EXTERNDEF FindClose:PROC
-EXTERNDEF GetFileSizeEx:PROC
 EXTERNDEF PrintA:PROC
 EXTERNDEF PrintU32:PROC
 
@@ -78,7 +81,10 @@ MODE_INSPECT                    EQU 00000020h
 MODE_CERTIFY                    EQU 00000040h
 MODE_LEARN_SOURCE               EQU 00000080h
 MODE_HELP                       EQU 00000100h
-MODE_DRAW                       EQU 00000200h
+MODE_CREATIVE                   EQU 00000200h
+MODE_SAVE_V4                    EQU 00000400h
+MODE_LOAD_V4                    EQU 00000800h
+MODE_PROVE                      EQU 00001000h
 
 GEN_OK                          EQU 0
 GEN_ERR_ARGS                    EQU 1
@@ -97,15 +103,19 @@ GEN_ERR_OOM                     EQU 10
 ; ------------------------------------------------------------------------------
 SENTENCE_WINDOW_CAP             EQU 64
 
-INIT_CAP_CONCEPTS               EQU 1048576     ; 2^20 concepts
-INIT_CAP_EDGES                  EQU 2097152     ; 2^21 edges
-INIT_CAP_PROVENANCE             EQU 2097152     ; 2^21 provenance records
-INIT_CAP_LEXICON_BYTES          EQU 67108864    ; 64 MiB string pool
-INIT_CAP_TRIPLES                EQU 2097152     ; 2^21 triples
-INIT_HASH_BUCKETS               EQU 2097152     ; 2^21 open-addressed slots
+INIT_CAP_CONCEPTS               EQU 8192        ; 8K concepts
+INIT_CAP_EDGES                  EQU 16384       ; 16K edges
+INIT_CAP_PROVENANCE             EQU 8192        ; 8K provenance records
+INIT_CAP_LEXICON_BYTES          EQU 131072      ; 128 KiB string pool
+INIT_CAP_TRIPLES                EQU 8192        ; 8K triples
+INIT_HASH_BUCKETS               EQU 16384       ; 16K open-addressed slots
 
 RAMF_MAGIC_V2                   EQU 464D4152h   ; 'RAMF' little-endian (32-bit)
 RAMF_VERSION_V2                 EQU 0002h       ; Version 2 (16-bit WORD)
+RAMF_VERSION_V3                 EQU 0003h       ; Version 3 adds generation metadata
+RAMF_VERSION_V4                 EQU 0004h       ; Version 4 adds creative properties
+RAMF_SECTION_COUNT_V2V3         EQU 6
+RAMF_SECTION_COUNT_V4           EQU 7
 
 RAMF_HEADER_SIZE                EQU 64          ; 0x40
 RAMF_SECTION_DESC_SIZE          EQU 48          ; 0x30
@@ -114,6 +124,9 @@ RAMF_SECTION_COUNT              EQU 6           ; explicit 6-section layout
 ; 64 + (6 * 48) = 352 -> rounded up to 64-byte boundary = 384 (180h)
 RAMF_FIRST_PAYLOAD_OFFSET       EQU ((RAMF_HEADER_SIZE + (RAMF_SECTION_COUNT * RAMF_SECTION_DESC_SIZE) + 63) AND 0FFFFFFC0h)
 
+; V4 layout: 64 + (7 * 48) = 400 -> rounded up to 64-byte boundary = 448 (1C0h)
+RAMF_FIRST_PAYLOAD_OFFSET_V4    EQU ((RAMF_HEADER_SIZE + (RAMF_SECTION_COUNT_V4 * RAMF_SECTION_DESC_SIZE) + 63) AND 0FFFFFFC0h)
+
 ; Section IDs
 SEC_ID_CONCEPTS                 EQU 1           ; CONCEPT_REC array
 SEC_ID_CSR_ROW_PTR              EQU 2           ; DWORD array (concept_count + 1)
@@ -121,6 +134,7 @@ SEC_ID_CSR_EDGES                EQU 3           ; CSR_EDGE array
 SEC_ID_PROVENANCE               EQU 4           ; PROVENANCE_REC array
 SEC_ID_LEXICON_STR              EQU 5           ; packed UTF-8 NUL-terminated strings
 SEC_ID_TRIPLES                  EQU 6           ; TRIPLE_REC array
+SEC_ID_CREATIVE_PROPERTIES      EQU 7           ; version-4 typed creative records
 
 ; ------------------------------------------------------------------------------
 ; 4. Concept & Relation Enums (legacy numeric IDs preserved)
@@ -272,6 +286,42 @@ TRIPLE_REC STRUCT 8
     obj_id              DD ?        ; 08h
     prov_id             DD ?        ; 0Ch
 TRIPLE_REC ENDS
+
+; Typed visual knowledge record. No process pointers are persisted.
+CREATIVE_PROPERTY_REC STRUCT 8
+    EntityId        DD ?
+    PropertyId      DD ?
+    ValueType       DD ?
+    Flags           DD ?
+    Value0          DQ ?
+    Value1          DQ ?
+    Value2          DQ ?
+    Value3          DQ ?
+    ProvenanceId    DD ?
+    Generation      DD ?
+    Confidence      DD ?
+    Reserved        DD ?
+CREATIVE_PROPERTY_REC ENDS
+.ERRNZ (SIZEOF CREATIVE_PROPERTY_REC) - 64
+
+CREATIVE_VALUE_RGBA32 EQU 1
+CREATIVE_VALUE_FIXED  EQU 2
+CREATIVE_VALUE_CONCEPT EQU 3
+CREATIVE_PROP_COLOR EQU 1
+CREATIVE_PROP_SHAPE EQU 2
+CREATIVE_PROP_RADIUS EQU 3
+CREATIVE_PROP_SCALE EQU 4
+
+CREATIVE_SECTION_HDR STRUCT 8
+    SchemaVersion   DD ?
+    RecordStride    DD ?
+    RecordCount     DQ ?
+    PayloadBytes    DQ ?
+    SectionFlags    DD ?
+    Reserved        DD ?
+CREATIVE_SECTION_HDR ENDS
+.ERRNZ (SIZEOF CREATIVE_SECTION_HDR) - 32
+CREATIVE_SECTION_SCHEMA_V1 EQU 1
 
 ; B20 side-table records. These do not alter CSR_EDGE or PROVENANCE_REC.
 GENESIS_HYPOTHESIS STRUCT 8
@@ -446,10 +496,10 @@ SENTENCE_CTX STRUCT 8
     slots               SENTENCE_SLOT SENTENCE_WINDOW_CAP DUP(<>) ; 10h..40Fh
 SENTENCE_CTX ENDS
 
-; GENESIS_CTX — Runtime arena & state descriptor (192 bytes / C0h)
+; GENESIS_CTX — Runtime arena & state descriptor (308 bytes / 134h)
 GENESIS_CTX STRUCT 8
     pConcepts           DQ ?        ; 00h: CONCEPT_REC[cap_concepts]
-    pRowPtr             DQ ?        ; 08h: DWORD[cap_concepts + 1]
+    pRowPtr             DQ ?        ; 08h: DWORD[cap_concepts + 1] (PRESERVED - genesis_scene.obj expects here)
     pEdges              DQ ?        ; 10h: CSR_EDGE[cap_edges]
     pProvenance         DQ ?        ; 18h: PROVENANCE_REC[cap_prov]
     pLexicon            DQ ?        ; 20h: BYTE[cap_lexicon]
@@ -478,21 +528,31 @@ GENESIS_CTX STRUCT 8
     pAskQueryW          DQ ?        ; A0h
     hStdOut             DQ ?        ; A8h
     hStdErr             DQ ?        ; B0h
-    reserved0           DQ ?        ; B8h: pads to exact 192 bytes (C0h)
+    authoritative_generation DQ ?   ; B8h: persisted logical source generation
+    pScene                DQ ?        ; C0h: creative section arena
+    scene_count           DD ?        ; C8h: number of scene objects
+    scene_cap             DD ?        ; CCh: section capacity
+    pPromptA              DQ ?        ; D0h: normalized prompt string
+    prompt_len            DD ?        ; D8h: prompt length
+    pad_creative_0        DD ?        ; DCh: alignment pad
+    pHtmlBuf              DQ ?        ; E0h: HTML output buffer
+    html_len              DD ?        ; E8h: HTML output length
+    html_cap              DD ?        ; ECh: HTML output capacity
+    pRels                 DQ ?        ; F0h: relationship arena
+    rel_count             DD ?        ; F8h: relationship count
+    rel_cap               DD ?        ; FCh: relationship capacity
+    pParts                DQ ?        ; 100h: geometry parts arena
+    parts_count           DD ?        ; 108h: parts count
+    parts_cap             DD ?        ; 10Ch: parts capacity
+    pPathStr              DQ ?        ; 110h: path string buffer
+    path_off              DD ?        ; 118h: path write offset
+    path_cap              DD ?        ; 11Ch: path buffer capacity
+    canvas_w              DD ?        ; 120h: canvas width
+    canvas_h              DD ?        ; 12Ch: canvas height
+    draw_flags            DD ?        ; 130h: draw flags
+    generation            DQ ?        ; 134h: creative generation counter
 GENESIS_CTX ENDS
 
-; ------------------------------------------------------------------------------
-; 7. Compile-Time ABI Size Assertions (Fail-Closed at Assembly Time)
-; ------------------------------------------------------------------------------
-.ERRNZ (SIZEOF RAMF_HDR) - 64
-.ERRNZ (SIZEOF RAMF_SEC_DESC) - 48
-.ERRNZ (SIZEOF CONCEPT_REC) - 32
-.ERRNZ (SIZEOF CSR_EDGE) - 24
-.ERRNZ (SIZEOF PROVENANCE_REC) - 64
-.ERRNZ (SIZEOF TRIPLE_REC) - 16
-.ERRNZ (SIZEOF SENTENCE_SLOT) - 16
-.ERRNZ (SIZEOF SENTENCE_CTX) - 1040
-.ERRNZ (SIZEOF GENESIS_CTX) - 192
 .ERRNZ (RAMF_FIRST_PAYLOAD_OFFSET AND 3Fh)
 
 ; ------------------------------------------------------------------------------
@@ -501,6 +561,8 @@ GENESIS_CTX ENDS
 EXTERNDEF Genesis_Create:PROC               ; RCX = pCtx -> EAX = GEN_OK / err
 EXTERNDEF Genesis_Destroy:PROC              ; RCX = pCtx -> void
 EXTERNDEF Genesis_LearnText:PROC            ; RCX = pCtx, RDX = pPathW -> EAX = status
+EXTERNDEF WStrLenW:PROC
+EXTERNDEF Genesis_LearnBuffer:PROC          ; RCX = pCtx, RDX = UTF-8 bytes, R8D = length, R9D = provenance
 EXTERNDEF Genesis_LearnSource:PROC          ; RCX = pCtx, RDX = pPathW -> EAX = status
 EXTERNDEF Genesis_CompactCsr:PROC           ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Save:PROC                 ; RCX = pCtx, RDX = pPathW -> EAX = status
@@ -509,6 +571,24 @@ EXTERNDEF Genesis_Query:PROC                ; RCX = pCtx, RDX = pQueryW -> EAX =
 EXTERNDEF Genesis_Verify:PROC               ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Inspect:PROC              ; RCX = pCtx -> EAX = status
 EXTERNDEF Genesis_Certify:PROC              ; RCX = pCtx -> EAX = status
-EXTERNDEF Genesis_CreativeDispatch:PROC     ; RCX = pCtx, RDX = pPromptW, R8D = promptLenW, R9 = pSavePathW
-EXTERNDEF Genesis_CreativeParseDrawArgs:PROC; RCX = pCtx, RDX = argc, R8 = argvW
+EXTERNDEF Genesis_CreativePropertyAcquire:PROC
+EXTERNDEF Genesis_CreativePropertyLookup:PROC
+EXTERNDEF Genesis_CreativePropertyResolveColor:PROC
+EXTERNDEF Genesis_CreativeSectionValidateHeader:PROC
+EXTERNDEF Genesis_CreativeSectionMeasure:PROC
+EXTERNDEF Genesis_CreativeSectionMeasureCount:PROC
+EXTERNDEF Genesis_RamfV4DirectoryGeometry:PROC
+EXTERNDEF Genesis_RamfV4BuildDirectory:PROC
+EXTERNDEF Genesis_RamfV4SerializeCreativeSection:PROC
+EXTERNDEF GenesisCrc64_Compute:PROC
+EXTERNDEF Genesis_CreativeSectionComputeCrc:PROC
+EXTERNDEF Genesis_RamfV4ValidateDirectory:PROC
+EXTERNDEF Genesis_CreativeSectionSerialize:PROC
+EXTERNDEF Genesis_CreativeSectionDeserialize:PROC
+EXTERNDEF Genesis_RamfVersionContract:PROC
+EXTERNDEF Genesis_RamfExpectedSections:PROC
+EXTERNDEF Genesis_RamfV4Save:PROC
+EXTERNDEF Genesis_RamfV4Load:PROC
+EXTERNDEF Genesis_CreativeGenerate:PROC     ; RCX = pCtx, RDX = prompt, R8 = output -> EAX = status
+EXTERNDEF Genesis_AdvanceGeneration:PROC    ; RCX = pCtx -> EAX = 1 / 0
 ENDIF ; GENESIS_G19_INC

@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "evidence_scope": "source inspection only; no provider runtime parity or concurrency certification",
+  "interface": {
+    "name": "Deep2::vwa::IPhysicalBackend",
+    "source": "src/deep2/vwa/VwaPhysical.hpp:18-21",
+    "read_signature": "bool Read(uint32_t shard, uint64_t offset, uint64_t length, void* destination)",
+    "byte_count_returned": false,
+    "contract_note": "The bool interface cannot report partial byte counts. Each implementation must define true as complete fulfillment or callers must add a loop; source inspection indicates implementations intend exact reads."
+  },
+  "implementations": [
+    {
+      "name": "MemoryBackend",
+      "source": "src/deep2/vwa/VwaPhysical.hpp:24-44",
+      "addressing": "per-shard offset into a caller-mapped byte span",
+      "range_check": "subtraction-based: offset <= size and length <= size-offset",
+      "short_read_and_eof": "false when requested range exceeds mapped size; otherwise memcpy of requested length",
+      "exact_read_source_status": "source-supported for valid mapped spans; not runtime-verified",
+      "thread_safety": "unverified; map mutation and reads have no synchronization, and MapShard stores a non-owning pointer",
+      "lifetime": "OwnShard owns vector storage; MapShard requires caller-managed storage lifetime",
+      "error_reporting": "bool only",
+      "integrity": "no hash/checksum in backend"
+    },
+    {
+      "name": "FileBackend",
+      "source": "src/deep2/vwa/VwaPhysical.hpp:47-86",
+      "addressing": "absolute file offset supplied to ReadFile through OVERLAPPED.Offset/OffsetHigh",
+      "handle_mode": "synchronous CreateFileA handle; FILE_FLAG_OVERLAPPED is not set",
+      "overlapped_usage": "non-null OVERLAPPED supplies an explicit offset for synchronous ReadFile; runtime behavior still requires verification",
+      "range_check": "no file-size check; offset split into two DWORD fields",
+      "short_read_and_eof": "false if ReadFile fails or returned DWORD count differs from requested length",
+      "exact_read_source_status": "incomplete for lengths above DWORD_MAX because request length is cast to DWORD before the call; runtime unverified",
+      "thread_safety": "unverified; files_ map has no synchronization; concurrent explicit-offset reads and handle lifetime require runtime proof",
+      "lifetime": "destructor closes handles; replacing an existing shard key in OpenShard overwrites its stored handle without an evident close",
+      "error_reporting": "bool only; GetLastError is not surfaced",
+      "integrity": "no hash/checksum in backend"
+    },
+    {
+      "name": "PackagePhysicalBackend",
+      "source": "src/deep2/vwa/PackagePhysicalBackend.hpp:21-50; src/deep2/ReapSelfContainedCodec.hpp:903-1018",
+      "addressing": "single package logical byte space; shard argument ignored",
+      "range_check": "block-based logical range resolution; source uses saturating range-end calculation, with a later offset+bytes expression to review for overflow",
+      "short_read_and_eof": "false when no complete logical mapping is reconstructed; final copied byte count is checked against request",
+      "exact_read_source_status": "source-supported for mapped ranges; edge arithmetic and runtime parity unverified",
+      "thread_safety": "shared block cache and decode path use synchronization; complete concurrent-call safety unverified",
+      "lifetime": "backend owns PackageReader; manager stores a raw interface pointer while engine retains shared ownership",
+      "error_reporting": "reader error string is discarded at IPhysicalBackend boundary; bool only",
+      "integrity": "package decoding/reconstruction has internal checks; end-to-end independent storage and numerical parity not established"
+    },
+    {
+      "name": "RomPhysicalBackend",
+      "source": "src/deep2/vwa/RomPhysicalBackend.hpp:23-80; src/reap/reap_rom_resolver.hpp:178-207",
+      "addressing": "manifest-backed shard index and absolute shard file offset; self-contained package mode uses one logical package space and ignores shard",
+      "range_check": "shard index checked by resolver; exact byte count enforced by chunked stream reads",
+      "short_read_and_eof": "false on open/seek/short-read failure",
+      "exact_read_source_status": "source-supported for the selected backing path; runtime parity unverified",
+      "thread_safety": "unverified; resolver reuses mutable statistics and cache state, and call-level synchronization has not been established",
+      "lifetime": "backend owns resolver/package; production binding transfers shared ownership while manager retains a raw pointer",
+      "error_reporting": "resolver/package error string is discarded at IPhysicalBackend boundary; bool only",
+      "integrity": "manifest carries shard identity metadata; read-time independent digest verification not established by this call path"
+    }
+  ],
+  "production_integration": {
+    "deep2_residency_to_backend": {
+      "source": "src/deep2/ElasticResidencyManager.cpp:225-227,248-260,1339-1342",
+      "status": "SOURCE_PATH_FOUND",
+      "behavior": "SetPhysicalBackend stores a raw IPhysicalBackend pointer; AcquireRange uses sourceData when present, otherwise calls Read(shardId, fileOffset+relativeOffset, length, destination)."
+    },
+    "backend_selection": {
+      "source": "src/deep2/Deep2LivePath_Mech.cpp:30-80; src/deep2/Deep2Engine.cpp:15073-15115",
+      "status": "SOURCE_PATH_FOUND",
+      "behavior": "Direct .reapsc selection binds PackagePhysicalBackend; configured environment package/ROM selection binds RomPhysicalBackend; ordinary indexed GGUF can bind FileBackend."
+    },
+    "masm_fabric_adapter": {
+      "status": "NOT_FOUND_IN_SCOPED_SOURCE_SEARCH",
+      "scope": "src/deep2 and src/fabric",
+      "meaning": "Deep2 provider integration does not establish a connection to FabricManifest or FabricShardTable."
+    }
+  },
+  "runtime_status": {
+    "differential_read_parity": "NOT_RUN",
+    "concurrency": "NOT_VERIFIED",
+    "integrity": "NOT_VERIFIED",
+    "fabric_integration": "NOT_ESTABLISHED",
+    "logical_coverage_3200_gib": "NOT_ESTABLISHED"
+  }
+}

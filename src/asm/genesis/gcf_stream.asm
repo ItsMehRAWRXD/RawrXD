@@ -47,8 +47,22 @@ PUBLIC gcf_debug_io_stage
 PUBLIC gcf_debug_io_error
 gcf_debug_io_stage DWORD ?
 gcf_debug_io_error DWORD ?
+PUBLIC gcf_debug_createfile_path
+gcf_debug_createfile_path BYTE 128 DUP(?)
 PUBLIC gcf_last_win32_error
 gcf_last_win32_error DWORD ?
+PUBLIC gcf_debug_file_size_return
+PUBLIC gcf_debug_file_size
+PUBLIC gcf_debug_va_rcx
+PUBLIC gcf_debug_va_rdx
+PUBLIC gcf_debug_va_r8
+PUBLIC gcf_debug_va_r9
+gcf_debug_file_size_return DWORD ?
+gcf_debug_file_size QWORD ?
+gcf_debug_va_rcx QWORD ?
+gcf_debug_va_rdx QWORD ?
+gcf_debug_va_r8 DWORD ?
+gcf_debug_va_r9 DWORD ?
 PUBLIC gcf_raw_create_handle
 PUBLIC gcf_raw_getsize_return
 PUBLIC gcf_raw_file_size
@@ -81,8 +95,8 @@ GCF_StreamOpen PROC FRAME
     .PUSHREG r12
     push    r13
     .PUSHREG r13
-    sub     rsp, 32
-    .ALLOCSTACK 32
+    sub     rsp, 60h
+    .ALLOCSTACK 60h
     .ENDPROLOG
 
     mov     rbx, rcx                 ; rbx = pState
@@ -105,6 +119,11 @@ GCF_StreamOpen PROC FRAME
     jae     @@fail_capacity
 
     ; Open file
+    mov     rax, rsi
+    lea     rdi, gcf_debug_createfile_path
+    mov     ecx, 86
+    rep     movsb
+    mov     rsi, rax
     mov     rcx, rsi                                 ; lpFileName
     xor     edx, edx                                 ; dwDesiredAccess = GENERIC_READ
     mov     edx, 80000000h
@@ -266,7 +285,7 @@ GCF_StreamOpen PROC FRAME
     jmp     @@done
 
 @@done:
-    add     rsp, 32
+    add     rsp, 60h
     pop     r13
     pop     r12
     pop     rdi
@@ -390,8 +409,8 @@ GCF_RegisterSource PROC FRAME
     .PUSHREG rsi
     push    rdi
     .PUSHREG rdi
-    sub     rsp, 32
-    .ALLOCSTACK 32
+    sub     rsp, 60h
+    .ALLOCSTACK 60h
     .ENDPROLOG
 
     mov     rbx, rcx                 ; rbx = pState
@@ -440,7 +459,7 @@ GCF_RegisterSource PROC FRAME
     jmp     @@reg_done
 
 @@reg_done:
-    add     rsp, 32
+    add     rsp, 60h
     pop     rdi
     pop     rsi
     pop     rbx

@@ -101,6 +101,57 @@ set(CMAKE_ASM_MASM_FLAGS "/nologo /W3 /Cx /Zi")
 message(STATUS "ÃŽâ€œÃ‚Â£ÃƒÂ´ MASM assembler enabled for custom ZLIB compression")
 
 # ============================================================
+# RawrXD Fabric — 3,200 GiB logical tensor memory (MASM)
+# ============================================================
+# Dependency-free native x64 MASM implementation. Provides logical address
+# validation, file-backed shard access, manifest validation, and page-granular
+# read operations without allocating the logical capacity physically.
+add_library(rawrxd_fabric STATIC
+    src/fabric/fabric_core.asm
+    src/fabric/fabric_manifest.asm
+    src/fabric/fabric_shard_table.asm
+)
+target_include_directories(rawrxd_fabric PUBLIC
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/src/fabric
+)
+target_compile_features(rawrxd_fabric PUBLIC cxx_std_20)
+set_source_files_properties(${CMAKE_SOURCE_DIR}/src/fabric/fabric_core.asm
+    ${CMAKE_SOURCE_DIR}/src/fabric/fabric_manifest.asm
+    ${CMAKE_SOURCE_DIR}/src/fabric/fabric_shard_table.asm
+    PROPERTIES LANGUAGE ASM_MASM)
+message(STATUS "rawrxd_fabric: 3,200 GiB logical tensor fabric (MASM x64) enabled")
+
+# Fabric runtime verification test
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/fabric_core_test.cpp")
+    add_executable(fabric_core_test
+        tests/fabric_core_test.cpp
+    )
+    target_link_libraries(fabric_core_test PRIVATE rawrxd_fabric)
+    target_include_directories(fabric_core_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/fabric
+    )
+    target_compile_features(fabric_core_test PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(fabric_core_test PRIVATE /EHsc)
+    endif()
+    add_test(NAME fabric_core_test COMMAND fabric_core_test)
+    message(STATUS "fabric_core_test: runtime verification test enabled")
+endif()
+
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/fabric_f1_lifecycle_test.cpp")
+    add_executable(fabric_f1_lifecycle_test tests/fabric_f1_lifecycle_test.cpp)
+    target_link_libraries(fabric_f1_lifecycle_test PRIVATE rawrxd_fabric)
+    target_include_directories(fabric_f1_lifecycle_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/fabric)
+    target_compile_features(fabric_f1_lifecycle_test PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(fabric_f1_lifecycle_test PRIVATE /EHsc)
+    endif()
+    add_test(NAME fabric_f1_lifecycle_test COMMAND fabric_f1_lifecycle_test)
+endif()
+
+# ============================================================
 # 64-BIT ARCHITECTURE ENFORCEMENT
 # ============================================================
 # RawrXD Agentic IDE is x64-ONLY. All dependencies (Qt, GGML, Vulkan)
@@ -244,7 +295,10 @@ if(RAWRXD_ENABLE_HARDENING)
         
         # GNU ld-style link hardening.  Suppressed when the active linker is
         # MSVC link.exe, which rejects -z / --no-copy-dt-needed-entries.
-        if(NOT _rawrxd_linker_is_msvc)
+        # Also suppressed on Windows PE builds (any compiler), since PE format
+        # does not support GNU ld -z relro/now/noexecstack or
+        # --no-copy-dt-needed-entries; lld-link rejects them as unknown.
+        if(NOT _rawrxd_linker_is_msvc AND NOT WIN32)
             add_link_options(
                 $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-fPIE>
                 $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-pie>
@@ -644,6 +698,7 @@ add_subdirectory(3rdparty/ggml EXCLUDE_FROM_ALL)
 
     # Deep2 Flight Recorder: self-logging inference debugger for performance diagnosis.
     add_subdirectory(tools/deep2_debugger EXCLUDE_FROM_ALL)
+    add_subdirectory(tools/adaptive_throughput_lock_smoke EXCLUDE_FROM_ALL)
 
     # These subprojects are intentionally EXCLUDE_FROM_ALL so they do not add
     # optional utilities to every product build.  They are also registered in
@@ -1507,6 +1562,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/quant_dot_dispatch.cpp
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
         src/deep2/vulkan_compute.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
@@ -1558,6 +1614,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/quant_dot_dispatch.cpp
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
         src/deep2/vulkan_compute.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
@@ -1581,6 +1638,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
         src/deep2/moe_timing.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
         src/deep2/vulkan_compute.cpp
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/asm_stubs.cpp
@@ -1619,6 +1677,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
     add_executable(strata_bridge_acceptance
         tools/strata_bridge_acceptance.cpp
         src/cpu_inference_engine_impl.cpp
+        src/agentic/BackendModifiers.cpp
         src/deep2/op_gdn.cpp
         src/deep2/runtime_graph_executor.cpp
         src/deep2/moe_timing_graph.cpp
@@ -1627,6 +1686,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
         src/deep2/moe_timing.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -1699,6 +1759,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_dualgpu_forward.cpp" AND
         src/deep2/modelgenie/universal_gguf.cpp
         src/deep2/quant_dot_dispatch.cpp
         src/deep2/moe_timing.cpp
+        src/deep2/MoEPlaceLiveCounters.cpp
         src/deep2/moe_timing_graph.cpp
         src/deep2/vulkan_compute.cpp
         src/deep2/QuantKernelRegistry.cpp
@@ -5785,6 +5846,8 @@ add_library(rawrxd_agentic_backend STATIC
     src/agentic/RawrSwarmEvents.cpp
     src/agentic/RawrLiveTools.cpp
     src/backend/ollama_client.cpp
+    src/deep2/Deep2InferenceService.cpp
+    src/agentic/tool_call_parser.cpp
 )
 target_include_directories(rawrxd_agentic_backend PUBLIC
     ${CMAKE_SOURCE_DIR}/src
@@ -5877,6 +5940,38 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/agentic/agent_acceptance_propagation_smoke.
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
     enable_testing()
     add_test(NAME agent_acceptance_propagation_smoke COMMAND agent_acceptance_propagation_smoke)
+endif()
+
+# DA006: Native dual-agent orchestration acceptance host.
+# Links the genuine rawrxd_agentic_backend static library and exercises
+# BackendRouter + AgentOrchestrator against live Ollama endpoints
+# (R9700 port 8000 / RX 7800 XT port 11434). Certifies concurrent
+# inference safety: cancellation, queue saturation, endpoint failure,
+# revision identity, safe shutdown, and shared-wall-clock throughput.
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/agentic/rawrxd_dual_agent_acceptance.cpp")
+    add_executable(rawrxd_dual_agent_acceptance
+        tests/agentic/rawrxd_dual_agent_acceptance.cpp
+        src/agentic/AgentOrchestrator.cpp)
+    target_link_libraries(rawrxd_dual_agent_acceptance PRIVATE rawrxd_agentic_backend)
+    if(TARGET deep2_engine_lib)
+        target_link_libraries(rawrxd_dual_agent_acceptance PRIVATE deep2_engine_lib)
+    endif()
+    target_include_directories(rawrxd_dual_agent_acceptance PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/include)
+    target_compile_features(rawrxd_dual_agent_acceptance PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(rawrxd_dual_agent_acceptance PRIVATE /EHsc /W4)
+        target_compile_definitions(rawrxd_dual_agent_acceptance PRIVATE
+            NOMINMAX _WIN32_WINNT=0x0A00 _CRT_SECURE_NO_WARNINGS)
+    else()
+        target_compile_options(rawrxd_dual_agent_acceptance PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    set_target_properties(rawrxd_dual_agent_acceptance PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
+    enable_testing()
+    add_test(NAME rawrxd_dual_agent_acceptance COMMAND rawrxd_dual_agent_acceptance)
 endif()
 
 # Deep2 device-loss quarantine state machine â€” CPU-only failure-injection
@@ -7751,6 +7846,60 @@ set_target_properties(agent_acceptance_smoke PROPERTIES
 add_test(NAME agent_acceptance_smoke_negative COMMAND agent_acceptance_smoke)
 add_test(NAME agent_acceptance_smoke_positive COMMAND agent_acceptance_smoke --positive)
 message(STATUS "agent_acceptance_smoke enabled (Qt-free native acceptance)")
+
+# LogicalArena100x: content-addressed 100:1 logical-to-physical arena with
+# A/B ping-pong metadata persistence. Dependency-free C++20, no Qt/Vulkan.
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/logical_arena_100x_test.cpp")
+    add_executable(logical_arena_100x_test tests/logical_arena_100x_test.cpp)
+    target_include_directories(logical_arena_100x_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/include)
+    target_compile_features(logical_arena_100x_test PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(logical_arena_100x_test PRIVATE /EHsc /std:c++20 /W4 /WX)
+    else()
+        # Root CMakeLists passes several GCC-only warning flags globally (e.g.
+        # -fstack-clash-protection, -Wstringop-overflow, -Walloc-zero, etc.).
+        # Clang/LLVM-MinGW does not recognize them; suppress unknown-warning-option
+        # diagnostics so -Werror doesn't turn them into hard errors on this target.
+        target_compile_options(logical_arena_100x_test PRIVATE
+            -std=c++20 -Wall -Wextra -Wpedantic -Werror
+            -Wno-unknown-warning-option
+            -Wno-unused-command-line-argument
+        )
+    endif()
+    target_compile_definitions(logical_arena_100x_test PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    set_target_properties(logical_arena_100x_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
+    enable_testing()
+    add_test(NAME logical_arena_100x COMMAND logical_arena_100x_test)
+    set_tests_properties(logical_arena_100x PROPERTIES TIMEOUT 120)
+    message(STATUS "logical_arena_100x_test enabled (content-addressed 100:1 arena)")
+endif()
+
+# FG071/FG072: Integrated Swarm Coordinator -> RAMF certification.
+# Exercises mirror failover, A/B commit, iterative DFS, residency budget,
+# and end-to-end integration. Dependency-free C++17, no Qt/Vulkan.
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/fg071_integration_test.cpp")
+    add_executable(fg071_integration_test tests/fg071_integration_test.cpp)
+    target_include_directories(fg071_integration_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/include)
+    target_compile_features(fg071_integration_test PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(fg071_integration_test PRIVATE /EHsc /std:c++17 /W4 /WX)
+    else()
+        target_compile_options(fg071_integration_test PRIVATE
+            -std=c++17 -Wall -Wextra -Wpedantic -Werror
+            -Wno-unknown-warning-option
+            -Wno-unused-command-line-argument
+        )
+    endif()
+    target_compile_definitions(fg071_integration_test PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    set_target_properties(fg071_integration_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
+    add_test(NAME fg071_integration COMMAND fg071_integration_test)
+    set_tests_properties(fg071_integration PROPERTIES TIMEOUT 120)
+    message(STATUS "fg071_integration_test enabled (Swarm Coordinator -> RAMF certification)")
+endif()
 
 # Real Ollama tool-execution acceptance: drives the production OllamaBackend
 # against a live server, executes the model-emitted tool through the production

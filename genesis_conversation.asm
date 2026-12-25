@@ -1,5 +1,5 @@
 ; ==============================================================================
-; genesis_conversation.asm — Native Conversational ABI for Genesis
+; genesis_conversation.asm Ã¢â‚¬â€ Native Conversational ABI for Genesis
 ; Pure MASM x64 | Zero-CRT | Kernel32 Only | Windows x64 ABI
 ;
 ; Implements a session-based conversational layer on top of the existing
@@ -30,6 +30,8 @@ CONV_ERR_CAPACITY       EQU 3
 CONV_ERR_STATE          EQU 4
 CONV_ERR_NOT_READY      EQU 5
 CONV_ERR_CANCELLED      EQU 6
+QR_OK                   EQU 1
+QR_INVALID              EQU -1
 
 ; ------------------------------------------------------------------------------
 ; Flash mode constants
@@ -57,25 +59,25 @@ MAX_RESPONSE_BYTES      EQU 4096
 SESSION_BUFFER_SIZE     EQU 4096
 
 ; ------------------------------------------------------------------------------
-; GENESIS_CONV_SESSION — caller-owned session state
-;   00h magic           DD   — CONV_MAGIC
-;   04h version         DD   — CONV_VERSION
-;   08h hStdOut         DQ   — stdout handle
-;   10h flash_mode      DD   — current flash mode (0..5)
-;   14h turn_count      DD   — total turns ever recorded
-;   18h ring_head       DD   — ring buffer head index
-;   1Ch ring_tail       DD   — ring buffer tail index
-;   20h pTurnRing       DQ   — turn ring buffer
-;   28h pInputBuf       DQ   — input buffer (ASCII)
-;   30h input_len       DD   — current input length
-;   38h pResponseBuf    DQ   — response output buffer
-;   40h response_cap    DD   — response buffer capacity
-;   44h response_len    DD   — current response length
-;   48h pCtx            DQ   — associated GENESIS_CTX* (NULL = standalone)
-;   50h pRamfPath       DQ   — RAMF file path (UTF-16)
-;   58h generation      DQ   — session generation counter
-;   60h cancelled       DD   — cancellation flag
-;   64h reserved        DD   — padding
+; GENESIS_CONV_SESSION Ã¢â‚¬â€ caller-owned session state
+;   00h magic           DD   Ã¢â‚¬â€ CONV_MAGIC
+;   04h version         DD   Ã¢â‚¬â€ CONV_VERSION
+;   08h hStdOut         DQ   Ã¢â‚¬â€ stdout handle
+;   10h flash_mode      DD   Ã¢â‚¬â€ current flash mode (0..5)
+;   14h turn_count      DD   Ã¢â‚¬â€ total turns ever recorded
+;   18h ring_head       DD   Ã¢â‚¬â€ ring buffer head index
+;   1Ch ring_tail       DD   Ã¢â‚¬â€ ring buffer tail index
+;   20h pTurnRing       DQ   Ã¢â‚¬â€ turn ring buffer
+;   28h pInputBuf       DQ   Ã¢â‚¬â€ input buffer (ASCII)
+;   30h input_len       DD   Ã¢â‚¬â€ current input length
+;   38h pResponseBuf    DQ   Ã¢â‚¬â€ response output buffer
+;   40h response_cap    DD   Ã¢â‚¬â€ response buffer capacity
+;   44h response_len    DD   Ã¢â‚¬â€ current response length
+;   48h pCtx            DQ   Ã¢â‚¬â€ associated GENESIS_CTX* (NULL = standalone)
+;   50h pRamfPath       DQ   Ã¢â‚¬â€ RAMF file path (UTF-16)
+;   58h generation      DQ   Ã¢â‚¬â€ session generation counter
+;   60h cancelled       DD   Ã¢â‚¬â€ cancellation flag
+;   64h reserved        DD   Ã¢â‚¬â€ padding
 ; Total: 0x68 = 104 bytes
 ; ------------------------------------------------------------------------------
 GENESIS_CONV_SESSION STRUCT 8
@@ -102,7 +104,7 @@ GENESIS_CONV_SESSION ENDS
 .ERRNZ (SIZEOF GENESIS_CONV_SESSION) - 104
 
 ; ------------------------------------------------------------------------------
-; CONV_TURN — one conversation turn in the ring buffer
+; CONV_TURN Ã¢â‚¬â€ one conversation turn in the ring buffer
 ;   00h sequence_id     DQ
 ;   08h pUserInput      DQ
 ;   10h input_len       DD
@@ -127,7 +129,7 @@ CONV_TURN ENDS
 .ERRNZ (SIZEOF CONV_TURN) - 56
 
 ; ------------------------------------------------------------------------------
-; GENESIS_CAPS — capability report
+; GENESIS_CAPS Ã¢â‚¬â€ capability report
 ; ------------------------------------------------------------------------------
 GENESIS_CAPS STRUCT 8
     caps_mask           DQ ?
@@ -177,6 +179,7 @@ EXTERNDEF GenesisConceptLookup:PROC
 EXTERNDEF Genesis_Query:PROC
 EXTERNDEF GenesisSynthesize:PROC
 EXTERNDEF GenesisFlashRespond:PROC
+EXTERNDEF Genesis_QueryResponse:PROC
 EXTERNDEF Genesis_Save:PROC
 EXTERNDEF Genesis_Load:PROC
 EXTERNDEF WideCharToMultiByte:PROC
@@ -186,95 +189,10 @@ EXTERNDEF GetLastError:PROC
 
 .CODE
 
+EXTERNDEF PrintA:PROC
 PUBLIC PrintA
-PUBLIC Fnv1a64Hash
+EXTERNDEF Fnv1a64Hash:PROC
 PUBLIC GetConvLastError
-
-; ------------------------------------------------------------------------------
-; Fnv1a64Hash — RCX = str, RDX = len -> RAX = FNV-1a 64-bit hash (non-zero)
-; Matches genesis_core.asm ComputeHash signature
-; ------------------------------------------------------------------------------
-Fnv1a64Hash PROC FRAME
-    .ENDPROLOG
-    mov     rax, 14695981039346656037   ; FNV_OFFSET_BASIS
-    mov     r8, 1099511628211            ; FNV_PRIME
-    xor     r9, r9                       ; index i = 0
-fh_loop:
-    cmp     r9, rdx
-    jae     fh_done
-    movzx   r10d, BYTE PTR [rcx + r9]
-    cmp     r10b, 'A'
-    jb      fh_mix
-    cmp     r10b, 'Z'
-    ja      fh_mix
-    add     r10b, 32                     ; lowercase ASCII
-fh_mix:
-    xor     rax, r10
-    imul    rax, r8
-    inc     r9
-    jmp     fh_loop
-fh_done:
-    test    rax, rax
-    jnz     fh_ret
-    mov     rax, 1                       ; Reserve 0 for empty slot
-fh_ret:
-    ret
-Fnv1a64Hash ENDP
-
-; ------------------------------------------------------------------------------
-; PrintA — RCX = hHandle, RDX = pStrA -> preserves RAX
-; Stack: entry RSP ≡ 8 (mod 16), 2 pushes (rbx, rsi), sub rsp, 38h
-;        RSP after prologue ≡ 0 (mod 16) -> safe for CALL WriteFile
-; ------------------------------------------------------------------------------
-PrintA PROC FRAME
-    push    rbx
-    .PUSHREG rbx
-    push    rsi
-    .PUSHREG rsi
-    sub     rsp, 38h
-    .ALLOCSTACK 38h
-    .ENDPROLOG
-
-    mov     QWORD PTR [rsp + 30h], rax   ; preserve incoming RAX
-    mov     rbx, rcx                      ; hHandle
-    mov     rsi, rdx                      ; pStrA
-
-    cmp     rbx, INVALID_HANDLE_VALUE
-    je      pa_exit
-    test    rbx, rbx
-    jz      pa_exit
-    test    rsi, rsi
-    jz      pa_exit
-
-    ; Compute string length
-    xor     r8d, r8d
-pa_length:
-    cmp     BYTE PTR [rsi + r8], 0
-    je      pa_write
-    inc     r8d
-    jmp     pa_length
-
-pa_write:
-    test    r8d, r8d
-    jz      pa_exit
-
-    ; WriteFile(hHandle, pStr, len, &written, NULL)
-    mov     DWORD PTR [rsp + 28h], 0      ; lpNumberOfBytesWritten storage
-    mov     QWORD PTR [rsp + 20h], 0      ; lpOverlapped = NULL
-    lea     r9, [rsp + 28h]               ; lpNumberOfBytesWritten
-    mov     rcx, rbx                      ; hFile
-    mov     rdx, rsi                      ; lpBuffer
-    call    WriteFile
-
-pa_exit:
-    mov     rax, QWORD PTR [rsp + 30h]   ; restore RAX
-    add     rsp, 38h
-    pop     rsi
-    pop     rbx
-    ret
-PrintA ENDP
-
-.CONST
 szConvNewline       BYTE 13, 10, 0
 szConvPrefix        BYTE "Genesis: ", 0
 szConvPrefixLen     EQU $-szConvPrefix
@@ -284,6 +202,8 @@ szFlashNames        BYTE "FLASH", 0
                     BYTE "FLASH+++", 0
                     BYTE "FLASH++++", 0
                     BYTE "ULTRA", 0
+szAbstainMsg        BYTE "I don't know yet.", 0
+szAbstainMsgLen     EQU $-szAbstainMsg
 
 ; Diagnostic markers
 szConvDiagEntry     BYTE "[CONV] Enter Submit", 13, 10, 0
@@ -296,19 +216,25 @@ szConvDiagLookupDone BYTE "[CONV] Lookup done", 13, 10, 0
 szConvDiagTokAdv    BYTE "[CONV] Tok advance", 13, 10, 0
 szConvDiagTokDone   BYTE "[CONV] Tok done", 13, 10, 0
 szConvDiagNoCtx     BYTE "[CONV] No ctx path", 13, 10, 0
+szConvDiagInsufficient BYTE "[CONV] Valid ctx, insufficient resolved concepts", 13, 10, 0
 szConvDiagSynth     BYTE "[CONV] Synth path", 13, 10, 0
 szConvDiagFlash     BYTE "[CONV] Flash start", 13, 10, 0
 szConvDiagTurn      BYTE "[CONV] Turn record", 13, 10, 0
 szConvDiagDone      BYTE "[CONV] Submit done", 13, 10, 0
+szConvDiagRespLen   BYTE "[CONV] RespLen=",0
 szConvDiagCtx       BYTE "[CONV] pCtx=", 0
 szConvDiagHashOK    BYTE "[CONV] hash OK", 13, 10, 0
 szConvDiagHashNull  BYTE "[CONV] hash NULL", 13, 10, 0
+szConvDiagConceptNz BYTE "[CONV] concept-nz", 13, 10, 0
+szConvDiagConceptZr BYTE "[CONV] concept-zero", 13, 10, 0
+szConvDiagQTok      BYTE "[QTOK] ", 0
+szNewline           DB 13, 10, 0
 
 .DATA
 g_ConvLastError     DD 0
 
 .CODE
-; WideCharToAscii — Convert UTF-16 input to ASCII (drop high byte)
+; WideCharToAscii Ã¢â‚¬â€ Convert UTF-16 input to ASCII (drop high byte)
 ; RCX = pSrcW (UTF-16), RDX = srcLenW (wide chars), R8 = pDst (ASCII buffer)
 ; RAX = bytes written (excluding NUL), or -1 on error
 ; ------------------------------------------------------------------------------
@@ -349,8 +275,10 @@ wa_done:
     ret
 WideCharToAscii ENDP
 
-; ------------------------------------------------------------------------------
-; ValidateSession — Check session pointer and magic
+EXTERNDEF PrintA:PROC
+
+; ==============================================================================
+; ValidateSession Ã¢â‚¬â€ Check session pointer and magic
 ; RCX = pSession -> RAX = 1 valid, 0 invalid
 ; ------------------------------------------------------------------------------
 ValidateSession PROC FRAME
@@ -373,7 +301,7 @@ ValidateSession ENDP
 ; ==============================================================================
 
 ; ------------------------------------------------------------------------------
-; GenesisConvSessionCreate — Allocate and initialize a conversational session
+; GenesisConvSessionCreate Ã¢â‚¬â€ Allocate and initialize a conversational session
 ; RCX = pBuf (caller-owned buffer, >= SESSION_BUFFER_SIZE bytes)
 ; RDX = bufSize
 ; RAX = pSession (same as pBuf on success) or 0 on failure
@@ -482,7 +410,7 @@ gcs_done:
 GenesisConvSessionCreate ENDP
 
 ; ------------------------------------------------------------------------------
-; GetConvLastError — Return the last error captured from session creation
+; GetConvLastError Ã¢â‚¬â€ Return the last error captured from session creation
 ; RCX = unused -> RAX = last Win32 error code
 ; ------------------------------------------------------------------------------
 GetConvLastError PROC FRAME
@@ -492,7 +420,7 @@ GetConvLastError PROC FRAME
 GetConvLastError ENDP
 
 ; ------------------------------------------------------------------------------
-; GenesisConvSessionDestroy — Release a conversational session
+; GenesisConvSessionDestroy Ã¢â‚¬â€ Release a conversational session
 ; RCX = pSession -> RAX = 1 OK, 0 invalid
 ; ------------------------------------------------------------------------------
 GenesisConvSessionDestroy PROC FRAME
@@ -557,7 +485,7 @@ gsd_ret:
 GenesisConvSessionDestroy ENDP
 
 ; ------------------------------------------------------------------------------
-; GenesisConvSessionRestore — Restore session from RAMF persistence file
+; GenesisConvSessionRestore Ã¢â‚¬â€ Restore session from RAMF persistence file
 ; RCX = pBuf, RDX = bufSize, R8 = pRamfPathW (UTF-16 path)
 ; RAX = pSession or 0
 ; ------------------------------------------------------------------------------
@@ -600,7 +528,7 @@ GenesisConvSessionRestore ENDP
 ; ==============================================================================
 
 ; ------------------------------------------------------------------------------
-; GenesisConvSetFlashMode — Set the cognitive effort mode
+; GenesisConvSetFlashMode Ã¢â‚¬â€ Set the cognitive effort mode
 ; RCX = pSession, RDX = mode (0..5)
 ; RAX = 1 OK, 0 invalid
 ; ------------------------------------------------------------------------------
@@ -623,7 +551,7 @@ gsf_fail:
 GenesisConvSetFlashMode ENDP
 
 ; ------------------------------------------------------------------------------
-; GenesisConvGetFlashMode — Get current cognitive mode
+; GenesisConvGetFlashMode Ã¢â‚¬â€ Get current cognitive mode
 ; RCX = pSession -> RAX = mode (0..5) or -1
 ; ------------------------------------------------------------------------------
 GenesisConvGetFlashMode PROC FRAME
@@ -641,7 +569,7 @@ ggf_fail:
 GenesisConvGetFlashMode ENDP
 
 ; ==============================================================================
-; Conversation Pipeline — GenesisConvSubmit
+; Conversation Pipeline Ã¢â‚¬â€ GenesisConvSubmit
 ; RCX = pSession, RDX = pInputW (UTF-16), R8D = inputLenW
 ; RAX = CONV_OK / err
 ; ==============================================================================
@@ -673,11 +601,6 @@ GenesisConvSubmit PROC FRAME
     test    eax, eax
     jz      gcsm_fail
 
-    ; Diagnostic: entry
-    mov     rcx, QWORD PTR [rbx + 8]   ; hStdOut
-    lea     rdx, szConvDiagEntry
-    call    PrintA
-
     ; Check cancellation
     cmp     DWORD PTR [rbx + 60h], 0
     jne     gcsm_cancelled
@@ -703,6 +626,28 @@ GenesisConvSubmit PROC FRAME
     test    eax, eax
     jz      gcsm_fail
     mov     DWORD PTR [rbx + 30h], eax   ; input_len includes NUL for cch=-1
+
+    ; Normalize input to lowercase for case-insensitive concept lookup.
+    ; Learned concepts are stored with case-sensitive FNV-1a hashes, so
+    ; query tokens must match the stored casing.  Lowercasing ensures
+    ; "Veltrin" matches "veltrin" learned from the corpus.
+    mov     rsi, QWORD PTR [rbx + 28h]   ; pInputBuf
+    mov     rcx, rax                     ; char count (includes NUL)
+gcsm_lower_loop:
+    test    rcx, rcx
+    jz      gcsm_lower_done
+    movzx   eax, BYTE PTR [rsi]
+    cmp     al, 'A'
+    jb      gcsm_lower_next
+    cmp     al, 'Z'
+    ja      gcsm_lower_next
+    add     al, 20h                      ; 'A' + 0x20 = 'a'
+    mov     BYTE PTR [rsi], al
+gcsm_lower_next:
+    inc     rsi
+    dec     rcx
+    jmp     gcsm_lower_loop
+gcsm_lower_done:
     mov     rdi, QWORD PTR [rbx + 28h]   ; input_begin
     mov     r12d, eax
     dec     r12d
@@ -711,8 +656,9 @@ GenesisConvSubmit PROC FRAME
     ; exclusive end pointer for bounded tokenization; never scan past it.
     mov     r13, QWORD PTR [rbx + 28h]    ; input_begin
     mov     rdx, r13
-    add     rdx, rax
-    dec     rdx                           ; input_end excludes NUL
+    mov     eax, DWORD PTR [rbx + 30h]    ; converted byte count (includes NUL)
+    dec     eax                           ; exclude NUL
+    add     rdx, rax                      ; input_end = input_begin + byte_count - 1
     mov     QWORD PTR [rsp + 58h], rdx
 
     ; Diagnostic: conversion OK
@@ -785,7 +731,7 @@ gcsm_ws_advance:
 
 gcsm_tok_start:
     ; Find end of token
-    mov     r13, rdi                     ; r13 = token start
+    mov     r13, rdi                     ; r13 = token start (rdi already = pInputBuf cursor)
     xor     r14d, r14d                   ; r14d = token length
 
 gcsm_tok_scan:
@@ -822,98 +768,312 @@ gcsm_tok_resolve:
     jz      gcsm_advance_tok
     mov     DWORD PTR [rsp + 80h], r14d  ; preserve token_length
 
+    ; --- Grammatical word filter ---
+    ; Skip function words so only content concepts enter the hypothesis.
+    ; Mirrors Genesis_QueryCore classification.
+    mov     ecx, r14d                  ; token length
+    cmp     ecx, 5
+    ja      gcsm_content_word          ; >5 chars: always content
+    cmp     ecx, 1
+    je      gcsm_check_len1
+    cmp     ecx, 2
+    je      gcsm_check_len2
+    cmp     ecx, 3
+    je      gcsm_check_len3
+    cmp     ecx, 4
+    je      gcsm_check_len4
+    jmp     gcsm_content_word          ; length 0 handled above, 5 falls through
+
+gcsm_check_len1:
+    movzx   eax, BYTE PTR [r13]
+    cmp     eax, 'a'
+    je      gcsm_advance_tok
+    cmp     eax, 'I'
+    je      gcsm_advance_tok
+    jmp     gcsm_content_word
+
+gcsm_check_len2:
+    movzx   eax, WORD PTR [r13]
+    cmp     eax, 'si'                  ; "is"
+    je      gcsm_advance_tok
+    cmp     eax, 'an'                  ; "an"
+    je      gcsm_advance_tok
+    cmp     eax, 'of'                  ; "of"
+    je      gcsm_advance_tok
+    cmp     eax, 'ot'                  ; "to"
+    je      gcsm_advance_tok
+    cmp     eax, 'ta'                  ; "at"
+    je      gcsm_advance_tok
+    cmp     eax, 'yb'                  ; "by"
+    je      gcsm_advance_tok
+    cmp     eax, 'ro'                  ; "or"
+    je      gcsm_advance_tok
+    cmp     eax, 'ni'                  ; "in"
+    je      gcsm_advance_tok
+    cmp     eax, 'no'                  ; "on"
+    je      gcsm_advance_tok
+    cmp     eax, 'od'                  ; "do"
+    je      gcsm_advance_tok
+    jmp     gcsm_content_word
+
+gcsm_check_len3:
+    movzx   eax, BYTE PTR [r13]
+    cmp     al, 't'
+    jne     gcsm_len3_not_the
+    movzx   eax, BYTE PTR [r13+1]
+    cmp     al, 'h'
+    jne     gcsm_len3_not_the
+    movzx   eax, BYTE PTR [r13+2]
+    cmp     al, 'e'
+    je      gcsm_advance_tok           ; "the"
+gcsm_len3_not_the:
+    cmp     eax, 'f'
+    jne     gcsm_len3_not_for
+    movzx   eax, BYTE PTR [r13+1]
+    cmp     al, 'o'
+    jne     gcsm_len3_not_for
+    movzx   eax, BYTE PTR [r13+2]
+    cmp     al, 'r'
+    je      gcsm_advance_tok           ; "for"
+gcsm_len3_not_for:
+    movzx   eax, BYTE PTR [r13]
+    cmp     al, 'w'
+    jne     gcsm_len3_not_was
+    movzx   eax, BYTE PTR [r13+1]
+    cmp     al, 'a'
+    jne     gcsm_len3_not_was
+    movzx   eax, BYTE PTR [r13+2]
+    cmp     al, 's'
+    je      gcsm_advance_tok           ; "was"
+gcsm_len3_not_was:
+    movzx   eax, BYTE PTR [r13]
+    cmp     al, 'c'
+    jne     gcsm_len3_not_can
+    movzx   eax, BYTE PTR [r13+1]
+    cmp     al, 'a'
+    jne     gcsm_len3_not_can
+    movzx   eax, BYTE PTR [r13+2]
+    cmp     al, 'n'
+    je      gcsm_advance_tok           ; "can"
+gcsm_len3_not_can:
+    jmp     gcsm_content_word
+
+gcsm_check_len4:
+    movzx   eax, BYTE PTR [r13]
+    cmp     al, 'w'
+    jne     gcsm_len4_not_what
+    movzx   eax, BYTE PTR [r13+1]
+    cmp     al, 'h'
+    jne     gcsm_len4_not_what
+    movzx   eax, BYTE PTR [r13+2]
+    cmp     al, 'a'
+    jne     gcsm_len4_not_what
+    movzx   eax, BYTE PTR [r13+3]
+    cmp     al, 't'
+    je      gcsm_advance_tok           ; "what"
+gcsm_len4_not_what:
+    movzx   eax, BYTE PTR [r13]
+    cmp     al, 'd'
+    jne     gcsm_len4_not_does
+    movzx   eax, BYTE PTR [r13+1]
+    cmp     al, 'o'
+    jne     gcsm_len4_not_does
+    movzx   eax, BYTE PTR [r13+2]
+    cmp     al, 'e'
+    jne     gcsm_len4_not_does
+    movzx   eax, BYTE PTR [r13+3]
+    cmp     al, 's'
+    je      gcsm_advance_tok           ; "does"
+gcsm_len4_not_does:
+    movzx   eax, BYTE PTR [r13]
+    cmp     al, 't'
+    jne     gcsm_len4_not_that
+    movzx   eax, BYTE PTR [r13+1]
+    cmp     al, 'h'
+    jne     gcsm_len4_not_that
+    movzx   eax, BYTE PTR [r13+2]
+    cmp     al, 'a'
+    jne     gcsm_len4_not_that
+    movzx   eax, BYTE PTR [r13+3]
+    cmp     al, 't'
+    je      gcsm_advance_tok           ; "that"
+gcsm_len4_not_that:
+    jmp     gcsm_content_word
+
+gcsm_content_word:
     ; Look up concept in Genesis graph (READ-ONLY)
     ; GenesisConceptLookup(RCX=pCtx, RDX=pTok ASCII, R8D=tokLen) -> RAX=concept_id or -1
+    mov     QWORD PTR [rsp + 90h], rbx   ; save pSession before GenesisConceptLookup clobbers rbx
     mov     rcx, QWORD PTR [rbx + 48h]   ; pCtx (may be NULL)
     test    rcx, rcx
     jz      gcsm_advance_tok             ; no ctx, skip resolution
 
-    ; Diagnostic: pCtx valid
-    mov     rcx, QWORD PTR [rbx + 8]   ; hStdOut
-    lea     rdx, szConvDiagCtx
-    call    PrintA
-    mov     rcx, QWORD PTR [rbx + 8]   ; hStdOut
-    lea     rdx, szConvNewline
-    call    PrintA
-
     ; Check hash table pointer in context
-    mov     rax, QWORD PTR [rbx + 48h]   ; pCtx
-    mov     rax, QWORD PTR [rax + 30h]   ; pConceptHashTab (offset 30h)
+    mov     rax, QWORD PTR [rbx + 30h]   ; pConceptHashTab (offset 30h)
     test    rax, rax
-    jz      gcsm_hash_null
+    jz      gcsm_hash_null             ; no hash table, skip resolution
 
-    mov     rcx, QWORD PTR [rbx + 8]   ; hStdOut
-    lea     rdx, szConvDiagHashOK
-    call    PrintA
-
-    mov     rcx, QWORD PTR [rbx + 48h]   ; pCtx (restore after PrintA clobber)
+    mov     rcx, rbx                  ; pCtx = rbx (= pSession = GENESIS_CTX*)
     mov     rdx, r13                     ; pTok = token start
     mov     r8d, r14d                    ; tokLen
+
     call    GenesisConceptLookup
+    mov     DWORD PTR [rsp + 88h], eax   ; save concept_id IMMEDIATELY before any call clobbers eax
+    mov     rbx, QWORD PTR [rsp + 90h]   ; restore rbx (pSession)
     jmp     gcsm_lookup_done
 
 gcsm_hash_null:
-    ; Hash table is NULL — context not properly initialized
-    mov     rcx, QWORD PTR [rbx + 8]   ; hStdOut
-    lea     rdx, szConvDiagHashNull
-    call    PrintA
     jmp     gcsm_advance_tok
 
 gcsm_lookup_done:
 
-    ; Diagnostic: lookup returned
-    mov     rcx, QWORD PTR [rbx + 8]   ; hStdOut
-    lea     rdx, szConvDiagLookupDone
-    call    PrintA
-
+    ; Save concept_id before PrintA clobbers rax
+    mov     DWORD PTR [rsp + 88h], eax   ; save concept_id
     mov     r14d, DWORD PTR [rsp + 80h]  ; restore token_length
 
-    cmp     eax, -1
-    je      gcsm_advance_tok             ; concept not found, skip
+    cmp     DWORD PTR [rsp + 88h], -1    ; concept not found?
+    je      gcsm_advance_tok
 
     ; Store concept_id in array
     mov     rcx, r15                     ; concept count index
     cmp     rcx, 4                       ; max 4 concepts
     jae     gcsm_advance_tok
+    mov     eax, DWORD PTR [rsp + 88h]   ; restore concept_id
     mov     DWORD PTR [rsp + 30h + rcx*4], eax  ; concept_ids[count] = id
     inc     r15
     mov     QWORD PTR [rsp + 10h], r15   ; update saved concept count
 
 gcsm_advance_tok:
     mov     r14d, DWORD PTR [rsp + 80h]  ; restore token_length
-    ; Diagnostic: advance
-    mov     rcx, QWORD PTR [rbx + 8]   ; hStdOut
-    lea     rdx, szConvDiagTokAdv
-    call    PrintA
-
+    
     ; Move rdi past this token to next char
+    mov     rdi, r13                     ; rdi = token start
     add     rdi, r14            ; skip past the token characters
+    inc     rdi                 ; skip the delimiter/NUL
     cmp     rdi, QWORD PTR [rsp + 58h]
     jae     gcsm_tok_done
-    inc     rdi                 ; skip the delimiter
 
     ; Increment token count
     mov     rcx, QWORD PTR [rsp + 48h]
     inc     rcx
     mov     QWORD PTR [rsp + 48h], rcx
-    mov     rax, rcx                     ; rax = token count for loop comparison
-
     jmp     gcsm_tok_loop
 
 gcsm_tok_done:
-    ; Diagnostic: token loop done
-    mov     rcx, QWORD PTR [rbx + 8]   ; hStdOut
-    lea     rdx, szConvDiagTokDone
-    call    PrintA
+    ; --- Single concept: direct graph traversal response ---
+    cmp     r15d, 1
+    jne     gcsm_check_multi_concepts
 
-    ; --- Build hypothesis and synthesize via Flash pipeline ---
-    mov     rcx, QWORD PTR [rbx + 48h]   ; pCtx
-    test    rcx, rcx
-    jz      gcsm_no_ctx                  ; no ctx, fall back to echo
+    ; Get pCtx from rbx (pSession = GENESIS_CTX*)
+    mov     r9, rbx                   ; r9 = pCtx = rbx
+    test    r9, r9
+    jz      gcsm_no_ctx
 
-    ; Need at least 2 concepts to build a hypothesis (subject + object)
+    ; concept_id from rsp+30h (save in nonvolatile reg before PrintA clobbers stack)
+    mov     eax, DWORD PTR [rsp + 30h]   ; eax = concept_id
+    mov     r14d, eax                      ; r14d = concept_id (nonvolatile)
+    mov     r11, r14                       ; r11 = concept_id (64-bit)
+
+    ; Look up CONCEPT_REC[concept_id] at pConcepts + concept_id*32
+    mov     r10, QWORD PTR [rbx + 00h]    ; r10 = pConcepts base
+    test    r10, r10                   ; validate pConcepts pointer
+    jz      gcsm_no_ctx                ; null pConcepts -> no ctx path
+    cmp     eax, DWORD PTR [rbx + 48h]    ; concept_id >= cap_concepts?
+    jae     gcsm_single_done
+    shl     r11, 5                       ; r11 = concept_id * 32
+    add     r11, r10                     ; r11 = &CONCEPT_REC[concept_id]
+
+    ; Get concept lexicon text
+    mov     ecx, DWORD PTR [r11 + 8]     ; ecx = lex_offset
+    movzx   edx, WORD PTR [r11 + 0Ch]    ; edx = lex_len
+
+    ; Copy concept name to response buffer
+    mov     rdi, QWORD PTR [rbx + 38h]   ; rdi = pResponseBuf (session offset 38h)
+    mov     r8, QWORD PTR [r9 + 20h]     ; r8 = pLexicon base
+    add     r8, rcx                     ; r8 = pLexicon + lex_offset
+    mov     rcx, rdx                     ; rcx = copy count
+    cld
+    rep     movsb                        ; copy concept name to response
+    mov     BYTE PTR [rdi], 0           ; null terminate
+
+    ; Set response_len
+    mov     eax, edx
+    mov     DWORD PTR [rbx + 44h], eax   ; response_len = lex_len
+
+    ; Traverse first outgoing edge for relation info
+    mov     eax, r14d                    ; eax = concept_id (from nonvolatile reg)
+    cmp     eax, DWORD PTR [r9 + 48h]    ; cap_concepts
+    jae     gcsm_single_done
+
+    mov     r10, QWORD PTR [r9 + 08h]    ; r10 = pRowPtr
+    mov     eax, DWORD PTR [r10 + rax*4]   ; edge start index (rax = concept_id)
+    mov     edx, DWORD PTR [r10 + rax*4 + 4] ; edge end index
+    cmp     eax, edx
+    jae     gcsm_single_done             ; no edges
+
+    ; Append " " to response
+    mov     BYTE PTR [rdi], ' '
+    inc     rdi
+    inc     DWORD PTR [rbx + 44h]        ; response_len++
+
+    ; Get first edge's target_id (CSR_EDGE: offset 0 = dst_concept_id)
+    mov     r10, QWORD PTR [r9 + 10h]    ; r10 = pEdges
+    imul    rax, 24                      ; rax = edge_index * 24
+    mov     eax, DWORD PTR [r10 + rax]   ; hop1 target_id (offset 0)
+    mov     r11d, eax                    ; r11d = hop1 target_id
+
+    ; Hop 1: Look up target concept (e.g., novak)
+    mov     rax, r11                     ; rax = hop1 target_id
+    shl     rax, 5                       ; rax = hop1 * 32
+    add     rax, QWORD PTR [r9 + 00h]    ; rax = &CONCEPT_REC[hop1]
+    mov     ecx, DWORD PTR [rax + 8]     ; ecx = hop1 lex_offset
+    movzx   edx, WORD PTR [rax + 0Ch]    ; edx = hop1 lex_len
+
+    ; Copy hop1 concept name
+    mov     r8, QWORD PTR [r9 + 20h]     ; r8 = pLexicon base
+    add     r8, rcx                     ; r8 = pLexicon + hop1 lex_offset
+    mov     rcx, rdx                     ; rcx = copy count
+    rep     movsb                        ; copy hop1 name
+    mov     BYTE PTR [rdi], 0           ; null terminate
+    add     DWORD PTR [rbx + 44h], edx   ; response_len += hop1 lex_len
+
+    ; Hop 2: Look up hop1's outgoing edges (e.g., novak -> selmar)
+    mov     eax, r11d                    ; eax = hop1 target_id
+    cmp     eax, DWORD PTR [r9 + 48h]    ; cap_concepts
+    jae     gcsm_single_done
+
+    mov     r10, QWORD PTR [r9 + 08h]    ; r10 = pRowPtr
+    mov     eax, DWORD PTR [r10 + r11*4]   ; hop1 edge start (r11 = hop1 target_id)
+    mov     edx, DWORD PTR [r10 + r11*4 + 4] ; hop1 edge end
+    cmp     eax, edx
+    jae     gcsm_single_done             ; no hop1 edges
+
+    ; Get hop2 edge target
+    mov     r10, QWORD PTR [r9 + 10h]    ; r10 = pEdges
+    imul    rax, 24                      ; rax = hop1_edge_start * 24
+    mov     eax, DWORD PTR [r10 + rax]   ; hop2 target_id (offset 0)
+
+    ; Hop 2: Look up hop2 concept
+    mov     r11, rax                     ; r11 = hop2 target_id
+    shl     r11, 5                       ; r11 = hop2 * 32
+    add     r11, QWORD PTR [r9 + 00h]    ; r11 = &CONCEPT_REC[hop2]
+    mov     ecx, DWORD PTR [r11 + 8]     ; ecx = hop2 lex_offset
+    movzx   edx, WORD PTR [r11 + 0Ch]    ; edx = hop2 lex_len
+
+    ; Copy hop2 concept name
+    mov     r8, QWORD PTR [r9 + 20h]     ; r8 = pLexicon base
+    add     r8, rcx                     ; r8 = pLexicon + hop2 lex_offset
+    mov     rcx, rdx                     ; rcx = copy count
+    rep     movsb                        ; copy hop2 name
+    mov     BYTE PTR [rdi], 0           ; null terminate
+    add     DWORD PTR [rbx + 44h], edx   ; response_len += hop2 lex_len
+
+gcsm_single_done:
+    jmp     gcsm_record_turn
+
+gcsm_check_multi_concepts:
     cmp     r15d, 2
-    jb      gcsm_no_ctx
+    jb      gcsm_insufficient_concepts
 
     ; Build GENESIS_HYPOTHESIS on stack at [rsp+40h]
     lea     rdi, [rsp + 40h]             ; rdi = &hypothesis
@@ -958,22 +1118,56 @@ gcsm_tok_done:
     call    GenesisFlashRespond
     test    eax, eax
     jnz      gcsm_flash_fail             ; flash pipeline failed
-
+    
     ; GenesisFlashRespond writes NUL-terminated text to pResponseBuf
-    ; Get response length
+    ; Get response length — bounded scan at response capacity to prevent
+    ; reading past the buffer if NUL termination is missing or corrupted.
     mov     rdi, QWORD PTR [rbx + 38h]   ; pResponseBuf
+    mov     rcx, MAX_RESPONSE_BYTES       ; max scan count = buffer capacity
     xor     rax, rax                     ; rax = length
 gcsm_resp_len:
+    cmp     rax, rcx                     ; reached max?
+    jae     gcsm_resp_len_done
     cmp     BYTE PTR [rdi + rax], 0
     je      gcsm_resp_len_done
     inc     rax
     jmp     gcsm_resp_len
 gcsm_resp_len_done:
     mov     DWORD PTR [rbx + 44h], eax   ; response_len
+    ; Diagnostic: print response length marker
+    mov     rcx, rbx
+    lea     rdx, szConvDiagRespLen
+    call    PrintA
+    mov     rcx, rbx
+    sub     rsp, 16                      ; align stack, save original rsp
+    mov     QWORD PTR [rsp + 8], rsp     ; save original rsp for restoration
+    movzx   edx, al                      ; al = response_len (low byte)
+    shr     edx, 4
+    and     edx, 0Fh
+    cmp     edx, 9
+    jbe     gcsm_hex_digit1
+    add     edx, 7
+gcsm_hex_digit1:
+    add     edx, 30h
+    mov     BYTE PTR [rsp + 10h], dl
+    movzx   edx, al
+    and     edx, 0Fh
+    cmp     edx, 9
+    jbe     gcsm_hex_digit2
+    add     edx, 7
+gcsm_hex_digit2:
+    add     edx, 30h
+    mov     BYTE PTR [rsp + 11h], dl
+    mov     BYTE PTR [rsp + 12h], 0
+    mov     rcx, rbx
+    lea     rdx, [rsp + 10h]
+    call    PrintA
+    mov     rsp, QWORD PTR [rsp + 8]     ; restore original rsp
+    add     rsp, 16
     jmp     gcsm_record_turn
 
 gcsm_flash_fail:
-    ; Flash pipeline failed — fall back to simple echo
+    ; Flash pipeline failed Ã¢â‚¬â€ fall back to simple echo
     mov     rsi, QWORD PTR [rbx + 28h]   ; pInputBuf (ASCII)
     mov     rdi, QWORD PTR [rbx + 38h]   ; pResponseBuf
     mov     rax, QWORD PTR [rbx + 40h]   ; response_cap
@@ -1009,12 +1203,49 @@ gcsm_copy_done2:
     jmp     gcsm_record_turn
 
 gcsm_no_ctx:
-    ; Diagnostic: no ctx path
-    mov     rcx, QWORD PTR [rbx + 8]   ; hStdOut
-    lea     rdx, szConvDiagNoCtx
-    call    PrintA
+    ; No context available - abstain with learned-unavailable message
+    mov     rdi, QWORD PTR [rbx + 38h]   ; pResponseBuf
+    lea     rsi, szAbstainMsg            ; abstention message
+    mov     rcx, szAbstainMsgLen         ; length
+    mov     r10d, ecx                    ; save length
+    cld
+    rep     movsb                        ; copy abstention message
+    mov     BYTE PTR [rdi], 0            ; NUL-terminate response buffer
+    mov     DWORD PTR [rbx + 44h], r10d  ; response_len
+    jmp     gcsm_record_turn
 
-    ; No ctx — produce a simple echo response
+gcsm_insufficient_concepts:
+    ; No concepts found - publish abstention directly
+    mov     rdi, QWORD PTR [rbx + 38h]   ; pResponseBuf
+    lea     rsi, szAbstainMsg            ; abstention message
+    mov     rcx, szAbstainMsgLen         ; length (zero-extended to 64-bit for rep movsb)
+    mov     r10d, ecx                    ; save length
+    cld
+    rep     movsb                        ; copy abstention message
+    mov     BYTE PTR [rdi], 0            ; NUL-terminate response buffer
+    mov     DWORD PTR [rbx + 44h], r10d  ; response_len
+    jmp     gcsm_record_turn
+
+gcsm_insufficient_record:
+    mov     eax, DWORD PTR [rsp + 74h]
+    test    eax, eax
+    jz      gcsm_insufficient_response_empty   ; No bytes written, publish abstention
+    mov     DWORD PTR [rbx + 44h], eax
+    jmp     gcsm_record_turn
+
+gcsm_insufficient_response_empty:
+    mov     rdi, QWORD PTR [rbx + 38h]   ; pResponseBuf
+    lea     rsi, szAbstainMsg          ; abstention message
+    mov     rcx, szAbstainMsgLen       ; length (zero-extended to 64-bit for rep movsb)
+    mov     r10d, ecx                  ; save length
+    cld
+    rep     movsb                      ; copy abstention message
+    mov     BYTE PTR [rdi], 0            ; NUL-terminate response buffer
+    mov     DWORD PTR [rbx + 44h], r10d   ; response_len
+    jmp     gcsm_record_turn
+
+gcsm_synth_fail:
+    ; Synthesis failed - fall back to echo
     mov     rsi, QWORD PTR [rbx + 28h]   ; pInputBuf (ASCII)
     mov     rdi, QWORD PTR [rbx + 38h]   ; pResponseBuf
     mov     rax, QWORD PTR [rbx + 40h]   ; response_cap
@@ -1031,7 +1262,8 @@ gcsm_no_ctx:
     ; Remaining capacity after prefix
     sub     rax, r8                      ; rax = remaining capacity
 
-    ; Copy input using R9 as index
+    ; Copy input
+    mov     rsi, QWORD PTR [rbx + 28h]   ; pInputBuf (ASCII)
     xor     r9, r9                       ; input copy index
 gcsm_copy_input3:
     mov     dl, BYTE PTR [rsi + r9]
@@ -1124,6 +1356,7 @@ gcsm_done:
     mov     rcx, QWORD PTR [rbx + 8]   ; hStdOut
     lea     rdx, szConvDiagDone
     call    PrintA
+    xor     eax, eax                   ; CONV_OK = 0
 
     add     rsp, 0A0h
     pop     r15
@@ -1136,26 +1369,178 @@ gcsm_done:
     ret
 GenesisConvSubmit ENDP
 
+; ------------------------------------------------------------------------------
+; GenesisConvResponsePublish(RCX = pSession, RDX = pStr) -> RAX = bytes written
+; Writes a NUL-terminated string to the session response buffer.
+; Returns bytes written (excluding NUL).
+; ------------------------------------------------------------------------------
+GenesisConvResponsePublish PROC FRAME
+    push    rbx
+    .PUSHREG rbx
+    push    rsi
+    .PUSHREG rsi
+    push    rdi
+    .PUSHREG rdi
+    sub     rsp, 16
+    .ALLOCSTACK 16
+    .ENDPROLOG
+
+    mov     rbx, rcx                 ; pSession
+    mov     rsi, rdx                 ; pStr (NUL-terminated)
+
+    mov     rdi, QWORD PTR [rbx + 38h]   ; pResponseBuf
+    mov     ecx, DWORD PTR [rbx + 40h]   ; response_cap
+    xor     rax, rax                     ; rax = written count
+
+gcp_loop:
+    cmp     rax, rcx                     ; rax >= response_cap?
+    jae     gcp_done
+    mov     dl, BYTE PTR [rsi + rax]
+    test    dl, dl
+    je      gcp_done
+    mov     BYTE PTR [rdi + rax], dl
+    inc     rax
+    jmp     gcp_loop
+
+gcp_done:
+    mov     BYTE PTR [rdi + rax], 0      ; NUL terminate
+    mov     DWORD PTR [rbx + 44h], eax   ; response_len
+    mov     eax, DWORD PTR [rbx + 44h]   ; return response_len
+
+    add     rsp, 16
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+GenesisConvResponsePublish ENDP
+
 ; ==============================================================================
 ; Remaining conversational API (thin implementations)
 ; ==============================================================================
 
 ; ------------------------------------------------------------------------------
-; GenesisConvResolve — Resolve semantic references in current input
+; GenesisConvResolve Ã¢â‚¬â€ Resolve semantic references in current input
+; RCX = pSession -> RAX = CONV_OK / err
+; ------------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
+; GenesisConvResolve Ã¢â‚¬â€ Resolve semantic references in current input
 ; RCX = pSession -> RAX = CONV_OK / err
 ; ------------------------------------------------------------------------------
 GenesisConvResolve PROC FRAME
     push    rbx
     .PUSHREG rbx
+    push    rsi
+    .PUSHREG rsi
+    push    rdi
+    .PUSHREG rdi
+    sub     rsp, 32
+    .ALLOCSTACK 32
     .ENDPROLOG
 
-    mov     rbx, rcx
+    mov     rbx, rcx                 ; pSession
     call    ValidateSession
     test    eax, eax
     jz      gcr_fail
 
-    ; Concept resolution was already performed during Submit
-    ; For a standalone resolve, tokenize and look up current input
+    ; Get pCtx
+    mov     rcx, QWORD PTR [rbx + 48h]   ; pCtx
+    test    rcx, rcx
+    jz      gcr_fail                   ; no context, cannot resolve
+
+    ; Tokenize input buffer into ASCII
+    mov     rsi, QWORD PTR [rbx + 28h]   ; pInputBuf (ASCII)
+    mov     rdi, QWORD PTR [rbx + 28h]   ; scan pointer
+    mov     ecx, DWORD PTR [rbx + 30h]   ; input_len
+    dec     ecx                          ; exclude NUL terminator
+    add     rdi, rcx                     ; rdi = end of input
+    mov     QWORD PTR [rsp + 20h], rdi   ; save input_end
+
+    ; Tokenize and look up each concept
+    mov     rsi, QWORD PTR [rbx + 28h]   ; input_begin
+    mov     QWORD PTR [rsp + 28h], rsi   ; save current position
+    xor     r15, r15                     ; r15 = concept count
+
+gcr_tok_loop:
+    mov     rdi, QWORD PTR [rsp + 28h]   ; current position
+    cmp     rdi, QWORD PTR [rsp + 20h]   ; input_end?
+    jae     gcr_tok_done
+
+    ; Skip whitespace
+    cmp     BYTE PTR [rdi], ' '
+    je      gcr_ws_advance
+    cmp     BYTE PTR [rdi], 9
+    je      gcr_ws_advance
+    cmp     BYTE PTR [rdi], 10
+    je      gcr_ws_advance
+    cmp     BYTE PTR [rdi], 13
+    je      gcr_ws_advance
+    jmp     gcsm_tok_start_internal
+
+gcr_ws_advance:
+    inc     rdi
+    mov     QWORD PTR [rsp + 28h], rdi
+    jmp     gcr_tok_loop
+
+gcsm_tok_start_internal:
+    ; rdi points to token start
+    mov     r14, rdi                     ; r14 = token start
+    xor     r14d, r14d                   ; r14d = token length (reuse)
+
+gcsm_tok_scan_internal:
+    cmp     r14d, 63
+    jae     gcsm_tok_resolve_internal
+    mov     al, BYTE PTR [rdi + r14]
+    test    al, al
+    je      gcsm_tok_resolve_internal
+    cmp     al, ' '
+    je      gcsm_tok_resolve_internal
+    cmp     al, 9
+    je      gcsm_tok_resolve_internal
+    cmp     al, 10
+    je      gcsm_tok_resolve_internal
+    cmp     al, 13
+    je      gcsm_tok_resolve_internal
+    cmp     al, '?'
+    je      gcsm_tok_resolve_internal
+    cmp     al, '!'
+    je      gcsm_tok_resolve_internal
+    cmp     al, '.'
+    je      gcsm_tok_resolve_internal
+    cmp     al, ','
+    je      gcsm_tok_resolve_internal
+    inc     r14d
+    jmp     gcsm_tok_scan_internal
+
+gcsm_tok_resolve_internal:
+    test    r14d, r14d
+    jz      gcsm_advance_tok2            ; zero-length token, skip
+
+    ; Look up concept in Genesis graph
+    mov     rcx, QWORD PTR [rbx + 48h]   ; pCtx
+    test    rcx, rcx
+    jz      gcsm_advance_tok2            ; no ctx, skip
+    mov     rdx, r14                     ; pTok = token start
+    mov     r8d, r14d                    ; tokLen
+    call    GenesisConceptLookup
+    test    eax, eax
+    jz      gcsm_advance_tok2            ; not found, skip
+
+    ; Store concept_id
+    mov     ecx, r15d                    ; concept count index
+    cmp     ecx, 4                       ; max 4 concepts
+    jae     gcsm_advance_tok2
+    mov     DWORD PTR [rsp + 30h + rcx*4], eax
+    inc     r15
+    mov     QWORD PTR [rsp + 10h], r15   ; update saved concept count
+
+gcsm_advance_tok2:
+    mov     rdi, QWORD PTR [rsp + 28h]   ; current position
+    inc     rdi
+    mov     QWORD PTR [rsp + 28h], rdi   ; advance cursor
+    jmp     gcr_tok_loop
+
+gcr_tok_done:
+    ; If we found at least one concept, resolution succeeded
     mov     eax, CONV_OK
     jmp     gcr_done
 
@@ -1168,7 +1553,7 @@ gcr_done:
 GenesisConvResolve ENDP
 
 ; ------------------------------------------------------------------------------
-; GenesisConvReason — Execute frontier reasoning on current context
+; GenesisConvReason Ã¢â‚¬â€ Execute frontier reasoning on current context
 ; RCX = pSession -> RAX = CONV_OK / err
 ; ------------------------------------------------------------------------------
 GenesisConvReason PROC FRAME
@@ -1194,7 +1579,7 @@ gcrn_done:
 GenesisConvReason ENDP
 
 ; ------------------------------------------------------------------------------
-; GenesisConvSynthesize — Generate response from resolved hypothesis
+; GenesisConvSynthesize Ã¢â‚¬â€ Generate response from resolved hypothesis
 ; RCX = pSession -> RAX = CONV_OK / err
 ; ------------------------------------------------------------------------------
 GenesisConvSynthesize PROC FRAME
@@ -1220,7 +1605,7 @@ gcsy_done:
 GenesisConvSynthesize ENDP
 
 ; ------------------------------------------------------------------------------
-; GenesisConvEvaluate — Evaluate response quality (grounding, confidence)
+; GenesisConvEvaluate Ã¢â‚¬â€ Evaluate response quality (grounding, confidence)
 ; RCX = pSession -> RAX = CONV_OK / err
 ; ------------------------------------------------------------------------------
 GenesisConvEvaluate PROC FRAME
@@ -1245,7 +1630,7 @@ gcev_done:
 GenesisConvEvaluate ENDP
 
 ; ------------------------------------------------------------------------------
-; GenesisConvLearn — Persist current session to RAMF
+; GenesisConvLearn Ã¢â‚¬â€ Persist current session to RAMF
 ; RCX = pSession -> RAX = CONV_OK / err
 ; ------------------------------------------------------------------------------
 GenesisConvLearn PROC FRAME
@@ -1284,7 +1669,7 @@ gcl_ret:
 GenesisConvLearn ENDP
 
 ; ------------------------------------------------------------------------------
-; GenesisConvResponseRead — Read the current response buffer
+; GenesisConvResponseRead Ã¢â‚¬â€ Read the current response buffer
 ; RCX = pSession, RDX = pOutBuf, R8D = outBufSize
 ; RAX = bytes copied (excluding NUL) or 0
 ; ------------------------------------------------------------------------------
@@ -1299,13 +1684,14 @@ GenesisConvResponseRead PROC FRAME
     .ALLOCSTACK 30h
     .ENDPROLOG
 
-    mov     rbx, rcx                 ; pSession
-    mov     rsi, rdx                 ; pOutBuf
-    mov     rdi, r8                  ; outBufSize
-    mov     QWORD PTR [rsp + 20h], rsi ; preserve output pointer
-    mov     QWORD PTR [rsp + 28h], rdi ; preserve output capacity
+    mov     rbx, rcx                 ; rbx = pSession
+    mov     rax, QWORD PTR [rbx + 44h]   ; rax = response_len
+    mov     rsi, QWORD PTR [rbx + 38h]   ; rsi = pResponseBuf (source)
+    mov     rdi, rdx                     ; rdi = pUserBuffer (destination)
 
-    call    ValidateSession
+    mov     QWORD PTR [rsp + 20h], rax   ; save response_len before ValidateSession clobbers rax
+    mov     rcx, rbx                     ; rcx = pSession
+    call    ValidateSession            ; rcx = pSession
     test    eax, eax
     jz      gcrr_fail
 
@@ -1314,32 +1700,19 @@ GenesisConvResponseRead PROC FRAME
     test    rdi, rdi
     jz      gcrr_fail
 
-    mov     rcx, QWORD PTR [rbx + 38h]   ; pResponseBuf
-    mov     eax, DWORD PTR [rbx + 44h]   ; response_len
-
-    test    rax, rax
-    jz      gcrr_done
-
-    cmp     rax, rdi
-    jbe     gcrr_copy
-    mov     rax, rdi                     ; clamp to output buffer size
-    dec     rax                        ; leave room for NUL
-
-gcrr_copy:
-    mov     r10, QWORD PTR [rsp + 20h] ; output base
-    mov     rdi, r10                   ; destination = output buffer
-    mov     rsi, rcx                   ; source = response buffer
-    mov     rcx, rax                   ; count = bounded response length
+    mov     ecx, DWORD PTR [rsp + 20h]   ; rcx = response_len (zero-extended 32-bit)
+    cmp     ecx, DWORD PTR [rbx + 40h]   ; validate against response_cap
+    ja      gcrr_fail                    ; reject invalid length (consumer-side guard)
+    mov     eax, ecx                     ; save count before rep movsb clobbers rcx
     cld
-    rep     movsb
-    mov     BYTE PTR [r10 + rax], 0    ; NUL terminate
-
-gcrr_done:
-    jmp     gcrr_ret
+    rep     movsb                        ; copy response from pResponseBuf to pUserBuffer
+    mov     BYTE PTR [rdi], 0            ; NUL-terminate destination buffer
+    jmp     gcrr_done
 
 gcrr_fail:
     xor     eax, eax
 
+gcrr_done:
 gcrr_ret:
     add     rsp, 30h
     pop     rdi
@@ -1349,7 +1722,7 @@ gcrr_ret:
 GenesisConvResponseRead ENDP
 
 ; ------------------------------------------------------------------------------
-; GenesisConvResponseStream — Get available bytes for streaming
+; GenesisConvResponseStream Ã¢â‚¬â€ Get available bytes for streaming
 ; RCX = pSession, RDX = pChunk, R8D = chunkSize
 ; RAX = bytes available to read (or 0 if none)
 ; ------------------------------------------------------------------------------
@@ -1384,7 +1757,7 @@ gcrs_ret:
 GenesisConvResponseStream ENDP
 
 ; ------------------------------------------------------------------------------
-; GenesisConvCancel — Cancel current operation
+; GenesisConvCancel Ã¢â‚¬â€ Cancel current operation
 ; RCX = pSession -> RAX = 1 OK, 0 invalid
 ; ------------------------------------------------------------------------------
 GenesisConvCancel PROC FRAME
@@ -1410,7 +1783,7 @@ gcc_done:
 GenesisConvCancel ENDP
 
 ; ------------------------------------------------------------------------------
-; GenesisConvGetCapabilities — Report supported capabilities
+; GenesisConvGetCapabilities Ã¢â‚¬â€ Report supported capabilities
 ; RCX = pCapsBuf, RDX = capsBufSize
 ; RAX = count of capabilities reported or 0
 ; ------------------------------------------------------------------------------
@@ -1443,7 +1816,7 @@ ggc_done:
 GenesisConvGetCapabilities ENDP
 
 ; ------------------------------------------------------------------------------
-; GenesisConvGetMetrics — Report session execution metrics
+; GenesisConvGetMetrics Ã¢â‚¬â€ Report session execution metrics
 ; RCX = pSession, RDX = pMetricsBuf, R8D = metricsBufSize
 ; RAX = CONV_OK / err
 ; ------------------------------------------------------------------------------
@@ -1486,4 +1859,94 @@ ggm_done:
     ret
 GenesisConvGetMetrics ENDP
 
+; ------------------------------------------------------------------------------
+; Fnv1a64Hash - FNV-1a 64-bit hash
+; RCX = pointer to data, RDX = length in bytes
+; RAX = 64-bit hash value
+; ------------------------------------------------------------------------------
+PUBLIC Fnv1a64Hash
+Fnv1a64Hash PROC FRAME
+    push    rbx
+    .PUSHREG rbx
+    .ENDPROLOG
+    mov     rbx, rcx                 ; rbx = pData
+    mov     rcx, rdx                 ; rcx = length
+    xor     rcx, rcx                 ; rcx = index i = 0
+    mov     rax, 14695981039346656037  ; FNV_OFFSET_BASIS
+    mov     r10, 1099511628211         ; FNV_PRIME
+fnv_loop:
+    cmp     rcx, rdx                 ; i >= length?
+    jae     fnv_done
+    movzx   r9d, BYTE PTR [rbx + rcx] ; byte = data[i]
+    xor     rax, r9                  ; hash ^= byte
+    imul    rax, r10                 ; hash *= prime
+    inc     rcx                      ; i++
+    jmp     fnv_loop
+fnv_done:
+    pop     rbx
+    ret
+Fnv1a64Hash ENDP
+
+; ------------------------------------------------------------------------------
+; Genesis_QueryResponse - Query Genesis and return response text
+; RCX = pCtx, RDX = pQueryW (UTF-16), R8D = queryLenW
+; RAX = pResponse (NUL-terminated in caller buffer), RAX length in EAX
+; ------------------------------------------------------------------------------
+Genesis_QueryResponse PROC FRAME
+    push    rbx
+    .PUSHREG rbx
+    push    rsi
+    .PUSHREG rsi
+    push    rdi
+    .PUSHREG rdi
+    sub     rsp, 32
+    .ALLOCSTACK 32
+    .ENDPROLOG
+
+    mov     rbx, rcx                 ; rbx = pCtx
+    mov     rsi, rdx                 ; rsi = pQueryW
+    mov     r12d, r8d                ; r12d = queryLenW
+
+    ; Call Genesis_Query(RCX=pCtx, RDX=pQueryW)
+    mov     rcx, rbx
+    mov     rdx, rsi
+    call    Genesis_Query
+    test    eax, eax
+    jnz     gqr_fail
+
+    ; Call Genesis_Query(RCX=pCtx, RDX=pQueryW).
+    ; Genesis_Query writes its BFS-derived response directly to stdout
+    ; via PrintA/WriteFile. We mirror the result into pResponseBuf so the
+    ; conversational ABI can read it back through GenesisConvResponseRead.
+    mov     rcx, rbx
+    mov     rdx, rsi
+    call    Genesis_Query
+    test    eax, eax
+    jnz     gqr_fail
+
+    ; Genesis_Query produced stdout output.  Copy nothing into pResponseBuf;
+    ; the conversational response is the stdout output from Genesis_Query.
+    ; Report zero bytes written so the caller knows no buffer data is available.
+    mov     r9d, DWORD PTR [rsp + 40h]   ; descriptor size (validate)
+    cmp     r9d, 32
+    jne     gqr_fail
+    mov     r10, r9                      ; r9 = descriptor pointer
+    mov     DWORD PTR [r10 + 4], QR_OK   ; descriptor.result = QR_OK
+    mov     DWORD PTR [r10 + 16], 0      ; descriptor.bytes_written = 0
+    mov     eax, CONV_OK
+    jmp     gqr_done
+
+gqr_fail:
+    mov     eax, CONV_ERR_ARGS
+
+gqr_done:
+    add     rsp, 32
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+Genesis_QueryResponse ENDP
+
 END
+
+

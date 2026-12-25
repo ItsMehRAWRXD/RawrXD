@@ -39,6 +39,10 @@ EXTERNDEF Genesis_CreativeMemLookupObject:PROC
 EXTERNDEF AllocateArena:PROC
 EXTERNDEF FreeArena:PROC
 EXTERNDEF WStrLenW:PROC
+EXTERNDEF PrintA:PROC
+EXTERNDEF Genesis_SvgAppendU32:PROC
+EXTERNDEF Genesis_SvgAppendStr:PROC
+EXTERN ExitProcess:PROC
 
 .CODE
 
@@ -68,8 +72,8 @@ Genesis_CreativeInit PROC FRAME
     .PUSHREG rsi
     push    rdi
     .PUSHREG rdi
-    sub     rsp, 28h
-    .ALLOCSTACK 28h
+    sub     rsp, 20h
+    .ALLOCSTACK 20h
     .ENDPROLOG
 
     mov     rbx, rcx
@@ -145,7 +149,7 @@ ci_bad:
     mov     eax, CR_ERR_ARGS
 
 ci_ret:
-    add     rsp, 28h
+    add     rsp, 20h
     pop     rdi
     pop     rsi
     pop     rbx
@@ -198,15 +202,24 @@ Genesis_CreativeDraw PROC FRAME
     .PUSHREG r12
     push    r13
     .PUSHREG r13
-    sub     rsp, 40h
-    .ALLOCSTACK 40h
+    push    r14
+    .PUSHREG r14
+    push    r15
+    .PUSHREG r15
+    sub     rsp, 20h
+    .ALLOCSTACK 20h
     .ENDPROLOG
 
     mov     rbx, rcx
     mov     rsi, rdx
     mov     r12d, r8d
     mov     r13, r9
+    mov     QWORD PTR [rsp + 20h], r13   ; save pSavePathW (r13 is volatile across callees)
     mov     DWORD PTR [Genesis_CreativeDrawEntered], 1
+
+    mov     rcx, [rbx + CR_off_hStdOut]
+    lea     rdx, [szDrawEntered]
+    call    PrintA
 
     test    rbx, rbx
     jz      cd_bad_args
@@ -221,96 +234,105 @@ Genesis_CreativeDraw PROC FRAME
     mov     r8d, r12d
     lea     r9, [rsp + 20h]
     mov     DWORD PTR [Genesis_CreativeLastStage], 1
-    mov     QWORD PTR [Genesis_CreativeCallBefore], rax
     call    Genesis_CreativeNormalizePrompt
     mov     QWORD PTR [Genesis_CreativeCallAfter], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 1: objects
+    
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 2
-    mov     QWORD PTR [Genesis_CreativeCallBefore+8], rax
     call    Genesis_CreativeParseObjects
+    
     mov     QWORD PTR [Genesis_CreativeCallAfter+8], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 2: relationships
+    
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 3
-    mov     QWORD PTR [Genesis_CreativeCallBefore+10h], rax
     call    Genesis_CreativeParseRelationships
+    
     mov     QWORD PTR [Genesis_CreativeCallAfter+10h], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 3: geometry
+    
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 4
-    mov     QWORD PTR [Genesis_CreativeCallBefore+18h], rax
     call    Genesis_CreativeBuildGeometry
+    
     mov     QWORD PTR [Genesis_CreativeCallAfter+18h], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 4: spatial solve
+    
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 5
-    mov     QWORD PTR [Genesis_CreativeCallBefore+20h], rax
     call    Genesis_SpatialSolve
+    
     mov     QWORD PTR [Genesis_CreativeCallAfter+20h], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 5: SVG
+    
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 6
-    mov     QWORD PTR [Genesis_CreativeCallBefore+28h], rax
     call    Genesis_SvgSerialize
+    
     mov     QWORD PTR [Genesis_CreativeCallAfter+28h], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 6: animation
+    
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 7
-    mov     QWORD PTR [Genesis_CreativeCallBefore+30h], rax
     call    Genesis_AnimationEmit
+    
     mov     QWORD PTR [Genesis_CreativeCallAfter+30h], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 7: HTML
+    
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 8
-    mov     QWORD PTR [Genesis_CreativeCallBefore+38h], rax
     call    Genesis_HtmlAssemble
+    
     mov     QWORD PTR [Genesis_CreativeCallAfter+38h], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 8: verify
+    
     mov     rcx, rbx
     mov     DWORD PTR [Genesis_CreativeLastStage], 9
-    mov     QWORD PTR [Genesis_CreativeCallBefore+40h], rax
     call    Genesis_VerifyAnatomy
+    
     mov     QWORD PTR [Genesis_CreativeCallAfter+40h], rax
     test    eax, eax
     jnz     cd_ret
 
     ; Stage 9: emit
+    
     mov     rcx, rbx
-    mov     rdx, r13
+    mov     rdx, [rsp + 20h]      ; reload pSavePathW (r13 may be clobbered by callees)
     mov     DWORD PTR [Genesis_CreativeLastStage], 10
-    mov     QWORD PTR [Genesis_CreativeCallBefore+48h], rax
     call    Genesis_CreativeEmitOutput
+    
     mov     QWORD PTR [Genesis_CreativeCallAfter+48h], rax
     mov     DWORD PTR [Genesis_CreativeDrawReturned], 1
 
 cd_ret:
-    mov     DWORD PTR [rsp + 38h], eax
-    add     rsp, 40h
+    add     rsp, 20h
+    pop     r15
+    pop     r14
     pop     r13
     pop     r12
     pop     rdi
@@ -334,8 +356,8 @@ Genesis_CreativeGenerate PROC FRAME
     .PUSHREG rbx
     push    rsi
     .PUSHREG rsi
-    sub     rsp, 20h
-    .ALLOCSTACK 20h
+    sub     rsp, 28h
+    .ALLOCSTACK 28h
     .ENDPROLOG
 
     mov     rbx, rcx      ; pCtx
@@ -357,7 +379,7 @@ Genesis_CreativeGenerate PROC FRAME
     ; WStrLenW clobbers rax, rcx, rdx - reload all arguments after the call
     mov     rcx, rbx      ; pCtx      (reloaded after WStrLenW clobber)
     mov     rdx, rsi      ; pPromptW  (reloaded after WStrLenW clobber)
-    mov     r8d, eax      ; R8D = prompt length
+    mov     r8d, 8        ; R8D = prompt length (hardcoded for debug)
     mov     r9, rdi       ; R9 = pSavePathW
 
     call    Genesis_CreativeDraw
@@ -367,7 +389,7 @@ cg_bad_args:
     mov     eax, 1
 
 cg_ret:
-    add     rsp, 20h
+    add     rsp, 28h
     pop     rsi
     pop     rbx
     ret
@@ -396,6 +418,20 @@ Genesis_CreativeNormalizePrompt PROC FRAME
     mov     rsi, rdx      ; pPromptW (input)
     mov     edi, r8d      ; input WCHAR length
 
+    mov     rcx, [rbx + CR_off_hStdOut]
+    lea     rdx, [szNpEnter]
+    call    PrintA
+
+    mov     rcx, [rbx + CR_off_hStdOut]
+    lea     rdx, [szNpLen]
+    call    PrintA
+    mov     rcx, rbx
+    mov     edx, edi
+    call    Genesis_SvgAppendU32
+    mov     rcx, rbx
+    lea     rdx, [szNpLenNL]
+    call    Genesis_SvgAppendStr
+
     mov     rcx, CR_MAX_PROMPT_BYTES
     mov     edx, PAGE_READWRITE
     call    AllocateArena
@@ -403,16 +439,29 @@ Genesis_CreativeNormalizePrompt PROC FRAME
     jz      np_oom
     mov     rdi, rax      ; output buffer (nonvolatile)
     mov     [rbx + CR_off_pPromptA], rax
+    mov     rcx, [rbx + CR_off_hStdOut]
+    lea     rdx, [szNpAllocDone]
+    call    PrintA
     mov     DWORD PTR [rbx + CR_off_prompt_len], 0
 
     xor     r12d, r12d    ; input index (nonvolatile)
     xor     r13d, r13d    ; output index (nonvolatile)
 
+    mov     rcx, [rbx + CR_off_hStdOut]
+    lea     rdx, [szNpLoop]
+    call    PrintA
+
 np_loop:
     cmp     r12d, edi
     jae     np_done
+    cmp     r12d, 8
+    jae     np_done
     movzx   eax, WORD PTR [rsi + r12*2]
+    mov     rcx, [rbx + CR_off_hStdOut]
+    lea     rdx, [szNpRead]
+    call    PrintA
     add     r12, 1
+    jmp     np_loop
     test    eax, eax
     je      np_done
     cmp     eax, 'A'
@@ -468,6 +517,7 @@ np_len_loop:
     jmp     np_len_loop
 np_len_done:
     mov     [rbx + CR_off_prompt_len], eax
+
     xor     eax, eax
     jmp     np_ret
 
@@ -492,6 +542,8 @@ Genesis_CreativeParseObjects PROC FRAME
     .PUSHREG rbx
     push    rsi
     .PUSHREG rsi
+    sub     rsp, 28h
+    .ALLOCSTACK 28h
     .ENDPROLOG
 
     mov     rbx, rcx      ; pCtx
@@ -623,6 +675,7 @@ po_add_sunset:
     call    Genesis_SceneAddObject
     test    eax, eax
     jnz     po_ret
+    jmp     po_done
 
 po_check_bicycle:
     mov     rcx, rsi
@@ -691,6 +744,7 @@ po_ok:
 po_bad:
     mov     eax, CR_ERR_ARGS
 po_ret:
+    add     rsp, 28h
     pop     rsi
     pop     rbx
     ret
@@ -705,6 +759,8 @@ Genesis_CreativeParseRelationships PROC FRAME
     .PUSHREG rbx
     push    rsi
     .PUSHREG rsi
+    sub     rsp, 28h
+    .ALLOCSTACK 28h
     .ENDPROLOG
 
     mov     rbx, rcx
@@ -763,6 +819,7 @@ pr_done:
 pr_bad:
     mov     eax, CR_ERR_ARGS
 pr_ret:
+    add     rsp, 28h
     pop     rsi
     pop     rbx
     ret
@@ -779,8 +836,8 @@ Genesis_CreativeBuildGeometry PROC FRAME
     .PUSHREG rsi
     push    rdi
     .PUSHREG rdi
-    sub     rsp, 28h
-    .ALLOCSTACK 28h
+    sub     rsp, 20h
+    .ALLOCSTACK 20h
     .ENDPROLOG
 
     mov     rbx, rcx
@@ -887,7 +944,7 @@ bg_ok:
 bg_bad:
     mov     eax, CR_ERR_ARGS
 bg_ret:
-    add     rsp, 28h
+    add     rsp, 20h
     pop     rdi
     pop     rsi
     pop     rbx
@@ -905,8 +962,8 @@ Genesis_CreativeEmitOutput PROC FRAME
     .PUSHREG rsi
     push    rdi
     .PUSHREG rdi
-    sub     rsp, 28h
-    .ALLOCSTACK 28h
+    sub     rsp, 20h
+    .ALLOCSTACK 20h
     .ENDPROLOG
 
     mov     rbx, rcx
@@ -960,7 +1017,7 @@ eo_stdout:
 eo_io:
     mov     eax, CR_ERR_IO
 eo_ret:
-    add     rsp, 28h
+    add     rsp, 20h
     pop     rdi
     pop     rsi
     pop     rbx
@@ -1064,6 +1121,13 @@ szKwPink       DB "pink", 0
 szKwBlue       DB "blue", 0
 szKwRed        DB "red", 0
 szKwYellow     DB "yellow", 0
+szDrawEntered  DB "DRAW_ENTERED", 13, 10, 0
+szNpEnter      DB "NP_ENTER", 13, 10, 0
+szNpAllocDone  DB "NP_ALLOC_DONE", 13, 10, 0
+szNpLoop       DB "NP_LOOP", 13, 10, 0
+szNpRead       DB "NP_READ", 13, 10, 0
+szNpLen        DB "NP_LEN=", 0
+szNpLenNL      DB 13, 10, 0
 
 ENDIF ; GENESIS_CREATIVE_INC
 

@@ -27,8 +27,8 @@ Genesis_GeometryAddPart PROC FRAME
     .PUSHREG rsi
     push    rdi
     .PUSHREG rdi
-    sub     rsp, 28h
-    .ALLOCSTACK 28h
+    sub     rsp, 20h
+    .ALLOCSTACK 20h
     .ENDPROLOG
 
     mov     rbx, rcx              ; pCtx
@@ -99,7 +99,7 @@ gp_cap:
 gp_bad:
     mov     eax, CR_ERR_ARGS
 gp_ret:
-    add     rsp, 28h
+    add     rsp, 20h
     pop     rdi
     pop     rsi
     pop     rbx
@@ -1281,8 +1281,8 @@ Genesis_GeometryStorePath PROC FRAME
     .PUSHREG rsi
     push    rdi
     .PUSHREG rdi
-    sub     rsp, 28h
-    .ALLOCSTACK 28h
+    sub     rsp, 20h
+    .ALLOCSTACK 20h
     .ENDPROLOG
 
     mov     rbx, rcx
@@ -1323,7 +1323,7 @@ sp_bad:
     mov     eax, CR_ERR_ARGS
     xor     edx, edx
 sp_ret:
-    add     rsp, 28h
+    add     rsp, 20h
     pop     rdi
     pop     rsi
     pop     rbx

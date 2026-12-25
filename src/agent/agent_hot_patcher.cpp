@@ -1,11 +1,6 @@
 #include "agent_hot_patcher.hpp"
-#include <QDebug>
-#include <QDateTime>
-#include <QJsonArray>
-#include <QJsonValue>
-#include <QRegularExpression>
-#include <QFile>
-#include <QDir>
+#include "qt_block.h"
+#include "core/qt_elimination.h"
 #include <algorithm>
 
 AgentHotPatcher::AgentHotPatcher(QObject* parent)
@@ -67,8 +62,15 @@ QJsonObject AgentHotPatcher::interceptModelOutput(const QString& modelOutput, co
     QMutexLocker locker(&m_mutex);
     
     // Parse model output as JSON
-    QJsonDocument doc = QJsonDocument::fromJson(modelOutput.toUtf8());
-    QJsonObject output = doc.object();
+    // Use NativeJson for real parsing (fixes QJsonDocument::fromJson returning empty)
+    json nativeDoc = NativeJson::fromJson(modelOutput.toStdString());
+    if (nativeDoc.is_null() || !nativeDoc.is_object()) {
+        qWarning() << "[AgentHotPatcher] Model output is not valid JSON";
+        return;
+    }
+    QJsonObject output = QJsonDocument::fromJson(
+        QString::fromStdString(NativeJson::toJson(nativeDoc)).toUtf8()
+    ).object();
     
     // Check if output has reasoning we can analyze
     if (output.contains("reasoning") || output.contains("thinking")) {

@@ -70,5 +70,28 @@ def main():
                 if bytes(out)!=block: raise ValueError('q4 parity '+name)
                 rebuilt.extend(out)
             q4good+=1; q4bytes+=len(rebuilt)
-        print('F32_REAL_TENSORS=%d/45'%good); print('F32_PAYLOAD_BYTES=%d'%total); print('F32_REAL_PARITY=PASS'); print('Q4K_REAL_TENSORS=%d/135'%q4good); print('Q4K_PAYLOAD_BYTES=%d'%q4bytes); print('Q4K_REAL_PARITY=PASS'); print('PROCESS_EXIT=0')
+        q6good=0; q6bytes=0
+        for name,typ,off,elems in ds:
+            if typ!=14: continue
+            f.seek(data+off); raw=f.read((elems//256)*210)
+            if len(raw)!=(elems//256)*210: raise ValueError('q6 bounds')
+            rebuilt=bytearray()
+            for b in range(0,len(raw),210):
+                block=raw[b:b+210]; plane=bytearray(192)
+                for i in range(256):
+                    g=i>>7; s0=(i>>5)&3; l=i&31
+                    qlo=64*g+32*(s0&1)+l; qhi=128+32*g+l
+                    code=((block[qlo]>>(4*(s0>>1)))&15)|(((block[qhi]>>(2*s0))&3)<<4)
+                    for p0 in range(6):
+                        if (code>>p0)&1: plane[32*p0+(i>>3)] |= 1<<(i&7)
+                out=bytearray(210); out[192:210]=block[192:210]
+                for i in range(256):
+                    code=0
+                    for p0 in range(6): code |= ((plane[32*p0+(i>>3)]>>(i&7))&1)<<p0
+                    g=i>>7; s0=(i>>5)&3; l=i&31; qlo=64*g+32*(s0&1)+l; qhi=128+32*g+l
+                    out[qlo] |= (code&15)<<(4*(s0>>1)); out[qhi] |= ((code>>4)&3)<<(2*s0)
+                if bytes(out)!=block: raise ValueError('q6 parity '+name)
+                rebuilt.extend(out)
+            q6good+=1; q6bytes+=len(rebuilt)
+        print('F32_REAL_TENSORS=%d/45'%good); print('F32_PAYLOAD_BYTES=%d'%total); print('F32_REAL_PARITY=PASS'); print('Q4K_REAL_TENSORS=%d/135'%q4good); print('Q4K_PAYLOAD_BYTES=%d'%q4bytes); print('Q4K_REAL_PARITY=PASS'); print('Q6K_REAL_TENSORS=%d/21'%q6good); print('Q6K_PAYLOAD_BYTES=%d'%q6bytes); print('Q6K_REAL_PARITY=PASS'); print('PROCESS_EXIT=0')
 if __name__=='__main__': main()

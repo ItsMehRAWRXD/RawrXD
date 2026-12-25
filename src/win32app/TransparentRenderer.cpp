@@ -644,7 +644,7 @@ bool TransparentRenderer::createSwapChain(UINT width, UINT height)
     if (FAILED(dxgiDevice->GetAdapter(&adapter))) return false;
 
     Microsoft::WRL::ComPtr<IDXGIFactory2> factory;
-    if (FAILED(adapter->GetParent(__uuidof(IDXGIFactory2), &factory))) return false;
+    if (FAILED(adapter->GetParent(__uuidof(IDXGIFactory2), reinterpret_cast<void**>(factory.GetAddressOf())))) return false;
 
     DXGI_SWAP_CHAIN_DESC1 desc{};
     desc.Width = width;

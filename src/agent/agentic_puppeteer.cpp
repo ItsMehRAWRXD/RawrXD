@@ -1,9 +1,11 @@
 // agentic_puppeteer.cpp - Implementation of response correction
 #include "agentic_puppeteer.hpp"
-#include <QRegularExpression>
-#include <QJsonDocument>
-#include <QDebug>
+#include "qt_block.h"
+#include "core/qt_elimination.h"
 #include <algorithm>
+#include <nlohmann/json.hpp>
+
+using json = nlohmann::json;
 
 // Base AgenticPuppeteer Implementation
 
@@ -88,10 +90,12 @@ CorrectionResult AgenticPuppeteer::correctResponse(const QString& originalRespon
 
 CorrectionResult AgenticPuppeteer::correctJsonResponse(const QJsonObject& response, const QString& context)
 {
-    QJsonDocument doc(response);
-    QString jsonStr = doc.toJson(QJsonDocument::Compact);
+    // QJsonObject is nlohmann::json, QJsonDocument is NativeJson class
+    std::string jsonStr = response.dump();
+    json parsed = NativeJson::fromJson(jsonStr);
+    QString result = QString::fromStdString(NativeJson::toJson(parsed));
     
-    return correctResponse(jsonStr, context);
+    return correctResponse(result, context);
 }
 
 FailureType AgenticPuppeteer::detectFailure(const QString& response)
@@ -368,11 +372,12 @@ FormatEnforcerPuppeteer::FormatEnforcerPuppeteer(QObject* parent)
 
 CorrectionResult FormatEnforcerPuppeteer::enforceJsonFormat(const QString& response)
 {
-    QJsonDocument doc = QJsonDocument::fromJson(response.toUtf8());
+    // Use NativeJson for real parsing (fixes QJsonDocument::fromJson returning empty)
+    json nativeDoc = NativeJson::fromJson(response.toStdString());
     
-    if (!doc.isNull()) {
+    if (!nativeDoc.is_null()) {
         // Already valid JSON
-        return CorrectionResult::ok(response, FailureType::None);
+        return CorrectionResult::ok(QString::fromStdString(NativeJson::toJson(nativeDoc)), FailureType::None);
     }
     
     // Try to fix common JSON issues
@@ -384,10 +389,10 @@ CorrectionResult FormatEnforcerPuppeteer::enforceJsonFormat(const QString& respo
         corrected.append('}');
     }
     
-    // Verify it's now valid
-    QJsonDocument fixedDoc = QJsonDocument::fromJson(corrected.toUtf8());
-    if (!fixedDoc.isNull()) {
-        return CorrectionResult::ok(corrected, FailureType::FormatViolation);
+    // Verify it's now valid using NativeJson
+    json fixedNative = NativeJson::fromJson(corrected.toStdString());
+    if (!fixedNative.is_null()) {
+        return CorrectionResult::ok(QString::fromStdString(NativeJson::toJson(fixedNative)), FailureType::FormatViolation);
     }
     
     return CorrectionResult::error(FailureType::FormatViolation, "Could not repair JSON");

@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "scope": "RawrXD software-defined Fabric and manifest source evidence; Genesis and Fabric remain separate runtime workstreams",
+  "capacity_units": {
+    "source_fabric_value": "3435973836800 bytes",
+    "source_label": "3200 GiB",
+    "decimal_gb_equivalent": 3435.9738368,
+    "binary_gib_equivalent": 3200,
+    "requested_target_decimal_gb": 3200,
+    "requested_target_bytes": 3200000000000,
+    "requested_target_binary_gib_equivalent": 2980.2322387695312,
+    "note": "The current MASM constant encodes 3,200 GiB (3.4359738368 TB decimal), not 3,200 GB decimal. Logical ceiling only; physical and resident capacities are not established."
+  },
+  "parameters": [
+    {"id":"P001.logical_capacity_bytes","value":3435973836800,"unit":"bytes","source":"src/fabric/fabric_core.asm:47","owner":"fabric_core","evidence":"source_constant","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"FabricValidateRange runtime checks"},
+    {"id":"P001.logical_capacity_unit_label","value":"3200 GiB","unit":"text","source":"src/fabric/fabric_core.asm:47","owner":"fabric_core","evidence":"source_comment_and_constant","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"FabricGetCapacity runtime check"},
+    {"id":"P001.physical_capacity","value":null,"unit":"bytes","source":null,"owner":"backing_provider","evidence":"not established","source_verified":false,"build_verified":false,"runtime_verified":false,"confidence":"unknown","artifact":null},
+    {"id":"P001.resident_capacity","value":null,"unit":"bytes","source":null,"owner":"runtime","evidence":"not established","source_verified":false,"build_verified":false,"runtime_verified":false,"confidence":"unknown","artifact":null},
+    {"id":"P002.logical_offset_width","value":64,"unit":"bits","source":"src/fabric/fabric_core.asm:98","owner":"fabric_core","evidence":"QWORD range arguments","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"FabricValidateRange boundary checks"},
+    {"id":"P003.minimum_alignment","value":null,"unit":"bytes","source":null,"owner":"fabric","evidence":"not specified by current interface","source_verified":false,"build_verified":false,"runtime_verified":false,"confidence":"unknown","artifact":null},
+    {"id":"P004.region_count","value":null,"unit":"regions","source":null,"owner":"resolver","evidence":"no region resolver identified","source_verified":false,"build_verified":false,"runtime_verified":false,"confidence":"unknown","artifact":null},
+    {"id":"P005.slot_count","value":64,"unit":"slots","source":"src/fabric/fabric_shard_table.asm:53","owner":"fabric_shard_table","evidence":"FABRIC_MAX_SHARDS","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"F1 harness table_count=64"},
+    {"id":"P005.slot_record_size","value":64,"unit":"bytes","source":"src/fabric/fabric_shard_table.asm:72","owner":"fabric_shard_table","evidence":"SHARD_RECORD_SIZE","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"raw slot dump"},
+    {"id":"P005.slot.handle_offset","value":0,"unit":"bytes","source":"src/fabric/fabric_shard_table.asm:73","owner":"fabric_shard_table","evidence":"QWORD field","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"raw slot dump"},
+    {"id":"P005.slot.size_offset","value":8,"unit":"bytes","source":"src/fabric/fabric_shard_table.asm:74","owner":"fabric_shard_table","evidence":"QWORD field","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"size publication=48 observed"},
+    {"id":"P005.slot.generation_offset","value":16,"unit":"bytes","source":"src/fabric/fabric_shard_table.asm:75","owner":"fabric_shard_table","evidence":"QWORD field","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"raw slot dump generation=1"},
+    {"id":"P005.slot.state_offset","value":24,"unit":"bytes","source":"src/fabric/fabric_shard_table.asm:76","owner":"fabric_shard_table","evidence":"QWORD field; FREE=0 OPEN=1","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"raw slot dump"},
+    {"id":"P005.slot.lock_offset","value":32,"unit":"bytes","source":"src/fabric/fabric_shard_table.asm:77","owner":"fabric_shard_table","evidence":"SRW lock storage","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"high","artifact":null},
+    {"id":"P005.physical_shard_count","value":null,"unit":"shards","source":null,"owner":"backing_provider","evidence":"64 is table slots, not proven physical shard count","source_verified":false,"build_verified":false,"runtime_verified":false,"confidence":"unknown","artifact":null},
+    {"id":"P006.manifest_header_size","value":64,"unit":"bytes","source":"src/fabric/fabric_manifest.asm:29","owner":"fabric_manifest","evidence":"MF_HEADER_SIZE","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"high","artifact":null},
+    {"id":"P006.manifest_record_size","value":64,"unit":"bytes","source":"src/fabric/fabric_manifest.asm:30","owner":"fabric_manifest","evidence":"MF_RECORD_SIZE","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"high","artifact":null},
+    {"id":"P006.max_tensor_records","value":1000000,"unit":"records","source":"src/fabric/fabric_manifest.asm:32","owner":"fabric_manifest","evidence":"MF_MAX_TENSORS","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"high","artifact":null},
+    {"id":"P006.tensor_descriptor_field_offsets","value":{"id":0,"logical_offset":8,"length":16,"shard_id":24,"dtype":28,"shard_offset":32,"flags":40,"hash_offset":48,"hash_length":56},"unit":"bytes","source":"src/fabric/fabric_manifest.asm:46-54","owner":"fabric_manifest","evidence":"MASM constants","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"high","artifact":null},
+    {"id":"P007.logical_to_physical_translation","value":null,"unit":"mapping rule","source":null,"owner":"resolver","evidence":"manifest records carry logical offset, shard id, and shard offset; no integrated resolver verified","source_verified":false,"build_verified":false,"runtime_verified":false,"confidence":"unknown","artifact":null},
+    {"id":"P008.sparse_allocation_behavior","value":null,"unit":"behavior","source":null,"owner":"resolver","evidence":"not established","source_verified":false,"build_verified":false,"runtime_verified":false,"confidence":"unknown","artifact":null},
+    {"id":"P009.backing_provider","value":"Windows file handles","unit":"provider type","source":"src/fabric/fabric_shard_table.asm:30-35","owner":"fabric_shard_table","evidence":"CreateFileW/GetFileSizeEx/ReadFile/CloseHandle imports","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"12,345-byte open and size publication"},
+    {"id":"P010.open_access","value":"GENERIC_READ","unit":"Win32 flag","source":"src/fabric/fabric_shard_table.asm:54","owner":"fabric_shard_table","evidence":"CreateFileW call setup","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"F1 open stage 8"},
+    {"id":"P011.max_single_read_bytes","value":4294967295,"unit":"bytes","source":"src/fabric/fabric_shard_table.asm:284-288","owner":"fabric_shard_table","evidence":"DWORD length guard","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"high","artifact":null},
+    {"id":"P011.read_completion_contract","value":null,"unit":"behavior","source":"src/fabric/fabric_shard_table.asm:344-427","owner":"fabric_shard_table","evidence":"exact-byte read path currently fails runtime checks","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"unknown","artifact":"F1 lifecycle harness"},
+    {"id":"P012.write_atomicity_and_durability","value":"NOT IMPLEMENTED IN FABRIC API","unit":"behavior","source":"src/fabric/fabric_shard_table.asm:37-47","owner":"fabric_shard_table","evidence":"no shard write export or write API declared","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"high","artifact":null},
+    {"id":"P013.lock_type","value":"SRWLOCK exclusive","unit":"lock","source":"src/fabric/fabric_shard_table.asm:34-35","owner":"fabric_shard_table","evidence":"per-slot lock calls","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"high","artifact":null},
+    {"id":"P014.cache_and_residency","value":"UNKNOWN; no Fabric cache contract identified","unit":"behavior","source":null,"owner":"runtime","evidence":"no cache, eviction, pinning, or residency interface established","source_verified":false,"build_verified":false,"runtime_verified":false,"confidence":"unknown","artifact":null},
+    {"id":"P015.generation_semantics","value":null,"unit":"behavior","source":"src/fabric/fabric_shard_table.asm:204-205","owner":"fabric_shard_table","evidence":"generation increments on open; stale-reference validation API absent","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"medium","artifact":null},
+    {"id":"P016.hotpatch_semantics","value":null,"unit":"behavior","source":null,"owner":"resolver","evidence":"not implemented or verified","source_verified":false,"build_verified":false,"runtime_verified":false,"confidence":"unknown","artifact":null},
+    {"id":"P017.pointer_and_reference_lifetime","value":"slot handle guarded during table operations; external reference lifetime contract UNKNOWN","unit":"behavior","source":"src/fabric/fabric_shard_table.asm:254-506","owner":"fabric_shard_table","evidence":"slot lock used by read/get-size/close; no lease/reference API","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"medium","artifact":null},
+    {"id":"P018.crash_recovery","value":null,"unit":"behavior","source":null,"owner":"fabric","evidence":"not implemented or verified","source_verified":false,"build_verified":false,"runtime_verified":false,"confidence":"unknown","artifact":null},
+    {"id":"P019.integrity_hash_support","value":"optional 32-byte manifest digest fields; digest verification not established","unit":"bytes/behavior","source":"src/fabric/fabric_manifest.asm:31,53-54,188-213","owner":"fabric_manifest","evidence":"descriptor hash bounds validated; comparison implementation not found in validator","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"medium","artifact":null},
+    {"id":"P020.AMD_Vulkan_interoperability","value":null,"unit":"behavior","source":null,"owner":"backend","evidence":"not established for Fabric tensor contents","source_verified":false,"build_verified":false,"runtime_verified":false,"confidence":"unknown","artifact":null},
+    {"id":"P021.paging","value":"DEFERRED","unit":"status","source":null,"owner":"fabric","evidence":"F1 scope boundary","source_verified":true,"build_verified":false,"runtime_verified":false,"confidence":"high","artifact":null},
+    {"id":"P022.range_validation","value":"offset <= capacity && length <= capacity-offset","unit":"predicate","source":"src/fabric/fabric_core.asm:98-111","owner":"fabric_core","evidence":"subtraction-based range check","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"FabricValidateRange boundary tests"},
+    {"id":"P023.concurrency_guarantees","value":"per-slot exclusive SRW lock in table read/get-size/close paths; open reservation is not synchronized","unit":"behavior","source":"src/fabric/fabric_shard_table.asm:156-221,303-427,439-506","owner":"fabric_shard_table","evidence":"no table-level lock around find-free and publication","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"high","artifact":null},
+    {"id":"P024.restart_persistence","value":null,"unit":"behavior","source":null,"owner":"fabric","evidence":"not established","source_verified":false,"build_verified":false,"runtime_verified":false,"confidence":"unknown","artifact":null},
+    {"id":"P025.throughput","value":null,"unit":"bytes_per_second","source":null,"owner":"fabric","evidence":"not measured","source_verified":false,"build_verified":false,"runtime_verified":false,"confidence":"unknown","artifact":null}
+  ],
+  "runtime_status": {
+    "open_12345": "PASS",
+    "size_publication_12345": "PASS",
+    "first_last_boundary_reads": "FAIL",
+    "close_and_shutdown": "PASS in latest observed harness run",
+    "generation_stale_reference": "NOT STARTED",
+    "genesis_gc001": "HELD; independent frozen baseline and executable",
+    "promotion": 0,
+    "certified": 0,
+    "release": "HELD"
+  },
+  "discovered_components": [
+    {
+      "name": "GGUFLoader tensor index",
+      "source": "src/deep2/GGUFLoader.hpp:91-92,994-1140",
+      "status": "DISCOVERED_AND_DEFINED",
+      "evidence": "Tensor metadata includes tensorOffset and shardId; loadOneShard assigns physical shard IDs and relative tensor offsets.",
+      "fabric_integration": "UNKNOWN",
+      "runtime_verified_for_nu_fabric": false
+    },
+    {
+      "name": "GlobalTensorIndex",
+      "source": "src/deep2/K2GlobalTensorIndex.cpp:179-241; src/deep2/K2GlobalTensorIndex.hpp:32,155-167",
+      "status": "DISCOVERED_AND_DEFINED",
+      "evidence": "Tracks shard paths, validates tensor shard IDs, and creates tensor references tied to physical shard paths.",
+      "fabric_integration": "UNKNOWN",
+      "runtime_verified_for_nu_fabric": false
+    },
+    {
+      "name": "ElasticResidencyManager physical backend",
+      "source": "src/deep2/ElasticResidencyManager.cpp:194-258,1335-1346; src/deep2/ElasticResidencyManager.hpp:195,311",
+      "status": "DISCOVERED_AND_DEFINED",
+      "evidence": "Tensor records carry shardId and reads dispatch through physicalBackend_->Read.",
+      "fabric_integration": "UNKNOWN",
+      "runtime_verified_for_nu_fabric": false
+    },
+    {
+      "name": "Fabric manifest to GGUF/Deep2 resolver bridge",
+      "source": null,
+      "status": "UNKNOWN",
+      "evidence": "A Deep2 IPhysicalBackend production path is present, but the scoped source search found no demonstrated call path from FabricManifest/FabricShardTable to Deep2 or its provider implementations.",
+      "fabric_integration": "NOT_ESTABLISHED",
+      "runtime_verified_for_nu_fabric": false
+    },
+    {
+      "name": "Deep2 IPhysicalBackend contract",
+      "source": "src/deep2/vwa/VwaPhysical.hpp:18-21",
+      "status": "SOURCE_VERIFIED",
+      "evidence": "Interface exposes synchronous bool Read(uint32_t shard, uint64_t offset, uint64_t length, void* destination). It does not return a byte count, so exact-length success is delegated to implementations.",
+      "implementations": [
+        "MemoryBackend: src/deep2/vwa/VwaPhysical.hpp:24-44",
+        "FileBackend: src/deep2/vwa/VwaPhysical.hpp:47-86",
+        "PackagePhysicalBackend: src/deep2/vwa/PackagePhysicalBackend.hpp:21-50",
+        "RomPhysicalBackend: src/deep2/vwa/RomPhysicalBackend.hpp:23-80"
+      ],
+      "fabric_integration": "NO_CONNECTION_FOUND",
+      "runtime_verified_for_nu_fabric": false
+    },
+    {
+      "name": "ElasticResidencyManager provider dispatch",
+      "source": "src/deep2/ElasticResidencyManager.cpp:225-227,257-259,1339-1342",
+      "status": "SOURCE_VERIFIED",
+      "evidence": "Raw IPhysicalBackend pointer is set by SetPhysicalBackend; tensor acquisition reads from sourceData when non-null, otherwise calls backend Read with shardId and fileOffset plus relative byte offset.",
+      "ownership_note": "Manager stores a raw pointer; lifetime ownership is held elsewhere and is not enforced by this field.",
+      "fabric_integration": "NO_CONNECTION_FOUND",
+      "runtime_verified_for_nu_fabric": false
+    },
+    {
+      "name": "Deep2 FileBackend read mode",
+      "source": "src/deep2/vwa/VwaPhysical.hpp:51-80",
+      "status": "SOURCE_VERIFIED; RUNTIME_UNVERIFIED",
+      "evidence": "OpenShard creates a synchronous handle without FILE_FLAG_OVERLAPPED; Read supplies a non-null OVERLAPPED containing an explicit offset. This combination is documented for synchronous ReadFile. The DWORD length cast, exact byte count, concurrent calls, and error reporting still need runtime verification.",
+      "fabric_integration": "SEPARATE_BACKEND_IMPLEMENTATION",
+      "runtime_verified": false
+    }
+  ]
+}
