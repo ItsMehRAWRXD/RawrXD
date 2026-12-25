@@ -1,0 +1,4 @@
+#Requires -Version 7.0
+[CmdletBinding()]
+param([string]$IndexRoot='E:\nu3200_idx',[string]$OutSummaryJson='E:\nu3200_idx\nu3200_held_summary.json')
+Set-StrictMode -Version Latest;$ErrorActionPreference='Stop';$cov=Join-Path $IndexRoot 'coverage_report.json';$summary=[ordered]@{generated_utc=[DateTime]::UtcNow.ToString('o');promote=0;certified=0;release='HELD';combiner_semantics='ORACLE_REQUIRED';fabric_integration='NOT_ESTABLISHED';coverage_report=$cov;coverage_status='MISSING'};if(Test-Path $cov -PathType Leaf){$c=Get-Content $cov -Raw|ConvertFrom-Json;$summary.coverage_status=if($c.coverage_status){$c.coverage_status}else{'UNVERIFIED'};$summary.manifest_bytes=$c.manifest_bytes;$summary.byte_shortfall=$c.byte_shortfall};$summary|ConvertTo-Json -Depth 6|Set-Content $OutSummaryJson -Encoding UTF8;Write-Output "HELD_SUMMARY=$OutSummaryJson RELEASE=HELD" 
