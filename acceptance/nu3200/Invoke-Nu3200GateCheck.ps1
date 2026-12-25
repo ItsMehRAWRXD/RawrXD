@@ -71,9 +71,11 @@ if (Test-Path -LiteralPath $ReceiptPath -PathType Leaf) {
 }
 
 if ($blockers.Count -gt 0) {
+    "PROMOTE=0 CERTIFIED=0 RELEASE=HELD"
     "GATE_RESULT=HELD PROMOTE=0 CERTIFIED=0 RELEASE=HELD blockers=$($blockers -join ';')"
     exit 1
 }
 
+"PROMOTE=0 CERTIFIED=0 RELEASE=HELD"
 "GATE_RESULT=READY_FOR_REVIEW PROMOTE=0 CERTIFIED=0 RELEASE=HELD"
 exit 0
