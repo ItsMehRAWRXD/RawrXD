@@ -21,6 +21,12 @@ EXTERN FabricResolveLogical:PROC
 EXTERN FabricPageAcquire:PROC
 EXTERN FabricPageRelease:PROC
 EXTERN FabricPageEvict:PROC
+EXTERN FabricPageEvictLruVictim:PROC
+EXTERN AcquireSRWLockExclusive:PROC
+EXTERN ReleaseSRWLockExclusive:PROC
+EXTERN g_page_table_base:QWORD
+EXTERN g_page_capacity:DWORD
+EXTERN g_page_lock:QWORD
 EXTERN FabricSha256Begin:PROC
 EXTERN FabricSha256Update:PROC
 EXTERN FabricSha256Finish:PROC
@@ -31,6 +37,183 @@ includelib kernel32.lib
 PUBLIC FabricTensorReadRange
 PUBLIC FabricTensorHashSHA256
 PUBLIC FabricTensorReadLogical
+PUBLIC FabricTensorIoResetCounters
+PUBLIC FabricTensorIoQueryCounters
+PUBLIC FabricTensorIoEvictAll
+
+.data
+ALIGN 8
+g_TioPageIn         QWORD 0
+g_TioEvict          QWORD 0
+g_TioHit            QWORD 0
+
+.code
+
+; void FabricTensorIoResetCounters(void)
+FabricTensorIoResetCounters PROC
+    mov qword ptr [g_TioPageIn], 0
+    mov qword ptr [g_TioEvict], 0
+    mov qword ptr [g_TioHit], 0
+    ret
+FabricTensorIoResetCounters ENDP
+
+; void FabricTensorIoQueryCounters(uint64_t* page_in, uint64_t* evict, uint64_t* hits)
+FabricTensorIoQueryCounters PROC
+    test rcx, rcx
+    jz  tiq_e
+    mov rax, qword ptr [g_TioPageIn]
+    mov qword ptr [rcx], rax
+tiq_e:
+    test rdx, rdx
+    jz  tiq_h
+    mov rax, qword ptr [g_TioEvict]
+    mov qword ptr [rdx], rax
+tiq_h:
+    test r8, r8
+    jz  tiq_d
+    mov rax, qword ptr [g_TioHit]
+    mov qword ptr [r8], rax
+tiq_d:
+    ret
+FabricTensorIoQueryCounters ENDP
+
+; int FabricTensorIoEvictAll(void) -> number of pages evicted
+; Entry RSP 8 mod 16. 3 pushes (24B) + 28h (40B) = 64B -> 0 mod 16.
+FabricTensorIoEvictAll PROC FRAME
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+
+    xor esi, esi                    ; evicted count
+    cmp qword ptr [g_page_table_base], 0
+    je  tiea_done
+    xor ebx, ebx
+tiea_loop:
+    cmp ebx, dword ptr [g_page_capacity]
+    jae tiea_done
+    mov rax, rbx
+    shl rax, PAGE_ENTRY_SHIFT
+    add rax, qword ptr [g_page_table_base]
+    cmp dword ptr [rax + PAGE_OFF_STATE], PAGE_RESIDENT
+    jne tiea_next
+    mov ecx, ebx
+    call FabricPageEvict
+    test eax, eax
+    jz  tiea_next
+    inc esi
+    inc qword ptr [g_TioEvict]
+tiea_next:
+    inc ebx
+    jmp tiea_loop
+tiea_done:
+    mov eax, esi
+    add rsp, 28h
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+FabricTensorIoEvictAll ENDP
+
+; Internal: int TioFindResident(uint32_t shard_slot, uint64_t shard_offset, uint32_t length) -> page_id or -1
+; Leaf apart from lock calls.
+; Entry 8 mod 16. 4 pushes (32B) + 28h = 72 -> 0 mod 16.
+TioFindResident PROC FRAME
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    push r12
+    .pushreg r12
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+
+    mov ebx, ecx
+    mov rsi, rdx
+    mov edi, r8d
+    mov r12d, -1
+    cmp qword ptr [g_page_table_base], 0
+    je  tfr_done
+    lea rcx, [g_page_lock]
+    call AcquireSRWLockExclusive
+    xor ecx, ecx
+tfr_loop:
+    cmp ecx, dword ptr [g_page_capacity]
+    jae tfr_unlock
+    mov rax, rcx
+    shl rax, PAGE_ENTRY_SHIFT
+    add rax, qword ptr [g_page_table_base]
+    cmp dword ptr [rax + PAGE_OFF_STATE], PAGE_RESIDENT
+    jne tfr_next
+    cmp dword ptr [rax + PAGE_OFF_SHARD_SLOT], ebx
+    jne tfr_next
+    cmp qword ptr [rax + PAGE_OFF_SHARD_OFFSET], rsi
+    jne tfr_next
+    cmp dword ptr [rax + PAGE_OFF_LENGTH], edi
+    jne tfr_next
+    mov r12d, ecx
+    jmp tfr_unlock
+tfr_next:
+    inc ecx
+    jmp tfr_loop
+tfr_unlock:
+    lea rcx, [g_page_lock]
+    call ReleaseSRWLockExclusive
+tfr_done:
+    mov eax, r12d
+    add rsp, 28h
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+TioFindResident ENDP
+
+; Internal: int TioFindEmpty(void) -> page_id or -1
+TioFindEmpty PROC FRAME
+    push rbx
+    .pushreg rbx
+    sub rsp, 20h
+    .allocstack 20h
+    .endprolog
+
+    mov ebx, -1
+    cmp qword ptr [g_page_table_base], 0
+    je  tfe_done
+    lea rcx, [g_page_lock]
+    call AcquireSRWLockExclusive
+    xor ecx, ecx
+tfe_loop:
+    cmp ecx, dword ptr [g_page_capacity]
+    jae tfe_unlock
+    mov rax, rcx
+    shl rax, PAGE_ENTRY_SHIFT
+    add rax, qword ptr [g_page_table_base]
+    cmp dword ptr [rax + PAGE_OFF_STATE], PAGE_EMPTY
+    jne tfe_next
+    mov ebx, ecx
+    jmp tfe_unlock
+tfe_next:
+    inc ecx
+    jmp tfe_loop
+tfe_unlock:
+    lea rcx, [g_page_lock]
+    call ReleaseSRWLockExclusive
+tfe_done:
+    mov eax, ebx
+    add rsp, 20h
+    pop rbx
+    ret
+TioFindEmpty ENDP
+
 
 .code
 
@@ -384,10 +567,35 @@ ftrl_resolve:
     jmp ftrl_resolve
 
 ftrl_acquire:
-    mov rax, qword ptr [rsp+38h]
-    and eax, 7
-    mov edi, eax                    ; page_id
+    ; Resident hit only when shard slot, shard offset AND length all match.
+    mov ecx, dword ptr [rsp+20h]
+    mov rdx, qword ptr [rsp+28h]
+    mov r8d, ebx
+    call TioFindResident
+    cmp eax, -1
+    je  ftrl_need_slot
+    mov edi, eax
+    inc qword ptr [g_TioHit]
+    jmp ftrl_do_acquire
 
+ftrl_need_slot:
+    call TioFindEmpty
+    cmp eax, -1
+    jne ftrl_have_slot
+    ; Budget full: evict LRU unpinned resident page, then take the freed slot.
+    xor ecx, ecx
+    call FabricPageEvictLruVictim
+    test eax, eax
+    jz  ftrl_err_io
+    inc qword ptr [g_TioEvict]
+    call TioFindEmpty
+    cmp eax, -1
+    je  ftrl_err_io
+ftrl_have_slot:
+    mov edi, eax
+    inc qword ptr [g_TioPageIn]
+
+ftrl_do_acquire:
     mov ecx, edi
     mov edx, dword ptr [rsp+20h]    ; shard_slot
     mov r8, qword ptr [rsp+28h]     ; shard_offset
@@ -404,11 +612,9 @@ ftrl_acquire:
     rep movsb
     pop rdi
 
+    ; Release the pin but KEEP the page resident (budget-managed LRU).
     mov ecx, edi
     call FabricPageRelease
-    mov ecx, edi
-    call FabricPageEvict
-
     add r12, rbx
     add r13, rbx
     sub r14, rbx
