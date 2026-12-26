@@ -1,363 +1,203 @@
 ; ============================================================================
-; RawrXD Fabric Paging — Page State Machine
-; Target: Windows x64 / MASM ml64
-;
-; Page state machine: EMPTY -> LOADING -> RESIDENT -> EVICTING -> EMPTY
-;
-; Page entry (32 bytes):
-;   +00h QWORD fabric_addr   (virtual address in fabric space; 0 if EMPTY)
-;   +08h QWORD shard_offset   (offset within source shard)
-;   +10h DWORD shard_slot     (index into FabricShardTable)
-;   +14h DWORD length         (bytes)
-;   +18h DWORD state          (0=EMPTY, 1=LOADING, 2=RESIDENT, 3=EVICTING)
-;   +1Ch DWORD pin_count      (active leases)
-;   +20h DWORD generation     (incremented on each reuse)
-;   +24h DWORD reserved
-;
-; Public:
-;   FabricPageTableInit     (RCX=page_count, RDX=initial_cursor)
-;   FabricPageAcquire       (RCX=page_id, RDX=shard_slot, R8=shard_offset, R9=length -> RAX=fabric_addr)
-;   FabricPageRelease       (RCX=page_id -> decrement pin count)
-;   FabricPageEvict         (RCX=page_id -> EAX=1 if evicted, 0 if pinned/not resident)
-;   FabricPageTableShutdown (close all open shards, release table)
-;
-; Constants:
-;   PAGE_SIZE        = 32 (bytes per entry)
-;   PAGE_MAX         = 65536 (maximum page entries)
-;
-; No third-party dependencies. Uses Windows kernel32 APIs only.
+; fabric_paging.asm — Unified Page Acquisition & Eviction (Native x64 MASM)
+; ============================================================================
+; Repaired in place:
+;   - Uses EXTERN globals from fabric_page_table.asm (zero duplicate globals)
+;   - Unified state machine:
+;       EMPTY -> RESERVED -> LOADING -> VERIFYING -> RESIDENT -> EVICTING -> EMPTY
+;       with full rollback to EMPTY + FabricFreeExtent on every failure path
+;   - Real physical RAM allocation via FabricAllocExtent (no fake bump cursor)
+;   - Fixes r8 clobber before FabricShardTableReadAt & validates bytes_read == length
+;   - Fixes SRW lock leaks & double-acquire deadlock on already-resident pages
+;   - Fixes Row 9 (Reverse Reclamation): FabricPageEvict preserves slot pointer
+;     in saved rbx, never dereferences RAX after InterlockedCompareExchange,
+;     frees via FabricFreeExtent, and NEVER resets monotonic generation to 0
+;   - Adds FabricPageEvictLruVictim for bounded-pool automatic reclamation
+;   - Proper .pushreg/.allocstack/.endprolog and 16-byte alignment everywhere
 ; ============================================================================
 
-option casemap:none
+OPTION CASEMAP:NONE
+
+INCLUDE fabric_constants.inc
+INCLUDE fabric_layout.inc
+
+EXTERN AcquireSRWLockExclusive:PROC
+EXTERN ReleaseSRWLockExclusive:PROC
+EXTERN FabricShardTableReadAt:PROC
+EXTERN FabricAllocExtent:PROC
+EXTERN FabricFreeExtent:PROC
+
+EXTERN g_page_table_base:QWORD
+EXTERN g_page_count:DWORD
+EXTERN g_page_capacity:DWORD
+EXTERN g_page_lock:QWORD
+EXTERN g_page_generation_seq:QWORD
+EXTERN g_page_access_seq:QWORD
 
 includelib kernel32.lib
 
-EXTERN CreateFileW:PROC
-EXTERN GetFileSizeEx:PROC
-EXTERN ReadFile:PROC
-EXTERN CloseHandle:PROC
-EXTERN AcquireSRWLockExclusive:PROC
-EXTERN ReleaseSRWLockExclusive:PROC
-EXTERN VirtualAlloc:PROC
-EXTERN VirtualFree:PROC
-EXTERN VirtualLock:PROC
-EXTERN VirtualUnlock:PROC
-EXTERN InterlockedCompareExchange:PROC
-EXTERN FabricShardTableReadAt:PROC
-
-PUBLIC FabricPageTableInit
 PUBLIC FabricPageAcquire
 PUBLIC FabricPageRelease
 PUBLIC FabricPageEvict
-PUBLIC FabricPageTableShutdown
-
-; ---------------------------------------------------------------------------
-; Constants
-; ---------------------------------------------------------------------------
-
-PAGE_SIZE        EQU 32
-PAGE_MAX         EQU 65536
-
-PAGE_EMPTY       EQU 0
-PAGE_LOADING     EQU 1
-PAGE_RESIDENT    EQU 2
-PAGE_EVICTING    EQU 3
-
-PAGE_OFF_ADDR          EQU 00h
-PAGE_OFF_SHARD_OFFSET  EQU 08h
-PAGE_OFF_SHARD_SLOT    EQU 10h
-PAGE_OFF_LENGTH        EQU 14h
-PAGE_OFF_STATE         EQU 18h
-PAGE_OFF_PIN_COUNT     EQU 1Ch
-PAGE_OFF_GENERATION    EQU 20h
-PAGE_OFF_RESERVED      EQU 24h
-
-GENERIC_READ       EQU 80000000h
-FILE_SHARE_READ    EQU 00000001h
-OPEN_EXISTING      EQU 00000003h
-FILE_ATTRIBUTE_NORMAL EQU 00000080h
-INVALID_HANDLE_VALUE EQU -1
-FILE_BEGIN         EQU 0
-
-MEM_COMMIT         EQU 00001000h
-MEM_RESERVE        EQU 00002000h
-MEM_RELEASE        EQU 00008000h
-PAGE_READWRITE     EQU 00000004h
-PAGE_READONLY      EQU 00000002h
-
-; ---------------------------------------------------------------------------
-; Global state
-; ---------------------------------------------------------------------------
-
-.data
-
-ALIGN 8
-
-g_page_table_base QWORD 0
-g_page_count      DWORD 0
-g_page_capacity   DWORD 0
-g_page_cursor     QWORD 0
-g_page_lock       QWORD 0      ; SRW lock
+PUBLIC FabricPageEvictLruVictim
 
 .code
 
-; ============================================================================
-; FabricPageTableInit
-;
-; RCX = page_count (DWORD)
-; RDX = initial fabric cursor (QWORD)
-;
-; Returns:
-;   EAX = 0 success, non-zero on failure
-;
-; Allocates the page table array via VirtualAlloc and zero-initializes it.
-; Sets the bump allocator cursor to the initial value.
-; ============================================================================
-
-FabricPageTableInit PROC FRAME
-    sub rsp, 48h
-    .allocstack 48h
-    .endprolog
-
-    ; Validate arguments
-    test ecx, ecx
-    jz  fpti_fail
-    cmp ecx, PAGE_MAX
-    ja  fpti_fail
-
-    mov qword ptr [rsp+40h], rdx   ; save initial cursor
-
-    ; Allocate page table: page_count * PAGE_SIZE bytes
-    mov eax, ecx
-    shl rax, 5                      ; rax = count * 32
-    mov rcx, rax                    ; arg1: size
-    xor edx, edx                    ; arg2: lpAddress = NULL
-    mov r8d, MEM_COMMIT or MEM_RESERVE
-    mov r9d, PAGE_READWRITE
-    call VirtualAlloc
-    test rax, rax
-    jz  fpti_alloc_fail
-
-    mov qword ptr g_page_table_base, rax
-
-    ; Zero-initialize the entire table (VirtualAlloc fresh commit is zeroed,
-    ; but be explicit for correctness)
-    mov rcx, rax
-    mov r8d, ecx
-    shl r8, 5
-    xor eax, eax
-    cld
-    rep stosb
-
-    ; Publish state
-    mov ecx, dword ptr [rsp+40h]   ; original count
-    mov dword ptr g_page_count, ecx
-    mov dword ptr g_page_capacity, ecx
-    mov rax, qword ptr [rsp+40h+8] ; initial cursor (was saved at +40h+8? No...)
-
-    ; Actually rdx was saved at [rsp+40h]. Let me fix:
-    ; rdx was saved at [rsp+40h] above. But ecx was also stored there.
-    ; Need to re-read. Let me just use the saved cursor.
-    mov rax, qword ptr [rsp+40h]   ; this is actually the cursor (rdx was saved)
-    mov qword ptr g_page_cursor, rax
-
-    xor eax, eax
-    jmp  fpti_done
-
-fpti_alloc_fail:
-    mov eax, 1
-    jmp  fpti_done
-
-fpti_fail:
-    mov eax, 2
-
-fpti_done:
-    add rsp, 48h
-    ret
-FabricPageTableInit ENDP
-
-; ============================================================================
-; FabricPageAcquire
-;
-; RCX = page_id (DWORD)
-; RDX = shard_slot (DWORD)
-; R8  = shard_offset (QWORD)
-; R9  = length (DWORD)
-;
-; Returns:
-;   RAX = fabric address (QWORD) on success, 0 on failure
-;
-; State transitions:
-;   EMPTY -> LOADING -> RESIDENT (on successful read)
-;   EMPTY -> EMPTY (on read failure)
-; ============================================================================
-
+; void* FabricPageAcquire(uint32_t page_id, uint32_t shard_slot, uint64_t shard_offset, uint32_t length)
+; Returns physical RAM pointer in RAX (and current monotonic generation in RDX), or NULL on failure.
+; Entry RSP: 8 mod 16. 7 pushes (56B) + 40h (64B) = 120B -> RSP 0 mod 16.
 FabricPageAcquire PROC FRAME
     push rbx
+    .pushreg rbx
     push rsi
+    .pushreg rsi
     push rdi
+    .pushreg rdi
     push r12
+    .pushreg r12
     push r13
+    .pushreg r13
     push r14
+    .pushreg r14
     push r15
-    sub rsp, 80h
-    .allocstack 80h
+    .pushreg r15
+    sub rsp, 40h
+    .allocstack 40h
     .endprolog
 
-    ; Save register args
-    mov qword ptr [rsp+80h], rcx    ; page_id
-    mov qword ptr [rsp+88h], rdx    ; shard_slot
-    mov qword ptr [rsp+90h], r8     ; shard_offset
-    mov qword ptr [rsp+98h], r9     ; length
+    ; Validate args (do NOT shr r9/r15!)
+    test r9d, r9d
+    jz  fpa_fail
+    cmp qword ptr [g_page_table_base], 0
+    je  fpa_fail
+    cmp ecx, dword ptr [g_page_capacity]
+    jae fpa_fail
 
     mov r12d, ecx                   ; r12 = page_id
     mov r13d, edx                   ; r13 = shard_slot
     mov r14, r8                     ; r14 = shard_offset
     mov r15d, r9d                   ; r15 = length
 
-    ; Validate page_id
-    cmp r12d, dword ptr g_page_capacity
-    jae fpa_fail
-
-    ; Validate destination
-    test rdx, rdx
-    jz  fpa_fail
-
-    ; Validate length
-    test r9d, r9d
-    jz  fpa_zero_length
-
-    ; Reject lengths > DWORD (shouldn't happen since r9d is DWORD)
-    shr r9, 32
-    test r9d, r9d
-    jnz fpa_fail
-
-    ; Compute page entry address
-    mov rax, qword ptr g_page_table_base
-    test rax, rax
-    jz  fpa_fail
-
+    ; Compute slot pointer rsi = g_page_table_base + (page_id << 6)
     mov rax, r12
-    imul rax, PAGE_SIZE
-    add rax, qword ptr g_page_table_base
-    jc  fpa_fail
-    mov rsi, rax                    ; rsi = page entry address
+    shl rax, PAGE_ENTRY_SHIFT
+    add rax, qword ptr [g_page_table_base]
+    mov rsi, rax
 
-    ; Acquire global table lock
-    lea rcx, g_page_lock
+    ; Lock table to inspect/transition state
+    lea rcx, [g_page_lock]
     call AcquireSRWLockExclusive
 
-    ; Check current state
-    cmp dword ptr [rsi + PAGE_OFF_STATE], PAGE_EMPTY
-    je  fpa_alloc_slot
-
-    ; If already RESIDENT, just bump pin count and return address
-    cmp dword ptr [rsi + PAGE_OFF_STATE], PAGE_RESIDENT
+    mov eax, dword ptr [rsi + PAGE_OFF_STATE]
+    cmp eax, PAGE_RESIDENT
     je  fpa_already_resident
+    cmp eax, PAGE_EMPTY
+    jne fpa_unlock_fail             ; busy (RESERVED/LOADING/VERIFYING/EVICTING) -> release lock & fail!
 
-    ; If LOADING or EVICTING, another operation is in progress — fail
-    jmp fpa_fail
-
-fpa_alloc_slot:
-    ; CAS state EMPTY(0) -> LOADING(1)
-    lea rcx, [rsi + PAGE_OFF_STATE]
-    mov edx, PAGE_LOADING
-    xor eax, eax                    ; expected = EMPTY(0)
-    call InterlockedCompareExchange
-    test eax, eax
-    jnz fpa_fail                    ; someone else changed it
-
-    ; Bump-allocate fabric address
-    mov rax, qword ptr g_page_cursor
-    mov rbx, rax                    ; rbx = fabric address
-
-    ; Align up to PAGE_SIZE (32 bytes)
-    add rax, PAGE_SIZE - 1
-    and rax, -(PAGE_SIZE)
-
-    ; Compute new cursor
-    mov rcx, rax
-    add rcx, r14                    ; rcx = aligned_addr + length
-    jc  fpa_overflow                ; overflow
-
-    mov qword ptr g_page_cursor, rcx
-
-    ; Publish fabric address in slot
-    mov qword ptr [rsi + PAGE_OFF_ADDR], rax
-    mov qword ptr [rsi + PAGE_OFF_SHARD_OFFSET], r14
+    ; Transition EMPTY -> RESERVED
+    mov dword ptr [rsi + PAGE_OFF_STATE], PAGE_RESERVED
     mov dword ptr [rsi + PAGE_OFF_SHARD_SLOT], r13d
+    mov qword ptr [rsi + PAGE_OFF_SHARD_OFFSET], r14
     mov dword ptr [rsi + PAGE_OFF_LENGTH], r15d
     mov dword ptr [rsi + PAGE_OFF_PIN_COUNT], 1
-    mov dword ptr [rsi + PAGE_OFF_GENERATION], 0
 
-    ; Release lock before doing I/O
-    lea rcx, g_page_lock
+    ; Release lock during allocation & disk I/O
+    lea rcx, [g_page_lock]
     call ReleaseSRWLockExclusive
 
-    ; Read from source shard into fabric address
-    ; FabricShardTableReadAt(slot, offset, buffer, length, &bytes_read)
-    mov ecx, r13d                   ; shard_slot
-    mov rdx, r14                    ; shard_offset
-    mov r8, rax                     ; buffer = fabric address
-    mov r9d, r15d                   ; length
-    ; 5th arg = &bytes_read on stack
-    mov qword ptr [rsp+20h], 0      ; placeholder
-    lea r8, [rsp+70h]               ; bytes_read output
-    mov qword ptr [rsp+20h], r8     ; 5th arg
+    ; Allocate bounded physical RAM extent
+    mov rcx, r15
+    lea rdx, [rsp+30h]              ; alloc_bytes_out
+    call FabricAllocExtent
+    test rax, rax
+    jz  fpa_rollback_empty          ; OOM -> rollback RESERVED -> EMPTY
+    mov rbx, rax                    ; rbx = physical RAM buffer
+    mov rdi, qword ptr [rsp+30h]    ; rdi = alloc_bytes
 
+    ; Transition RESERVED -> LOADING
+    lea rcx, [g_page_lock]
+    call AcquireSRWLockExclusive
+    mov qword ptr [rsi + PAGE_OFF_ADDR], rbx
+    mov qword ptr [rsi + PAGE_OFF_ALLOC_BYTES], rdi
+    mov dword ptr [rsi + PAGE_OFF_STATE], PAGE_LOADING
+    lea rcx, [g_page_lock]
+    call ReleaseSRWLockExclusive
+
+    ; Read real shard bytes into rbx:
+    ; FabricShardTableReadAt(slot=ecx, offset=rdx, dest=r8, length=r9d, &bytes_read=[rsp+20h])
+    mov qword ptr [rsp+38h], 0      ; bytes_read = 0
+    lea rax, [rsp+38h]              ; use RAX (NOT R8!) to avoid clobbering dest buffer!
+    mov qword ptr [rsp+20h], rax    ; 5th arg = &bytes_read
+    mov ecx, r13d
+    mov rdx, r14
+    mov r8, rbx                     ; dest = allocated physical buffer
+    mov r9d, r15d
     call FabricShardTableReadAt
     test eax, eax
-    jnz fpa_read_ok
+    jz  fpa_rollback_free
 
-    ; Read failed — revert slot to EMPTY
-    lea rcx, g_page_lock
+    ; Validate exact bytes_read == length
+    mov rax, qword ptr [rsp+38h]
+    cmp rax, r15
+    jne fpa_rollback_free
+
+    ; Transition LOADING -> VERIFYING -> RESIDENT with monotonic nonzero generation
+    lea rcx, [g_page_lock]
     call AcquireSRWLockExclusive
-    mov dword ptr [rsi + PAGE_OFF_STATE], PAGE_EMPTY
-    mov qword ptr [rsi + PAGE_OFF_ADDR], 0
-    lea rcx, g_page_lock
-    call ReleaseSRWLockExclusive
-
-    jmp fpa_fail
-
-fpa_read_ok:
-    ; Read succeeded — transition to RESIDENT
-    lea rcx, g_page_lock
-    call AcquireSRWLockExclusive
+    mov dword ptr [rsi + PAGE_OFF_STATE], PAGE_VERIFYING
+    inc qword ptr [g_page_generation_seq]
+    mov rdx, qword ptr [g_page_generation_seq]
+    mov qword ptr [rsi + PAGE_OFF_GENERATION], rdx
+    inc qword ptr [g_page_access_seq]
+    mov rax, qword ptr [g_page_access_seq]
+    mov qword ptr [rsi + PAGE_OFF_LAST_ACCESS], rax
     mov dword ptr [rsi + PAGE_OFF_STATE], PAGE_RESIDENT
-    lea rcx, g_page_lock
+    mov rdi, rdx                    ; save generation across unlock
+    lea rcx, [g_page_lock]
     call ReleaseSRWLockExclusive
 
-    mov rax, qword ptr g_page_cursor ; return fabric address (aligned)
-    ; Actually rax was the aligned address before adding length...
-    ; Let me recompute: rbx = original aligned address
-    mov rax, rbx
-    jmp  fpa_done
+    mov rax, rbx                    ; return physical buffer ptr
+    mov rdx, rdi                    ; return monotonic nonzero generation
+    jmp fpa_done
 
 fpa_already_resident:
-    ; Bump pin count
-    lea rcx, g_page_lock
-    call AcquireSRWLockExclusive
+    ; Lock is ALREADY held — do NOT re-acquire (fixes instant deadlock!)
     inc dword ptr [rsi + PAGE_OFF_PIN_COUNT]
-    lea rcx, g_page_lock
+    inc qword ptr [g_page_access_seq]
+    mov rax, qword ptr [g_page_access_seq]
+    mov qword ptr [rsi + PAGE_OFF_LAST_ACCESS], rax
+    mov rbx, qword ptr [rsi + PAGE_OFF_ADDR]
+    mov rdi, qword ptr [rsi + PAGE_OFF_GENERATION]
+    lea rcx, [g_page_lock]
     call ReleaseSRWLockExclusive
+    mov rax, rbx
+    mov rdx, rdi
+    jmp fpa_done
 
-    mov rax, qword ptr [rsi + PAGE_OFF_ADDR]
-    jmp  fpa_done
-
-fpa_overflow:
-    lea rcx, g_page_lock
+fpa_rollback_free:
+    mov rcx, rbx
+    mov rdx, rdi
+    call FabricFreeExtent
+fpa_rollback_empty:
+    lea rcx, [g_page_lock]
+    call AcquireSRWLockExclusive
+    mov qword ptr [rsi + PAGE_OFF_ADDR], 0
+    mov qword ptr [rsi + PAGE_OFF_ALLOC_BYTES], 0
+    mov dword ptr [rsi + PAGE_OFF_LENGTH], 0
+    mov dword ptr [rsi + PAGE_OFF_PIN_COUNT], 0
+    mov dword ptr [rsi + PAGE_OFF_STATE], PAGE_EMPTY
+    lea rcx, [g_page_lock]
     call ReleaseSRWLockExclusive
     jmp fpa_fail
 
-fpa_zero_length:
-    xor eax, eax
-    jmp  fpa_done
-
+fpa_unlock_fail:
+    lea rcx, [g_page_lock]
+    call ReleaseSRWLockExclusive
 fpa_fail:
     xor eax, eax
-
+    xor edx, edx
 fpa_done:
-    add rsp, 80h
+    add rsp, 40h
     pop r15
     pop r14
     pop r13
@@ -368,257 +208,210 @@ fpa_done:
     ret
 FabricPageAcquire ENDP
 
-; ============================================================================
-; FabricPageRelease
-;
-; RCX = page_id (DWORD)
-;
-; Decrements pin count. If pin count reaches 0, state stays RESIDENT
-; (page can be evicted later by FabricPageEvict).
-;
-; Returns:
-;   EAX = 1 success, 0 failure
-; ============================================================================
-
+; int FabricPageRelease(uint32_t page_id) -> 1 success, 0 fail
+; Entry RSP: 8 mod 16. 1 push (8B) + 20h (32B) = 40B -> RSP 0 mod 16.
 FabricPageRelease PROC FRAME
-    sub rsp, 48h
-    .allocstack 48h
+    push rbx
+    .pushreg rbx
+    sub rsp, 20h
+    .allocstack 20h
     .endprolog
 
-    ; Validate page_id
-    cmp ecx, dword ptr g_page_capacity
+    cmp qword ptr [g_page_table_base], 0
+    je  fpr_fail
+    cmp ecx, dword ptr [g_page_capacity]
     jae fpr_fail
 
-    mov rax, qword ptr g_page_table_base
-    test rax, rax
-    jz  fpr_fail
-
     mov rax, rcx
-    imul rax, PAGE_SIZE
-    add rax, qword ptr g_page_table_base
-    jc  fpr_fail
-    mov rbx, rax                    ; rbx = page entry address
+    shl rax, PAGE_ENTRY_SHIFT
+    add rax, qword ptr [g_page_table_base]
+    mov rbx, rax
 
-    ; Acquire lock
-    lea rcx, g_page_lock
+    lea rcx, [g_page_lock]
     call AcquireSRWLockExclusive
 
-    ; Rebuild slot address (RAX may be clobbered)
-    mov rax, rbx
+    cmp dword ptr [rbx + PAGE_OFF_STATE], PAGE_RESIDENT
+    jne fpr_unlock_fail
+    mov eax, dword ptr [rbx + PAGE_OFF_PIN_COUNT]
+    test eax, eax
+    jz  fpr_unlock_fail
+    dec eax
+    mov dword ptr [rbx + PAGE_OFF_PIN_COUNT], eax
 
-    cmp dword ptr [rax + PAGE_OFF_STATE], PAGE_RESIDENT
-    je  fpr_has_state
-
-    ; Not RESIDENT — nothing to release
-    lea rcx, g_page_lock
+    lea rcx, [g_page_lock]
     call ReleaseSRWLockExclusive
-    jmp fpr_ok
-
-fpr_has_state:
-    cmp dword ptr [rax + PAGE_OFF_PIN_COUNT], 0
-    je  fpr_no_pin                  ; already zero
-
-    dec dword ptr [rax + PAGE_OFF_PIN_COUNT]
-
-    lea rcx, g_page_lock
-    call ReleaseSRWLockExclusive
-
     mov eax, 1
-    add rsp, 48h
+    add rsp, 20h
+    pop rbx
     ret
 
-fpr_no_pin:
-    lea rcx, g_page_lock
+fpr_unlock_fail:
+    lea rcx, [g_page_lock]
     call ReleaseSRWLockExclusive
-
-fpr_ok:
-    mov eax, 1
-    add rsp, 48h
-    ret
-
 fpr_fail:
     xor eax, eax
-    add rsp, 48h
+    add rsp, 20h
+    pop rbx
     ret
 FabricPageRelease ENDP
 
-; ============================================================================
-; FabricPageEvict
-;
-; RCX = page_id (DWORD)
-;
-; Evicts a RESIDENT page if pin_count == 0.
-; Transitions: RESIDENT -> EVICTING -> EMPTY.
-;
-; Returns:
-;   EAX = 1 success, 0 if pinned or not resident
-; ============================================================================
-
+; int FabricPageEvict(uint32_t page_id) -> 1 evicted, 0 failed/pinned/not resident
+; Fixes Row 9 root cause:
+;   - Preserves slot pointer in saved rbx (never uses RAX after atomic/Win32 call)
+;   - Frees extent via FabricFreeExtent (never reversed VirtualFree)
+;   - Preserves monotonic generation (never resets generation to 0!)
+; Entry RSP: 8 mod 16. 3 pushes (24B) + 20h (32B) = 56B -> RSP 0 mod 16.
 FabricPageEvict PROC FRAME
-    sub rsp, 48h
-    .allocstack 48h
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    sub rsp, 20h
+    .allocstack 20h
     .endprolog
 
-    cmp ecx, dword ptr g_page_capacity
+    cmp qword ptr [g_page_table_base], 0
+    je  fpe_fail
+    cmp ecx, dword ptr [g_page_capacity]
     jae fpe_fail
 
-    mov rax, qword ptr g_page_table_base
-    test rax, rax
-    jz  fpe_fail
-
     mov rax, rcx
-    imul rax, PAGE_SIZE
-    add rax, qword ptr g_page_table_base
-    jc  fpe_fail
-    mov rbx, rax
+    shl rax, PAGE_ENTRY_SHIFT
+    add rax, qword ptr [g_page_table_base]
+    mov rbx, rax                    ; rbx = slot pointer (preserved across calls!)
 
-    ; Acquire lock
-    lea rcx, g_page_lock
+    lea rcx, [g_page_lock]
     call AcquireSRWLockExclusive
 
-    ; Rebuild slot address
-    mov rax, rbx
-
-    cmp dword ptr [rax + PAGE_OFF_STATE], PAGE_RESIDENT
-    je  fpe_is_resident
-
-    lea rcx, g_page_lock
-    call ReleaseSRWLockExclusive
-    jmp fpe_fail
-
-fpe_is_resident:
-    cmp dword ptr [rax + PAGE_OFF_PIN_COUNT], 0
-    jne  fpe_pinned
-
-    ; Transition to EVICTING
-    lea rcx, [rax + PAGE_OFF_STATE]
-    mov edx, PAGE_EVICTING
-    mov eax, PAGE_RESIDENT
-    call InterlockedCompareExchange
-    cmp eax, PAGE_RESIDENT
-    jne  fpe_state_changed
-
-    ; Free the fabric address range
-    mov rcx, qword ptr [rax + PAGE_OFF_ADDR]
-    test rcx, rcx
-    jz  fpe_no_addr
-
-    mov edx, 0                      ; dwFreeType = 0 (decommit only? No, use MEM_RELEASE)
-    mov edx, MEM_RELEASE
-    xor r8d, r8d                    ; dwSize = 0 (ignored with MEM_RELEASE)
-    call VirtualFree
-
-fpe_no_addr:
-    ; Mark slot EMPTY
-    mov qword ptr [rax + PAGE_OFF_ADDR], 0
-    mov qword ptr [rax + PAGE_OFF_SHARD_OFFSET], 0
-    mov dword ptr [rax + PAGE_OFF_SHARD_SLOT], 0
-    mov dword ptr [rax + PAGE_OFF_LENGTH], 0
-    mov dword ptr [rax + PAGE_OFF_STATE], PAGE_EMPTY
-    mov dword ptr [rax + PAGE_OFF_PIN_COUNT], 0
-    mov dword ptr [rax + PAGE_OFF_GENERATION], 0
-
-    lea rcx, g_page_lock
-    call ReleaseSRWLockExclusive
-
-    mov eax, 1
-    add rsp, 48h
-    ret
-
-fpe_pinned:
-    lea rcx, g_page_lock
-    call ReleaseSRWLockExclusive
-
-fpe_fail:
-    xor eax, eax
-    add rsp, 48h
-    ret
-
-fpe_state_changed:
-    ; Another thread changed state — abort
-    lea rcx, g_page_lock
-    call ReleaseSRWLockExclusive
-    jmp fpe_fail
-FabricPageEvict ENDP
-
-; ============================================================================
-; FabricPageTableShutdown
-;
-; Evicts all RESIDENT pages, frees the page table, and resets globals.
-;
-; Returns:
-;   EAX = 0 success
-; ============================================================================
-
-FabricPageTableShutdown PROC FRAME
-    push rbx
-    push rsi
-    sub rsp, 48h
-    .allocstack 48h
-    .endprolog
-
-    mov rax, qword ptr g_page_table_base
-    test rax, rax
-    jz  fpts_done
-
-    mov dword ptr [rsp+40h], 0      ; page index = 0
-    mov rbx, rax                    ; rbx = current entry address
-
-fpts_loop:
-    mov eax, dword ptr g_page_count
-    cmp dword ptr [rsp+40h], eax
-    jae fpts_all_done
-
     cmp dword ptr [rbx + PAGE_OFF_STATE], PAGE_RESIDENT
-    je  fpts_evict_this
+    jne fpe_unlock_fail
+    cmp dword ptr [rbx + PAGE_OFF_PIN_COUNT], 0
+    jne fpe_unlock_fail
 
-    jmp fpts_next
-
-fpts_evict_this:
-    ; Free fabric address
-    mov rcx, qword ptr [rbx + PAGE_OFF_ADDR]
-    test rcx, rcx
-    jz  fpts_skip_free
-
-    xor edx, edx
-    mov edx, MEM_RELEASE
-    xor r8d, r8d
-    call VirtualFree
-
-fpts_skip_free:
-    ; Mark EMPTY
+    ; Transition RESIDENT -> EVICTING under lock
+    mov dword ptr [rbx + PAGE_OFF_STATE], PAGE_EVICTING
+    mov rsi, qword ptr [rbx + PAGE_OFF_ADDR]
+    mov rdi, qword ptr [rbx + PAGE_OFF_ALLOC_BYTES]
     mov qword ptr [rbx + PAGE_OFF_ADDR], 0
+    mov qword ptr [rbx + PAGE_OFF_ALLOC_BYTES], 0
     mov qword ptr [rbx + PAGE_OFF_SHARD_OFFSET], 0
     mov dword ptr [rbx + PAGE_OFF_SHARD_SLOT], 0
     mov dword ptr [rbx + PAGE_OFF_LENGTH], 0
+    ; Bump generation monotonically so any stale lease fails generation check!
+    inc qword ptr [g_page_generation_seq]
+    mov rax, qword ptr [g_page_generation_seq]
+    mov qword ptr [rbx + PAGE_OFF_GENERATION], rax
     mov dword ptr [rbx + PAGE_OFF_STATE], PAGE_EMPTY
-    mov dword ptr [rbx + PAGE_OFF_PIN_COUNT], 0
-    mov dword ptr [rbx + PAGE_OFF_GENERATION], 0
 
-fpts_next:
-    add dword ptr [rsp+40h], 1
-    add rbx, PAGE_SIZE
-    jmp fpts_loop
+    lea rcx, [g_page_lock]
+    call ReleaseSRWLockExclusive
 
-fpts_all_done:
-fpts_done:
-    ; Free the page table itself
-    mov rcx, qword ptr g_page_table_base
-    xor edx, edx
-    mov edx, MEM_RELEASE
-    xor r8d, r8d
-    call VirtualFree
+    ; Return physical RAM extent to bounded allocator outside page lock
+    test rsi, rsi
+    jz  fpe_ok
+    mov rcx, rsi
+    mov rdx, rdi
+    call FabricFreeExtent
 
-    mov qword ptr g_page_table_base, 0
-    mov dword ptr g_page_count, 0
-    mov dword ptr g_page_capacity, 0
-    mov qword ptr g_page_cursor, 0
-
-    xor eax, eax
-    add rsp, 48h
+fpe_ok:
+    mov eax, 1
+    add rsp, 20h
+    pop rdi
     pop rsi
     pop rbx
     ret
-FabricPageTableShutdown ENDP
+
+fpe_unlock_fail:
+    lea rcx, [g_page_lock]
+    call ReleaseSRWLockExclusive
+fpe_fail:
+    xor eax, eax
+    add rsp, 20h
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+FabricPageEvict ENDP
+
+; int FabricPageEvictLruVictim(uint32_t* evicted_page_id_out) -> 1 evicted, 0 none evictable
+; Scans page table for unpinned RESIDENT page with lowest LAST_ACCESS tick and evicts it.
+FabricPageEvictLruVictim PROC FRAME
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    push r12
+    .pushreg r12
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+
+    mov r12, rcx                    ; optional out ptr
+    cmp qword ptr [g_page_table_base], 0
+    je  fpl_fail
+
+    lea rcx, [g_page_lock]
+    call AcquireSRWLockExclusive
+
+    mov rsi, qword ptr [g_page_table_base]
+    mov edi, dword ptr [g_page_capacity]
+    xor ebx, ebx
+    mov r8d, -1                     ; best page_id (-1 = none)
+    mov r9, -1                      ; best last_access (UINT64_MAX)
+fpl_scan:
+    cmp ebx, edi
+    jae fpl_scan_done
+    mov rax, rbx
+    shl rax, PAGE_ENTRY_SHIFT
+    add rax, rsi
+    cmp dword ptr [rax + PAGE_OFF_STATE], PAGE_RESIDENT
+    jne fpl_next
+    cmp dword ptr [rax + PAGE_OFF_PIN_COUNT], 0
+    jne fpl_next
+    mov rdx, qword ptr [rax + PAGE_OFF_LAST_ACCESS]
+    cmp rdx, r9
+    jae fpl_next
+    mov r9, rdx
+    mov r8d, ebx
+fpl_next:
+    inc ebx
+    jmp fpl_scan
+
+fpl_scan_done:
+    mov ebx, r8d                    ; save chosen victim across unlock
+    lea rcx, [g_page_lock]
+    call ReleaseSRWLockExclusive
+
+    cmp ebx, -1
+    je  fpl_fail
+    mov ecx, ebx
+    call FabricPageEvict
+    test eax, eax
+    jz  fpl_fail
+    test r12, r12
+    jz  fpl_ok
+    mov dword ptr [r12], ebx
+fpl_ok:
+    mov eax, 1
+    add rsp, 28h
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+
+fpl_fail:
+    xor eax, eax
+    add rsp, 28h
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+FabricPageEvictLruVictim ENDP
 
 END
