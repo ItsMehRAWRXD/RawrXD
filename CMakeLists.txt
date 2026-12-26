@@ -113,6 +113,7 @@ add_library(rawrxd_fabric STATIC
     src/fabric/fabric_paging.asm
     src/fabric/fabric_residency.asm
     src/fabric/fabric_integrity.asm
+    src/fabric/fabric_gpu.asm
 )
 target_include_directories(rawrxd_fabric PUBLIC
     ${CMAKE_SOURCE_DIR}/include
@@ -125,6 +126,7 @@ set_source_files_properties(${CMAKE_SOURCE_DIR}/src/fabric/fabric_core.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_paging.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_residency.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_integrity.asm
+    ${CMAKE_SOURCE_DIR}/src/fabric/fabric_gpu.asm
     PROPERTIES LANGUAGE ASM_MASM)
 target_link_libraries(rawrxd_fabric PUBLIC bcrypt.lib)
 message(STATUS "rawrxd_fabric: 3,200 GiB logical tensor fabric (MASM x64) enabled")
