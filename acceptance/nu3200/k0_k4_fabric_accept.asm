@@ -299,10 +299,20 @@ mainCRTStartup PROC FRAME
     test eax, eax
     jnz fail_4
 
+    ; K8: mapping requires an open shard. Open real Kimi shard 1 before the sparse map.
+    call FabricShardTableInit
+    cmp eax, 1
+    jne fail_10
+    lea rcx, [g_KimiPath]
+    call FabricShardTableOpen
+    cmp rax, 0
+    jl  fail_11
+    mov qword ptr [g_KimiSlot], rax
+
     ; Map a 1 GiB extent at logical offset 2,048 GiB (0000020000000000h) -> shard 0, offset 0
     mov rcx, 0000020000000000h
     mov rdx, 40000000h
-    xor r8d, r8d
+    mov r8d, dword ptr [g_KimiSlot]
     xor r9d, r9d
     call FabricMapExtent
     test eax, eax
@@ -311,7 +321,7 @@ mainCRTStartup PROC FRAME
     ; Overlapping map MUST fail with FABRIC_STATUS_ERR_OVERLAP (10)
     mov rcx, 0000020010000000h
     mov rdx, 10000000h
-    xor r8d, r8d
+    mov r8d, dword ptr [g_KimiSlot]
     xor r9d, r9d
     call FabricMapExtent
     cmp eax, FABRIC_STATUS_ERR_OVERLAP
@@ -341,15 +351,8 @@ mainCRTStartup PROC FRAME
     call PrintStr
 
     ; ================= K2: Real Kimi-K2 Shard 1 GGUF v3 + 64 KiB Read + CNG SHA-256 =================
-    call FabricShardTableInit
-    cmp eax, 1
-    jne fail_10
-
-    lea rcx, [g_KimiPath]
-    call FabricShardTableOpen
-    cmp rax, 0
-    jl  fail_11
-    mov qword ptr [g_KimiSlot], rax
+    ; Shard already opened before K1 map (K8 requires an open slot).
+    mov rax, qword ptr [g_KimiSlot]
 
     ; Parse real GGUF v3 header via MASM parser
     mov rcx, rax
