@@ -81,7 +81,7 @@ Genesis_GeometryAddPart PROC FRAME
 gp_setz:
 
     ; Link to object: if object's parts_base == 0, set base = this index
-    cmp     DWORD PTR [rsi + SO_off_parts_base], 0
+    cmp     DWORD PTR [rsi + SO_off_parts_count], 0   ; base 0 is valid for the first part; use the object part count
     jne     gp_inc
     mov     [rsi + SO_off_parts_base], r8d
 gp_inc:
@@ -193,8 +193,11 @@ Genesis_GeometryBuildFlamingo PROC FRAME
     ; ---- Neck: path stroke ----
     ; Cubic Bezier: M 0 -16 C 0 -40 -10 -70 -14 -100
     ; Store path d string in path buffer
+    mov     rcx, rbx
     lea     rdx, [szNeckPath]
     call    Genesis_GeometryStorePath
+    mov     [rdi + GP_off_path_off], eax
+    mov     [rdi + GP_off_path_len], edx
     ; eax = path_off, edx = path_len
     mov     DWORD PTR [rdi + GP_off_kind], PART_PATH
     mov     DWORD PTR [rdi + GP_off_cenX], 0
@@ -212,10 +215,6 @@ Genesis_GeometryBuildFlamingo PROC FRAME
     mov     DWORD PTR [rdi + GP_off_ty], 0
     mov     DWORD PTR [rdi + GP_off_rot], 0
     mov     DWORD PTR [rdi + GP_off_z_order], 2
-    mov     [rdi + GP_off_path_off], eax   ; path_off from StorePath? need edx too
-    ; hmm StorePath returns off in eax. path_len in separate. Let me restructure StorePath to return off in eax, len in edx.
-    mov     [rdi + GP_off_path_off], eax
-    mov     [rdi + GP_off_path_len], edx
     mov     rcx, rbx
     mov     rdx, rsi
     lea     r8, [rsp]
@@ -248,6 +247,7 @@ Genesis_GeometryBuildFlamingo PROC FRAME
     jnz     gf_ret
 
     ; ---- Beak: path ----
+    mov     rcx, rbx
     lea     rdx, [szBeakPath]
     call    Genesis_GeometryStorePath
     mov     DWORD PTR [rdi + GP_off_kind], PART_PATH
@@ -522,13 +522,18 @@ Genesis_GeometryBuildBicycle PROC FRAME
 
     ; ---- Frame: path stroke (diamond) ----
     ; M -4,28 L -4,-140 L 86,-130 L 96,-46 L 18,48 L -4,28
+    mov     rcx, rbx
     lea     rdx, [szBikeFramePath]
-    call    Genesis_GeometryStorePath   ; eax=off, edx=len
+    call    Genesis_GeometryStorePath
+    mov     [rdi + GP_off_path_off], eax
+    mov     [rdi + GP_off_path_len], edx   ; eax=off, edx=len
     mov     DWORD PTR [rdi + GP_off_kind], PART_PATH
     mov     DWORD PTR [rdi + GP_off_cenX], 0
     mov     DWORD PTR [rdi + GP_off_cenY], 0
     mov     DWORD PTR [rdi + GP_off_rx], 0
     mov     DWORD PTR [rdi + GP_off_ry], 0
+    mov     [rdi + GP_off_color], eax
+    mov     eax, [rsi + SO_off_color]   ; eax was the path offset, not a color
     mov     [rdi + GP_off_color], eax
     mov     eax, [rsi + SO_off_color]
     mov     [rdi + GP_off_stroke_color], eax
@@ -538,8 +543,6 @@ Genesis_GeometryBuildBicycle PROC FRAME
     mov     DWORD PTR [rdi + GP_off_ty], 0
     mov     DWORD PTR [rdi + GP_off_rot], 0
     mov     DWORD PTR [rdi + GP_off_z_order], 10
-    mov     [rdi + GP_off_path_off], eax
-    mov     [rdi + GP_off_path_len], edx
     mov     rcx, rbx
     mov     rdx, rsi
     lea     r8, [rsp]
@@ -548,13 +551,18 @@ Genesis_GeometryBuildBicycle PROC FRAME
     jnz     gb_ret
 
     ; ---- Fork: path ----
+    mov     rcx, rbx
     lea     rdx, [szBikeForkPath]
     call    Genesis_GeometryStorePath
+    mov     [rdi + GP_off_path_off], eax
+    mov     [rdi + GP_off_path_len], edx
     mov     DWORD PTR [rdi + GP_off_kind], PART_PATH
     mov     DWORD PTR [rdi + GP_off_cenX], 0
     mov     DWORD PTR [rdi + GP_off_cenY], 0
     mov     DWORD PTR [rdi + GP_off_rx], 0
     mov     DWORD PTR [rdi + GP_off_ry], 0
+    mov     [rdi + GP_off_color], eax
+    mov     eax, [rsi + SO_off_color]   ; eax was the path offset, not a color
     mov     [rdi + GP_off_color], eax
     mov     eax, [rsi + SO_off_color]
     mov     [rdi + GP_off_stroke_color], eax
@@ -564,8 +572,6 @@ Genesis_GeometryBuildBicycle PROC FRAME
     mov     DWORD PTR [rdi + GP_off_ty], 0
     mov     DWORD PTR [rdi + GP_off_rot], 0
     mov     DWORD PTR [rdi + GP_off_z_order], 11
-    mov     [rdi + GP_off_path_off], eax
-    mov     [rdi + GP_off_path_len], edx
     mov     rcx, rbx
     mov     rdx, rsi
     lea     r8, [rsp]
@@ -681,8 +687,9 @@ Genesis_GeometryBuildOctopus PROC FRAME
     ; 8 tentacles: lines from body edge radiating in different directions
     ; Tentacle angles: 0, 45, 90, 135, 180, 225, 270, 315 degrees
     ; Using simple line endpoints (approximate)
-    mov     ecx, 0              ; tentacle index
+    mov     DWORD PTR [rsp + 100h], 0   ; tentacle index (ECX is volatile across AddPart)
 go_tent_loop:
+    mov     ecx, [rsp + 100h]
     cmp     ecx, 8
     jae     go_ret
 
@@ -772,7 +779,7 @@ go_t_common:
     test    eax, eax
     jnz     go_ret
 
-    inc     ecx
+    inc     DWORD PTR [rsp + 100h]
     jmp     go_tent_loop
 
 go_ret:
@@ -950,21 +957,24 @@ Genesis_GeometryBuildGiraffe PROC FRAME
     jnz     gg_ret
 
     ; Neck: path from body top up to head
+    mov     rcx, rbx
     lea     rdx, [szGiraffeNeckPath]
     call    Genesis_GeometryStorePath
+    mov     [rdi + GP_off_path_off], eax
+    mov     [rdi + GP_off_path_len], edx
     mov     DWORD PTR [rdi + GP_off_kind], PART_PATH
     mov     DWORD PTR [rdi + GP_off_cenX], 0
     mov     DWORD PTR [rdi + GP_off_cenY], 0
     mov     DWORD PTR [rdi + GP_off_rx], 0
     mov     DWORD PTR [rdi + GP_off_ry], 0
     mov     [rdi + GP_off_color], eax
+    mov     eax, [rsi + SO_off_color]   ; eax was the path offset, not a color
+    mov     [rdi + GP_off_color], eax
     mov     eax, [rsi + SO_off_color]
     mov     [rdi + GP_off_stroke_color], eax
     mov     DWORD PTR [rdi + GP_off_stroke_width], 800
     mov     DWORD PTR [rdi + GP_off_opacity], 0FFh
     mov     DWORD PTR [rdi + GP_off_z_order], 1
-    mov     [rdi + GP_off_path_off], eax
-    mov     [rdi + GP_off_path_len], edx
     mov     rcx, rbx
     mov     rdx, rsi
     lea     r8, [rsp]

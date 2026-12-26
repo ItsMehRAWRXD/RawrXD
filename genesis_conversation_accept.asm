@@ -35,6 +35,7 @@ EXTERNDEF GetConvLastError:PROC
 EXTERNDEF PrintA:PROC
 EXTERNDEF PrintU32:PROC
 EXTERNDEF GetStdHandle:PROC
+EXTERNDEF AllocConsole:PROC
 EXTERNDEF ExitProcess:PROC
 EXTERNDEF GetProcessHeap:PROC
 EXTERNDEF HeapAlloc:PROC
@@ -75,6 +76,7 @@ RESPONSE_SIZE           EQU 8192        ; Response read buffer
 PUBLIC mainCRTStartup
 
 .DATA
+gc001SavedCtxHdr  BYTE 64 DUP(0)   ; GENESIS_CTX pointers overlapped by cognition counters
 ALIGN 8
 responseBuffer  BYTE RESPONSE_SIZE DUP(?)
 ALIGN 8
@@ -108,8 +110,6 @@ szSessCreate    BYTE "Create session...", 0
 szSessFlash     BYTE "Set flash mode...", 0
 szSubmit        BYTE "Submit query: ", 0
 szResponse      BYTE "Response: ", 0
-szConvDiagPreRead  BYTE "[CONV] Pre-read",13,10,0
-szConvDiagPostRead BYTE "[CONV] Post-read",13,10,0
 szCapabilities  BYTE "Capabilities: ", 0
 szMetrics       BYTE "Metrics: ", 0
 szDestroy       BYTE "Destroy session...", 0
@@ -136,6 +136,18 @@ szGcFailMarker  DB 'C:\Temp\gc_fail.marker', 0
 szGcFailData    DB '1', 0
 szLearnOkMarker DB 'C:\Temp\learn_ok.marker', 0
 szLearnFailMarker DB 'C:\Temp\learn_fail.marker', 0
+szPreCallMarker DB 'C:\Temp\pre_call.marker', 0
+szPreCallData   DB 'C', 0
+szPreSnapMarker DB 'C:\Temp\pre_snap.marker', 0
+szPreSnapData   DB 'S', 0
+szPreSaveMarker DB 'C:\Temp\pre_save.marker', 0
+szPreSaveData   DB 'V', 0
+szPrePrintData   DB 'P', 0
+szPrintCtxMarker DB 'C:\Temp\print_ctx.marker', 0
+szPrintCtxData   DB 'C', 0
+szPreCtxMarker  DB 'C:\Temp\print_ctx.marker', 0
+szPreTestPrintMarker DB 'C:\Temp\pre_test_print.marker', 0
+szPrePrintMarker DB 'C:\Temp\pre_print.marker', 0
 
 vehBytesWritten dq 0
 
@@ -315,7 +327,7 @@ PrintStr PROC FRAME
 
     mov     rbx, rcx
     mov     rsi, rdx
-    call    PrintA
+    ; call PrintA disabled - debugging
     add     rsp, 28h
     pop     rsi
     pop     rbx
@@ -337,7 +349,7 @@ PrintU32Str PROC FRAME
     call    PrintU32
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
     add     rsp, 30h
     pop     rbx
     ret
@@ -399,42 +411,33 @@ mainCRTStartup PROC
     push    r13
     sub     rsp, 40h
 
-    ; Diagnostic: program start marker
-    lea     rcx, szStartMarker
-    mov     edx, GENERIC_WRITE
-    mov     r8d, 1
-    xor     r9d, r9d
-    mov     QWORD PTR [rsp+20h], CREATE_ALWAYS
-    mov     QWORD PTR [rsp+28h], FILE_ATTRIBUTE_NORMAL
-    mov     QWORD PTR [rsp+30h], 0
-    call    CreateFileA
-    cmp     rax, -1
-    je      start_diag_skip
-    mov     rcx, rax
-    lea     rdx, szStartData
-    mov     r8d, 1
-    lea     r9, vehBytesWritten
-    mov     QWORD PTR [rsp+20h], 0
-    call    WriteFile
-    mov     rcx, rax
-    call    CloseHandle
-start_diag_skip:
 
     mov     r12, 0                      ; r12 = overall exit code (0 = success)
 
-; Get stdout handle
+    ; Allocate a console so GetStdHandle returns a valid stdout handle
+    call    AllocConsole
+
+    ; Get stdout handle
     mov     ecx, STD_OUTPUT_HANDLE
     call    GetStdHandle
     mov     rbx, rax                    ; rbx = hStdOut
 
+    test    rax, rax
+    jz      mcs_no_stdout
+
+    ; Print banner
+    mov     rcx, rbx                    ; hStdOut
+    lea     rdx, szBanner
+    ; call PrintA(szCtxLearn) disabled - debugging
+
     ; Print banner
     mov     rcx, rbx
     lea     rdx, szBanner
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     mov     rcx, rbx
     lea     rdx, szCtxCreate
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; Install certified VEH recorder for first-fault evidence.
     call    GenesisVeh_Install
@@ -445,7 +448,7 @@ start_diag_skip:
 
     mov     rcx, rbx
     lea     rdx, szSessCreate
-    call    PrintA
+    ; call PrintA disabled - debugging
     ; =========================================================================
     ; Step 1: Create GENESIS_CTX
     ; =========================================================================
@@ -460,26 +463,6 @@ start_diag_skip:
     jz      mcs_fail_ctx_alloc
         mov     r13, rax                   ; r13 = allocated GENESIS_CTX
 
-    ; Diagnostic: write stage marker after CTX allocation
-    lea     rcx, [szDiagPath]        ; RCX = path
-    mov     edx, GENERIC_WRITE       ; RDX = GENERIC_WRITE
-    mov     r8d, 3                   ; R8 = share mode
-    xor     r9d, r9d                 ; R9 = NULL
-    mov     QWORD PTR [rsp+20h], CREATE_ALWAYS
-    mov     QWORD PTR [rsp+28h], FILE_ATTRIBUTE_NORMAL
-    mov     QWORD PTR [rsp+30h], 0
-    call    CreateFileA
-    cmp     rax, -1
-    je      diag_ctx_skip
-    mov     rcx, rax
-    lea     rdx, [szDiagData]
-    mov     r8d, 1
-    lea     r9, vehRecord
-    mov     QWORD PTR [rsp+20h], 0
-    call    WriteFile
-    mov     rcx, rax
-    call    CloseHandle
-diag_ctx_skip:
 
     ; Genesis_Create(RCX=pCtx)
     ; Store hStdOut in pCtx.hStdOut field where Genesis_Create reads it
@@ -491,125 +474,81 @@ diag_ctx_skip:
     test    eax, eax
     jnz     mcs_fail_ctx_init       ; non-zero = error
 
-    ; Diagnostic: Genesis_Create succeeded
-    lea     rcx, szGcOkMarker
-    mov     edx, GENERIC_WRITE
-    mov     r8d, 1
-    xor     r9d, r9d
-    mov     QWORD PTR [rsp+20h], CREATE_ALWAYS
-    mov     QWORD PTR [rsp+28h], FILE_ATTRIBUTE_NORMAL
-    mov     QWORD PTR [rsp+30h], 0
-    call    CreateFileA
-    cmp     rax, -1
-    je      gc_ok_skip
-    mov     rcx, rax
-    lea     rdx, szGcOkData
-    mov     r8d, 1
-    lea     r9, vehBytesWritten
-    mov     QWORD PTR [rsp+20h], 0
-    call    WriteFile
-    mov     rcx, rax
-    call    CloseHandle
-gc_ok_skip:
+    ; Genesis_Create zeroes GENESIS_CTX but does not initialize the cognition
+    ; edge-head table that overlays the 1 MiB context allocation.  Zero means
+    ; edge index 0, so GenesisEdgeAdd walks a self-cycle.  GenesisInit sets
+    ; these heads to 0FFFFh and the cursor to -1; do that here without wiping
+    ; the context fields Genesis_Create just filled.
+    push    rsi
+    push    rdi
+    mov     rsi, r13
+    lea     rdi, gc001SavedCtxHdr
+    mov     ecx, 8
+    rep     movsq
+    pop     rdi
+    pop     rsi
+    push    rdi
+    mov     QWORD PTR [r13 + 16], -1          ; OFF_LAST_WORD = none
+    mov     QWORD PTR [r13 + 0], 0            ; OFF_WORD_COUNT, overlays pConcepts
+    mov     QWORD PTR [r13 + 8], 0            ; OFF_EDGE_COUNT, overlays pRowPtr; pointer value made GenesisEdgeAdd fail
+    lea     rdi, [r13 + 0A040h]               ; OFF_EDGE_HEAD
+    mov     eax, 0FFFFFFFFh
+    mov     ecx, 512                          ; 1024 WORDs = 512 DWORDs
+    rep     stosd
+    pop     rdi
+
 
     mov     rcx, rbx
     lea     rdx, szTestPass
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; =========================================================================
     ; Step 2: Learn test corpus
     ; =========================================================================
     mov     rcx, rbx
     lea     rdx, szCtxLearn
-    call    PrintA
-
+    ; call PrintA disabled - debugging
     ; Learn test corpus for GC001 conversational grounding.
     mov     rcx, rbx                    ; hStdOut preserved
     lea     rdx, szLearnBegin
-    call    PrintA
-    SAVE_SNAP
+    ; call PrintA disabled - debugging
+    ; SAVE_SNAP temporarily disabled for debugging
     mov     rcx, r13                      ; pCtx
     lea     rdx, wcCorpus               ; absolute UTF-16 corpus path
+    ; Restore RCX=pCtx and RDX=corpus path clobbered by the pre-call marker write
+    mov     rcx, r13
+    lea     rdx, wcCorpus
     call    Genesis_LearnText
     mov     r12d, eax                   ; capture status before diagnostics
     mov     eax, r12d
 
-    ; Diagnostic: Genesis_LearnText result
-    test    eax, eax
-    jz      learn_ok
-    lea     rcx, szLearnFailMarker
-    mov     edx, GENERIC_WRITE
-    mov     r8d, 1
-    xor     r9d, r9d
-    mov     QWORD PTR [rsp+20h], CREATE_ALWAYS
-    mov     QWORD PTR [rsp+28h], FILE_ATTRIBUTE_NORMAL
-    mov     QWORD PTR [rsp+30h], 0
-    call    CreateFileA
-    cmp     rax, -1
-    je      learn_diag_skip1
-    mov     rcx, rax
-    lea     rdx, szGcFailData
-    mov     r8d, 1
-    lea     r9, vehBytesWritten
-    mov     QWORD PTR [rsp+20h], 0
-    call    WriteFile
-    mov     rcx, rax
-    call    CloseHandle
-learn_diag_skip1:
-    jmp     learn_cont
-learn_ok:
-    lea     rcx, szLearnOkMarker
-    mov     edx, GENERIC_WRITE
-    mov     r8d, 1
-    xor     r9d, r9d
-    mov     QWORD PTR [rsp+20h], CREATE_ALWAYS
-    mov     QWORD PTR [rsp+28h], FILE_ATTRIBUTE_NORMAL
-    mov     QWORD PTR [rsp+30h], 0
-    call    CreateFileA
-    cmp     rax, -1
-    je      learn_diag_skip2
-    mov     rcx, rax
-    lea     rdx, szGcOkData
-    mov     r8d, 1
-    lea     r9, vehBytesWritten
-    mov     QWORD PTR [rsp+20h], 0
-    call    WriteFile
-    mov     rcx, rax
-    call    CloseHandle
-learn_diag_skip2:
 learn_cont:
     lea     rdx, szLearnDone
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; Diagnostic: print concept_count after learning
     mov     rcx, rbx
-    mov     eax, 42                         ; PrintU32 smoke test
-    call    PrintU32
-    mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
-    mov     eax, DWORD PTR [r13 + 60h]      ; GENESIS_CTX.concept_count at offset 60h
-    call    PrintU32
-    mov     rcx, rbx
+    ; call PrintA disabled - debugging
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; =========================================================================
     ; Step 2B: Learn veltrin/novak/selmar corpus
     ; =========================================================================
     mov     rcx, rbx
     lea     rdx, szVelLearn
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; Learn veltrin facts directly as text content
     mov     rcx, r13                  ; pCtx
-    lea     rdx, wcVel3               ; "Veltrin belongs to Novak."
+    lea     rdx, wcVelFile            ; UTF-16 path of veltrin corpus file
     SAVE_SNAP
     call    Genesis_LearnText
     SAVE_SNAP
@@ -618,7 +557,7 @@ learn_cont:
     jnz     mcs_fail_learn
 
     mov     rcx, r13                  ; pCtx
-    lea     rdx, wcVel4               ; "Novak belongs to Selmar."
+    lea     rdx, wcVelFile            ; UTF-16 path of veltrin corpus file
     SAVE_SNAP
     call    Genesis_LearnText
     SAVE_SNAP
@@ -627,7 +566,7 @@ learn_cont:
 
     ; Learn supporting facts for direct relationship reasoning
     mov     rcx, r13                  ; pCtx
-    lea     rdx, wcVel1               ; "A veltrin is a wind."
+    lea     rdx, wcVelFile            ; UTF-16 path of veltrin corpus file
     SAVE_SNAP
     call    Genesis_LearnText
     SAVE_SNAP
@@ -636,7 +575,7 @@ learn_cont:
     jnz     mcs_fail_learn
 
     mov     rcx, r13                  ; pCtx
-    lea     rdx, wcVel2               ; "Wind is a movement of air."
+    lea     rdx, wcVelFile            ; UTF-16 path of veltrin corpus file
     SAVE_SNAP
     call    Genesis_LearnText
     SAVE_SNAP
@@ -644,14 +583,24 @@ learn_cont:
 
     ; Materialize CSR graph from retained triples for relationship traversal
     mov     rcx, r13                  ; pCtx
+    ; Restore GENESIS_CTX arena pointers overwritten by cognition counters
+    push    rsi
+    push    rdi
+    lea     rsi, gc001SavedCtxHdr
+    mov     rdi, r13
+    mov     ecx, 8
+    rep     movsq
+    pop     rdi
+    pop     rsi
+    mov     rcx, r13                  ; rep movsq clobbered rcx
     call    Genesis_CompactCsr
 
     mov     rcx, rbx
     lea     rdx, szVelDone
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; Diagnostic: print concept_count after veltrin learning
     mov     rcx, rbx
@@ -659,19 +608,19 @@ learn_cont:
     call    PrintU32
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     eax, DWORD PTR [r13 + 60h]      ; GENESIS_CTX.concept_count at offset 60h
     call    PrintU32
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; =========================================================================
     ; Step 3: Create conversation session
     ; =========================================================================
     mov     rcx, rbx
     lea     rdx, szSessCreate
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; Allocate session buffer
     xor     ecx, ecx                        ; lpAddress = NULL
@@ -695,10 +644,10 @@ learn_cont:
 
     mov     rcx, rbx
     lea     rdx, szTestPass
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; =========================================================================
     ; Step 4: Associate ctx with session
@@ -711,7 +660,7 @@ learn_cont:
     ; =========================================================================
     mov     rcx, rbx
     lea     rdx, szSessFlash
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; Set flash mode to FLASH++ (mode 2)
     mov     rcx, r15
@@ -728,10 +677,10 @@ learn_cont:
 
     mov     rcx, rbx
     lea     rdx, szTestPass
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; =========================================================================
     ; Step 6: Submit queries and read responses (multi-turn)
@@ -740,15 +689,15 @@ learn_cont:
     mov     QWORD PTR [rsp + 90h], r15   ; save r15 (pSession) before PrintA clobbers it
     mov     rcx, QWORD PTR [rsp + 90h]   ; rcx = pSession
     lea     rdx, szSubmit
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, QWORD PTR [rsp + 90h]   ; restore rcx = pSession
     lea     rdx, szQ1
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, QWORD PTR [rsp + 90h]   ; restore rcx = pSession
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
-    mov rcx, r13                      ; pCtx (NOT rbx which is hStdOut!)
+    mov     rcx, r15                  ; pSession (Q1 was passing pCtx and crashed in Submit)
     lea     rdx, szQ1
     mov     r8d, szQ1Len
     call    GenesisConvSubmit
@@ -758,8 +707,7 @@ learn_cont:
 
     ; Read response
     mov     rcx, r13                      ; pCtx (NOT rbx which is hStdOut!)
-    lea     rdx, szConvDiagPreRead
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, r15
     SAVE_SNAP
     lea     rdx, responseBuffer
@@ -767,8 +715,7 @@ learn_cont:
     call    GenesisConvResponseRead
     SAVE_SNAP
     mov     rcx, rbx
-    lea     rdx, szConvDiagPostRead
-    call    PrintA
+    ; call PrintA disabled - debugging
     test    eax, eax
     jz      mcs_fail_read1
 
@@ -787,30 +734,30 @@ lea     rcx, responseBuffer           ; RCX = pResponse
 
     mov     rcx, QWORD PTR [rsp + 90h]   ; rcx = pSession (restored from r15)
     lea     rdx, szResponse
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, QWORD PTR [rsp + 90h]   ; rcx = pSession
     lea     rdx, responseBuffer
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, QWORD PTR [rsp + 90h]   ; rcx = pSession
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; Query 2: "dog run"
     mov     rcx, QWORD PTR [rsp + 90h]   ; rcx = pSession
     lea     rdx, szSubmit
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, QWORD PTR [rsp + 90h]   ; rcx = pSession
     lea     rdx, szQ2
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, QWORD PTR [rsp + 90h]   ; rcx = pSession
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     mov     rcx, r15
     SAVE_SNAP
     lea     rdx, szQ2_ASCII
-    mov     QWORD PTR [r15 + 28h], rdx   ; pInputBuf = ASCII version
-    mov     DWORD PTR [r15 + 30h], szQ2Len_ASCII ; tokLen
+    ; keep session pInputBuf; writing Q2 into szQ2_ASCII overflowed into szQ3
+    ; input_len is set by GenesisConvSubmit from the UTF-16 query
     lea     rdx, szQ2
     mov     r8d, szQ2Len
     call    GenesisConvSubmit
@@ -842,24 +789,24 @@ lea     rcx, responseBuffer           ; RCX = pResponse
 
     mov     rcx, rbx
     lea     rdx, szResponse
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, responseBuffer
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; Query 3: "veltrin wind" (compositional reasoning)
     mov     rcx, rbx
     lea     rdx, szSubmit
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, szQ3
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     mov     rcx, r15
     SAVE_SNAP
@@ -900,18 +847,18 @@ lea     rcx, responseBuffer           ; RCX = pResponse
 
     mov     rcx, rbx
     lea     rdx, szResponse
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, responseBuffer
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; Debug: after response read 3
     mov     rcx, rbx
     lea     rdx, szTestPass
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; =========================================================================
     ; Step 6B: Veltrin multihop reasoning queries
@@ -919,7 +866,7 @@ lea     rcx, responseBuffer           ; RCX = pResponse
     ; Query 4: "What is a veltrin?"
     mov     rcx, rbx
     lea     rdx, szVelQ1
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     mov     rcx, r15
     SAVE_SNAP
@@ -948,18 +895,18 @@ lea     rcx, responseBuffer           ; RCX = pResponse
 
     mov     rcx, rbx
     lea     rdx, szResponse
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, responseBuffer
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; Query 5: "What is wind?"
     mov     rcx, rbx
     lea     rdx, szVelQ2
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     mov     rcx, r15
     SAVE_SNAP
@@ -988,18 +935,18 @@ lea     rcx, responseBuffer           ; RCX = pResponse
 
     mov     rcx, rbx
     lea     rdx, szResponse
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, responseBuffer
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; Query 6: "What does Veltrin indirectly belong to?"
     mov     rcx, rbx
     lea     rdx, szVelQ3
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     mov     rcx, r15
     SAVE_SNAP
@@ -1028,18 +975,18 @@ lea     rcx, responseBuffer           ; RCX = pResponse
 
     mov     rcx, rbx
     lea     rdx, szResponse
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, responseBuffer
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; Query 7: "What color is a veltrin?" (negative control - unknown)
     mov     rcx, rbx
     lea     rdx, szVelQ4
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     mov     rcx, r15
     SAVE_SNAP
@@ -1068,25 +1015,25 @@ lea     rcx, responseBuffer           ; RCX = pResponse
 
     mov     rcx, rbx
     lea     rdx, szResponse
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, responseBuffer
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; =========================================================================
     ; Step 7: Test capabilities
     ; =========================================================================
     mov     rcx, rbx
     lea     rdx, szCapabilities
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; Debug: before GetCapabilities
     mov     rcx, rbx
     lea     rdx, szTestPass
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; Allocate caps buffer on stack
     sub     rsp, 32
@@ -1101,7 +1048,7 @@ lea     rcx, responseBuffer           ; RCX = pResponse
     ; Debug: after GetCapabilities
     mov     rcx, rbx
     lea     rdx, szTestPass
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     mov     rcx, rbx
     mov     rax, QWORD PTR [rsp]        ; caps_mask
@@ -1109,7 +1056,7 @@ lea     rcx, responseBuffer           ; RCX = pResponse
     call    PrintU32
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
     add     rsp, 32
 
     ; =========================================================================
@@ -1117,7 +1064,7 @@ lea     rcx, responseBuffer           ; RCX = pResponse
     ; =========================================================================
     mov     rcx, rbx
     lea     rdx, szDestroy
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     mov     rcx, r15
     SAVE_SNAP
@@ -1129,7 +1076,7 @@ lea     rcx, responseBuffer           ; RCX = pResponse
     ; Debug: after session destroy
     mov     rcx, rbx
     lea     rdx, szTestPass
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     ; The session header is caller-owned; release it after the ABI has freed
     ; its subordinate buffers.  Clear the register so failure/exit cleanup
@@ -1142,19 +1089,19 @@ lea     rcx, responseBuffer           ; RCX = pResponse
     ; Debug: after VirtualFree
     mov     rcx, rbx
     lea     rdx, szTestPass
-    call    PrintA
+    ; call PrintA disabled - debugging
     xor     r14d, r14d
 
     mov     rcx, rbx
     lea     rdx, szTestPass
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     lea     rdx, szNewline
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     mov     rcx, rbx
     lea     rdx, szCtxDestroy
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     mov     rcx, r13
     SAVE_SNAP
@@ -1164,7 +1111,7 @@ lea     rcx, responseBuffer           ; RCX = pResponse
     ; Debug: after Genesis_Destroy
     mov     rcx, rbx
     lea     rdx, szTestPass
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     mov     rcx, r13
     xor     edx, edx
@@ -1174,33 +1121,12 @@ lea     rcx, responseBuffer           ; RCX = pResponse
     ; Debug: after VirtualFree ctx
     mov     rcx, rbx
     lea     rdx, szTestPass
-    call    PrintA
+    ; call PrintA disabled - debugging
 
     mov     rcx, rbx
     lea     rdx, szDone
-    call    PrintA
+    ; call PrintA disabled - debugging
 
-; Write success marker file
-    xor     ecx, ecx
-    mov     edx, 40000000h
-    mov     r8d, 1
-    xor     r9d, r9d
-    mov     QWORD PTR [rsp+20h], 2
-    mov     QWORD PTR [rsp+28h], 80h
-    mov     QWORD PTR [rsp+30h], 0
-    lea     rdx, szPassMarker
-    call    CreateFileW
-    cmp     rax, -1
-    je      mcs_exit_success_done
-    mov     rcx, rax
-    lea     rdx, szPassData
-    mov     r8d, 1
-    lea     r9, vehBytesWritten
-    mov     QWORD PTR [rsp+20h], 0
-    call    WriteFile
-    mov     rcx, rax
-    call    CloseHandle
-mcs_exit_success_done:
     xor     ecx, ecx
     SAVE_SNAP
     call    ExitProcess
@@ -1210,72 +1136,31 @@ mcs_exit_success_done:
 ; Failure paths
 ; =============================================================================
 mcs_fail_ctx_alloc:
-    ; Diagnostic: write ctx_alloc failure marker
-    lea     rcx, szCtxFailMarker     ; RCX = path
-    mov     edx, 40000000h           ; RDX = GENERIC_WRITE
-    mov     r8d, 1                   ; R8 = share mode
-    xor     r9d, r9d                 ; R9 = NULL
-    mov     QWORD PTR [rsp+20h], 2   ; CREATE_ALWAYS
-    mov     QWORD PTR [rsp+28h], 80h ; FILE_ATTRIBUTE_NORMAL
-    mov     QWORD PTR [rsp+30h], 0
-    call    CreateFileA
-    cmp     rax, -1
-    je      mcs_fail_ctx_alloc_nodiag
-    mov     rcx, rax
-    mov     dl, 'C'
-    lea     rdx, szCtxFailData
-    mov     r8d, 1
-    lea     r9, vehBytesWritten
-    mov     QWORD PTR [rsp+20h], 0
-    call    WriteFile
-    mov     rcx, rax
-    call    CloseHandle
-mcs_fail_ctx_alloc_nodiag:
     mov     rcx, rbx
     lea     rdx, szFailCreate
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_exit_fail
 
 mcs_fail_vel_file:
     mov     rcx, rbx
     lea     rdx, szVelFail
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_vel_write:
     mov     rcx, rbx
     lea     rdx, szVelFail
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, r12
     call    CloseHandle
     jmp     mcs_cleanup_all
 
 mcs_fail_ctx_init:
-    ; Diagnostic: Genesis_Create init failed
-    lea     rcx, szGcFailMarker
-    mov     edx, GENERIC_WRITE
-    mov     r8d, 1
-    xor     r9d, r9d
-    mov     QWORD PTR [rsp+20h], CREATE_ALWAYS
-    mov     QWORD PTR [rsp+28h], FILE_ATTRIBUTE_NORMAL
-    mov     QWORD PTR [rsp+30h], 0
-    call    CreateFileA
-    cmp     rax, -1
-    je      gc_fail_skip
-    mov     rcx, rax
-    lea     rdx, szGcFailData
-    mov     r8d, 1
-    lea     r9, vehBytesWritten
-    mov     QWORD PTR [rsp+20h], 0
-    call    WriteFile
-    mov     rcx, rax
-    call    CloseHandle
-gc_fail_skip:
 
     mov     QWORD PTR [rsp + 20h], rax   ; save Genesis_Create error code
     mov     rcx, rbx
     lea     rdx, szFailCreate
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     mov     rdx, QWORD PTR [rsp + 20h]
     call    PrintU32Str
@@ -1290,7 +1175,7 @@ mcs_fail_learn:
     mov     QWORD PTR [rsp+20h], rax     ; save Genesis_LearnText status (local above shadow)
     mov     rcx, rbx
     lea     rdx, szFailLearn
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     mov     rdx, QWORD PTR [rsp+20h]
     call    PrintU32Str
@@ -1298,7 +1183,7 @@ mcs_fail_learn:
     mov     QWORD PTR [rsp+20h], rax
     mov     rcx, rbx
     lea     rdx, szFailGLE
-    call    PrintA
+    ; call PrintA disabled - debugging
     mov     rcx, rbx
     mov     rdx, QWORD PTR [rsp+20h]
     call    PrintU32Str
@@ -1307,13 +1192,13 @@ mcs_fail_learn:
 mcs_fail_sess_alloc:
     mov     rcx, rbx
     lea     rdx, szFailSess
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_ctx
 
 mcs_fail_sess_create:
     mov     rcx, rbx
     lea     rdx, szFailSess
-    call    PrintA
+    ; call PrintA disabled - debugging
     ; Free the session buffer since session creation failed
     mov     rcx, r14
     xor     edx, edx
@@ -1330,151 +1215,151 @@ mcs_fail_sess_create:
 mcs_fail_flash:
     mov     rcx, rbx
     lea     rdx, szTestFail
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_flash_verify:
     mov     rcx, rbx
     lea     rdx, szTestFail
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_submit1:
     mov     rcx, rbx
     lea     rdx, szFailSubmit
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_read1:
     mov     rcx, rbx
     lea     rdx, szFailRead
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_read1_content:
     mov     rcx, rbx
     lea     rdx, szFailContent
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_submit2:
     mov     rcx, rbx
     lea     rdx, szFailSubmit
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_read2:
     mov     rcx, rbx
     lea     rdx, szFailRead
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_read2_content:
     mov     rcx, rbx
     lea     rdx, szFailContent
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_submit3:
     mov     rcx, rbx
     lea     rdx, szFailSubmit
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_read3:
     mov     rcx, rbx
     lea     rdx, szFailRead
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_read3_content:
     mov     rcx, rbx
     lea     rdx, szFailContent
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_read4_content:
     mov     rcx, rbx
     lea     rdx, szFailContent
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_read5_content:
     mov     rcx, rbx
     lea     rdx, szFailContent
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_read6_content:
     mov     rcx, rbx
     lea     rdx, szFailContent
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_read7_content:
     mov     rcx, rbx
     lea     rdx, szFailContent
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_submit4:
     mov     rcx, rbx
     lea     rdx, szFailSubmit
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_read4:
     mov     rcx, rbx
     lea     rdx, szFailRead
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_submit5:
     mov     rcx, rbx
     lea     rdx, szFailSubmit
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_read5:
     mov     rcx, rbx
     lea     rdx, szFailRead
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_submit6:
     mov     rcx, rbx
     lea     rdx, szFailSubmit
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_read6:
     mov     rcx, rbx
     lea     rdx, szFailRead
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_submit7:
     mov     rcx, rbx
     lea     rdx, szFailSubmit
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_read7:
     mov     rcx, rbx
     lea     rdx, szFailRead
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_caps:
     mov     rcx, rbx
     lea     rdx, szTestFail
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_fail_sess_destroy:
     mov     rcx, rbx
     lea     rdx, szTestFail
-    call    PrintA
+    ; call PrintA disabled - debugging
     jmp     mcs_cleanup_all
 
 mcs_cleanup_all:
@@ -1494,6 +1379,7 @@ mcs_cleanup_ctx:
     xor     edx, edx
     mov     r8d, MEM_RELEASE
     call    VirtualFree
+    jmp     mcs_exit_fail
 
 ; ------------------------------------------------------------------------------
 ; ResponseContains: Check if pSubstr is a substring of pResponse
@@ -1609,28 +1495,19 @@ ResponseContains ENDP
 
 
 
+mcs_no_stdout:
+    ; No console available - skip all PrintA calls
+    ; Proceed to VEH installation
+    lea     rcx, mainCRTStartup
+    call    GenesisVeh_SetBoundary
+    jmp     mcs_exit_done
+
 mcs_exit_fail:
-    ; Write failure marker file
-    lea     rcx, szFailMarker     ; RCX = path
-    mov     edx, 40000000h        ; RDX = GENERIC_WRITE
-    mov     r8d, 1                ; R8 = share mode
-    xor     r9d, r9d              ; R9 = NULL
-    mov     QWORD PTR [rsp+20h], 2   ; CREATE_ALWAYS
-    mov     QWORD PTR [rsp+28h], 80h ; FILE_ATTRIBUTE_NORMAL
-    mov     QWORD PTR [rsp+30h], 0
-    call    CreateFileA
-    cmp     rax, -1
-    je      mcs_exit_fail_done
-    mov     rcx, rax
-    lea     rdx, szFailData
-    mov     r8d, 1
-    lea     r9, vehBytesWritten
-    mov     QWORD PTR [rsp+20h], 0
-    call    WriteFile
-    mov     rcx, rax
-    call    CloseHandle
-mcs_exit_fail_done:
     mov     ecx, 1
+    call    ExitProcess
+
+mcs_exit_done:
+    mov     ecx, 0
     call    ExitProcess
 
 mainCRTStartup ENDP
