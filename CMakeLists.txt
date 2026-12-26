@@ -110,6 +110,7 @@ add_library(rawrxd_fabric STATIC
     src/fabric/fabric_core.asm
     src/fabric/fabric_manifest.asm
     src/fabric/fabric_shard_table.asm
+    src/fabric/fabric_paging.asm
 )
 target_include_directories(rawrxd_fabric PUBLIC
     ${CMAKE_SOURCE_DIR}/include
@@ -119,6 +120,7 @@ target_compile_features(rawrxd_fabric PUBLIC cxx_std_20)
 set_source_files_properties(${CMAKE_SOURCE_DIR}/src/fabric/fabric_core.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_manifest.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_shard_table.asm
+    ${CMAKE_SOURCE_DIR}/src/fabric/fabric_paging.asm
     PROPERTIES LANGUAGE ASM_MASM)
 message(STATUS "rawrxd_fabric: 3,200 GiB logical tensor fabric (MASM x64) enabled")
 
