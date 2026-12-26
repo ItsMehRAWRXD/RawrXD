@@ -399,7 +399,7 @@ FabricIntegrityShutdown ENDP
 ; ============================================================================
 ; int FabricHashShardSHA256(uint32_t shard_slot, uint8_t out32[32]) -> 1 ok, 0 fail
 ; Streams the ENTIRE shard file (offset 0 .. file_size) through FabricShardTableReadAt
-; in 1 MiB chunks into CNG streaming SHA-256. Bounded memory: one 1 MiB buffer.
+; in 64 KiB chunks into CNG streaming SHA-256. Bounded memory: one 64 KiB buffer.
 ; Entry RSP: 8 mod 16. 6 pushes (48B) + 58h (88B) = 136B -> RSP 0 mod 16.
 ;   [rsp+20h] 5th arg slot for ReadAt
 ;   [rsp+30h] file_size
@@ -442,7 +442,7 @@ FabricHashShardSHA256 PROC FRAME
     je  fhs_fail
 
     xor ecx, ecx
-    mov edx, 100000h                ; 1 MiB
+    mov edx, 10000h                 ; 64 KiB
     mov r8d, MEM_COMMIT or MEM_RESERVE
     mov r9d, PAGE_READWRITE
     call VirtualAlloc
@@ -461,9 +461,9 @@ fhs_loop:
     mov r14, qword ptr [rsp+30h]
     sub r14, rsi                    ; remaining
     jz  fhs_finish
-    cmp r14, 100000h
+    cmp r14, 10000h
     jbe fhs_len_ok
-    mov r14, 100000h
+    mov r14, 10000h
 fhs_len_ok:
     mov qword ptr [rsp+38h], 0
     lea rax, [rsp+38h]
