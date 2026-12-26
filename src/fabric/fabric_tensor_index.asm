@@ -798,9 +798,11 @@ fgss_kv_loop:
     mov ecx, KEY_GENERAL_ALIGN_LEN
     cld
     repe cmpsb
-    xor edi, edi
-    jne fgss_kv_read_vtype
+    jne fgss_kv_not_align
     mov edi, 1                      ; matched "general.alignment"!
+    jmp fgss_kv_read_vtype
+fgss_kv_not_align:
+    xor edi, edi
     jmp fgss_kv_read_vtype
 
 fgss_kv_skip_key:
