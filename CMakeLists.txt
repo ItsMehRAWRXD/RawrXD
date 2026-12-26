@@ -9075,6 +9075,11 @@ foreach(_rawrxd_quantdot_consumer IN ITEMS
     target_sources(${_rawrxd_quantdot_consumer} PRIVATE
         src/vulkan_compute_attn.cpp
         src/deep2/quant_dot_dispatch.cpp)
+    # Restored QuantDot (pre-843dfbdecd) calls ReapWeightProjection from
+    # src/deep2/reap_weight_eight.asm. Link the existing assembled object.
+    if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_ASM_MASM_COMPILER)
+      target_sources(${_rawrxd_quantdot_consumer} PRIVATE ${_strata_reap_obj})
+    endif()
   endif()
 endforeach()
 
