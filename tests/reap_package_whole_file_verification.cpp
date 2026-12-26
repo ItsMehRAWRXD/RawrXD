@@ -1,7 +1,10 @@
 #include "../src/deep2/ReapSelfContainedCodec.hpp"
+#include "../src/deep2/deep2_sha256.hpp"
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <sys/stat.h>
 #include <vector>
 
 static int fail(const char* message) {
@@ -34,6 +37,19 @@ int main() {
     }
     std::rewind(original);
 
+    std::array<uint8_t, 32> sourceDigest{};
+    uint64_t hashedSourceBytes = 0;
+    const bool sourceHashed = deep2::sha256_file(source, sourceDigest, &hashedSourceBytes);
+    if (!sourceHashed || hashedSourceBytes != static_cast<uint64_t>(size)) {
+        std::fclose(original);
+        return fail("cannot hash source or hashed size differs from source size");
+    }
+    struct _stat64 pkgStat{};
+    if (_stat64(package, &pkgStat) != 0) {
+        std::fclose(original);
+        return fail("cannot stat package");
+    }
+
     Deep2::ReapSelf::PackageReader reader;
     std::string error;
     const bool opened = reader.open(package, error);
@@ -50,6 +66,8 @@ int main() {
 
     const size_t chunk = 8u * 1024u * 1024u;
     std::vector<uint8_t> decoded(chunk), expected(chunk);
+    deep2::Sha256 decodedHash;
+    deep2::Sha256 expectedHash;
     uint64_t offset = 0;
     uint64_t chunks = 0;
     while (offset < static_cast<uint64_t>(size)) {
@@ -73,6 +91,8 @@ int main() {
                 static_cast<unsigned long long>(n));
             return 1;
         }
+        decodedHash.update(decoded.data(), n);
+        expectedHash.update(expected.data(), n);
         offset += n;
         ++chunks;
     }
@@ -83,9 +103,20 @@ int main() {
     if (chunks == 0) {
         return fail("no chunks compared");
     }
-    std::printf("records=%llu bytes=%llu chunks=%llu\n",
+    const std::string sourceHex = deep2::hex32(sourceDigest);
+    const std::string decodedHex = deep2::hex32(decodedHash.finish());
+    const std::string expectedHex = deep2::hex32(expectedHash.finish());
+    if (decodedHex != sourceHex || expectedHex != sourceHex) {
+        std::fprintf(stderr, "FAIL: sha256 mismatch source=%s decoded=%s streamed_source=%s\n",
+            sourceHex.c_str(), decodedHex.c_str(), expectedHex.c_str());
+        return 1;
+    }
+    std::printf("records=%llu source_bytes=%llu package_bytes=%llu decoded_bytes=%llu chunks=%llu\n",
         static_cast<unsigned long long>(records),
+        static_cast<unsigned long long>(size),
+        static_cast<unsigned long long>(pkgStat.st_size),
         static_cast<unsigned long long>(offset),
         static_cast<unsigned long long>(chunks));
+    std::printf("source_sha256=%s\ndecoded_sha256=%s\n", sourceHex.c_str(), decodedHex.c_str());
     return 0;
 }

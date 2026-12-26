@@ -2546,6 +2546,48 @@ static int selfContained(int argc, char** argv) {
         manifest["reap_layout"]["original_bytes"] = sourceBytes;
         manifest["reap_layout"]["sha256"] = deep2::hex32(sourceDigest);
     }
+    // Preserve inter-tensor alignment padding and any trailing bytes.
+    // Tensor payloads alone omit those source ranges, so a whole-file
+    // reconstruction sees a logical coverage gap. Store the exact source
+    // bytes of each uncovered range as a synthetic tensor.
+    {
+        struct Span { uint64_t offset; uint64_t bytes; };
+        std::vector<Span> spans;
+        for (const auto& tensor : manifest["tensors"]) {
+            spans.push_back({tensor.value("offset", uint64_t{0}), tensor.value("bytes", uint64_t{0})});
+        }
+        std::sort(spans.begin(), spans.end(), [](const Span& a, const Span& b) { return a.offset < b.offset; });
+        std::vector<json> gaps;
+        uint64_t cursor = 0;
+        for (const auto& span : spans) {
+            if (span.offset > cursor) {
+                json g = json::object();
+                g["name"] = "__reap_layout_gap_" + std::to_string(cursor) + "__";
+                g["offset"] = cursor;
+                g["bytes"] = span.offset - cursor;
+                g["dimensions"] = json::array({span.offset - cursor});
+                g["type"] = 0;
+                g["shard"] = 0;
+                g["tensor_offset"] = cursor;
+                gaps.push_back(std::move(g));
+            }
+            const uint64_t end = span.offset + span.bytes;
+            if (end > cursor) cursor = end;
+        }
+        if (sourceBytes > cursor) {
+            json g = json::object();
+            g["name"] = "__reap_layout_gap_" + std::to_string(cursor) + "__";
+            g["offset"] = cursor;
+            g["bytes"] = sourceBytes - cursor;
+            g["dimensions"] = json::array({sourceBytes - cursor});
+            g["type"] = 0;
+            g["shard"] = 0;
+            g["tensor_offset"] = cursor;
+            gaps.push_back(std::move(g));
+        }
+        for (auto& g : gaps) manifest["tensors"].push_back(std::move(g));
+        if (!gaps.empty()) manifest["tensor_count"] = manifest["tensors"].size();
+    }
     std::ofstream out(output, std::ios::binary | std::ios::trunc);
     if (!out) { std::cerr << "REAP_SELFCONTAINED_OUTPUT_OPEN_FAILED\n"; return 5; }
 
