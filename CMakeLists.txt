@@ -7701,6 +7701,22 @@ endif()
 add_test(NAME reap_package_whole_file_verification COMMAND reap_package_whole_file_verification)
 set_tests_properties(reap_package_whole_file_verification PROPERTIES TIMEOUT 1800)
 
+# Source-equivalence harness (hand-ported from snapshot/20261209-repo-e-rawrxd-recovery-hw33 @ d5a5bcba16).
+# Built as a real Release target instead of leaving tests/reapself_source_equivalence.cpp source-only.
+if(TARGET deep2_engine_lib AND EXISTS "${CMAKE_SOURCE_DIR}/tests/reapself_source_equivalence.cpp")
+    add_executable(reapself_source_equivalence
+        tests/reapself_source_equivalence.cpp)
+    target_include_directories(reapself_source_equivalence PRIVATE
+        ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include)
+    target_compile_features(reapself_source_equivalence PRIVATE cxx_std_17)
+    target_link_libraries(reapself_source_equivalence PRIVATE deep2_engine_lib)
+    if(MSVC)
+        target_compile_options(reapself_source_equivalence PRIVATE /EHsc /W4)
+    else()
+        target_compile_options(reapself_source_equivalence PRIVATE -Wall -Wextra)
+    endif()
+endif()
+
 # REAP inventory/planning and guarded candidate-rewrite surface.  The writer
 # remains fail-closed behind the independent evidence gates and explicit
 # authorization; source shards are never overwritten.
