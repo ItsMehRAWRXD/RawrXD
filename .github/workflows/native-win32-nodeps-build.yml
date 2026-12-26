@@ -30,7 +30,7 @@ jobs:
       - name: Install Vulkan SDK (product dependency of the native IDE)
         uses: jakoch/install-vulkan-sdk-action@v1.8.1
         with:
-          vulkan_version: latest
+          vulkan_version: 1.4.370.0
           install_runtime: true
           cache: true
           stripdown: true
