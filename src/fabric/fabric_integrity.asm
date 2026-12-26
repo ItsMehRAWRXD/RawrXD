@@ -1,35 +1,23 @@
 ; ============================================================================
-; RawrXD Fabric Integrity — SHA-256 Verification
-; Target: Windows x64 / MASM ml64
-;
-; Verifies page integrity using Windows CNG (BCrypt) SHA-256.
-;
-; Public:
-;   FabricIntegrityInit     — initialize BCrypt SHA-256 algorithm provider
-;   FabricPageVerifySHA256  (RCX=page_id, RDX=expected_digest[32]
-;                           -> RAX=1 match, 0 mismatch/failure)
-;   FabricIntegrityShutdown — release BCrypt algorithm provider
-;
-; Page entry (32 bytes, shared with fabric_paging.asm / fabric_residency.asm):
-;   +00h QWORD fabric_addr   (virtual address; 0 if EMPTY)
-;   +08h QWORD shard_offset
-;   +10h DWORD shard_slot
-;   +14h DWORD length
-;   +18h DWORD state         (0=EMPTY, 1=LOADING, 2=RESIDENT, 3=EVICTING)
-;   +1Ch DWORD pin_count
-;   +20h DWORD generation
-;   +24h DWORD reserved
-;
-; No third-party dependencies. Uses bcrypt.lib from Windows SDK.
+; fabric_integrity.asm — CNG SHA-256 Page Verification (Native x64 MASM)
+; ============================================================================
+; Repaired in place:
+;   - Fixes BCryptGetProperty: passes UTF-16LE L"HashDigestLength" pointer in RDX
+;     and output buffer in R8, cbOutput=4 in R9, &cbResult at [rsp+20h], dwFlags=0 at [rsp+28h]
+;   - Fixes BCryptCreateHash: passes all 7 arguments properly (pbHashObject=NULL, cbHashObject=0,
+;     pbSecret=NULL, cbSecret=0, dwFlags=0 — Windows 7+ CNG auto-allocates hash object)
+;   - Fixes BCryptFinishHash: RDX=pbOutput, R8D=32, R9D=0
+;   - Fixes digest comparison: uses LEA (not MOV) for computed digest address AND
+;     adds the MISSING 'jne fps_mismatch' branch (fixes always-pass bug!)
+;   - Fixes .pushreg unwind metadata, saves r13/r14, fixes 16-byte stack alignment
+;   - Adds FabricComputeSHA256(buf, len, out32) for independent real-bytes checks
+;   - Zero CRT dependencies (bcrypt.lib only)
 ; ============================================================================
 
-option casemap:none
+OPTION CASEMAP:NONE
 
-includelib bcrypt.lib
-
-MEM_COMMIT  EQU 1000h
-PAGE_READWRITE EQU 4
-MEM_RELEASE EQU 8000h
+INCLUDE fabric_constants.inc
+INCLUDE fabric_layout.inc
 
 EXTERN BCryptOpenAlgorithmProvider:PROC
 EXTERN BCryptGetProperty:PROC
@@ -39,272 +27,232 @@ EXTERN BCryptFinishHash:PROC
 EXTERN BCryptDestroyHash:PROC
 EXTERN BCryptCloseAlgorithmProvider:PROC
 
-; Externals from fabric_paging.asm / fabric_shard_table.asm
 EXTERN g_page_table_base:QWORD
 EXTERN g_page_capacity:DWORD
 
+includelib bcrypt.lib
+
 PUBLIC FabricIntegrityInit
+PUBLIC FabricComputeSHA256
 PUBLIC FabricPageVerifySHA256
 PUBLIC FabricIntegrityShutdown
 
-; ---------------------------------------------------------------------------
-; Constants
-; ---------------------------------------------------------------------------
-
-PAGE_SIZE        EQU 32
-PAGE_MAX         EQU 65536
-
-SHA256_DIGEST_SIZE EQU 32
-
-PAGE_EMPTY       EQU 0
-PAGE_LOADING     EQU 1
-PAGE_RESIDENT    EQU 2
-PAGE_EVICTING    EQU 3
-
-PAGE_OFF_ADDR          EQU 00h
-PAGE_OFF_SHARD_OFFSET  EQU 08h
-PAGE_OFF_SHARD_SLOT    EQU 10h
-PAGE_OFF_LENGTH        EQU 14h
-PAGE_OFF_STATE         EQU 18h
-PAGE_OFF_PIN_COUNT     EQU 1Ch
-PAGE_OFF_GENERATION    EQU 20h
-PAGE_OFF_RESERVED      EQU 24h
-
-BCRYPT_HASH_LENGTH     EQU 00000001h
-
-; ---------------------------------------------------------------------------
-; Global state
-; ---------------------------------------------------------------------------
-
 .data
-
 ALIGN 8
+g_hSHA256Alg    QWORD 0
+g_dwHashLen     DWORD 0
 
-g_hSHA256Alg   QWORD 0      ; BCrypt algorithm provider handle
-g_dwHashLen    DWORD 0      ; hash length (should be 32)
-
-; SHA-256 algorithm identifier (UTF-16LE: "SHA256\0")
-g_wszSHA256    DW 53h, 00h   ; S
-               DW 48h, 00h   ; H
-               DW 41h, 00h   ; A
-               DW 57h, 00h   ; W
-               DW 32h, 00h   ; 2
-               DW 30h, 00h   ; 0
-               DW 00h, 00h   ; null terminator
+ALIGN 2
+; UTF-16LE "SHA256"
+g_wszSHA256     WORD 'S','H','A','2','5','6',0
+; UTF-16LE "HashDigestLength"
+g_wszHashLen    WORD 'H','a','s','h','D','i','g','e','s','t','L','e','n','g','t','h',0
 
 .code
 
-; ============================================================================
-; FabricIntegrityInit
-;
-; Initializes the BCrypt SHA-256 algorithm provider and queries the hash
-; length.
-;
-; Returns:
-;   EAX = 0 success, non-zero on failure
-; ============================================================================
-
+; int FabricIntegrityInit(void) -> 0 OK, nonzero error
+; Entry RSP: 8 mod 16. sub rsp, 48h -> RSP 0 mod 16.
 FabricIntegrityInit PROC FRAME
     sub rsp, 48h
     .allocstack 48h
     .endprolog
 
-    ; Open the SHA-256 algorithm provider
-    mov rcx, offset g_hSHA256Alg      ; phAlgorithm (output)
-    lea rdx, g_wszSHA256              ; pszAlgId = "SHA256"
-    xor r8d, r8d                      ; dwFlags = 0
+    cmp qword ptr [g_hSHA256Alg], 0
+    jne fii_ok
+
+    ; BCryptOpenAlgorithmProvider(&g_hSHA256Alg, L"SHA256", NULL, 0)
+    lea rcx, [g_hSHA256Alg]
+    lea rdx, [g_wszSHA256]
+    xor r8d, r8d
+    xor r9d, r9d
     call BCryptOpenAlgorithmProvider
     test eax, eax
     jnz fii_fail
 
-    ; Query the hash length (BCRYPT_HASH_LENGTH)
-    mov rcx, qword ptr g_hSHA256Alg   ; hAlgorithm
-    lea rdx, g_dwHashLen              ; pbOutput (output)
-    mov edx, BCRYPT_HASH_LENGTH       ; pszProperty
-    xor r8d, r8d                      ; pbInput = NULL
-    xor r9d, r9d                      ; cbInput = 0
-    xor r8d, r8d                      ; pcbResult = NULL
-    xor r9d, r9d                      ; dwFlags = 0
+    ; BCryptGetProperty(hAlg, L"HashDigestLength", &g_dwHashLen, 4, &cbResult, 0)
+    mov dword ptr [rsp+38h], 0
+    mov rcx, qword ptr [g_hSHA256Alg]
+    lea rdx, [g_wszHashLen]
+    lea r8, [g_dwHashLen]
+    mov r9d, 4
+    lea rax, [rsp+38h]
+    mov qword ptr [rsp+20h], rax
+    mov dword ptr [rsp+28h], 0
     call BCryptGetProperty
     test eax, eax
-    jnz fii_close
+    jnz fii_close_fail
 
-    ; Verify hash length is 32 bytes
-    mov eax, dword ptr g_dwHashLen
-    cmp eax, SHA256_DIGEST_SIZE
-    jne fii_wrong_size
+    cmp dword ptr [g_dwHashLen], SHA256_DIGEST_SIZE
+    jne fii_close_fail
 
+fii_ok:
     xor eax, eax
-    jmp fpi_done
+    add rsp, 48h
+    ret
 
-fii_wrong_size:
-    mov rcx, qword ptr g_hSHA256Alg
+fii_close_fail:
+    mov rcx, qword ptr [g_hSHA256Alg]
+    xor edx, edx
     call BCryptCloseAlgorithmProvider
-    mov qword ptr g_hSHA256Alg, 0
-    mov eax, 1
-    jmp fpi_done
-
-fii_close:
-    mov qword ptr g_hSHA256Alg, 0
-    mov eax, 1
-    jmp fpi_done
-
+    mov qword ptr [g_hSHA256Alg], 0
 fii_fail:
-    mov eax, 2
-
-fpi_done:
+    mov eax, 1
     add rsp, 48h
     ret
 FabricIntegrityInit ENDP
 
-; ============================================================================
-; FabricPageVerifySHA256
-;
-; RCX = page_id (DWORD)
-; RDX = pointer to expected 32-byte SHA-256 digest
-;
-; Returns:
-;   EAX = 1 if digest matches, 0 on mismatch or failure
-;
-; Reads the page data from fabric memory (via the page entry's fabric_addr),
-; computes SHA-256, and compares against the expected digest.
-; ============================================================================
-
-FabricPageVerifySHA256 PROC FRAME
+; int FabricComputeSHA256(const void* buf, uint32_t len, uint8_t out32[32]) -> 1 ok, 0 fail
+; Entry RSP: 8 mod 16. 4 pushes (32B) + 48h (72B) = 104B -> RSP 0 mod 16.
+FabricComputeSHA256 PROC FRAME
     push rbx
+    .pushreg rbx
     push rsi
+    .pushreg rsi
     push rdi
+    .pushreg rdi
     push r12
-    sub rsp, 88h
-    .allocstack 88h
+    .pushreg r12
+    sub rsp, 48h
+    .allocstack 48h
     .endprolog
 
-    ; Save register args
-    mov qword ptr [rsp+80h], rcx    ; page_id
-    mov qword ptr [rsp+88h], rdx    ; expected_digest pointer
+    cmp qword ptr [g_hSHA256Alg], 0
+    je  fcs_fail
+    test rcx, rcx
+    jz  fcs_fail
+    test r8, r8
+    jz  fcs_fail
 
-    mov r12d, ecx                   ; r12 = page_id
-    mov r13, rdx                    ; r13 = expected_digest pointer
+    mov rsi, rcx                    ; buf
+    mov ebx, edx                    ; len
+    mov r12, r8                     ; out32
+    mov qword ptr [rsp+38h], 0      ; hHash
 
-    ; Validate page_id
-    cmp r12d, dword ptr g_page_capacity
-    jae fps_fail
-
-    ; Compute page entry address
-    mov rax, qword ptr g_page_table_base
-    test rax, rax
-    jz  fps_fail
-
-    mov rax, r12
-    imul rax, PAGE_SIZE
-    add rax, qword ptr g_page_table_base
-    jc  fps_fail
-    mov rsi, rax                    ; rsi = page entry address
-
-    ; Check state == RESIDENT
-    cmp dword ptr [rsi + PAGE_OFF_STATE], PAGE_RESIDENT
-    jne fps_fail
-
-    ; Get fabric address
-    mov rax, qword ptr [rsi + PAGE_OFF_ADDR]
-    test rax, rax
-    jz  fps_fail
-    mov rbx, rax                    ; rbx = fabric buffer address
-
-    ; Get length
-    mov eax, dword ptr [rsi + PAGE_OFF_LENGTH]
-    test eax, eax
-    jz  fps_fail
-    mov r14d, eax                   ; r14d = length
-
-    ; BCryptCreateHash
-    mov rcx, qword ptr g_hSHA256Alg   ; hAlgorithm
-    lea rdx, [rsp+20h]                ; phHash (output)
-    xor r8d, r8d                      ; pbSecret = NULL
-    xor r9d, r9d                      ; cbSecret = 0
-    mov qword ptr [rsp+40h], 0        ; pbInit (NULL)
-    xor r8d, r8d                      ; cbInit = 0
+    ; BCryptCreateHash(hAlg, &hHash, NULL, 0, NULL, 0, 0)
+    mov rcx, qword ptr [g_hSHA256Alg]
+    lea rdx, [rsp+38h]
+    xor r8d, r8d
+    xor r9d, r9d
+    mov qword ptr [rsp+20h], 0
+    mov dword ptr [rsp+28h], 0
+    mov dword ptr [rsp+30h], 0
     call BCryptCreateHash
     test eax, eax
-    jnz fps_destroy_fail
+    jnz fcs_fail
+    mov rdi, qword ptr [rsp+38h]
 
-    mov rdi, qword ptr [rsp+20h]      ; rdi = hHash
-
-    ; BCryptHashData (single call with entire page data)
-    mov rcx, rdi                      ; hHash
-    mov rdx, rbx                      ; pbInput = fabric buffer
-    mov r8d, r14d                     ; cbInput = length
-    xor r9d, r9d                      ; dwFlags = 0
+    ; BCryptHashData(hHash, buf, len, 0)
+    mov rcx, rdi
+    mov rdx, rsi
+    mov r8d, ebx
+    xor r9d, r9d
     call BCryptHashData
     test eax, eax
-    jnz fps_destroy_fail
+    jnz fcs_destroy_fail
 
-    ; BCryptFinishHash
-    mov rcx, rdi                      ; hHash
-    lea rdx, [rsp+40h]                ; pbOutput (output, 32 bytes)
-    mov edx, SHA256_DIGEST_SIZE       ; cbOutput
-    xor r8d, r8d                      ; pbInput = NULL
-    xor r9d, r9d                      ; cbInput = 0
-    xor r9d, r9d                      ; dwFlags = 0
+    ; BCryptFinishHash(hHash, out32, 32, 0)
+    mov rcx, rdi
+    mov rdx, r12
+    mov r8d, SHA256_DIGEST_SIZE
+    xor r9d, r9d
     call BCryptFinishHash
     test eax, eax
-    jnz fps_destroy_fail
+    jnz fcs_destroy_fail
 
-    ; Compare computed hash (at [rsp+40h]) with expected digest (r13)
-    mov rcx, qword ptr [rsp+40h]      ; computed hash pointer
-    mov rdx, r13                      ; expected digest pointer
-    mov r8d, 32                       ; compare 32 bytes
-
-    ; Byte-by-byte comparison
-    xor r9d, r9d                      ; r9d = index
-fps_compare_loop:
-    cmp r9d, r8d
-    je  fps_match                     ; all bytes compared
-
-    mov rax, rcx           ; address of computed byte
-    add rax, r9
-    movzx eax, byte ptr [rax]
-    mov r10, rdx           ; address of expected byte
-    add r10, r9
-    movzx r10d, byte ptr [r10]
-    cmp al, r10b
-
-    inc r9d
-    jmp fps_compare_loop
-
-fps_match:
-    ; Hashes match
-    mov rcx, rdi               ; hHash
+    mov rcx, rdi
     call BCryptDestroyHash
     mov eax, 1
-    jmp fps_done
-
-fps_mismatch:
-    ; Hash mismatch
-    mov rcx, rdi               ; hHash
-    call BCryptDestroyHash
-    xor eax, eax
-    jmp fps_done
-
-fps_destroy_fail:
-    ; Destroy hash if created
-    cmp qword ptr [rsp+20h], 0
-    je  fps_fail
-    mov rcx, qword ptr [rsp+20h]
-    call BCryptDestroyHash
-    xor eax, eax
-
-fps_done:
-    add rsp, 88h
+    add rsp, 48h
     pop r12
     pop rdi
     pop rsi
     pop rbx
     ret
 
-fps_fail:
+fcs_destroy_fail:
+    mov rcx, rdi
+    call BCryptDestroyHash
+fcs_fail:
     xor eax, eax
-    add rsp, 88h
+    add rsp, 48h
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+FabricComputeSHA256 ENDP
+
+; int FabricPageVerifySHA256(uint32_t page_id, const uint8_t expected_digest[32]) -> 1 match, 0 mismatch/fail
+; Entry RSP: 8 mod 16. 4 pushes (32B) + 48h (72B) = 104B -> RSP 0 mod 16.
+; [rsp+20h..+3Fh] = 32-byte computed digest (above shadow space? No: shadow is [rsp+00h..+1Fh],
+; so computed digest goes at [rsp+20h..+3Fh] — safe since we don't pass >4 args to FabricComputeSHA256!)
+FabricPageVerifySHA256 PROC FRAME
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    push r12
+    .pushreg r12
+    sub rsp, 48h
+    .allocstack 48h
+    .endprolog
+
+    test rdx, rdx
+    jz  fpv_fail
+    cmp qword ptr [g_hSHA256Alg], 0
+    je  fpv_fail
+    cmp qword ptr [g_page_table_base], 0
+    je  fpv_fail
+    cmp ecx, dword ptr [g_page_capacity]
+    jae fpv_fail
+
+    mov r12, rdx                    ; expected_digest ptr
+    mov rax, rcx
+    shl rax, PAGE_ENTRY_SHIFT
+    add rax, qword ptr [g_page_table_base]
+    cmp dword ptr [rax + PAGE_OFF_STATE], PAGE_RESIDENT
+    jne fpv_fail
+
+    mov rcx, qword ptr [rax + PAGE_OFF_ADDR]
+    mov edx, dword ptr [rax + PAGE_OFF_LENGTH]
+    test rcx, rcx
+    jz  fpv_fail
+    lea r8, [rsp+20h]               ; computed_digest[32]
+    call FabricComputeSHA256
+    test eax, eax
+    jz  fpv_fail
+
+    ; Constant-time-style 32-byte comparison using LEA (NOT MOV!) + explicit JNE!
+    lea rsi, [rsp+20h]
+    mov rdi, r12
+    xor ecx, ecx
+    xor ebx, ebx                    ; accumulator of XOR differences
+fpv_cmp:
+    cmp ecx, SHA256_DIGEST_SIZE
+    jae fpv_cmp_done
+    movzx eax, byte ptr [rsi + rcx]
+    movzx edx, byte ptr [rdi + rcx]
+    xor eax, edx
+    or  ebx, eax
+    inc ecx
+    jmp fpv_cmp
+
+fpv_cmp_done:
+    test ebx, ebx
+    jnz fpv_fail                    ; explicit mismatch branch (fixes always-pass bug!)
+    mov eax, 1
+    add rsp, 48h
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+
+fpv_fail:
+    xor eax, eax
+    add rsp, 48h
     pop r12
     pop rdi
     pop rsi
@@ -312,30 +260,22 @@ fps_fail:
     ret
 FabricPageVerifySHA256 ENDP
 
-; ============================================================================
-; FabricIntegrityShutdown
-;
-; Releases the BCrypt algorithm provider.
-;
-; Returns:
-;   EAX = 0 success
-; ============================================================================
-
+; int FabricIntegrityShutdown(void) -> 1 ok
 FabricIntegrityShutdown PROC FRAME
-    sub rsp, 48h
-    .allocstack 48h
+    sub rsp, 28h
+    .allocstack 28h
     .endprolog
 
-    mov rcx, qword ptr g_hSHA256Alg
+    mov rcx, qword ptr [g_hSHA256Alg]
     test rcx, rcx
     jz  fis_done
-
+    xor edx, edx
     call BCryptCloseAlgorithmProvider
-    mov qword ptr g_hSHA256Alg, 0
-
+    mov qword ptr [g_hSHA256Alg], 0
+    mov dword ptr [g_dwHashLen], 0
 fis_done:
-    xor eax, eax
-    add rsp, 48h
+    mov eax, 1
+    add rsp, 28h
     ret
 FabricIntegrityShutdown ENDP
 
