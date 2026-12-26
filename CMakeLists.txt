@@ -7320,8 +7320,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
             add_custom_command(
                 OUTPUT "${_genesis_obj}"
                 COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/genesis_masm"
-                COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /W3 /I"${CMAKE_SOURCE_DIR}/src/asm/genesis" /Fo"${_genesis_obj}" "${_genesis_asm}"
-                DEPENDS "${_genesis_asm}"
+                COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /W3 /I "${CMAKE_SOURCE_DIR}/src/asm/genesis" /Fo "${_genesis_obj}" "${CMAKE_SOURCE_DIR}/${_genesis_asm}"
+                DEPENDS "${CMAKE_SOURCE_DIR}/${_genesis_asm}"
                 COMMENT "Assembling Genesis MASM64 module ${_genesis_name}.asm"
                 VERBATIM
             )
