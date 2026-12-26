@@ -93,7 +93,7 @@ MF2S_OFF_FLAGS              EQU 04h     ; DWORD flags
 MF2S_OFF_FILE_SIZE          EQU 08h     ; QWORD shard file size
 MF2S_OFF_DATA_START         EQU 10h     ; QWORD GGUF data_start offset
 MF2S_OFF_TENSOR_COUNT       EQU 18h     ; QWORD tensors in shard
-MF2S_OFF_SHA256             EQU 20h     ; 32 bytes: authoritative content SHA-256 (+20h..+3Fh)
+MF2S_OFF_SHA256             EQU 20h     ; 32 bytes: SHA-256 of the FULL shard file content (+20h..+3Fh)
 MF2S_OFF_PATH_UTF8          EQU 40h     ; 64 bytes: location metadata only (+40h..+7Fh)
 
 ; --- JOURNAL_HEADER (64 bytes) ---
