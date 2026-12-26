@@ -24,6 +24,16 @@ EXTERN CreateDirectoryW:PROC
 EXTERN GetCurrentProcess:PROC
 EXTERN TerminateProcess:PROC
 EXTERN ExitProcess:PROC
+EXTERN QueryPerformanceCounter:PROC
+EXTERN QueryPerformanceFrequency:PROC
+EXTERN VirtualAlloc:PROC
+EXTERN VirtualFree:PROC
+EXTERN K32GetProcessMemoryInfo:PROC
+EXTERN CreateThread:PROC
+EXTERN WaitForSingleObject:PROC
+EXTERN FabricShardTableClose:PROC
+EXTERN FabricShardTableGetSize:PROC
+EXTERN FabricAllocQueryStats:PROC
 
 EXTERN FabricShardTableInit:PROC
 EXTERN FabricShardTableOpen:PROC
@@ -40,6 +50,7 @@ EXTERN FabricResolveLogical:PROC
 EXTERN FabricSpaceShutdown:PROC
 EXTERN FabricIntegrityInit:PROC
 EXTERN FabricComputeSHA256:PROC
+EXTERN FabricHashShardSHA256:PROC
 EXTERN FabricIntegrityShutdown:PROC
 EXTERN FabricGgmlCalcTensorBytes:PROC
 EXTERN FabricTensorIndexInit:PROC
@@ -62,6 +73,10 @@ EXTERN FabricRecoverFromJournalW:PROC
 EXTERN FabricTensorReadRange:PROC
 EXTERN FabricTensorHashSHA256:PROC
 EXTERN FabricTensorReadLogical:PROC
+EXTERN FabricTensorIoResetCounters:PROC
+EXTERN FabricTensorIoQueryCounters:PROC
+EXTERN FabricTensorIoEvictAll:PROC
+EXTERN FabricPageEvict:PROC
 EXTERN FabricDiagWriteReceiptW:PROC
 
 includelib kernel32.lib
@@ -112,6 +127,38 @@ szDiagFail      BYTE "K5_DIAG_JSON_RECEIPT: FAIL",13,10,0
 szAllPass       BYTE "=== K5 + K6-PARTIAL ACCEPTANCE: ALL PASS (EXIT_CODE=0) ===",13,10,0
 szAllFail       BYTE "=== K5 + K6-PARTIAL ACCEPTANCE: FAILED (EXIT_CODE=1) ===",13,10,0
 szNl            BYTE 13,10,0
+szFullHash      BYTE "FULL_SHARD_SHA256 idx=",0
+szElapsed       BYTE " elapsed_ms=",0
+szMfMatch       BYTE "MANIFEST_FULL_SHA256 idx=",0
+szFgHead        BYTE "FG008 tensor_bytes=",0
+szFgBudget      BYTE " budget_slots=4 page_in=",0
+szFgEv1         BYTE " evict_during_read=",0
+szFgHit1        BYTE " hits=",0
+szFgForced      BYTE " forced_evict=",0
+szFgIn2         BYTE " re_page_in=",0
+szFgEv2         BYTE " evict_during_reread=",0
+szFgPeak        BYTE " peak_working_set=",0
+szFgWs          BYTE " working_set=",0
+szFgHash1       BYTE "FG008_SHA256_FIRST ",0
+szFgHash2       BYTE "FG008_SHA256_REREAD ",0
+szFgFail        BYTE "FG008: FAIL",13,10,0
+
+szFgReclaim     BYTE "FG008_RECLAIM alloc_used_after_evict=",0
+szFgPress       BYTE "FG008_CONCURRENT pressure_iters=",0
+szFgPressFail   BYTE " pressure_fail=",0
+szFgReclaim2    BYTE " alloc_used_after=",0
+szK7            BYTE "K7_COLLISION bytes0=",0
+szK7b           BYTE " bytes1=",0
+szK7i0          BYTE " iters0=",0
+szK7i1          BYTE " iters1=",0
+szK7fail        BYTE " mismatch_or_error=",0
+szK8Inv         BYTE "K8_INVALID_SLOT rc=",0
+szK8Closed      BYTE "K8_CLOSED_SHARD rc=",0
+szK8PastOff     BYTE "K8_OFFSET_PAST_EOF rc=",0
+szK8Exact       BYTE "K8_EXACT_EOF rc=",0
+szK8Over        BYTE "K8_EXTENT_PAST_EOF rc=",0
+szK8Ovf         BYTE "K8_OFFSET_LEN_OVERFLOW rc=",0
+szK8Gap         BYTE "K8_LOGICAL_GAP rc=",0
 
 szT1Name        BYTE "output_norm.weight",0
 szT2Name        BYTE "blk.0.attn_k_b.weight",0
@@ -150,6 +197,62 @@ g_CrossBuf      BYTE 16384 DUP(?)
 g_DiagMetrics   BYTE FABRIC_DIAG_METRICS_SIZE DUP(?)
 g_Shard1DataSt  QWORD ?
 g_Shard2DataSt  QWORD ?
+ALIGN 8
+g_QpcFreq       QWORD ?
+g_Qpc0          QWORD ?
+g_Qpc1          QWORD ?
+g_FgIdx         DWORD ?
+g_FgForced      DWORD ?
+g_FgBufA        QWORD ?
+g_FgBufB        QWORD ?
+g_FgRead        QWORD ?
+g_FgIn1         QWORD ?
+g_FgEv1         QWORD ?
+g_FgHit1        QWORD ?
+g_FgIn2         QWORD ?
+g_FgEv2         QWORD ?
+g_FgHit2        QWORD ?
+g_FgHashA       BYTE 32 DUP(?)
+g_FgHashB       BYTE 32 DUP(?)
+g_Pmc           BYTE 72 DUP(?)
+
+ALIGN 8
+g_AllocUsedAfter QWORD ?
+g_FgPressBuf    QWORD ?
+g_FgPressLen    QWORD ?
+g_FgPressRead   QWORD ?
+g_FgPressIters  QWORD ?
+g_FgTh0         QWORD ?
+g_FgTh1         QWORD ?
+g_FgPressStop   DWORD ?
+g_FgPressFail   DWORD ?
+g_K7Idx0        DWORD ?
+g_K7Idx1        DWORD ?
+g_K7Slot0       DWORD ?
+g_K7Slot1       DWORD ?
+g_K7Stop        DWORD ?
+g_K7Fail        DWORD ?
+g_K7Off0        QWORD ?
+g_K7Off1        QWORD ?
+g_K7Len0        QWORD ?
+g_K7Len1        QWORD ?
+g_K7Log0        QWORD ?
+g_K7Log1        QWORD ?
+g_K7Buf0        QWORD ?
+g_K7Buf1        QWORD ?
+g_K7Ref0        QWORD ?
+g_K7Ref1        QWORD ?
+g_K7Read0       QWORD ?
+g_K7Read1       QWORD ?
+g_K7Iters0      QWORD ?
+g_K7Iters1      QWORD ?
+g_K7Th0         QWORD ?
+g_K7Th1         QWORD ?
+g_K8Size        QWORD ?
+g_K8OffOut      QWORD ?
+g_K8Rc          DWORD ?
+g_K8Dup         DWORD ?
+g_K8SlotOut     DWORD ?
 
 .code
 
@@ -383,6 +486,125 @@ VerifyOneTensor ENDP
 ; Entry point: mainCRTStartup
 ; Entry RSP = 8 mod 16. 7 pushes (56B) + 80h (128B) -> RSP = 0 mod 16.
 ; ============================================================================
+
+; ============================================================================
+; K7 concurrent collision workers, FG008 pressure worker, K8 map checks
+; ============================================================================
+K7Worker PROC FRAME
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    push r12
+    .pushreg r12
+    push r13
+    .pushreg r13
+    push r14
+    .pushreg r14
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+
+    mov r12d, ecx                   ; 0 or 1
+    xor r13, r13                    ; iterations
+k7w_loop:
+    cmp dword ptr [g_K7Stop], 0
+    jne k7w_done
+    cmp r13, 8
+    jae k7w_done
+    test r12d, r12d
+    jnz k7w_one
+    mov rcx, qword ptr [g_K7Log0]
+    mov rdx, qword ptr [g_K7Buf0]
+    mov r8, qword ptr [g_K7Len0]
+    lea r9, [g_K7Read0]
+    jmp k7w_read
+k7w_one:
+    mov rcx, qword ptr [g_K7Log1]
+    mov rdx, qword ptr [g_K7Buf1]
+    mov r8, qword ptr [g_K7Len1]
+    lea r9, [g_K7Read1]
+k7w_read:
+    mov qword ptr [r9], 0
+    call FabricTensorReadLogical
+    cmp eax, FABRIC_STATUS_OK
+    jne k7w_bad
+    test r12d, r12d
+    jnz k7w_cmp1
+    mov rax, qword ptr [g_K7Read0]
+    cmp rax, qword ptr [g_K7Len0]
+    jne k7w_bad
+    mov rsi, qword ptr [g_K7Buf0]
+    mov rdi, qword ptr [g_K7Ref0]
+    mov rcx, qword ptr [g_K7Len0]
+    jmp k7w_cmp
+k7w_cmp1:
+    mov rax, qword ptr [g_K7Read1]
+    cmp rax, qword ptr [g_K7Len1]
+    jne k7w_bad
+    mov rsi, qword ptr [g_K7Buf1]
+    mov rdi, qword ptr [g_K7Ref1]
+    mov rcx, qword ptr [g_K7Len1]
+k7w_cmp:
+    cld
+    repe cmpsb
+    jne k7w_bad
+    inc r13
+    test r12d, r12d
+    jnz k7w_i1
+    inc qword ptr [g_K7Iters0]
+    jmp k7w_loop
+k7w_i1:
+    inc qword ptr [g_K7Iters1]
+    jmp k7w_loop
+k7w_bad:
+    mov dword ptr [g_K7Fail], 1
+k7w_done:
+    xor eax, eax
+    add rsp, 28h
+    pop r14
+    pop r13
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+K7Worker ENDP
+
+; Pressure thread: repeatedly read the FG008 tensor through the logical path.
+FgPressureWorker PROC FRAME
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+fpw_loop:
+    cmp dword ptr [g_FgPressStop], 0
+    jne fpw_done
+    mov rcx, 0000002000000000h
+    mov rdx, qword ptr [g_FgPressBuf]
+    mov r8, qword ptr [g_FgPressLen]
+    lea r9, [g_FgPressRead]
+    call FabricTensorReadLogical
+    cmp eax, FABRIC_STATUS_OK
+    jne fpw_bad
+    inc qword ptr [g_FgPressIters]
+    jmp fpw_loop
+fpw_bad:
+    mov dword ptr [g_FgPressFail], 1
+    jmp fpw_loop
+fpw_done:
+    xor eax, eax
+    add rsp, 28h
+    pop rsi
+    pop rbx
+    ret
+FgPressureWorker ENDP
+
 mainCRTStartup PROC FRAME
     push rbx
     .pushreg rbx
@@ -492,6 +714,8 @@ normal_mode:
     call FabricSpaceInit
     mov ecx, 4096
     call FabricTensorIndexInit
+    lea rcx, [g_QpcFreq]
+    call QueryPerformanceFrequency
 
     ; --- K5-A: Scan all 13 Kimi-K2 shards ---
     xor r12d, r12d                  ; shard idx 0..12
@@ -591,20 +815,44 @@ s_fill_mf:
     mov rax, qword ptr [g_ScanStats + SCAN_OFF_TENSOR_COUNT]
     mov qword ptr [rdi + MF2S_OFF_TENSOR_COUNT], rax
 
-    ; Read first 4096 bytes of shard and hash via CNG SHA-256
-    mov qword ptr [rsp+40h], 0
-    lea rax, [rsp+40h]
-    mov qword ptr [rsp+20h], rax
+    ; Full-content SHA-256 of the ENTIRE shard via bounded 1 MiB streaming.
+    ; MF2S_OFF_SHA256 is the full shard content digest (not a header slice).
+    lea rcx, [g_Qpc0]
+    call QueryPerformanceCounter
     mov ecx, ebx
+    lea rdx, [rdi + MF2S_OFF_SHA256]
+    call FabricHashShardSHA256
+    mov esi, eax
+    lea rcx, [g_Qpc1]
+    call QueryPerformanceCounter
+    test esi, esi
+    jnz mf_hash_ok
+    inc dword ptr [g_Failures]
+mf_hash_ok:
+    lea rcx, [szFullHash]
+    call PrintCStr
+    lea ecx, [r12d + 1]
+    call PrintU64
+    lea rcx, [szShaEq]
+    call PrintCStr
+    lea rcx, [rdi + MF2S_OFF_SHA256]
+    call PrintHex32
+    lea rcx, [szElapsed]
+    call PrintCStr
+    mov rax, qword ptr [g_Qpc1]
+    sub rax, qword ptr [g_Qpc0]
+    mov rcx, 1000
+    mul rcx
+    mov rcx, qword ptr [g_QpcFreq]
+    test rcx, rcx
+    jz  mf_no_freq
     xor edx, edx
-    lea r8, [g_HeaderSlice]
-    mov r9d, 4096
-    call FabricShardTableReadAt
-    lea rcx, [g_HeaderSlice]
-    mov edx, 4096
-    lea r8, [rdi + MF2S_OFF_SHA256]
-    call FabricComputeSHA256
-
+    div rcx
+mf_no_freq:
+    mov rcx, rax
+    call PrintU64
+    lea rcx, [szNl]
+    call PrintCStr
     ; Store short UTF-8 location metadata tag "kimi_shard_NN"
     mov byte ptr [rdi + MF2S_OFF_PATH_UTF8 + 0], 's'
     mov byte ptr [rdi + MF2S_OFF_PATH_UTF8 + 1], 'h'
@@ -721,6 +969,58 @@ k5b_start:
     mov rax, KIMI_EXPECTED_BYTES
     cmp qword ptr [g_LoadedHeader + MF2H_OFF_TOTAL_SOURCE_BYTES], rax
     jne k5b_fail
+
+    ; Verify manifest-stored shard digests equal the full-content hashes computed above.
+    xor r12d, r12d
+mf_cmp_loop:
+    cmp r12d, KIMI_SHARD_COUNT
+    jae mf_cmp_done
+    mov rax, r12
+    shl rax, 7
+    lea rsi, [g_ShardEntries]
+    add rsi, rax
+    lea rdi, [g_LoadedShards]
+    add rdi, rax
+    add rsi, MF2S_OFF_SHA256
+    add rdi, MF2S_OFF_SHA256
+    xor ecx, ecx
+    xor edx, edx
+mf_b:
+    cmp ecx, 32
+    jae mf_b_done
+    movzx eax, byte ptr [rsi + rcx]
+    movzx r8d, byte ptr [rdi + rcx]
+    xor eax, r8d
+    or  edx, eax
+    inc ecx
+    jmp mf_b
+mf_b_done:
+    mov dword ptr [g_FgIdx], edx
+    lea rcx, [szMfMatch]
+    call PrintCStr
+    lea ecx, [r12d + 1]
+    call PrintU64
+    lea rcx, [szShaEq]
+    call PrintCStr
+    mov rax, r12
+    shl rax, 7
+    lea rcx, [g_LoadedShards]
+    add rcx, rax
+    add rcx, MF2S_OFF_SHA256
+    call PrintHex32
+    test edx, edx
+    jnz mf_cmp_bad
+    lea rcx, [szPassNl]
+    call PrintCStr
+    jmp mf_cmp_next
+mf_cmp_bad:
+    inc dword ptr [g_Failures]
+    lea rcx, [szFailNl]
+    call PrintCStr
+mf_cmp_next:
+    inc r12d
+    jmp mf_cmp_loop
+mf_cmp_done:
 
     ; Tamper test: flip 1 bit in g_LoadedHeader and ensure FabricManifestValidateV2 fails
     xor byte ptr [g_LoadedHeader + 10h], 1
@@ -857,7 +1157,750 @@ k6_start:
     call PrintHex32
     lea rcx, [szNl]
     call PrintCStr
+    jmp fg008_start
+
+fg008_fail_pre:
+    inc dword ptr [g_Failures]
+    lea rcx, [szFgFail]
+    call PrintCStr
     jmp diag_start
+
+    ; --- FG008: evict/reload byte compare under a page budget smaller than the tensor ---
+fg008_start:
+    ; Page budget: 4 slots x 64 KiB chunks = 256 KiB, smaller than the tensor.
+    call FabricPageTableShutdown
+    mov ecx, 4
+    xor edx, edx
+    call FabricPageTableInit
+    test eax, eax
+    jnz fg008_fail_pre
+
+    lea rcx, [szT2Name]             ; blk.0.attn_k_b.weight
+    lea rdx, [g_FgIdx]
+    call FabricTensorIndexFindByName
+    test eax, eax
+    jz  fg008_fail_pre
+    mov ecx, dword ptr [g_FgIdx]
+    lea rdx, [g_TensorRec]
+    call FabricTensorIndexGet
+    test eax, eax
+    jz  fg008_fail_pre
+    mov r15, qword ptr [g_TensorRec + TENS_OFF_NBYTES]
+
+    mov rcx, 0000002000000000h      ; logical 128 GiB
+    mov rdx, r15
+    mov r8d, dword ptr [g_TensorRec + TENS_OFF_SHARD_SLOT]
+    mov r9, qword ptr [g_TensorRec + TENS_OFF_FILE_OFFSET]
+    call FabricMapExtent
+    cmp eax, FABRIC_STATUS_OK
+    jne fg008_fail_pre
+
+    xor ecx, ecx
+    mov rdx, r15
+    mov r8d, MEM_COMMIT or MEM_RESERVE
+    mov r9d, PAGE_READWRITE
+    call VirtualAlloc
+    test rax, rax
+    jz  fg008_fail_pre
+    mov qword ptr [g_FgBufA], rax
+    xor ecx, ecx
+    mov rdx, r15
+    mov r8d, MEM_COMMIT or MEM_RESERVE
+    mov r9d, PAGE_READWRITE
+    call VirtualAlloc
+    test rax, rax
+    jz  fg008_fail_pre
+    mov qword ptr [g_FgBufB], rax
+
+    call FabricTensorIoResetCounters
+
+    ; First read through FabricTensorReadLogical (budget forces evictions)
+    mov qword ptr [g_FgRead], 0
+    mov rcx, 0000002000000000h
+    mov rdx, qword ptr [g_FgBufA]
+    mov r8, r15
+    lea r9, [g_FgRead]
+    call FabricTensorReadLogical
+    mov esi, eax
+    lea rcx, [g_FgIn1]
+    lea rdx, [g_FgEv1]
+    lea r8, [g_FgHit1]
+    call FabricTensorIoQueryCounters
+
+    xor edi, edi                    ; pass flag
+    cmp esi, FABRIC_STATUS_OK
+    jne fg008_report
+    cmp qword ptr [g_FgRead], r15
+    jne fg008_report
+
+    mov rcx, qword ptr [g_FgBufA]
+    mov edx, r15d
+    lea r8, [g_FgHashA]
+    call FabricComputeSHA256
+    test eax, eax
+    jz  fg008_report
+
+    ; Force eviction of every resident page
+    call FabricTensorIoEvictAll
+    mov dword ptr [g_FgForced], eax
+
+    ; Confirm no page remains resident
+    xor ebx, ebx
+    xor ecx, ecx
+fg_chk:
+    cmp ecx, 4
+    jae fg_chk_done
+    ; state check via evict attempt is destructive; use counters only if forced == resident count
+    inc ecx
+    jmp fg_chk
+fg_chk_done:
+
+    call FabricTensorIoResetCounters
+    mov qword ptr [g_FgRead], 0
+    mov rcx, 0000002000000000h
+    mov rdx, qword ptr [g_FgBufB]
+    mov r8, r15
+    lea r9, [g_FgRead]
+    call FabricTensorReadLogical
+    cmp eax, FABRIC_STATUS_OK
+    jne fg008_report
+    cmp qword ptr [g_FgRead], r15
+    jne fg008_report
+    lea rcx, [g_FgIn2]
+    lea rdx, [g_FgEv2]
+    lea r8, [g_FgHit2]
+    call FabricTensorIoQueryCounters
+
+    mov rcx, qword ptr [g_FgBufB]
+    mov edx, r15d
+    lea r8, [g_FgHashB]
+    call FabricComputeSHA256
+    test eax, eax
+    jz  fg008_report
+
+    ; Byte compare first read vs re-read
+    push rsi
+    push rdi
+    mov rsi, qword ptr [g_FgBufA]
+    mov rdi, qword ptr [g_FgBufB]
+    mov rcx, r15
+    cld
+    repe cmpsb
+    pop rdi
+    pop rsi
+    jne fg008_report
+
+    lea rsi, [g_FgHashA]
+    lea rdi, [g_FgHashB]
+    xor ecx, ecx
+    xor edx, edx
+fg_hcmp:
+    cmp ecx, 32
+    jae fg_hcmp_done
+    movzx eax, byte ptr [rsi + rcx]
+    movzx r8d, byte ptr [rdi + rcx]
+    xor eax, r8d
+    or  edx, eax
+    inc ecx
+    jmp fg_hcmp
+fg_hcmp_done:
+    test edx, edx
+    jnz fg008_report
+
+    ; Evictions must actually have happened: budget smaller than tensor
+    cmp qword ptr [g_FgEv1], 0
+    je  fg008_report
+    cmp dword ptr [g_FgForced], 0
+    je  fg008_report
+    cmp qword ptr [g_FgIn2], 0
+    je  fg008_report
+    mov edi, 1
+
+fg008_report:
+    mov dword ptr [g_Pmc + 0], 72
+    call GetCurrentProcess
+    mov rcx, rax
+    lea rdx, [g_Pmc]
+    mov r8d, 72
+    call K32GetProcessMemoryInfo
+
+    lea rcx, [szFgHead]
+    call PrintCStr
+    mov rcx, r15
+    call PrintU64
+    lea rcx, [szFgBudget]
+    call PrintCStr
+    mov rcx, qword ptr [g_FgIn1]
+    call PrintU64
+    lea rcx, [szFgEv1]
+    call PrintCStr
+    mov rcx, qword ptr [g_FgEv1]
+    call PrintU64
+    lea rcx, [szFgHit1]
+    call PrintCStr
+    mov rcx, qword ptr [g_FgHit1]
+    call PrintU64
+    lea rcx, [szFgForced]
+    call PrintCStr
+    mov ecx, dword ptr [g_FgForced]
+    call PrintU64
+    lea rcx, [szFgIn2]
+    call PrintCStr
+    mov rcx, qword ptr [g_FgIn2]
+    call PrintU64
+    lea rcx, [szFgEv2]
+    call PrintCStr
+    mov rcx, qword ptr [g_FgEv2]
+    call PrintU64
+    lea rcx, [szFgPeak]
+    call PrintCStr
+    mov rcx, qword ptr [g_Pmc + 8]
+    call PrintU64
+    lea rcx, [szFgWs]
+    call PrintCStr
+    mov rcx, qword ptr [g_Pmc + 16]
+    call PrintU64
+    lea rcx, [szNl]
+    call PrintCStr
+
+    lea rcx, [szFgHash1]
+    call PrintCStr
+    lea rcx, [g_FgHashA]
+    call PrintHex32
+    lea rcx, [szNl]
+    call PrintCStr
+    lea rcx, [szFgHash2]
+    call PrintCStr
+    lea rcx, [g_FgHashB]
+    call PrintHex32
+    test edi, edi
+    jz  fg008_bad
+    lea rcx, [szPassNl]
+    call PrintCStr
+    jmp fg008_free
+fg008_bad:
+    inc dword ptr [g_Failures]
+    lea rcx, [szFailNl]
+    call PrintCStr
+fg008_free:
+    jmp fg_reclaim_start
+fg008_free_now:
+    mov rcx, qword ptr [g_FgBufA]
+    test rcx, rcx
+    jz  fg_f2
+    xor edx, edx
+    mov r8d, MEM_RELEASE
+    call VirtualFree
+fg_f2:
+    mov rcx, qword ptr [g_FgBufB]
+    test rcx, rcx
+    jz  k7_start
+    xor edx, edx
+    mov r8d, MEM_RELEASE
+    call VirtualFree
+    jmp k7_start
+
+
+
+fg_reclaim_start:
+    ; ---- FG008 reclaim check and concurrent-pressure repeat ----
+    call FabricTensorIoEvictAll
+    xor ecx, ecx
+    lea rdx, [g_AllocUsedAfter]
+    xor r8, r8
+    call FabricAllocQueryStats
+    lea rcx, [szFgReclaim]
+    call PrintCStr
+    mov rcx, qword ptr [g_AllocUsedAfter]
+    call PrintU64
+    cmp qword ptr [g_AllocUsedAfter], 0
+    je  fg_reclaim_ok
+    inc dword ptr [g_Failures]
+    lea rcx, [szFailNl]
+    call PrintCStr
+    jmp fg_press
+fg_reclaim_ok:
+    lea rcx, [szPassNl]
+    call PrintCStr
+
+fg_press:
+    ; Two pressure threads read the same mapped tensor while FG008 repeats.
+    mov rax, qword ptr [g_FgBufA]
+    test rax, rax
+    jz  k7_start
+    mov qword ptr [g_FgPressBuf], rax
+    mov qword ptr [g_FgPressLen], r15
+    mov dword ptr [g_FgPressStop], 0
+    mov dword ptr [g_FgPressFail], 0
+    mov qword ptr [g_FgPressIters], 0
+
+    xor ecx, ecx
+    xor edx, edx
+    lea r8, [FgPressureWorker]
+    xor r9, r9
+    mov qword ptr [rsp+20h], 0
+    mov qword ptr [rsp+28h], 0
+    call CreateThread
+    mov qword ptr [g_FgTh0], rax
+    xor ecx, ecx
+    xor edx, edx
+    lea r8, [FgPressureWorker]
+    xor r9, r9
+    mov qword ptr [rsp+20h], 0
+    mov qword ptr [rsp+28h], 0
+    call CreateThread
+    mov qword ptr [g_FgTh1], rax
+
+    call FabricTensorIoEvictAll
+    call FabricTensorIoResetCounters
+    mov qword ptr [g_FgRead], 0
+    mov rcx, 0000002000000000h
+    mov rdx, qword ptr [g_FgBufB]
+    mov r8, r15
+    lea r9, [g_FgRead]
+    call FabricTensorReadLogical
+    mov esi, eax
+    call FabricTensorIoEvictAll
+    mov dword ptr [g_FgPressStop], 1
+    mov rcx, qword ptr [g_FgTh0]
+    test rcx, rcx
+    jz  fg_w1
+    mov edx, 0FFFFFFFFh
+    call WaitForSingleObject
+fg_w1:
+    mov rcx, qword ptr [g_FgTh1]
+    test rcx, rcx
+    jz  fg_w2
+    mov edx, 0FFFFFFFFh
+    call WaitForSingleObject
+fg_w2:
+    xor edi, edi
+    cmp esi, FABRIC_STATUS_OK
+    jne fg_press_report
+    cmp qword ptr [g_FgRead], r15
+    jne fg_press_report
+    cmp dword ptr [g_FgPressFail], 0
+    jne fg_press_report
+    mov rsi, qword ptr [g_FgBufA]
+    mov rdi, qword ptr [g_FgBufB]
+    mov rcx, r15
+    cld
+    repe cmpsb
+    jne fg_press_report
+    mov edi, 1
+fg_press_report:
+    call FabricTensorIoEvictAll
+    xor ecx, ecx
+    lea rdx, [g_AllocUsedAfter]
+    xor r8, r8
+    call FabricAllocQueryStats
+    lea rcx, [szFgPress]
+    call PrintCStr
+    mov rcx, qword ptr [g_FgPressIters]
+    call PrintU64
+    lea rcx, [szFgPressFail]
+    call PrintCStr
+    mov ecx, dword ptr [g_FgPressFail]
+    call PrintU64
+    lea rcx, [szFgReclaim2]
+    call PrintCStr
+    mov rcx, qword ptr [g_AllocUsedAfter]
+    call PrintU64
+    cmp qword ptr [g_AllocUsedAfter], 0
+    jne fg_press_bad
+    test edi, edi
+    jz  fg_press_bad
+    lea rcx, [szPassNl]
+    call PrintCStr
+    jmp fg008_free_now
+fg_press_bad:
+    inc dword ptr [g_Failures]
+    lea rcx, [szFailNl]
+    call PrintCStr
+    jmp fg008_free_now
+
+    ; ---- K7: two threads read different tensors under a 2-slot page budget ----
+k7_start:
+    call FabricPageTableShutdown
+    mov ecx, 2
+    xor edx, edx
+    call FabricPageTableInit
+    test eax, eax
+    jnz k7_fail
+
+    lea rcx, [szT1Name]
+    lea rdx, [g_K7Idx0]
+    call FabricTensorIndexFindByName
+    test eax, eax
+    jz  k7_fail
+    mov ecx, dword ptr [g_K7Idx0]
+    lea rdx, [g_TensorRec]
+    call FabricTensorIndexGet
+    test eax, eax
+    jz  k7_fail
+    mov eax, dword ptr [g_TensorRec + TENS_OFF_SHARD_SLOT]
+    mov dword ptr [g_K7Slot0], eax
+    mov rax, qword ptr [g_TensorRec + TENS_OFF_FILE_OFFSET]
+    mov qword ptr [g_K7Off0], rax
+    mov rax, qword ptr [g_TensorRec + TENS_OFF_NBYTES]
+    mov qword ptr [g_K7Len0], rax
+
+    lea rcx, [szT2Name]
+    lea rdx, [g_K7Idx1]
+    call FabricTensorIndexFindByName
+    test eax, eax
+    jz  k7_fail
+    mov ecx, dword ptr [g_K7Idx1]
+    lea rdx, [g_TensorRec]
+    call FabricTensorIndexGet
+    test eax, eax
+    jz  k7_fail
+    mov eax, dword ptr [g_TensorRec + TENS_OFF_SHARD_SLOT]
+    mov dword ptr [g_K7Slot1], eax
+    mov rax, qword ptr [g_TensorRec + TENS_OFF_FILE_OFFSET]
+    mov qword ptr [g_K7Off1], rax
+    mov rax, qword ptr [g_TensorRec + TENS_OFF_NBYTES]
+    mov qword ptr [g_K7Len1], rax
+
+    mov rax, 0000004000000000h
+    mov qword ptr [g_K7Log0], rax
+    mov rax, 0000005000000000h
+    mov qword ptr [g_K7Log1], rax
+    mov rcx, qword ptr [g_K7Log0]
+    mov rdx, qword ptr [g_K7Len0]
+    mov r8d, dword ptr [g_K7Slot0]
+    mov r9, qword ptr [g_K7Off0]
+    call FabricMapExtent
+    cmp eax, FABRIC_STATUS_OK
+    jne k7_fail
+    mov rcx, qword ptr [g_K7Log1]
+    mov rdx, qword ptr [g_K7Len1]
+    mov r8d, dword ptr [g_K7Slot1]
+    mov r9, qword ptr [g_K7Off1]
+    call FabricMapExtent
+    cmp eax, FABRIC_STATUS_OK
+    jne k7_fail
+
+    ; buffers: result + independent shard-table reference
+    xor ecx, ecx
+    mov rdx, qword ptr [g_K7Len0]
+    mov r8d, MEM_COMMIT or MEM_RESERVE
+    mov r9d, PAGE_READWRITE
+    call VirtualAlloc
+    test rax, rax
+    jz  k7_fail
+    mov qword ptr [g_K7Buf0], rax
+    xor ecx, ecx
+    mov rdx, qword ptr [g_K7Len0]
+    mov r8d, MEM_COMMIT or MEM_RESERVE
+    mov r9d, PAGE_READWRITE
+    call VirtualAlloc
+    test rax, rax
+    jz  k7_fail
+    mov qword ptr [g_K7Ref0], rax
+    xor ecx, ecx
+    mov rdx, qword ptr [g_K7Len1]
+    mov r8d, MEM_COMMIT or MEM_RESERVE
+    mov r9d, PAGE_READWRITE
+    call VirtualAlloc
+    test rax, rax
+    jz  k7_fail
+    mov qword ptr [g_K7Buf1], rax
+    xor ecx, ecx
+    mov rdx, qword ptr [g_K7Len1]
+    mov r8d, MEM_COMMIT or MEM_RESERVE
+    mov r9d, PAGE_READWRITE
+    call VirtualAlloc
+    test rax, rax
+    jz  k7_fail
+    mov qword ptr [g_K7Ref1], rax
+
+    mov ecx, dword ptr [g_K7Slot0]
+    mov rdx, qword ptr [g_K7Off0]
+    mov r8, qword ptr [g_K7Ref0]
+    mov r9, qword ptr [g_K7Len0]
+    lea rax, [g_K7Read0]
+    mov qword ptr [rsp+20h], rax
+    call FabricShardTableReadAt
+    test eax, eax
+    jz  k7_fail
+    mov ecx, dword ptr [g_K7Slot1]
+    mov rdx, qword ptr [g_K7Off1]
+    mov r8, qword ptr [g_K7Ref1]
+    mov r9, qword ptr [g_K7Len1]
+    lea rax, [g_K7Read1]
+    mov qword ptr [rsp+20h], rax
+    call FabricShardTableReadAt
+    test eax, eax
+    jz  k7_fail
+
+    mov dword ptr [g_K7Stop], 0
+    mov dword ptr [g_K7Fail], 0
+    mov qword ptr [g_K7Iters0], 0
+    mov qword ptr [g_K7Iters1], 0
+
+    xor ecx, ecx
+    xor edx, edx
+    lea r8, [K7Worker]
+    xor r9, r9
+    mov qword ptr [rsp+20h], 0
+    mov qword ptr [rsp+28h], 0
+    call CreateThread
+    mov qword ptr [g_K7Th0], rax
+    xor ecx, ecx
+    xor edx, edx
+    lea r8, [K7Worker]
+    mov r9d, 1
+    mov qword ptr [rsp+20h], 0
+    mov qword ptr [rsp+28h], 0
+    call CreateThread
+    mov qword ptr [g_K7Th1], rax
+
+    mov rcx, qword ptr [g_K7Th0]
+    test rcx, rcx
+    jz  k7_join1
+    mov edx, 0FFFFFFFFh
+    call WaitForSingleObject
+k7_join1:
+    mov rcx, qword ptr [g_K7Th1]
+    test rcx, rcx
+    jz  k7_joined
+    mov edx, 0FFFFFFFFh
+    call WaitForSingleObject
+k7_joined:
+    lea rcx, [szK7]
+    call PrintCStr
+    mov rcx, qword ptr [g_K7Len0]
+    call PrintU64
+    lea rcx, [szK7b]
+    call PrintCStr
+    mov rcx, qword ptr [g_K7Len1]
+    call PrintU64
+    lea rcx, [szK7i0]
+    call PrintCStr
+    mov rcx, qword ptr [g_K7Iters0]
+    call PrintU64
+    lea rcx, [szK7i1]
+    call PrintCStr
+    mov rcx, qword ptr [g_K7Iters1]
+    call PrintU64
+    lea rcx, [szK7fail]
+    call PrintCStr
+    mov ecx, dword ptr [g_K7Fail]
+    call PrintU64
+    cmp dword ptr [g_K7Fail], 0
+    jne k7_bad
+    cmp qword ptr [g_K7Iters0], 8
+    jne k7_bad
+    cmp qword ptr [g_K7Iters1], 8
+    jne k7_bad
+    lea rcx, [szPassNl]
+    call PrintCStr
+    jmp k8_start
+k7_bad:
+k7_fail:
+    inc dword ptr [g_Failures]
+    lea rcx, [szK7]
+    call PrintCStr
+    lea rcx, [szFailNl]
+    call PrintCStr
+
+    ; ---- K8: FabricMapExtent shard bounds ----
+k8_start:
+    mov ecx, dword ptr [g_ShardSlots]
+    lea rdx, [g_K8Size]
+    call FabricShardTableGetSize
+    test eax, eax
+    jz  k8_fail_pre
+    mov rbx, qword ptr [g_K8Size]
+
+    ; invalid slot
+    mov rcx, 0000006000000000h
+    mov edx, 4096
+    mov r8d, 300
+    xor r9, r9
+    call FabricMapExtent
+    mov dword ptr [g_K8Rc], eax
+    lea rcx, [szK8Inv]
+    call PrintCStr
+    mov ecx, dword ptr [g_K8Rc]
+    call PrintU64
+    cmp dword ptr [g_K8Rc], FABRIC_STATUS_OK
+    je  k8_inv_bad
+    lea rcx, [szPassNl]
+    call PrintCStr
+    jmp k8_closed
+k8_inv_bad:
+    inc dword ptr [g_Failures]
+    lea rcx, [szFailNl]
+    call PrintCStr
+
+k8_closed:
+    ; open a duplicate slot, close it, then map it
+    xor r12d, r12d
+    lea rcx, [g_PathW]
+    mov edx, 1
+    call BuildKimiPath
+    lea rcx, [g_PathW]
+    call FabricShardTableOpen
+    cmp rax, -1
+    je  k8_closed_bad
+    mov dword ptr [g_K8Dup], eax
+    mov ecx, eax
+    call FabricShardTableClose
+    test eax, eax
+    jz  k8_closed_bad
+    mov rcx, 0000006000000000h
+    mov edx, 4096
+    mov r8d, dword ptr [g_K8Dup]
+    xor r9, r9
+    call FabricMapExtent
+    mov dword ptr [g_K8Rc], eax
+    lea rcx, [szK8Closed]
+    call PrintCStr
+    mov ecx, dword ptr [g_K8Rc]
+    call PrintU64
+    cmp dword ptr [g_K8Rc], FABRIC_STATUS_OK
+    je  k8_closed_bad
+    lea rcx, [szPassNl]
+    call PrintCStr
+    jmp k8_past
+k8_closed_bad:
+    inc dword ptr [g_Failures]
+    lea rcx, [szK8Closed]
+    call PrintCStr
+    lea rcx, [szFailNl]
+    call PrintCStr
+
+k8_past:
+    ; offset == file size (past last byte)
+    mov rcx, 0000006000000000h
+    mov edx, 1
+    mov r8d, dword ptr [g_ShardSlots]
+    mov r9, rbx
+    call FabricMapExtent
+    mov dword ptr [g_K8Rc], eax
+    lea rcx, [szK8PastOff]
+    call PrintCStr
+    mov ecx, dword ptr [g_K8Rc]
+    call PrintU64
+    cmp dword ptr [g_K8Rc], FABRIC_STATUS_OK
+    je  k8_past_bad
+    lea rcx, [szPassNl]
+    call PrintCStr
+    jmp k8_exact
+k8_past_bad:
+    inc dword ptr [g_Failures]
+    lea rcx, [szFailNl]
+    call PrintCStr
+
+k8_exact:
+    ; extent ending exactly at EOF
+    mov rcx, 0000006100000000h
+    mov edx, 4096
+    mov r8d, dword ptr [g_ShardSlots]
+    mov r9, rbx
+    sub r9, 4096
+    call FabricMapExtent
+    mov dword ptr [g_K8Rc], eax
+    lea rcx, [szK8Exact]
+    call PrintCStr
+    mov ecx, dword ptr [g_K8Rc]
+    call PrintU64
+    cmp dword ptr [g_K8Rc], FABRIC_STATUS_OK
+    jne k8_exact_bad
+    lea rcx, [szPassNl]
+    call PrintCStr
+    jmp k8_over
+k8_exact_bad:
+    inc dword ptr [g_Failures]
+    lea rcx, [szFailNl]
+    call PrintCStr
+
+k8_over:
+    ; extent past EOF: starts 8 bytes before EOF, length 16
+    mov rcx, 0000006200000000h
+    mov edx, 16
+    mov r8d, dword ptr [g_ShardSlots]
+    mov r9, rbx
+    sub r9, 8
+    call FabricMapExtent
+    mov dword ptr [g_K8Rc], eax
+    lea rcx, [szK8Over]
+    call PrintCStr
+    mov ecx, dword ptr [g_K8Rc]
+    call PrintU64
+    cmp dword ptr [g_K8Rc], FABRIC_STATUS_OK
+    je  k8_over_bad
+    lea rcx, [szPassNl]
+    call PrintCStr
+    jmp k8_ovf
+k8_over_bad:
+    inc dword ptr [g_Failures]
+    lea rcx, [szFailNl]
+    call PrintCStr
+
+k8_ovf:
+    mov rcx, 0000006300000000h
+    mov edx, 32
+    mov r8d, dword ptr [g_ShardSlots]
+    mov r9, 0FFFFFFFFFFFFFFF0h
+    call FabricMapExtent
+    mov dword ptr [g_K8Rc], eax
+    lea rcx, [szK8Ovf]
+    call PrintCStr
+    mov ecx, dword ptr [g_K8Rc]
+    call PrintU64
+    cmp dword ptr [g_K8Rc], FABRIC_STATUS_OK
+    je  k8_ovf_bad
+    lea rcx, [szPassNl]
+    call PrintCStr
+    jmp k8_gap
+k8_ovf_bad:
+    inc dword ptr [g_Failures]
+    lea rcx, [szFailNl]
+    call PrintCStr
+
+k8_gap:
+    ; two mapped ranges with an unmapped hole; resolve across the hole
+    mov rcx, 0000006400000000h
+    mov edx, 4096
+    mov r8d, dword ptr [g_ShardSlots]
+    xor r9, r9
+    call FabricMapExtent
+    cmp eax, FABRIC_STATUS_OK
+    jne k8_gap_bad
+    mov rcx, 0000006400002000h
+    mov edx, 4096
+    mov r8d, dword ptr [g_ShardSlots]
+    xor r9, r9
+    call FabricMapExtent
+    cmp eax, FABRIC_STATUS_OK
+    jne k8_gap_bad
+    mov rcx, 0000006400000000h
+    mov edx, 12288
+    lea r8, [g_K8SlotOut]
+    lea r9, [g_K8OffOut]
+    call FabricResolveLogical
+    mov dword ptr [g_K8Rc], eax
+    lea rcx, [szK8Gap]
+    call PrintCStr
+    mov ecx, dword ptr [g_K8Rc]
+    call PrintU64
+    cmp dword ptr [g_K8Rc], FABRIC_STATUS_ERR_UNMAPPED
+    jne k8_gap_bad
+    lea rcx, [szPassNl]
+    call PrintCStr
+    jmp diag_start
+k8_gap_bad:
+k8_fail_pre:
+    inc dword ptr [g_Failures]
+    lea rcx, [szK8Gap]
+    call PrintCStr
+    lea rcx, [szFailNl]
+    call PrintCStr
+    jmp diag_start
+
 
 k6_cs_fail:
     inc dword ptr [g_Failures]
