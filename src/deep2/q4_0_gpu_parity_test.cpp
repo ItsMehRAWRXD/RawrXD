@@ -195,7 +195,7 @@ int main(int argc, char** argv) {
                     // Map and upload input data
                     void* inputMapped;
                                         if (vkMapMemory(vulkanCompute.DeviceHandle(), inputBuf.memory, 0, inputSize, 0, &inputMapped) == VK_SUCCESS) {
-                        std::memcpy(inputMapped, q40Data.data(), inputSize);
+                        std::vector<float> activation(cols, 1.0f); std::memcpy(inputMapped, activation.data(), inputSize);
                                             vkUnmapMemory(vulkanCompute.DeviceHandle(), inputBuf.memory);
                     }
                     
@@ -213,10 +213,10 @@ int main(int argc, char** argv) {
                         printf("    ❌ Failed to allocate output buffer\n");
                     } else {
                         // Map and clear output buffer
-                        void* outputMapped;
-                        if (vkMapMemory(vulkanCompute.DeviceHandle(), outputBuf.memory, 0, outputSize, 0, &outputMapped) == VK_SUCCESS) {
+                        void* outputMapped = nullptr;
+                        const bool outputMappedOk = vkMapMemory(vulkanCompute.DeviceHandle(), outputBuf.memory, 0, outputSize, 0, &outputMapped) == VK_SUCCESS;
+                        if (outputMappedOk) {
                             std::memset(outputMapped, 0, outputSize);
-                            vkUnmapMemory(vulkanCompute.DeviceHandle(), outputBuf.memory);
                         }
                         
                         // Execute Vulkan GEMV through DispatchGemvQuant(type=2)
@@ -288,7 +288,7 @@ int main(int argc, char** argv) {
                             printf("    Max relative error (cols=%u, rows=%u): %.6f\n", cols, rows, maxRelError);
                             printf("    Elements compared: %u\n", compareCount);
                             
-                            maxAbsErrorOverall = std::max(maxAbsErrorOverall, maxAbsError);
+maxAbsErrorOverall = std::max(maxAbsErrorOverall, maxAbsError);
                             maxRelErrorOverall = std::max(maxRelErrorOverall, maxRelError);
                             
                             printf("    GPU submission evidence:\n");
@@ -302,6 +302,10 @@ int main(int argc, char** argv) {
                             printf("    ❌ GPU GEMV dispatch failed\n");
                             printf("    This may be expected if Vulkan resources are not fully configured.\n");
                         }
+                            if (outputMappedOk) {
+                                vkUnmapMemory(vulkanCompute.DeviceHandle(), outputBuf.memory);
+                                outputMapped = nullptr;
+                            }
                     }
                 }
             } else {

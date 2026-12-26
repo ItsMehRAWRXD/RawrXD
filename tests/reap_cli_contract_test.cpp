@@ -1,6 +1,15 @@
+#include <cstdio>
+static int g_check_fails = 0;
+static void check_release(bool ok, const char* expr, int line) {
+    if (!ok) {
+        std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, line, expr);
+        ++g_check_fails;
+    }
+}
+#define CHECK(expr) check_release(static_cast<bool>(expr), #expr, __LINE__)
 #include "reap_cli_contract.hpp"
 
-#include <cassert>
+#include <cstdio>
 #include <iostream>
 
 using RawrXD::Reap::CliRequest;
@@ -13,21 +22,21 @@ int main() {
     valid.activeExpertsText = "64";
     valid.qualityFloorText = "0.95";
     auto parsed = RawrXD::Reap::Validate(valid);
-    assert(parsed.ok);
-    assert(RawrXD::Reap::ParseSizeBytes(valid.targetSizeText, valid.targetSizeBytes));
-    assert(RawrXD::Reap::ParseSizeBytes(valid.expertBudgetText, valid.expertBudgetBytes));
-    assert(RawrXD::Reap::ParseActiveExperts(valid.activeExpertsText, valid.activeExperts));
-    assert(RawrXD::Reap::ParseQualityFloor(valid.qualityFloorText, valid.qualityFloor));
+    CHECK(parsed.ok);
+    CHECK(RawrXD::Reap::ParseSizeBytes(valid.targetSizeText, valid.targetSizeBytes));
+    CHECK(RawrXD::Reap::ParseSizeBytes(valid.expertBudgetText, valid.expertBudgetBytes));
+    CHECK(RawrXD::Reap::ParseActiveExperts(valid.activeExpertsText, valid.activeExperts));
+    CHECK(RawrXD::Reap::ParseQualityFloor(valid.qualityFloorText, valid.qualityFloor));
     const auto admission = RawrXD::Reap::EvaluateAdmission(valid);
-    assert(!admission.transformationEnabled);
+    CHECK(!admission.transformationEnabled);
     const auto receipt = RawrXD::Reap::BlockedReceipt(valid, admission);
     // The first denied gate is intentionally environment-dependent (missing
     // evidence, inventory mismatch, stale schema, etc.).  Require the stable
     // fail-closed status and a namespaced REAP denial reason instead of
     // coupling this contract test to one particular workspace receipt.
-    assert(receipt.find("\"status\":\"BLOCKED\"") != std::string::npos);
-    assert(receipt.find("\"reason\":\"REAP_") != std::string::npos);
-    assert(receipt.find("\"transformation_enabled\":false") != std::string::npos);
+    CHECK(receipt.find("\"status\":\"BLOCKED\"") != std::string::npos);
+    CHECK(receipt.find("\"reason\":\"REAP_") != std::string::npos);
+    CHECK(receipt.find("\"transformation_enabled\":false") != std::string::npos);
 
     RawrXD::Reap::AdmissionEvidence evidence;
     evidence.schema = "RAWRXD_REAP_ADMISSION_EVIDENCE_001";
@@ -49,15 +58,15 @@ int main() {
     evidence.rewriterCertified = true;
     evidence.reducedReloadPass = true;
     const auto authorized = RawrXD::Reap::EvaluateAdmission(valid, evidence);
-    assert(authorized.transformationEnabled);
-    assert(authorized.reason == "REAP_ADMISSION_AUTHORIZED");
+    CHECK(authorized.transformationEnabled);
+    CHECK(authorized.reason == "REAP_ADMISSION_AUTHORIZED");
 
     const auto assertDenied = [&](auto mutate, const char* expected) {
         auto candidate = evidence;
         mutate(candidate);
         const auto denied = RawrXD::Reap::EvaluateAdmission(valid, candidate);
-        assert(!denied.transformationEnabled);
-        assert(denied.reason == expected);
+        CHECK(!denied.transformationEnabled);
+        CHECK(denied.reason == expected);
     };
     assertDenied([](auto& e) { e.schema.clear(); }, "REAP_EVIDENCE_SCHEMA_INVALID");
     assertDenied([](auto& e) { e.model = "other-model"; }, "REAP_EVIDENCE_MODEL_MISMATCH");
@@ -69,18 +78,18 @@ int main() {
 
     CliRequest missing = valid;
     missing.qualityFloorText.clear();
-    assert(!RawrXD::Reap::Validate(missing).ok);
+    CHECK(!RawrXD::Reap::Validate(missing).ok);
 
     CliRequest outOfRange = valid;
     outOfRange.qualityFloorText = "1.01";
-    assert(!RawrXD::Reap::Validate(outOfRange).ok);
+    CHECK(!RawrXD::Reap::Validate(outOfRange).ok);
 
     CliRequest overBudget = valid;
     overBudget.expertBudgetText = "31GB";
-    assert(!RawrXD::Reap::Validate(overBudget).ok);
+    CHECK(!RawrXD::Reap::Validate(overBudget).ok);
 
-    assert(!RawrXD::Reap::ParseActiveExperts("0", valid.activeExperts));
-    assert(!RawrXD::Reap::ParseSizeBytes("30Gi", valid.targetSizeBytes));
+    CHECK(!RawrXD::Reap::ParseActiveExperts("0", valid.activeExperts));
+    CHECK(!RawrXD::Reap::ParseSizeBytes("30Gi", valid.targetSizeBytes));
     std::cout << "REAP_CLI_CONTRACT_PASS\n";
-    return 0;
+    return g_check_fails ? 1 : 0;
 }

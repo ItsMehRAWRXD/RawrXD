@@ -152,7 +152,7 @@ bool containsXssPattern(std::string_view lower)
 bool containsTraversalOrEscape(std::string_view s)
 {
     static constexpr std::string_view kBad[] = {
-        "..", "%2e%2e", "%2f", "%5c", "\\\\", "~", "::", "$env", "${", "\n", "\r"
+        "..", "%2e%2e", "%2f", "%5c", "\\\\", "::", "$env", "${", "\n", "\r"
     };
     for (auto p : kBad) {
         if (s.find(p) != std::string_view::npos) return true;
@@ -345,7 +345,10 @@ bool InputSanitizer::resolvePath(const std::string& input,
 
     // Quantized drive/UNC + traversal/encoded-traversal detection.
     const std::string lower = toLowerAscii(cleaned);
-    if (containsTraversalOrEscape(lower)) {
+    // Reject home-directory expansion (~, ~/..., \~) but allow Windows 8.3
+    // short names such as RUNNER~1, where '~' is inside a component.
+    const bool homeTilde = !lower.empty() && (lower[0] == '~' || lower.find("/~") != std::string::npos || lower.find("\\~") != std::string::npos);
+    if (homeTilde || containsTraversalOrEscape(lower)) {
         setResult(ValidationResult::PathTraversal,
                   "path: traversal or escape sequence in '" + cleaned + "'");
         return false;

@@ -105,8 +105,9 @@ static Call parse_tool_response(std::string const& model){
 static int distance1(std::string_view a,std::string_view b){size_t i=0,j=0,n=0;while(i<a.size()&&j<b.size()){if(a[i]==b[j]){++i;++j;continue;}if(++n>1)return 2;if(a.size()>b.size())++i;else if(a.size()<b.size())++j;else{++i;++j;}}return int(n+a.size()-i+b.size()-j);}
 static std::string check_tool(std::string const&name){static std::set<std::string> names={"read","list","grep","edit","write","exec","verify"};if(name.size()>64||name.empty()||!std::all_of(name.begin(),name.end(),[](unsigned char c){return std::isalnum(c)||c=='_';}))return"INVALID_TOOL_NAME";if(names.count(name))return{};std::string hint;int matches=0;for(auto& n:names)if(distance1(name,n)==1){hint=n;++matches;}return "UNAVAILABLE_TOOL"+(matches==1?"; did you mean '"+hint+"'? Reissue exact tool call; nothing executed":"; nothing executed");}
 
+static fs::path containment_form(fs::path p){std::error_code ec;auto c=fs::weakly_canonical(p,ec);if(!ec)return c.lexically_normal();return p.lexically_normal();}
 static bool inside(fs::path root,fs::path path){
- auto a=root.lexically_normal(),b=path.lexically_normal();auto ai=a.begin(),bi=b.begin();for(;ai!=a.end();++ai,++bi){if(bi==b.end())return false;
+ auto a=containment_form(root),b=containment_form(path);auto ai=a.begin(),bi=b.begin();for(;ai!=a.end();++ai,++bi){if(bi==b.end())return false;
 #ifdef _WIN32
  if(lower(ai->string())!=lower(bi->string()))return false;
 #else

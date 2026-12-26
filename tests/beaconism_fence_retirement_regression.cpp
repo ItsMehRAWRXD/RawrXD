@@ -1,19 +1,28 @@
+#include <cstdio>
+static int g_check_fails = 0;
+static void check_release(bool ok, const char* expr, int line) {
+    if (!ok) {
+        std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, line, expr);
+        ++g_check_fails;
+    }
+}
+#define CHECK(expr) check_release(static_cast<bool>(expr), #expr, __LINE__)
 #include "../src/deep2/BeaconismFenceRetirement.hpp"
-#include <cassert>
+#include <cstdio>
 
 int main() {
     using namespace Deep2::Beaconism;
-    assert(FenceStateFromVkResult(0) == FenceState::Signaled);
-    assert(FenceStateFromVkResult(1) == FenceState::Unsignaled);
-    assert(FenceStateFromVkResult(2) == FenceState::Timeout);
-    assert(FenceStateFromVkResult(-4) == FenceState::DeviceLost);
-    assert(FenceStateFromVkResult(-1) == FenceState::Unsignaled);
+    CHECK(FenceStateFromVkResult(0) == FenceState::Signaled);
+    CHECK(FenceStateFromVkResult(1) == FenceState::Unsignaled);
+    CHECK(FenceStateFromVkResult(2) == FenceState::Timeout);
+    CHECK(FenceStateFromVkResult(-4) == FenceState::DeviceLost);
+    CHECK(FenceStateFromVkResult(-1) == FenceState::Unsignaled);
     const BlockId id{77, 9};
     FenceState state = FenceState::Unsignaled;
     int releases = 0;
     FenceRetirementQueue q(
         [&](uint64_t, uint64_t timeout) {
-            assert(timeout == 5000);
+            CHECK(timeout == 5000);
             return state;
         },
         [&](const BlockId& block, uint64_t generation) {
@@ -22,19 +31,19 @@ int main() {
             return true;
         });
 
-    assert(q.submit(id, 4, 100));
-    assert(!q.submit(id, 4, 100));
-    assert(!q.poll(5000) && q.pending() == 1);
+    CHECK(q.submit(id, 4, 100));
+    CHECK(!q.submit(id, 4, 100));
+    CHECK(!q.poll(5000) && q.pending() == 1);
     state = FenceState::Timeout;
-    assert(!q.poll(5000) && q.pending() == 1);
+    CHECK(!q.poll(5000) && q.pending() == 1);
     state = FenceState::DeviceLost;
-    assert(!q.poll(5000) && q.pending() == 1);
+    CHECK(!q.poll(5000) && q.pending() == 1);
     state = FenceState::Signaled;
-    assert(q.poll(5000) && q.pending() == 0 && releases == 1);
+    CHECK(q.poll(5000) && q.pending() == 0 && releases == 1);
 
     // A stale generation must never authorize a release.
-    assert(q.submit(id, 5, 101));
-    assert(!q.poll(5000)); // signaled, but callback rejects stale generation.
-    assert(q.pending() == 1 && releases == 1);
-    return 0;
+    CHECK(q.submit(id, 5, 101));
+    CHECK(!q.poll(5000)); // signaled, but callback rejects stale generation.
+    CHECK(q.pending() == 1 && releases == 1);
+    return g_check_fails ? 1 : 0;
 }
