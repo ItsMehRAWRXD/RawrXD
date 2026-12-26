@@ -7692,7 +7692,7 @@ if(MSVC)
     target_compile_options(reap_package_whole_file_verification PRIVATE /EHsc)
 endif()
 add_test(NAME reap_package_whole_file_verification COMMAND reap_package_whole_file_verification)
-set_tests_properties(reap_package_whole_file_verification PROPERTIES TIMEOUT 1800)
+set_tests_properties(reap_package_whole_file_verification PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
 
 # Source-equivalence harness (hand-ported from snapshot/20261209-repo-e-rawrxd-recovery-hw33 @ d5a5bcba16).
 # Built as a real Release target instead of leaving tests/reapself_source_equivalence.cpp source-only.
