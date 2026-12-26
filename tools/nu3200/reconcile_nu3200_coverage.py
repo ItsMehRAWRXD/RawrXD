@@ -24,7 +24,7 @@ def main() -> int:
     ap.add_argument("--manifest", type=Path, required=True)
     ap.add_argument("--index", type=Path)
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--target-bytes", type=int, default=3_200_000_000_000)
+    ap.add_argument("--target-bytes", type=int, default=TARGET_BYTES)
     args = ap.parse_args()
     rows = list(read_jsonl(args.manifest))
     faults, seen_paths, total = [], set(), 0

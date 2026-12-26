@@ -141,7 +141,7 @@ int main() {
     int init_rc = FabricShardTableInit();
     printf("  FabricShardTableInit returned %d\n", init_rc); fflush(stdout);
     printf("  after FabricShardTableInit\n"); fflush(stdout);
-    printf("  PASS: init returns success\n"); fflush(stdout);
+    CHECK(init_rc == 1, "FabricShardTableInit returns success");
     printf("  DBG base=%p count=%llu\n", g_shard_table_base,
            static_cast<unsigned long long>(g_shard_table_count)); fflush(stdout);
     if (g_shard_table_base) {

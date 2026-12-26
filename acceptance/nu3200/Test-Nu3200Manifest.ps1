@@ -3,7 +3,7 @@
 param(
     [Parameter(Mandatory = $true)] [string] $ManifestPath,
     [Parameter(Mandatory = $true)] [string] $AcceptanceRoot,
-    [long] $TargetBytesDecimal = 3200000000000
+    [long] $TargetBytesDecimal = 3435973836800
 )
 
 Set-StrictMode -Version Latest

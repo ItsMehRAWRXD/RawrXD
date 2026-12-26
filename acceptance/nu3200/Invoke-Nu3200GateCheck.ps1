@@ -6,7 +6,7 @@ param(
     [string] $ManifestPath = "manifest.jsonl",
     [string] $TensorIndexPath = "tensor_index.jsonl",
     [string] $WorklistPath = "nuimpl_gap_worklist.json",
-    [long] $TargetBytesDecimal = 3200000000000
+    [long] $TargetBytesDecimal = 3435973836800
 )
 
 Set-StrictMode -Version Latest

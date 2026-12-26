@@ -16,7 +16,7 @@ def main() -> int:
     parser.add_argument("--discovery", type=Path, required=True)
     parser.add_argument("--index", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
-    parser.add_argument("--target-bytes", type=int, default=3_200_000_000_000)
+    parser.add_argument("--target-bytes", type=int, default=3_435_973_836_800)
     args = parser.parse_args()
 
     unique = {}
