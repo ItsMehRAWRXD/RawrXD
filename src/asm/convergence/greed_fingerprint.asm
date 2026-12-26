@@ -396,12 +396,32 @@ gi_sha256_transform ENDP
 ; RAX = GI_OK (1) or GI_INVALID (0)
 ; ============================================================================
 
-gi_sha256_update PROC
+gi_sha256_update PROC FRAME
+    ; Repaired in place (2026-12-26):
+    ;  - save/restore nonvolatile R12, R13, R14 (Win64 ABI)
+    ;  - a null data pointer with length 0 is a successful no-op
+    push    r12
+    .pushreg r12
+    push    r13
+    .pushreg r13
+    push    r14
+    .pushreg r14
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
 
     test    rcx, rcx
-    jz      sha_fail
+    jz      sha_upd_fail
+
+    test    r8, r8
+    jnz     sha_upd_have_len
+    ; Zero-length update: nothing is read, so a null data pointer is accepted.
+    mov     eax, GI_OK
+    jmp     sha_upd_ret
+
+sha_upd_have_len:
     test    rdx, rdx
-    jz      sha_fail
+    jz      sha_upd_fail
 
     mov     rax, [rcx].GI_SHA256_CTX.data_len
     add     rax, r8
@@ -453,8 +473,7 @@ sha_upd_copy_done:
 
 sha_upd_flush:
 
-    lea     rcx, [r9+GI_SHA256_CTX.buffer]
-    mov     rdx, rcx
+    lea     rdx, [r9+GI_SHA256_CTX.buffer]
     mov     rcx, r9
     call    gi_sha256_transform
 
@@ -467,11 +486,17 @@ sha_upd_done:
     mov     DWORD PTR [r9].GI_SHA256_CTX.buffer_len, ecx
 
     mov     eax, GI_OK
-    ret
+    jmp     sha_upd_ret
 
-sha_fail:
+sha_upd_fail:
 
     xor     eax, eax
+
+sha_upd_ret:
+    add     rsp, 20h
+    pop     r14
+    pop     r13
+    pop     r12
     ret
 
 gi_sha256_update ENDP
@@ -600,13 +625,23 @@ gi_sha256_final ENDP
 ; ============================================================================
 
 gi_fingerprint_file PROC FRAME
-
+    ; Repaired in place (2026-12-26):
+    ;  - frame holds shadow space, the ReadFile overlapped argument, bytes-read,
+    ;    file size, and the whole GI_SHA256_CTX without overlapping saved registers
+    ;  - save/restore nonvolatile RDI and R12
+    ;  - pass the stack SHA context by pointer (lea), not by value
+    ;  - GetFileSizeEx(handle, &size) and SetFilePointerEx(handle, 0, NULL, FILE_BEGIN)
+    ;  - ReadFile overlapped argument is the 5th argument at [rsp+20h]
     push    rbx
     .pushreg rbx
     push    rsi
     .pushreg rsi
-    sub     rsp, 48
-    .allocstack 48
+    push    rdi
+    .pushreg rdi
+    push    r12
+    .pushreg r12
+    sub     rsp, 0B8h
+    .allocstack 0B8h
     .endprolog
 
     mov     rbx, rcx                    ; rbx = file handle
@@ -620,22 +655,26 @@ gi_fingerprint_file PROC FRAME
     jz      fp_fail
     test    rdi, rdi
     jz      fp_fail
+    test    r12, r12
+    jz      fp_fail
 
     ; Initialize SHA-256 context on stack
-    lea     rcx, [rsp+16]
+    lea     rcx, [rsp+40h]
     call    gi_sha256_init
 
-    ; Get file size
-    lea     rcx, [rsp+8]                ; file size output
-    mov     rdx, rbx                    ; file handle
+    ; Get file size: GetFileSizeEx(hFile, lpFileSize)
+    mov     rcx, rbx
+    lea     rdx, [rsp+30h]
     call    GetFileSizeEx
 
     test    eax, eax
     jz      fp_fail
 
-    mov     rcx, [rsp+8]                ; rcx = file size
-    mov     rdx, 0                      ; offset = 0 (from beginning)
-    mov     r8, 0                       ; move method = FILE_BEGIN
+    ; Rewind to the beginning: SetFilePointerEx(hFile, 0, NULL, FILE_BEGIN)
+    mov     rcx, rbx
+    xor     edx, edx
+    xor     r8d, r8d
+    xor     r9d, r9d
     call    SetFilePointerEx
 
     test    eax, eax
@@ -646,22 +685,23 @@ fp_read_loop:
     ; Read chunk
     mov     rcx, rbx                    ; file handle
     mov     rdx, rdi                    ; buffer
-    mov     r8d, r12d                   ; bytes to read
-    lea     r9, [rsp+40]                ; bytes read output
-    mov     QWORD PTR [rsp+48], 0       ; overlapped = NULL
+    mov     r8, r12                     ; bytes to read
+    lea     r9, [rsp+28h]               ; bytes read output
+    mov     QWORD PTR [rsp+28h], 0
+    mov     QWORD PTR [rsp+20h], 0      ; overlapped = NULL (5th argument)
 
     call    ReadFile
 
     test    eax, eax
     jz      fp_fail
 
-    cmp     QWORD PTR [rsp+40], 0
+    cmp     DWORD PTR [rsp+28h], 0
     je      fp_done                     ; EOF
 
     ; Feed chunk into SHA-256
-    mov     rcx, [rsp+16]               ; SHA-256 ctx pointer (on stack)
+    lea     rcx, [rsp+40h]              ; SHA-256 context pointer
     mov     rdx, rdi                    ; buffer data
-    mov     r8, QWORD PTR [rsp+40]      ; bytes read
+    mov     r8d, DWORD PTR [rsp+28h]    ; bytes read
     call    gi_sha256_update
 
     test    eax, eax
@@ -672,7 +712,7 @@ fp_read_loop:
 fp_done:
 
     ; Finalize hash
-    lea     rcx, [rsp+16]
+    lea     rcx, [rsp+40h]
     mov     rdx, rsi                    ; digest output
     call    gi_sha256_final
 
@@ -688,7 +728,9 @@ fp_fail:
 
 fp_exit:
 
-    add     rsp, 48
+    add     rsp, 0B8h
+    pop     r12
+    pop     rdi
     pop     rsi
     pop     rbx
 
@@ -697,5 +739,6 @@ fp_exit:
 gi_fingerprint_file ENDP
 
 END
+
 
 

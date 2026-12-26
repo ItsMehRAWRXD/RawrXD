@@ -14,8 +14,8 @@
 | Fabric status codes `0..11` (`OK`, `ERR_INVALID`, `OOM`, `IO`, `UNMAPPED`, `NOT_IMPLEMENTED`, `BUSY`, `STALE_GEN`, `PINNED`, `CORRUPT`, `OVERLAP`, `TABLE_FULL`) | `RECOVERED` | `src/fabric/fabric_constants.inc` |
 | Fabric 64B/128B descriptor layouts (`SHARD_RECORD`, `PAGE_ENTRY`, `SPACE_EXTENT`, `TENSOR_RECORD`, `SHARD_SCAN_STATS`) | `RECOVERED` | `src/fabric/fabric_layout.inc` |
 | Convergence & Greed inventory ABI (`GI_INVENTORY`, `GI_MODEL_ENTRY`, `gi_parse_shard_index`, `gi_validate_shard_group`, `gi_group_duplicates`, `gi_group_shards`) | `RECOVERED` | `src/asm/convergence/greed_inventory.inc` (4 stubs repaired in place) |
-| Kimi K2 Q4_K_M backing: 13 shards, 1,096 tensors, 621,717,331,136 B physical, 621,238,241,280 B encoded, 1,026,408,232,448 params, 0 cross-shard tensors | `MODEL-DERIVED` | `F:\OllamaModels\Kimi-K2-Instruct-0905-GGUF\Q4_K_M` (read-only) |
-| DeepSeek-R1 Q4_K_M second-model backing: 11 shards, 1,025 tensors, 404,439,717,344 B physical, 404,424,884,224 B encoded | `MODEL-DERIVED` | `F:\OllamaModels\DeepSeek-R1-Q4_K_M-COMPLETE` (read-only) |
+| Kimi K2 Q4_K_M backing: 13 shards, 1,096 tensors, 621,245,224,864 B physical, 621,238,241,280 B encoded, 1,026,408,232,448 params, 0 cross-shard tensors | `MODEL-DERIVED` | `F:\OllamaModels\Kimi-K2-Instruct-0905-GGUF\Q4_K_M` (read-only) |
+| DeepSeek-R1 Q4_K_M second-model backing: 11 shards, 1,025 tensors, 404,430,188,064 B physical, 404,424,884,224 B encoded | `MODEL-DERIVED` | `F:\OllamaModels\DeepSeek-R1-Q4_K_M-COMPLETE` (read-only) |
 | GGUF v2/v3 binary header, alignment, and GGML quantization row-geometry byte sizing | `REFERENCE-DERIVED` | GGUF / GGML specification implemented in `src/fabric/fabric_tensor_index.asm` |
 | Windows x64 ABI (`PROC FRAME`, 16B stack alignment, 32B shadow space) & CNG SHA-256 (`bcrypt.dll`) | `REFERENCE-DERIVED` | Microsoft x64 ABI & Win32 CNG |
 | `NU_COMBINER_CONTRACT_VERSION = 1` and 64B/128B structs (`NU_RESOLVE_RESULT`, `NU_ROUTE_DECISION`, `NU_DISPATCH_REQ`, `NU_DISPATCH_COMPLETION`, `NU_AGGREGATE_CTX`, `NU_AGGREGATE_RECEIPT`) | `NEW-DEFINED` | `src/nu/nu_combiner_contract.inc` |

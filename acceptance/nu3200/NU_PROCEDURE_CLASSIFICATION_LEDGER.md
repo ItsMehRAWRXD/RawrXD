@@ -93,5 +93,5 @@ All 17 convergence/greed MASM modules assembled cleanly with `ml64 /nologo /c /W
 - **`F:\rawrxd` Working Tree (read-only, untouched):** `dirty = 4`, `untracked = 7,741` (`total = 7,745`), `stashes = 43`.
 - **Logical Address Space Unallocated / Unbacked Bytes:**
   - Logical Capacity: `3,200 GiB = 3,435,973,836,800 B` (`032000000000h`).
-  - **Kimi K2 Q4_K_M (13 shards):** Physical files = `621,717,331,136 B` (encoded tensor payload = `621,238,241,280 B`, 1,096 tensors). **Unbacked / UNMAPPED = `2,814,256,505,664 B` (81.91%)**.
-  - **DeepSeek-R1 Q4_K_M (11 shards):** Physical files = `404,439,717,344 B` (encoded tensor payload = `404,424,884,224 B`, 1,025 tensors). **Unbacked / UNMAPPED = `3,031,534,119,456 B` (88.23%)**.
+  - **Kimi K2 Q4_K_M (13 shards):** Physical files = `621,245,224,864 B` (encoded tensor payload = `621,238,241,280 B`, 1,096 tensors). **Unbacked / UNMAPPED = `2,814,728,611,936 B` (81.92%)**.
+  - **DeepSeek-R1 Q4_K_M (11 shards):** Physical files = `404,430,188,064 B` (encoded tensor payload = `404,424,884,224 B`, 1,025 tensors). **Unbacked / UNMAPPED = `3,031,543,648,736 B` (88.23%)**.

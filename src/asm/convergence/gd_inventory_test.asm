@@ -25,6 +25,7 @@ EXTERN ExitProcess:PROC
 EXTERN CreateFileW:PROC
 EXTERN WriteFile:PROC
 EXTERN CloseHandle:PROC
+EXTERN ReadFile:PROC
 
 .data
 
@@ -560,6 +561,109 @@ test_register ENDP
 ; Main test entry
 ; ============================================================================
 
+; ============================================================================
+; Test 16/17 helper: fingerprint a real file and compare with the digest file
+; produced independently by Get-FileHash.
+; RCX = UTF-16 file path, RDX = UTF-16 expected-digest path
+; RAX = 1 if the fingerprint equals the Get-FileHash digest
+; ============================================================================
+fp_check_file PROC
+    push    rbx
+    push    rsi
+    push    rdi
+    sub     rsp, 40h
+
+    mov     rsi, rcx                    ; file path
+    mov     rdi, rdx                    ; expected digest path
+
+    ; CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, NORMAL, NULL)
+    mov     rcx, rsi
+    mov     edx, 80000000h
+    mov     r8d, 1
+    xor     r9d, r9d
+    mov     QWORD PTR [rsp+20h], 3
+    mov     QWORD PTR [rsp+28h], 80h
+    mov     QWORD PTR [rsp+30h], 0
+    call    CreateFileW
+    cmp     rax, -1
+    je      fp_check_fail
+    mov     rbx, rax
+
+    mov     rcx, rbx
+    lea     rdx, fp_digest
+    lea     r8, fp_read_buf
+    mov     r9, 4096
+    call    gi_fingerprint_file
+    mov     rsi, rax                    ; save status
+
+    mov     rcx, rbx
+    call    CloseHandle
+
+    cmp     rsi, GI_OK
+    jne     fp_check_fail
+
+    ; Read the independent Get-FileHash digest (32 raw bytes)
+    mov     rcx, rdi
+    mov     edx, 80000000h
+    mov     r8d, 1
+    xor     r9d, r9d
+    mov     QWORD PTR [rsp+20h], 3
+    mov     QWORD PTR [rsp+28h], 80h
+    mov     QWORD PTR [rsp+30h], 0
+    call    CreateFileW
+    cmp     rax, -1
+    je      fp_check_fail
+    mov     rbx, rax
+
+    mov     rcx, rbx
+    lea     rdx, fp_expected
+    mov     r8d, 32
+    lea     r9, fp_bytes_read
+    mov     QWORD PTR [rsp+20h], 0
+    call    ReadFile
+    mov     esi, eax
+    mov     rcx, rbx
+    call    CloseHandle
+    test    esi, esi
+    jz      fp_check_fail
+    cmp     DWORD PTR fp_bytes_read, 32
+    jne     fp_check_fail
+
+    lea     rcx, fp_digest
+    lea     rdx, fp_expected
+    call    compare_digests
+    jmp     fp_check_done
+
+fp_check_fail:
+    xor     eax, eax
+fp_check_done:
+    add     rsp, 40h
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+fp_check_file ENDP
+
+; Test 16: fingerprint a small real temp file, expected digest from Get-FileHash
+test_fingerprint_small PROC
+    sub     rsp, 28h
+    lea     rcx, fp_small_path
+    lea     rdx, fp_small_sha
+    call    fp_check_file
+    add     rsp, 28h
+    ret
+test_fingerprint_small ENDP
+
+; Test 17: fingerprint a 0-length real file, expected digest from Get-FileHash
+test_fingerprint_empty PROC
+    sub     rsp, 28h
+    lea     rcx, fp_empty_path
+    lea     rdx, fp_empty_sha
+    call    fp_check_file
+    add     rsp, 28h
+    ret
+test_fingerprint_empty ENDP
+
 PUBLIC gd_inventory_entry
 
 .code
@@ -754,11 +858,37 @@ next_15:
     test    eax, eax
     jz      fail_15
     inc     tests_passed
-    jmp     all_passed
+    jmp     next_16
 
 fail_15:
     inc     tests_failed
     mov     ecx, 15
+
+next_16:
+    ; Test 16: gi_fingerprint_file on a small real file vs Get-FileHash
+    call    test_fingerprint_small
+    test    eax, eax
+    jz      fail_16
+    inc     tests_passed
+    jmp     next_17
+
+fail_16:
+    inc     tests_failed
+    mov     ecx, 16
+    jmp     finish
+
+next_17:
+    ; Test 17: gi_fingerprint_file on a 0-length real file vs Get-FileHash
+    call    test_fingerprint_empty
+    test    eax, eax
+    jz      fail_17
+    inc     tests_passed
+    jmp     all_passed
+
+fail_17:
+    inc     tests_failed
+    mov     ecx, 17
+    jmp     finish
 
 finish:
 
@@ -793,6 +923,17 @@ safetensors_path DW 'm','o','d','e','l','.','s','a','f','e','t','e','n','s','o',
 bin_path       DW 'm','o','d','e','l','.','b','i','n',0
 unknown_path   DW 'm','o','d','e','l','.','t','x','t',0
 
+; Real fingerprint fixtures. Expected digests are raw 32-byte files written by Get-FileHash.
+fp_small_path DW 'E',':','\','r','a','w','r','x','d','-','n','u','-','a','u','d','i','t','\','f','p','_','c','a','s','e','\','s','m','a','l','l','.','b','i','n',0
+fp_small_sha  DW 'E',':','\','r','a','w','r','x','d','-','n','u','-','a','u','d','i','t','\','f','p','_','c','a','s','e','\','s','m','a','l','l','.','s','h','a',0
+fp_empty_path DW 'E',':','\','r','a','w','r','x','d','-','n','u','-','a','u','d','i','t','\','f','p','_','c','a','s','e','\','e','m','p','t','y','.','b','i','n',0
+fp_empty_sha  DW 'E',':','\','r','a','w','r','x','d','-','n','u','-','a','u','d','i','t','\','f','p','_','c','a','s','e','\','e','m','p','t','y','.','s','h','a',0
+fp_read_buf   BYTE 4096 DUP(0)
+fp_digest     BYTE 32 DUP(0)
+fp_expected   BYTE 32 DUP(0)
+fp_bytes_read DWORD 0
+
 END
+
 
 
