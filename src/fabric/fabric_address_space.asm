@@ -18,6 +18,7 @@ EXTERN VirtualAlloc:PROC
 EXTERN VirtualFree:PROC
 EXTERN AcquireSRWLockExclusive:PROC
 EXTERN ReleaseSRWLockExclusive:PROC
+EXTERN FabricShardTableGetSize:PROC
 
 includelib kernel32.lib
 
@@ -73,7 +74,8 @@ FabricSpaceInit ENDP
 
 ; int FabricMapExtent(uint64_t logical_start, uint64_t length, uint32_t shard_slot, uint64_t shard_offset)
 ; Returns FABRIC_STATUS_OK (0), or INVALID / OVERLAP / OOM.
-; Entry RSP: 8 mod 16. 5 pushes (40B) + 20h (32B) = 72B -> RSP 0 mod 16.
+; INVALID also if shard_slot is not an open shard, shard_offset+length overflows, or the extent ends past the shard file size.
+; Entry RSP: 8 mod 16. 6 pushes (48B) + 30h (48B) = 96B -> RSP 0 mod 16.
 FabricMapExtent PROC FRAME
     push rbx
     .pushreg rbx
@@ -85,8 +87,10 @@ FabricMapExtent PROC FRAME
     .pushreg r12
     push r13
     .pushreg r13
-    sub rsp, 20h
-    .allocstack 20h
+    push r14
+    .pushreg r14
+    sub rsp, 30h
+    .allocstack 30h
     .endprolog
 
     cmp qword ptr [g_SpaceTableBase], 0
@@ -107,6 +111,19 @@ FabricMapExtent PROC FRAME
 
     mov ebx, r8d                    ; shard_slot
     mov rsi, r9                     ; shard_offset
+    ; K8: shard_slot must be an open shard, and [shard_offset, shard_offset+length) must lie inside that shard file.
+    mov rax, rsi
+    add rax, r13
+    jc  fme_invalid
+    mov r14, rax                    ; shard_offset + length
+    mov ecx, ebx
+    lea rdx, [rsp+20h]
+    mov qword ptr [rsp+20h], 0
+    call FabricShardTableGetSize
+    test eax, eax
+    jz  fme_invalid                 ; invalid slot, closed shard, or table not ready
+    cmp r14, qword ptr [rsp+20h]
+    ja  fme_invalid                 ; extent ends past EOF (ending exactly at EOF is allowed)
 
     lea rcx, [g_SpaceLock]
     call AcquireSRWLockExclusive
@@ -171,7 +188,8 @@ fme_unlock_oom:
 fme_invalid:
     mov eax, FABRIC_STATUS_ERR_INVALID
 fme_done:
-    add rsp, 20h
+    add rsp, 30h
+    pop r14
     pop r13
     pop r12
     pop rdi
