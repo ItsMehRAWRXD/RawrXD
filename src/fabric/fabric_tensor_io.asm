@@ -217,6 +217,53 @@ TioFindEmpty ENDP
 
 .code
 
+
+; Internal: int TioSelectSlot(uint32_t shard_slot, uint64_t shard_offset, uint32_t length)
+; Page-keyed lookup across the whole page table: resident page with identical
+; (shard slot, shard offset, length), else an EMPTY slot, else evict LRU and retry.
+; Returns page_id, or -1 if no slot can be obtained.
+; Entry 8 mod 16. 4 pushes (32B) + 28h = 72 -> 0 mod 16.
+TioSelectSlot PROC FRAME
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    push r12
+    .pushreg r12
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+
+    mov ebx, ecx
+    mov rsi, rdx
+    mov edi, r8d
+
+    call TioFindResident
+    cmp eax, -1
+    jne tss_done
+    call TioFindEmpty
+    cmp eax, -1
+    jne tss_done
+    xor ecx, ecx
+    call FabricPageEvictLruVictim
+    test eax, eax
+    jz  tss_none
+    inc qword ptr [g_TioEvict]
+    call TioFindEmpty
+    jmp tss_done
+tss_none:
+    mov eax, -1
+tss_done:
+    add rsp, 28h
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+TioSelectSlot ENDP
+
 ; ============================================================================
 ; int FabricTensorReadRange(uint32_t tensor_idx, uint64_t tensor_offset,
 ;                           void* dst_buf, uint64_t length, uint64_t* bytes_read_out)
@@ -248,8 +295,8 @@ FabricTensorReadRange PROC FRAME
     .pushreg r14
     push r15
     .pushreg r15
-    sub rsp, 0D0h
-    .allocstack 0D0h
+    sub rsp, 0E0h
+    .allocstack 0E0h
     .endprolog
 
     mov r12, rdx                    ; tensor_offset
@@ -294,10 +341,16 @@ ftrr_loop:
     mov rbx, r14
 ftrr_chunk_ok:
 
-    ; page_id = (chunk_idx & 7)
-    mov rax, qword ptr [rsp+0A8h]
-    and eax, 7
-    mov edi, eax                    ; page_id
+    mov qword ptr [rsp+0C0h], 0     ; acquire retry count
+ftrr_select:
+    ; Page-keyed slot selection (no fixed 8-ID rotation).
+    mov ecx, dword ptr [rsp+0B8h]
+    mov rdx, r15
+    mov r8d, ebx
+    call TioSelectSlot
+    cmp eax, -1
+    je  ftrr_err_io
+    mov edi, eax
 
     ; FabricPageAcquire(page_id, shard_slot, cur_file_off, chunk_len)
     mov ecx, edi
@@ -306,7 +359,13 @@ ftrr_chunk_ok:
     mov r9d, ebx
     call FabricPageAcquire
     test rax, rax
-    jz  ftrr_err_io
+    jnz ftrr_acquired
+    ; Busy or identity mismatch: never use an unverified buffer. Reselect and retry, bounded.
+    inc qword ptr [rsp+0C0h]
+    cmp qword ptr [rsp+0C0h], 4096
+    jb  ftrr_select
+    jmp ftrr_err_io
+ftrr_acquired:
 
     ; Copy chunk_len bytes from page ptr (rax) to dst_buf (r13)
     mov rsi, rax
@@ -317,11 +376,14 @@ ftrr_chunk_ok:
     rep movsb
     pop rdi
 
-    ; Release & evict page to maintain bounded RAM
+    ; Release & evict page to maintain bounded RAM; both results are checked.
     mov ecx, edi
     call FabricPageRelease
+    test eax, eax
+    jz  ftrr_err_io
     mov ecx, edi
     call FabricPageEvict
+    ; Evict result checked: 0 means the page stayed resident because another reader still pins it, or it was already released. Bytes are already copied, so this is not a read failure.
 
     add r13, rbx
     add r15, rbx
@@ -332,7 +394,7 @@ ftrr_chunk_ok:
 
 ftrr_zero_ok:
 ftrr_ok:
-    mov rax, qword ptr [rsp+130h]   ; 5th arg: bytes_read_out
+    mov rax, qword ptr [rsp+140h]   ; 5th arg: bytes_read_out
     test rax, rax
     jz  ftrr_ret_ok
     mov rcx, qword ptr [rsp+0A0h]
@@ -347,7 +409,7 @@ ftrr_err_invalid:
 ftrr_err_io:
     mov eax, FABRIC_STATUS_ERR_IO
 ftrr_ret:
-    add rsp, 0D0h
+    add rsp, 0E0h
     pop r15
     pop r14
     pop r13
@@ -386,8 +448,8 @@ FabricTensorHashSHA256 PROC FRAME
     .pushreg r14
     push r15
     .pushreg r15
-    sub rsp, 0C0h
-    .allocstack 0C0h
+    sub rsp, 0D0h
+    .allocstack 0D0h
     .endprolog
 
     test rdx, rdx
@@ -423,9 +485,16 @@ fth_loop:
     mov rbx, r14
 fth_chunk_ok:
 
-    mov rax, qword ptr [rsp+0A8h]
-    and eax, 7
-    mov edi, eax                    ; page_id
+    mov qword ptr [rsp+0C0h], 0     ; acquire retry count
+fth_select:
+    ; Page-keyed slot selection (no fixed 8-ID rotation).
+    mov ecx, dword ptr [rsp+0B8h]
+    mov rdx, r15
+    mov r8d, ebx
+    call TioSelectSlot
+    cmp eax, -1
+    je  fth_abort_io
+    mov edi, eax
 
     mov ecx, edi
     mov edx, dword ptr [rsp+0B8h]
@@ -433,7 +502,12 @@ fth_chunk_ok:
     mov r9d, ebx
     call FabricPageAcquire
     test rax, rax
-    jz  fth_abort_io
+    jnz fth_acquired
+    inc qword ptr [rsp+0C0h]
+    cmp qword ptr [rsp+0C0h], 4096
+    jb  fth_select
+    jmp fth_abort_io
+fth_acquired:
     mov rsi, rax                    ; page_ptr
 
     mov rcx, r12                    ; hHash
@@ -444,8 +518,11 @@ fth_chunk_ok:
 
     mov ecx, edi
     call FabricPageRelease
+    test eax, eax
+    jz  fth_rel_fail
     mov ecx, edi
     call FabricPageEvict
+    ; Evict result checked: failure means the page is still pinned by another reader or already gone; hashed bytes are unaffected.
 
     test r13d, r13d
     jz  fth_abort_io
@@ -465,6 +542,7 @@ fth_finish:
     mov eax, FABRIC_STATUS_OK
     jmp fth_ret
 
+fth_rel_fail:
 fth_abort_io:
     mov rcx, r12
     call FabricSha256Abort
@@ -474,7 +552,7 @@ fth_err_io:
 fth_err_invalid:
     mov eax, FABRIC_STATUS_ERR_INVALID
 fth_ret:
-    add rsp, 0C0h
+    add rsp, 0D0h
     pop r15
     pop r14
     pop r13
@@ -566,6 +644,7 @@ ftrl_resolve:
     shr rbx, 1
     jmp ftrl_resolve
 
+    mov qword ptr [rsp+48h], 0      ; acquire retry count
 ftrl_acquire:
     ; Resident hit only when shard slot, shard offset AND length all match.
     mov ecx, dword ptr [rsp+20h]
@@ -602,7 +681,12 @@ ftrl_do_acquire:
     mov r9d, ebx                    ; step
     call FabricPageAcquire
     test rax, rax
-    jz  ftrl_err_io
+    jnz ftrl_acquired
+    inc qword ptr [rsp+48h]
+    cmp qword ptr [rsp+48h], 4096
+    jb  ftrl_acquire
+    jmp ftrl_err_io
+ftrl_acquired:
 
     mov rsi, rax
     push rdi
@@ -615,6 +699,8 @@ ftrl_do_acquire:
     ; Release the pin but KEEP the page resident (budget-managed LRU).
     mov ecx, edi
     call FabricPageRelease
+    test eax, eax
+    jz  ftrl_err_io
     add r12, rbx
     add r13, rbx
     sub r14, rbx
