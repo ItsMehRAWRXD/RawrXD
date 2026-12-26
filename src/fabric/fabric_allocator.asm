@@ -168,11 +168,12 @@ fae_reset_run:
     jmp fae_scan
 
 fae_found:
+    lea r10, [rsi + r8]
     xor rcx, rcx
 fae_mark:
     cmp rcx, rbx
     jae fae_marked
-    mov byte ptr [rsi + r8 + rcx], 1
+    mov byte ptr [r10 + rcx], 1
     inc rcx
     jmp fae_mark
 
@@ -256,13 +257,14 @@ FabricFreeExtent PROC FRAME
     ja  ffe_unlock_fail
 
     mov r8, qword ptr [g_AllocBitmapBase]
+    lea r10, [r8 + rbx]
     xor rcx, rcx
 ffe_clear:
     cmp rcx, rsi
     jae ffe_cleared
-    cmp byte ptr [r8 + rbx + rcx], 0
+    cmp byte ptr [r10 + rcx], 0
     je  ffe_unlock_fail
-    mov byte ptr [r8 + rbx + rcx], 0
+    mov byte ptr [r10 + rcx], 0
     inc rcx
     jmp ffe_clear
 
