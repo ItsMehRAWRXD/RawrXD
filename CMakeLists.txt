@@ -109,7 +109,11 @@ message(STATUS "ÃŽâ€œÃ‚Â£ÃƒÂ´ MASM assembler enabled for custom Z
 add_library(rawrxd_fabric STATIC
     src/fabric/fabric_core.asm
     src/fabric/fabric_manifest.asm
-    src/fabric/fabric_shard_table.asm
+    
+    src/fabric/fabric_allocator.asm
+    src/fabric/fabric_page_table.asm
+    src/fabric/fabric_address_space.asm
+    src/fabric/fabric_tensor_index.asm
     src/fabric/fabric_paging.asm
     src/fabric/fabric_residency.asm
     src/fabric/fabric_integrity.asm
@@ -122,7 +126,11 @@ target_include_directories(rawrxd_fabric PUBLIC
 target_compile_features(rawrxd_fabric PUBLIC cxx_std_20)
 set_source_files_properties(${CMAKE_SOURCE_DIR}/src/fabric/fabric_core.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_manifest.asm
-    ${CMAKE_SOURCE_DIR}/src/fabric/fabric_shard_table.asm
+    ${CMAKE_SOURCE_DIR}/
+    src/fabric/fabric_allocator.asm
+    src/fabric/fabric_page_table.asm
+    src/fabric/fabric_address_space.asm
+    src/fabric/fabric_tensor_index.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_paging.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_residency.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_integrity.asm
