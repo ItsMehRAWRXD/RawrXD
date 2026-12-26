@@ -52,7 +52,7 @@ g_fabric_last_ctx           QWORD 0
 g_fabric_last_rax           QWORD 0
 
 .data?
-ALIGN 64
+ALIGN 16
 g_ShardTable                BYTE (FABRIC_MAX_SHARDS * SHARD_RECORD_SIZE) DUP(?)
 
 .code
