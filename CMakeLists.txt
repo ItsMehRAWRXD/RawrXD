@@ -7310,33 +7310,26 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
         )
         set_source_files_properties(${_RAWR_GENESIS_NATIVE_MASM}
             PROPERTIES LANGUAGE ASM_MASM)
-        add_library(rawrxd_genesis_native_masm STATIC
-            ${_RAWR_GENESIS_NATIVE_MASM})
-        set_target_properties(rawrxd_genesis_native_masm
-            PROPERTIES LINKER_LANGUAGE CXX)
-        if(CMAKE_GENERATOR MATCHES "Visual Studio")
-        # The VS MASM generator currently emits these objects in the binary
-        # root while the generated librarian expects the per-config IntDir.
-        # Normalize that boundary before the archive link so the production
-        # target consumes the exact objects it just assembled.
-        set(_RAWR_GENESIS_MASM_PRELINK)
+        # Assemble each native Genesis MASM64 unit directly with ml64 into the
+        # build tree so global C/C++ MSVC hardening flags (/guard:cf, /W4, etc.)
+        # are never leaked to ml64 and no .obj files are written to CMAKE_SOURCE_DIR.
+        set(_RAWR_GENESIS_MASM_OBJS "")
         foreach(_genesis_asm IN LISTS _RAWR_GENESIS_NATIVE_MASM)
             get_filename_component(_genesis_name ${_genesis_asm} NAME_WE)
-            list(APPEND _RAWR_GENESIS_MASM_PRELINK
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${CMAKE_SOURCE_DIR}/${_genesis_name}.obj"
-                "${CMAKE_CURRENT_BINARY_DIR}/rawrxd_genesis_native_masm.dir/$<CONFIG>/${_genesis_name}.obj")
+            set(_genesis_obj "${CMAKE_CURRENT_BINARY_DIR}/genesis_masm/${_genesis_name}.obj")
+            add_custom_command(
+                OUTPUT "${_genesis_obj}"
+                COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/genesis_masm"
+                COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c /W3 /I"${CMAKE_SOURCE_DIR}/src/asm/genesis" /Fo"${_genesis_obj}" "${_genesis_asm}"
+                DEPENDS "${_genesis_asm}"
+                COMMENT "Assembling Genesis MASM64 module ${_genesis_name}.asm"
+                VERBATIM
+            )
+            list(APPEND _RAWR_GENESIS_MASM_OBJS "${_genesis_obj}")
         endforeach()
-        add_custom_command(TARGET rawrxd_genesis_native_masm PRE_LINK
-    COMMAND ${CMAKE_COMMAND} -E make_directory
-        "${CMAKE_CURRENT_BINARY_DIR}/rawrxd_genesis_native_masm.dir/$<CONFIG>"
-    COMMAND ${CMAKE_ASM_MASM_COMPILER} /nologo /c
-        /Fo"${CMAKE_SOURCE_DIR}/genesis_print_bridge.obj"
-        "${CMAKE_SOURCE_DIR}/src/asm/genesis/genesis_print_bridge.asm"
-            ${_RAWR_GENESIS_MASM_PRELINK})
-        endif()
-        target_include_directories(rawrxd_genesis_native_masm PRIVATE
-            ${CMAKE_SOURCE_DIR}/src/asm/genesis)
+        add_library(rawrxd_genesis_native_masm STATIC ${_RAWR_GENESIS_MASM_OBJS})
+        set_target_properties(rawrxd_genesis_native_masm
+            PROPERTIES LINKER_LANGUAGE CXX)
         target_link_libraries(RawrXD-CLI-V2 PRIVATE rawrxd_genesis_native_masm)
         target_compile_definitions(RawrXD-CLI-V2 PRIVATE
             RAWRXD_HAS_GENESIS_NATIVE=1)
