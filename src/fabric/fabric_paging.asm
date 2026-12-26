@@ -161,6 +161,13 @@ FabricPageAcquire PROC FRAME
     jmp fpa_done
 
 fpa_already_resident:
+    ; K7: a resident page may be returned only if its full identity matches the request.
+    cmp dword ptr [rsi + PAGE_OFF_SHARD_SLOT], r13d
+    jne fpa_identity_mismatch
+    cmp qword ptr [rsi + PAGE_OFF_SHARD_OFFSET], r14
+    jne fpa_identity_mismatch
+    cmp dword ptr [rsi + PAGE_OFF_LENGTH], r15d
+    jne fpa_identity_mismatch
     ; Lock is ALREADY held — do NOT re-acquire (fixes instant deadlock!)
     inc dword ptr [rsi + PAGE_OFF_PIN_COUNT]
     inc qword ptr [g_page_access_seq]
@@ -190,6 +197,8 @@ fpa_rollback_empty:
     call ReleaseSRWLockExclusive
     jmp fpa_fail
 
+fpa_identity_mismatch:
+    ; Identity differs: do not hand out another range's buffer. Caller sees failure.
 fpa_unlock_fail:
     lea rcx, [g_page_lock]
     call ReleaseSRWLockExclusive
