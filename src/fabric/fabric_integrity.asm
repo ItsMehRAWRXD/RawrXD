@@ -22,6 +22,10 @@ EXTERN BCryptHashData:PROC
 EXTERN BCryptFinishHash:PROC
 EXTERN BCryptDestroyHash:PROC
 EXTERN BCryptCloseAlgorithmProvider:PROC
+EXTERN FabricShardTableReadAt:PROC
+EXTERN FabricShardTableGetSize:PROC
+EXTERN VirtualAlloc:PROC
+EXTERN VirtualFree:PROC
 
 EXTERN g_page_table_base:QWORD
 EXTERN g_page_capacity:DWORD
@@ -36,6 +40,7 @@ PUBLIC FabricSha256Finish
 PUBLIC FabricSha256Abort
 PUBLIC FabricPageVerifySHA256
 PUBLIC FabricIntegrityShutdown
+PUBLIC FabricHashShardSHA256
 
 .data
 ALIGN 8
@@ -389,5 +394,131 @@ fis_done:
     add rsp, 28h
     ret
 FabricIntegrityShutdown ENDP
+
+
+; ============================================================================
+; int FabricHashShardSHA256(uint32_t shard_slot, uint8_t out32[32]) -> 1 ok, 0 fail
+; Streams the ENTIRE shard file (offset 0 .. file_size) through FabricShardTableReadAt
+; in 1 MiB chunks into CNG streaming SHA-256. Bounded memory: one 1 MiB buffer.
+; Entry RSP: 8 mod 16. 6 pushes (48B) + 58h (88B) = 136B -> RSP 0 mod 16.
+;   [rsp+20h] 5th arg slot for ReadAt
+;   [rsp+30h] file_size
+;   [rsp+38h] bytes_read
+;   [rsp+40h] hHash
+;   [rsp+48h] saved out32
+; ============================================================================
+FabricHashShardSHA256 PROC FRAME
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    push rdi
+    .pushreg rdi
+    push r12
+    .pushreg r12
+    push r13
+    .pushreg r13
+    push r14
+    .pushreg r14
+    sub rsp, 58h
+    .allocstack 58h
+    .endprolog
+
+    cmp qword ptr [g_hSHA256Alg], 0
+    je  fhs_fail
+    test rdx, rdx
+    jz  fhs_fail
+    mov qword ptr [rsp+48h], rdx
+    mov r12d, ecx                   ; shard_slot
+    mov qword ptr [rsp+40h], 0      ; hHash
+    xor r13, r13                    ; buffer ptr
+
+    mov ecx, r12d
+    lea rdx, [rsp+30h]
+    call FabricShardTableGetSize
+    test eax, eax
+    jz  fhs_fail
+    cmp qword ptr [rsp+30h], 0
+    je  fhs_fail
+
+    xor ecx, ecx
+    mov edx, 100000h                ; 1 MiB
+    mov r8d, MEM_COMMIT or MEM_RESERVE
+    mov r9d, PAGE_READWRITE
+    call VirtualAlloc
+    test rax, rax
+    jz  fhs_fail
+    mov r13, rax
+
+    lea rcx, [rsp+40h]
+    call FabricSha256Begin
+    test eax, eax
+    jz  fhs_free_fail
+    mov rdi, qword ptr [rsp+40h]
+
+    xor rsi, rsi                    ; offset
+fhs_loop:
+    mov r14, qword ptr [rsp+30h]
+    sub r14, rsi                    ; remaining
+    jz  fhs_finish
+    cmp r14, 100000h
+    jbe fhs_len_ok
+    mov r14, 100000h
+fhs_len_ok:
+    mov qword ptr [rsp+38h], 0
+    lea rax, [rsp+38h]
+    mov qword ptr [rsp+20h], rax
+    mov ecx, r12d
+    mov rdx, rsi
+    mov r8, r13
+    mov r9d, r14d
+    call FabricShardTableReadAt
+    test eax, eax
+    jz  fhs_abort
+    cmp qword ptr [rsp+38h], r14
+    jne fhs_abort
+
+    mov rcx, rdi
+    mov rdx, r13
+    mov r8d, r14d
+    call FabricSha256Update
+    test eax, eax
+    jz  fhs_abort
+
+    add rsi, r14
+    jmp fhs_loop
+
+fhs_finish:
+    mov rcx, rdi
+    mov rdx, qword ptr [rsp+48h]
+    call FabricSha256Finish
+    mov ebx, eax
+    mov rcx, r13
+    xor edx, edx
+    mov r8d, MEM_RELEASE
+    call VirtualFree
+    mov eax, ebx
+    jmp fhs_ret
+
+fhs_abort:
+    mov rcx, rdi
+    call FabricSha256Abort
+fhs_free_fail:
+    mov rcx, r13
+    xor edx, edx
+    mov r8d, MEM_RELEASE
+    call VirtualFree
+fhs_fail:
+    xor eax, eax
+fhs_ret:
+    add rsp, 58h
+    pop r14
+    pop r13
+    pop r12
+    pop rdi
+    pop rsi
+    pop rbx
+    ret
+FabricHashShardSHA256 ENDP
 
 END
