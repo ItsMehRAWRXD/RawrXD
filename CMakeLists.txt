@@ -413,7 +413,7 @@ endif()
 option(RAWRXD_BUILD_WIN32IDE "Build the native (Qt-free) Win32 IDE target" ON)
 option(RAWRXD_NATIVE_IDE_EXT "Build separate tip_ext full-feature ExtensionHost Native target (does not alter slim Native)" OFF)
 option(RAWRXD_BUILD_BENCHMARKS "Build benchmark executables" OFF)
-option(RAWRXD_BUILD_TESTS "Build unit-test harnesses" OFF)
+option(RAWRXD_BUILD_TESTS "Build unit-test harnesses" ON)
 option(ENABLE_COPILOT "Enable Copilot streaming integration for Win32 IDE" OFF)
 option(ENABLE_VULKAN "Enable Vulkan GPU acceleration" ON)
 option(RAWRXD_BUILD_SECURITY_LIB "Build the rawrxd_security hardening library" ON)
@@ -7291,6 +7291,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
             ${_RAWR_GENESIS_NATIVE_MASM})
         set_target_properties(rawrxd_genesis_native_masm
             PROPERTIES LINKER_LANGUAGE CXX)
+        if(CMAKE_GENERATOR MATCHES "Visual Studio")
         # The VS MASM generator currently emits these objects in the binary
         # root while the generated librarian expects the per-config IntDir.
         # Normalize that boundary before the archive link so the production
@@ -7310,6 +7311,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
         /Fo"${CMAKE_SOURCE_DIR}/genesis_print_bridge.obj"
         "${CMAKE_SOURCE_DIR}/src/asm/genesis/genesis_print_bridge.asm"
             ${_RAWR_GENESIS_MASM_PRELINK})
+        endif()
         target_include_directories(rawrxd_genesis_native_masm PRIVATE
             ${CMAKE_SOURCE_DIR}/src/asm/genesis)
         target_link_libraries(RawrXD-CLI-V2 PRIVATE rawrxd_genesis_native_masm)
