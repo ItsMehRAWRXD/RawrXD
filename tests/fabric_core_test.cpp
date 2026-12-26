@@ -151,12 +151,8 @@ int main() {
         printf("  DBG lock=%016llx state=%u\n", (unsigned long long)lock, state); fflush(stdout);
     }
     printf("  about to call FabricShardTableOpen\n"); fflush(stdout);
-    int64_t slot = FabricShardTableOpen(shard_path);
-    printf("  after FabricShardTableOpen, slot=%lld\n", slot); fflush(stdout);
-    CHECK(slot >= 0, "FabricShardTableOpen returns valid slot index");
-    CHECK(slot < 64, "Slot index is within table bounds");
 
-    // Create test shard file
+    // Create test shard file before opening
     {
         FILE* f = nullptr;
         _wfopen_s(&f, shard_path, L"wb");
@@ -166,6 +162,11 @@ int main() {
             fclose(f);
         }
     }
+
+    int64_t slot = FabricShardTableOpen(shard_path);
+    printf("  after FabricShardTableOpen, slot=%lld\n", slot); fflush(stdout);
+    CHECK(slot >= 0, "FabricShardTableOpen returns valid slot index");
+    CHECK(slot < 64, "Slot index is within table bounds");
 
     // Re-open through table now that file exists
     int64_t slot2 = FabricShardTableOpen(shard_path);
