@@ -44,7 +44,7 @@ empty_sha256 BYTE 0e3h,0b0h,0c4h,042h,098h,0fch,01ch,014h
 abc_sha256 BYTE 0bah,078h,016h,0bfh,08fh,01h,0cfh,0eah
              BYTE 041h,041h,040h,0deh,05dh,0aeh,022h,023h
              BYTE 0b0h,03h,061h,0a3h,096h,017h,07ah,09ch
-             BYTE 0b4h,010h,0ffh,061h,0f2h,0f2h,015h,0adh
+             BYTE 0b4h,010h,0ffh,061h,0f2h,000h,015h,0adh   ; corrected 2026-12-26: NIST SHA-256("abc") ends f2 00 15 ad
 
 ; SHA-256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
 ; = 248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1
@@ -309,16 +309,18 @@ test_sha256_streaming PROC
     call    gi_sha256_update
 
     ; Chunk 2: next 20 bytes
+    lea     rcx, sha_ctx                ; repaired 2026-12-26: RCX is volatile and was clobbered by the previous update
     lea     rdx, [abcd_input+20]
     mov     r8, 20
     call    gi_sha256_update
 
     ; Chunk 3: remaining bytes
+    lea     rcx, sha_ctx                ; repaired 2026-12-26: RCX is volatile and was clobbered by the previous update
     lea     rdx, [abcd_input+40]
     mov     r8, 50   ; total is 80 bytes, remaining 40... let me count
                     ; "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" = 80 chars
                     ; Actually let me just use remaining
-    mov     r8, 40
+    mov     r8, 16                      ; repaired 2026-12-26: the NIST string is 56 bytes, so 16 remain after offset 40 (40 hashed 24 bytes past the string)
     call    gi_sha256_update
 
     lea     rcx, sha_ctx
@@ -376,10 +378,12 @@ test_sha256_buffer_sizes PROC
 
     lea     rdx, [abc_input+1]
     mov     r8, 1
+    lea     rcx, sha_ctx2               ; repaired 2026-12-26: RCX is volatile and was clobbered by the previous update
     call    gi_sha256_update   ; 'b'
 
     lea     rdx, [abc_input+2]
     mov     r8, 1
+    lea     rcx, sha_ctx2               ; repaired 2026-12-26: RCX is volatile and was clobbered by the previous update
     call    gi_sha256_update   ; 'c'
 
     lea     rcx, sha_ctx2
@@ -631,7 +635,54 @@ fail_5:
 next_6:
     ; Test 6: SHA-256 empty
     call    test_sha256_empty
+    test    eax, eax
+    jz      fail_6
+    inc     tests_passed
+    jmp     next_7
 
+fail_6:
+    inc     tests_failed
+    mov     ecx, 6
+    jmp     finish
+
+next_7:
+    ; Test 7: SHA-256 abc
+    call    test_sha256_abc
+    test    eax, eax
+    jz      fail_7
+    inc     tests_passed
+    jmp     next_8
+
+fail_7:
+    inc     tests_failed
+    mov     ecx, 7
+    jmp     finish
+
+next_8:
+    ; Test 8: SHA-256 streaming chunks
+    call    test_sha256_streaming
+    test    eax, eax
+    jz      fail_8
+    inc     tests_passed
+    jmp     next_9
+
+fail_8:
+    inc     tests_failed
+    mov     ecx, 8
+    jmp     finish
+
+next_9:
+    ; Test 9: SHA-256 buffer sizes
+    call    test_sha256_buffer_sizes
+    test    eax, eax
+    jz      fail_9
+    inc     tests_passed
+    jmp     next_10
+
+fail_9:
+    inc     tests_failed
+    mov     ecx, 9
+    jmp     finish
 next_10:
     ; Test 10: Digest equality
     call    test_digest_equal
@@ -743,3 +794,5 @@ bin_path       DW 'm','o','d','e','l','.','b','i','n',0
 unknown_path   DW 'm','o','d','e','l','.','t','x','t',0
 
 END
+
+

@@ -78,14 +78,15 @@ ch_func ENDP
 ; ============================================================================
 
 maj_func PROC
+    ; Repaired in place (2026-12-26): third term is (a & c); was ((b & c) & c).
     mov     eax, ecx
-    and     eax, edx
-    mov     ecx, edx
-    and     ecx, r8d
-    xor     eax, ecx
-    mov     ecx, ecx
-    and     ecx, r8d
-    xor     eax, ecx
+    and     eax, edx                    ; a & b
+    mov     r9d, edx
+    and     r9d, r8d                    ; b & c
+    xor     eax, r9d
+    mov     r9d, ecx
+    and     r9d, r8d                    ; a & c
+    xor     eax, r9d
     ret
 maj_func ENDP
 
@@ -94,17 +95,17 @@ maj_func ENDP
 ; ============================================================================
 
 sig0 PROC
-    mov     eax, ecx
-    mov     ecx, 2
-    ror     eax, cl
-    mov     edx, ecx
-    mov     ecx, 13
-    ror     ecx, cl
-    xor     eax, ecx
-    mov     ecx, edx
-    mov     ecx, 22
-    ror     ecx, cl
-    xor     eax, ecx
+    ; Big Sigma0(x) = ROTR(x,2) ^ ROTR(x,13) ^ ROTR(x,22).
+    ; Repaired in place (2026-12-26): the 2nd/3rd terms rotated the count, not x.
+    mov     r9d, ecx
+    mov     eax, r9d
+    ror     eax, 2
+    mov     edx, r9d
+    ror     edx, 13
+    xor     eax, edx
+    mov     edx, r9d
+    ror     edx, 22
+    xor     eax, edx
     ret
 sig0 ENDP
 
@@ -113,19 +114,53 @@ sig0 ENDP
 ; ============================================================================
 
 sig1 PROC
-    mov     eax, ecx
-    mov     ecx, 6
-    ror     eax, cl
-    mov     edx, ecx
-    mov     ecx, 11
-    ror     ecx, cl
-    xor     eax, ecx
-    mov     ecx, edx
-    mov     ecx, 25
-    ror     ecx, cl
-    xor     eax, ecx
+    ; Big Sigma1(x) = ROTR(x,6) ^ ROTR(x,11) ^ ROTR(x,25).
+    ; Repaired in place (2026-12-26): the 2nd/3rd terms rotated the count, not x.
+    mov     r9d, ecx
+    mov     eax, r9d
+    ror     eax, 6
+    mov     edx, r9d
+    ror     edx, 11
+    xor     eax, edx
+    mov     edx, r9d
+    ror     edx, 25
+    xor     eax, edx
     ret
 sig1 ENDP
+
+; ============================================================================
+; SSIG0 - small sigma0 for the message schedule: ROTR(x,7) ^ ROTR(x,18) ^ SHR(x,3)
+; RCX = x, RAX = result. Internal helper added with the 2026-12-26 repair.
+; ============================================================================
+ssig0 PROC
+    mov     r9d, ecx
+    mov     eax, r9d
+    ror     eax, 7
+    mov     edx, r9d
+    ror     edx, 18
+    xor     eax, edx
+    mov     edx, r9d
+    shr     edx, 3
+    xor     eax, edx
+    ret
+ssig0 ENDP
+
+; ============================================================================
+; SSIG1 - small sigma1 for the message schedule: ROTR(x,17) ^ ROTR(x,19) ^ SHR(x,10)
+; RCX = x, RAX = result. Internal helper added with the 2026-12-26 repair.
+; ============================================================================
+ssig1 PROC
+    mov     r9d, ecx
+    mov     eax, r9d
+    ror     eax, 17
+    mov     edx, r9d
+    ror     edx, 19
+    xor     eax, edx
+    mov     edx, r9d
+    shr     edx, 10
+    xor     eax, edx
+    ret
+ssig1 ENDP
 
 ; ============================================================================
 ; gi_sha256_init — initialize SHA-256 context
@@ -171,6 +206,12 @@ gi_sha256_transform PROC FRAME
     .pushreg rbx
     push    rsi
     .pushreg rsi
+    push    r12
+    .pushreg r12
+    push    r13
+    .pushreg r13
+    push    r15
+    .pushreg r15
     sub     rsp, 320
     .allocstack 320
     .endprolog
@@ -223,7 +264,8 @@ extend_w:
     mov     edx, r15d
     add     edx, 14
     mov     eax, [rsp+32+rdx*4]
-    call    sig1
+    mov     ecx, eax                ; repaired 2026-12-26: helpers take x in ECX (was passed in EAX)
+    call    ssig1                   ; small sigma1 (schedule)
     mov     r8d, eax
 
     mov     edx, r15d
@@ -234,7 +276,8 @@ extend_w:
     mov     edx, r15d
     add     edx, 1
     mov     eax, [rsp+32+rdx*4]
-    call    sig0
+    mov     ecx, eax                ; repaired 2026-12-26: helpers take x in ECX (was passed in EAX)
+    call    ssig0                   ; small sigma0 (schedule)
     add     r8d, eax
 
     mov     edx, r15d
@@ -309,7 +352,8 @@ round_loop:
     mov     [rsp+8], eax                ; c = b
     mov     eax, [rsp+0]                ; a
     mov     [rsp+4], eax                ; b = a
-    add     eax, r13d                   ; a = T1 + T2
+    mov     eax, r12d                   ; repaired 2026-12-26: a = T1 + T2 (was a + T2)
+    add     eax, r13d
     mov     [rsp+0], eax
 
     inc     r15d
@@ -336,6 +380,9 @@ rounds_done:
     add     [rbx].GI_SHA256_CTX.h7, eax
 
     add     rsp, 320
+    pop     r15
+    pop     r13
+    pop     r12
     pop     rsi
     pop     rbx
 
@@ -436,11 +483,22 @@ gi_sha256_update ENDP
 ; ============================================================================
 
 gi_sha256_final PROC FRAME
-
+    ; Repaired in place (2026-12-26):
+    ;  - preserve the caller's 32-byte output pointer (RDX was clobbered by the
+    ;    padding loops and by gi_sha256_transform, causing a write through a
+    ;    garbage address / access violation)
+    ;  - pad relative to the buffer base (was relative to the 0x80 byte)
+    ;  - append the 64-bit big-endian message bit length
+    ;  - emit a second padding block when the 0x80 byte leaves no room for the length
+    ;  - preserve nonvolatile R14
     push    rbx
     .pushreg rbx
-    sub     rsp, 32
-    .allocstack 32
+    push    rsi
+    .pushreg rsi
+    push    r14
+    .pushreg r14
+    sub     rsp, 20h
+    .allocstack 20h
     .endprolog
 
     test    rcx, rcx
@@ -449,111 +507,90 @@ gi_sha256_final PROC FRAME
     jz      sha_final_fail
 
     mov     rbx, rcx                    ; rbx = context
+    mov     rsi, rdx                    ; rsi = output digest pointer
+    lea     r14, [rbx+GI_SHA256_CTX.buffer]   ; r14 = buffer base
 
-    ; Append 0x80 byte to buffer
+    ; Append 0x80
     mov     ecx, [rbx].GI_SHA256_CTX.buffer_len
-    lea     r14, [rbx+GI_SHA256_CTX.buffer+rcx]
-    mov     BYTE PTR [r14], 80h
+    mov     BYTE PTR [r14+rcx], 80h
     inc     ecx
 
-    ; If not enough room for 8-byte length (need 64 total), pad and transform
     cmp     ecx, 56
-    ja      sha_final_pad_transform
+    jbe     sha_final_pad_last
 
-    ; Pad with zeros up to 56
-    xor     edx, edx
-sha_final_pad_loop:
-
-    cmp     edx, 56
-    jae     sha_final_pad_done
-
-    cmp     ecx, edx
-    jae     sha_final_pad_skip
-
-    mov     BYTE PTR [r14+rdx], 0
-
-sha_final_pad_skip:
-
-    inc     edx
-    jmp     sha_final_pad_loop
-
-sha_final_pad_done:
-
-    mov     ecx, 56
-
-sha_final_pad_transform:
-
-    ; Pad rest with zeros up to 64
-    xor     edx, edx
-sha_final_pad2_loop:
-
+    ; No room for the length: zero to 64, transform, start a fresh block
+    mov     edx, ecx
+sha_final_fill_first:
     cmp     edx, 64
-    jae     sha_final_pad2_done
-
-    cmp     ecx, edx
-    jae     sha_final_pad2_skip
-
+    jae     sha_final_first_done
     mov     BYTE PTR [r14+rdx], 0
-
-sha_final_pad2_skip:
-
     inc     edx
-    jmp     sha_final_pad2_loop
-
-sha_final_pad2_done:
-
-    ; Transform the padded block
-    lea     rdx, [rbx+GI_SHA256_CTX.buffer]
+    jmp     sha_final_fill_first
+sha_final_first_done:
     mov     rcx, rbx
+    mov     rdx, r14
+    call    gi_sha256_transform
+    xor     ecx, ecx
+
+sha_final_pad_last:
+    ; Zero [ecx..56)
+    mov     edx, ecx
+sha_final_fill_last:
+    cmp     edx, 56
+    jae     sha_final_length
+    mov     BYTE PTR [r14+rdx], 0
+    inc     edx
+    jmp     sha_final_fill_last
+
+sha_final_length:
+    ; 64-bit big-endian bit length at buffer[56..63]
+    mov     rax, [rbx].GI_SHA256_CTX.data_len
+    shl     rax, 3
+    bswap   rax
+    mov     [r14+56], rax
+
+    mov     rcx, rbx
+    mov     rdx, r14
     call    gi_sha256_transform
 
-    ; Output digest (big-endian via bswap)
+    ; Output digest (big-endian) to the caller's buffer
     mov     eax, [rbx].GI_SHA256_CTX.h0
     bswap   eax
-    mov     [rdx], eax
-
+    mov     [rsi], eax
     mov     eax, [rbx].GI_SHA256_CTX.h1
     bswap   eax
-    mov     [rdx+4], eax
-
+    mov     [rsi+4], eax
     mov     eax, [rbx].GI_SHA256_CTX.h2
     bswap   eax
-    mov     [rdx+8], eax
-
+    mov     [rsi+8], eax
     mov     eax, [rbx].GI_SHA256_CTX.h3
     bswap   eax
-    mov     [rdx+12], eax
-
+    mov     [rsi+12], eax
     mov     eax, [rbx].GI_SHA256_CTX.h4
     bswap   eax
-    mov     [rdx+16], eax
-
+    mov     [rsi+16], eax
     mov     eax, [rbx].GI_SHA256_CTX.h5
     bswap   eax
-    mov     [rdx+20], eax
-
+    mov     [rsi+20], eax
     mov     eax, [rbx].GI_SHA256_CTX.h6
     bswap   eax
-    mov     [rdx+24], eax
-
+    mov     [rsi+24], eax
     mov     eax, [rbx].GI_SHA256_CTX.h7
     bswap   eax
-    mov     [rdx+28], eax
+    mov     [rsi+28], eax
 
     mov     eax, GI_OK
     jmp     sha_final_done
 
 sha_final_fail:
-
     xor     eax, eax
 
 sha_final_done:
-
-    add     rsp, 32
+    add     rsp, 20h
+    pop     r14
+    pop     rsi
     pop     rbx
-
     ret
-
 gi_sha256_final ENDP
 
 ; ============================================================================
@@ -660,3 +697,5 @@ fp_exit:
 gi_fingerprint_file ENDP
 
 END
+
+

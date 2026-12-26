@@ -54,16 +54,16 @@ nu_min_execute PROC
     test rdx, rdx
     jz nme_fail
 
-    mov QWORD PTR [rdx+30h], 0            ; OutputBytes = 0 (offset 48)
+    ; (OutputBytes is zeroed by nu_dispatch before ExecuteProc; [rdx+30h] is Generation)
 
-    cmp QWORD PTR [rdx+18h], 16           ; InputBytes == 16 (offset 24)
+    cmp QWORD PTR [rdx].GR_REQUEST.InputBytes, 16
     jne nme_fail
 
-    cmp QWORD PTR [rdx+28h], 8            ; OutputCapacity >= 8 (offset 40)
+    cmp QWORD PTR [rdx].GR_REQUEST.OutputCapacity, 8
     jb nme_fail
 
-    mov r8, [rdx+10h]                     ; InputAddress (offset 16)
-    mov r9, [rdx+20h]                     ; OutputAddress (offset 32)
+    mov r8, [rdx].GR_REQUEST.InputAddress
+    mov r9, [rdx].GR_REQUEST.OutputAddress
 
     test r8, r8
     jz nme_fail
@@ -79,7 +79,7 @@ nu_min_execute PROC
 
     mov [r9], rax
 
-    mov QWORD PTR [rdx+30h], 8            ; OutputBytes = 8 (offset 48)
+    mov QWORD PTR [rdx].GR_REQUEST.OutputBytes, 8
 
     mov eax, 1
     ret
@@ -100,17 +100,17 @@ nu_min_verify PROC
     test rdx, rdx
     jz nmv_fail
 
-    cmp QWORD PTR [rdx+18h], 16           ; InputBytes == 16 (offset 24)
+    cmp QWORD PTR [rdx].GR_REQUEST.InputBytes, 16
     jne nmv_fail
 
-    cmp QWORD PTR [rdx+30h], 8            ; OutputBytes == 8 (offset 48)
+    cmp QWORD PTR [rdx].GR_REQUEST.OutputBytes, 8
     jne nmv_fail
 
-    cmp QWORD PTR [rdx+28h], 8            ; OutputCapacity >= 8 (offset 40)
+    cmp QWORD PTR [rdx].GR_REQUEST.OutputCapacity, 8
     jb nmv_fail
 
-    mov r8, [rdx+10h]                     ; InputAddress (offset 16)
-    mov r9, [rdx+20h]                     ; OutputAddress (offset 32)
+    mov r8, [rdx].GR_REQUEST.InputAddress
+    mov r9, [rdx].GR_REQUEST.OutputAddress
 
     test r8, r8
     jz nmv_fail
