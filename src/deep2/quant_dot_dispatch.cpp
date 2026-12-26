@@ -11,6 +11,9 @@
 // cpu-run, not as a silent pretend-success.
 
 #include "quant_dot_dispatch.hpp"
+#if defined(_MSC_VER) && defined(_M_X64)
+#include "reap_weight_eight.hpp"
+#endif
 
 #include <map>
 #include <mutex>
@@ -38,10 +41,10 @@ namespace QuantDot {
 namespace {
 
 bool g_force_cpu = false;
-Receipt g_receipt;
+thread_local Receipt g_receipt;
 BackendStats g_backend;
 int32_t g_preferred_device = -1;   // STRATA_S05: device pin, applied at first init
-int32_t g_active_device = -1;      // RAWRXD_MULTI_GPU: per-op device override (-1 = default Gpu(); set via SetActiveDevice for split-model dual-GPU). Default keeps single-GPU behaviour byte-identical.
+thread_local int32_t g_active_device = -1;      // RAWRXD_MULTI_GPU: per-op device override (-1 = default Gpu(); set via SetActiveDevice for split-model dual-GPU). Default keeps single-GPU behaviour byte-identical.
 int64_t g_weight_cache_budget = 0;
 static bool g_weight_cache_retention = false; // RAWRXD_G04: residency budget pin, applied at first init
 
@@ -102,16 +105,16 @@ VulkanCompute& GpuFor(int32_t device_index)
 // 2..4 = legacy 32-value.
 size_t RowBytesForKind(int kind, size_t n_in)
 {
-    if (kind == 5) return ((n_in + 255u) / 256u) * 84u;    // Q2_K
-    if (kind == 6) return ((n_in + 255u) / 256u) * 110u;   // Q3_K
-    if (kind == 8) return ((n_in + 255u) / 256u) * 176u;   // Q5_K
-    if (kind == 7) return ((n_in + 63u) / 64u) * 36u;      // NVFP4: 64 elems per 36-byte block
+    if (kind == 5) return (n_in / 256u + (n_in % 256u != 0)) * 84u;    // Q2_K
+    if (kind == 6) return (n_in / 256u + (n_in % 256u != 0)) * 110u;   // Q3_K
+    if (kind == 8) return (n_in / 256u + (n_in % 256u != 0)) * 176u;   // Q5_K
+    if (kind == 7) return (n_in / 64u + (n_in % 64u != 0)) * 36u;      // NVFP4: 64 elems per 36-byte block
     switch (kind) {
-    case 0: return ((n_in + 255u) / 256u) * 144u;               // Q4_K
-    case 1: return ((n_in + 255u) / 256u) * 210u;               // Q6_K
-    case 2: return ((n_in + 31u) / 32u) * 22u;         // Q5_0
-    case 3: return ((n_in + 31u) / 32u) * 34u;         // Q8_0
-    default: return ((n_in + 31u) / 32u) * 18u;        // Q4_0
+    case 0: return (n_in / 256u + (n_in % 256u != 0)) * 144u;               // Q4_K
+    case 1: return (n_in / 256u + (n_in % 256u != 0)) * 210u;               // Q6_K
+    case 2: return (n_in / 32u + (n_in % 32u != 0)) * 22u;         // Q5_0
+    case 3: return (n_in / 32u + (n_in % 32u != 0)) * 34u;         // Q8_0
+    default: return (n_in / 32u + (n_in % 32u != 0)) * 18u;        // Q4_0
     }
 }
 
@@ -201,7 +204,16 @@ bool EndBatchImpl()
     g_batch_active = false;
     std::vector<QueuedDot> qs;
     qs.swap(g_queued);
-    if (qs.empty()) return true;
+    if (qs.empty()) {
+        // Q4_K currently executes synchronously while a logical batch is open,
+        // so it contributes no queued entry. BeginBatchImpl still opens the
+        // device batch; close that native batch here or the next BeginBatch
+        // will be rejected as nested.
+        std::lock_guard<std::mutex> lk(g_gpu_mutex);
+        const bool closed = Gpu().EndQuantDotBatch();
+        QDTRACE_DISPATCH("EndBatch empty native_close=" << (int)closed);
+        return closed;
+    }
     QDTRACE_DISPATCH("EndBatch queued=" << qs.size());
     std::lock_guard<std::mutex> lk(g_gpu_mutex);
     // RAWRXD_DEEP2_MOE_BATCH_CHUNK_001. One device batch holds BatchCapacity()
@@ -390,16 +402,34 @@ bool PrefetchWeight(const void* packed, size_t bytes, int kind) {
 
 // RAWRXD_G04: a residency lease is a *reference*, so it is applied to the same
 // device the corresponding dispatches use (the active override when set).
+namespace {
+struct OwnedWeightLease { VulkanCompute* owner; uint64_t local; };
+std::mutex weight_lease_mu;
+std::map<uint64_t, OwnedWeightLease> owned_weight_leases;
+uint64_t next_weight_lease = 0;
+}
+
 uint64_t AcquireWeightLease(const void* packed, size_t bytes, int kind) {
-    return (g_active_device >= 0 ? GpuFor(g_active_device) : Gpu()).AcquireWeightLease(packed, bytes, kind);
+    VulkanCompute* owner = nullptr;
+    try { owner = &GpuFor(g_active_device); }
+    catch (const std::exception&) { return 0; }
+    std::lock_guard<std::mutex> lock(weight_lease_mu);
+    if (next_weight_lease == UINT64_MAX) return 0;
+    const uint64_t local = owner->AcquireWeightLease(packed, bytes, kind);
+    if (!local) return 0;
+    const uint64_t id = ++next_weight_lease;
+    try { owned_weight_leases.emplace(id, OwnedWeightLease{owner, local}); }
+    catch (...) { owner->ReleaseWeightLease(local); return 0; }
+    return id;
 }
 
 void ReleaseWeightLease(uint64_t lease_id) {
     if (!lease_id) return;
-    // A lease is device-scoped; releasing through the device that may have
-    // issued it is always safe (an unknown id is a no-op there).
-    if (g_active_device >= 0) GpuFor(g_active_device).ReleaseWeightLease(lease_id);
-    Gpu().ReleaseWeightLease(lease_id);
+    std::lock_guard<std::mutex> lock(weight_lease_mu);
+    const auto it = owned_weight_leases.find(lease_id);
+    if (it == owned_weight_leases.end()) return;
+    it->second.owner->ReleaseWeightLease(it->second.local);
+    owned_weight_leases.erase(it);
 }
 
 void SetCachePolicy(int policy) {
@@ -414,7 +444,19 @@ size_t TrimUnpinnedQuantWeights() {
 // RAWRXD_G04: the budget is a device-lifetime setting resolved on first use, so
 // it is recorded here and applied by Gpu()/GpuFor() at initialisation, exactly
 // like SetPreferredDevice's device pin.
-void SetWeightCacheBudget(int64_t bytes) { g_weight_cache_budget = bytes; }
+void SetWeightCacheBudget(int64_t bytes) {
+    g_weight_cache_budget = bytes;
+    // Re-apply to any already-initialized device so a budget set AFTER the first
+    // dispatch (e.g. a session that opens later) still takes effect on the live
+    // device context, mirroring SetWeightCacheRetention. A non-positive value
+    // leaves the device-derived default in place.
+    if (bytes > 0) {
+        if (g_active_device >= 0)
+            GpuFor(g_active_device).SetQuantWeightBudgetBytes((size_t)bytes);
+        else
+            Gpu().SetQuantWeightBudgetBytes((size_t)bytes);
+    }
+}
 void SetWeightCacheRetention(bool enabled) {
     g_weight_cache_retention = enabled;
     // Apply immediately so a retention request issued *after* the first dispatch
@@ -452,6 +494,9 @@ CacheStats GetCacheStats() {
     s.kernel_ms = c.kernel_ms;
     s.submit_ms = c.submit_ms;
     s.wait_ms = c.wait_ms;
+    s.initial_uploads = c.weight_initial_uploads;
+    s.reuploads = c.weight_reuploads;
+    s.revision_invalidations = c.weight_revision_invalidations;
     // RAWRXD_G04: residency-safety observability (primary device).
     s.pinned = QuantDot_DevicePinned();
     s.leases = QuantDot_DeviceLeases();
@@ -488,6 +533,9 @@ CacheStats GetCacheStatsOn(int32_t device) {
     s.kernel_ms = c.kernel_ms;
     s.submit_ms = c.submit_ms;
     s.wait_ms = c.wait_ms;
+    s.initial_uploads = c.weight_initial_uploads;
+    s.reuploads = c.weight_reuploads;
+    s.revision_invalidations = c.weight_revision_invalidations;
     // RAWRXD_G04: the SECONDARY device's residency-safety counters. The accessor
     // resolves the requested device, not the active per-op override, so a split
     // run can certify each GPU independently.
@@ -532,6 +580,9 @@ const BackendStats& BackendCounters() {
     g_backend.download_bytes = c.download_bytes;
     g_backend.weight_cache_hits = c.weight_cache_hits;
     g_backend.weight_cache_misses = c.weight_cache_misses;
+    g_backend.weight_initial_uploads = c.weight_initial_uploads;
+    g_backend.weight_reuploads = c.weight_reuploads;
+    g_backend.weight_revision_invalidations = c.weight_revision_invalidations;
     g_backend.device_bytes_live = c.device_bytes_live;
     g_backend.device_bytes_peak = c.device_bytes_peak;
     g_backend.kernel_ms = c.kernel_ms;
@@ -561,14 +612,18 @@ bool DotF16(const void* wBytes, size_t wBytesCount,
         g_receipt.fallback_reason = "f16: n_in odd or weight bytes misaligned";
         return false;
     }
-    if (wBytesCount < n_out * n_in * sizeof(uint16_t)) {
+    if (n_in > SIZE_MAX / sizeof(uint16_t) ||
+        n_out > SIZE_MAX / sizeof(float) ||
+        n_out > wBytesCount / (n_in * sizeof(uint16_t))) {
         g_receipt.fallback_reason = "f16: weight bytes short";
         return false;
     }
     if (!g_force_cpu && !force_cpu) {
         std::lock_guard<std::mutex> lk(g_gpu_mutex);
-        VulkanCompute& gpu = (g_active_device >= 0) ? GpuFor(g_active_device) : Gpu();
-        if (gpu.ExecuteF16Dot(wBytes, wBytesCount, x, n_in, y,
+        VulkanCompute* gpu = nullptr;
+        try { gpu = &GpuFor(g_active_device); }
+        catch (const std::exception&) { /* CPU recovery below */ }
+        if (gpu && gpu->ExecuteF16Dot(wBytes, wBytesCount, x, n_in, y,
                                  n_out * sizeof(float), n_out)) {
             g_receipt.used_gpu = true;
             g_receipt.gpu_rows = n_out;
@@ -597,6 +652,7 @@ bool DotBlocked(int kind,
                 size_t q8_bytes,
                 bool force_cpu)
 {
+    g_receipt = Receipt{};
     // kind: 0 = Q4_K, 1 = Q6_K, 2 = Q5_0, 3 = Q8_0, 4 = Q4_0,
     //       5 = Q2_K, 6 = Q3_K, 7 = NVFP4, 8 = Q5_K.
     // Q5_K is deliberately a separate capability id: GGML type ids and
@@ -623,14 +679,23 @@ bool DotBlocked(int kind,
     // kinds quantise 32 values per block, so a row is ceil(n_in/32) blocks and
     // the 256-value Q8 activation carries ceil(n_in/256) super-blocks (the
     // last one is partial when n_in % 256 != 0).
-    const bool legacy = (kind >= 2);
+    const bool legacy = (kind >= 2 && kind <= 4) || kind == 7;
     if (legacy && (n_in % 32u) != 0) {
         g_receipt.fallback_reason = "legacy kind with n_in not a multiple of 32";
         return false;
     }
-    const size_t row_bytes = legacy ? RowBytesForKind(kind, n_in)
-                                   : (kind == 0 ? (n_in / 256u) * 144u : (n_in / 256u) * 210u);
-    const size_t n_sb = legacy ? (n_in + 255u) / 256u : (n_in / 256u);
+    const size_t row_bytes = RowBytesForKind(kind, n_in);
+    const size_t n_sb = legacy ? (n_in / 256u + (n_in % 256u != 0)) : (n_in / 256u);
+
+    // Validate the complete packed and activation spans before either CPU
+    // replay or deferred GPU execution can consume them.
+    if ((!legacy && n_in % 256u != 0) || !row_bytes ||
+        n_out > wBytesCount / row_bytes ||
+        n_out > SIZE_MAX / sizeof(float) ||
+        (q8_interleaved && n_sb > q8_bytes / (273u * sizeof(float)))) {
+        g_receipt.fallback_reason = "quant-dot invalid packed or activation span";
+        return false;
+    }
 
     // ---- batched (deferred) mode -------------------------------------------
     // Inside a batch the dot is queued instead of executed: all queued dots run
@@ -704,6 +769,7 @@ bool DotBlocked(int kind,
         // 4096-element buffer and returns garbage. When no Q8 buffer was
         // supplied there is no correct CPU path, so fail closed.
         if (!q8_interleaved) {
+            if (kind == 0 && DispatchNativePackedQ4K(wBytes, wBytesCount, x, n_in, y, n_out, n_out, n_in, 1)) return false;
             g_receipt.fallback_reason = "force_cpu without a Q8 activation buffer";
             return false;
         }
@@ -719,9 +785,13 @@ bool DotBlocked(int kind,
     }
 
     // GPU path. The packed kernel is proven; a dispatch failure is reported.
-    VulkanCompute& gpu = (g_active_device >= 0) ? GpuFor(g_active_device) : Gpu();
-    const bool gpuOk = q8_interleaved && q8_bytes >= n_sb * 273u * sizeof(float)
-        ? gpu.ExecuteQuantDot(wBytes, wBytesCount,
+    VulkanCompute* gpu = nullptr;
+    if (q8_interleaved) {
+        try { gpu = &GpuFor(g_active_device); }
+        catch (const std::exception&) { /* recover through CPU below */ }
+    }
+    const bool gpuOk = gpu && q8_interleaved && q8_bytes >= n_sb * 273u * sizeof(float)
+        ? gpu->ExecuteQuantDot(wBytes, wBytesCount,
                               q8_interleaved, q8_bytes,
                               y, n_out * sizeof(float),
                               n_out, n_in, n_sb, kind)
@@ -768,6 +838,7 @@ bool DotBlocked(int kind,
             g_receipt.fallback_reason = "nvfp4 cpu fallback";
             return false;
         }
+        if (kind == 0 && DispatchNativePackedQ4K(wBytes, wBytesCount, x, n_in, y, n_out, n_out, n_in, 1)) return false;
         g_receipt.fallback_reason = "gpu unavailable and no Q8 activation buffer";
         return false;
     }
@@ -803,14 +874,24 @@ bool DotBlockedOn(int32_t device, int kind,
     if (kind < 0 || kind > 8) { g_receipt.fallback_reason = "unsupported kind"; return false; }
     if (!wBytes || !x || !y || n_in == 0 || n_out == 0) { g_receipt.fallback_reason = "bad arguments"; return false; }
     if (cpu == nullptr) { g_receipt.fallback_reason = "no CPU fallback supplied"; return false; }
-    const bool legacy = (kind >= 2);
+    const bool legacy = (kind >= 2 && kind <= 4) || kind == 7;
     if (legacy && (n_in % 32u) != 0) { g_receipt.fallback_reason = "legacy kind with n_in not a multiple of 32"; return false; }
-    const size_t row_bytes = legacy ? RowBytesForKind(kind, n_in)
-                                    : (kind == 0 ? (n_in / 256u) * 144u : (n_in / 256u) * 210u);
-    const size_t n_sb = legacy ? (n_in + 255u) / 256u : (n_in / 256u);
+    const size_t row_bytes = RowBytesForKind(kind, n_in);
+    const size_t n_sb = legacy ? (n_in / 256u + (n_in % 256u != 0)) : (n_in / 256u);
+
+    if ((!legacy && n_in % 256u) || (kind == 7 && n_in % 64u) ||
+        !row_bytes || n_out > wBytesCount / row_bytes ||
+        n_out > SIZE_MAX / sizeof(float) ||
+        (q8_interleaved && n_sb > q8_bytes / (273u * sizeof(float)))) {
+        g_receipt.fallback_reason = "quant-dot invalid packed or activation span";
+        return false;
+    }
 
     if (g_force_cpu || force_cpu) {
-        if (!q8_interleaved) { g_receipt.fallback_reason = "force_cpu without a Q8 activation buffer"; return false; }
+        if (!q8_interleaved) {
+            if (kind == 0 && DispatchNativePackedQ4K(wBytes, wBytesCount, x, n_in, y, n_out, n_out, n_in, 1)) return false;
+            g_receipt.fallback_reason = "force_cpu without a Q8 activation buffer"; return false;
+        }
         for (size_t j = 0; j < n_out; ++j) {
             const uint8_t* row = static_cast<const uint8_t*>(wBytes) + j * row_bytes;
             y[j] = cpu(row, q8_interleaved, j);
@@ -821,7 +902,7 @@ bool DotBlockedOn(int32_t device, int kind,
 
     VulkanCompute* gpu = nullptr;
     try { gpu = &GpuFor(device); } catch (const std::exception& e) {
-        g_receipt.fallback_reason = e.what();
+        g_receipt.fallback_reason = "requested GPU initialization failed";
     }
     const bool gpuOk = gpu && q8_interleaved && q8_bytes >= n_sb * 273u * sizeof(float)
         ? gpu->ExecuteQuantDot(wBytes, wBytesCount, q8_interleaved, q8_bytes,
@@ -829,6 +910,7 @@ bool DotBlockedOn(int32_t device, int kind,
         : false;
     if (gpuOk) { g_receipt.used_gpu = true; g_receipt.gpu_rows = n_out; return true; }
     if (!q8_interleaved) {
+        if (kind == 0 && DispatchNativePackedQ4K(wBytes, wBytesCount, x, n_in, y, n_out, n_out, n_in, 1)) return false;
         g_receipt.fallback_reason = "gpu unavailable and no Q8 activation buffer";
         return false;
     }
@@ -854,12 +936,14 @@ bool DotF16On(int32_t device,
     if ((n_in % 2u) != 0 || reinterpret_cast<uintptr_t>(wBytes) % 4u != 0) {
         g_receipt.fallback_reason = "f16: n_in odd or weight bytes misaligned"; return false;
     }
-    if (wBytesCount < n_out * n_in * sizeof(uint16_t)) {
+    if (n_in > SIZE_MAX / sizeof(uint16_t) ||
+        n_out > SIZE_MAX / sizeof(float) ||
+        n_out > wBytesCount / (n_in * sizeof(uint16_t))) {
         g_receipt.fallback_reason = "f16: weight bytes short"; return false;
     }
     if (!g_force_cpu && !force_cpu) {
         VulkanCompute* gpu = nullptr;
-        try { gpu = &GpuFor(device); } catch (const std::exception& e) { g_receipt.fallback_reason = e.what(); }
+        try { gpu = &GpuFor(device); } catch (const std::exception& e) { g_receipt.fallback_reason = "requested GPU initialization failed"; }
         if (gpu && gpu->ExecuteF16Dot(wBytes, wBytesCount, x, n_in, y, n_out * sizeof(float), n_out)) {
             g_receipt.used_gpu = true; g_receipt.gpu_rows = n_out; return true;
         }
@@ -879,6 +963,38 @@ bool DotF16On(int32_t device,
 // Runs a batched Q4_K GEMV over P token-position hidden vectors, loading the
 // output-weight matrix once and producing P logits vectors in one kernel
 // launch. Returns true if the GPU path executed, false if CPU fallback used.
+// Explicit CPU projection: true means native CPU output is complete, never GPU execution.
+bool DispatchNativePackedQ4K(
+    const void* weights, size_t weightBytes,
+    const float* input, size_t inputCount,
+    float* output, size_t outputCount,
+    size_t rows, size_t cols, size_t batch)
+{
+    g_receipt = Receipt{};
+#if defined(_MSC_VER) && defined(_M_X64)
+    if (!weights || !input || !output || !rows || !cols || !batch ||
+        cols % 256 || cols / 256 > UINT32_MAX || rows > UINT32_MAX ||
+        cols / 256 > SIZE_MAX / 144 ||
+        batch > SIZE_MAX / sizeof(float) / cols ||
+        batch > SIZE_MAX / sizeof(float) / rows ||
+        inputCount != batch * cols || outputCount != batch * rows ||
+        rows > weightBytes / ((cols / 256) * 144)) {
+        g_receipt.fallback_reason = "native Q4_K: invalid geometry or span";
+        return false;
+    }
+    for (size_t b = 0; b < batch; ++b)
+        ReapWeightProjection(static_cast<const uint8_t*>(weights),
+            input + b * cols, output + b * rows,
+            static_cast<unsigned>(cols / 256), static_cast<unsigned>(rows));
+    g_receipt.cpu_rows = batch * rows;
+    g_receipt.fallback_reason = "native packed Q4_K CPU projection";
+    return true;
+#else
+    g_receipt.fallback_reason = "native MASM Q4_K unavailable on this build";
+    return false;
+#endif
+}
+
 bool DispatchLmHeadBatchQ4K(
     const void* wBytes, size_t wBytesCount,
     const float* inputBatch, size_t inputBatchCount,
@@ -896,6 +1012,12 @@ bool DispatchLmHeadBatchQ4K(
         g_receipt.fallback_reason = "lmhead-batch: invalid arguments";
         return false;
     }
+    if (cols > UINT32_MAX || rows > UINT32_MAX ||
+        cols > SIZE_MAX / sizeof(float) / batch ||
+        rows > SIZE_MAX / sizeof(float) / batch) {
+        g_receipt.fallback_reason = "lmhead-batch: geometry overflow";
+        return false;
+    }
     if (inputBatchCount != batch * cols) {
         g_receipt.fallback_reason = "lmhead-batch: inputBatchCount mismatch";
         return false;
@@ -909,7 +1031,6 @@ bool DispatchLmHeadBatchQ4K(
         // PrefillBatch) runs its serial per-token OpLinear path, which is the
         // exact arithmetic reference. Returning false here routes it there.
         g_receipt.used_gpu = false;
-        g_receipt.cpu_rows = batch * rows;
         g_receipt.fallback_reason = "force_cpu; caller uses serial per-token path";
         return false;
     }
@@ -919,30 +1040,49 @@ bool DispatchLmHeadBatchQ4K(
         return false;
     }
 
+    const size_t blockBytes = quant_type == 12 ? 144u : 210u;
+    if (cols % 256u || cols / 256u > SIZE_MAX / blockBytes ||
+        rows > wBytesCount / ((cols / 256u) * blockBytes)) {
+        g_receipt.fallback_reason = "lmhead-batch: invalid packed weight span";
+        return false;
+    }
+
     // Use the canonical VulkanCompute's fused Q4_K/Q6_K batch GEMV via its
     // scratch system. The caller supplies the real GGUF type so a Q6_K output
     // head is not silently routed through a Q4-only kernel.
-    auto& gpu = Gpu();
+    std::lock_guard<std::mutex> lock(g_gpu_mutex);
+    VulkanCompute* selected = nullptr;
+    try { selected = &GpuFor(g_active_device); }
+    catch (const std::exception&) {
+        g_receipt.fallback_reason = "lmhead-batch: device initialization failed";
+        return false;
+    }
+    auto& gpu = *selected;
     const size_t in_bytes = batch * cols * sizeof(float);
     const size_t out_bytes = batch * rows * sizeof(float);
 
+    // Scope ownership to this projection, including exceptional exits.
+    struct ScratchGuard {
+        VulkanCompute& owner;
+        VulkanCompute::QuantScratch* ptr;
+        ~ScratchGuard() { if (ptr) owner.ReleaseQuantScratch(ptr); }
+    };
     // Acquire scratch buffers for input and output batches
     VulkanCompute::QuantScratch* inScratch = gpu.AcquireQuantScratch(in_bytes);
     if (!inScratch) {
         g_receipt.fallback_reason = "lmhead-batch: input scratch allocation failed";
         return false;
     }
+    ScratchGuard inputGuard{gpu, inScratch};
     VulkanCompute::QuantScratch* outScratch = gpu.AcquireQuantScratch(out_bytes);
     if (!outScratch) {
-        gpu.ReleaseQuantScratch(inScratch);
         g_receipt.fallback_reason = "lmhead-batch: output scratch allocation failed";
         return false;
     }
 
+    ScratchGuard outputGuard{gpu, outScratch};
     // Upload concatenated hidden vectors to input scratch
     if (!gpu.UploadBuffer(inScratch->buffer, inputBatch, inputBatchCount * sizeof(float))) {
-        gpu.ReleaseQuantScratch(outScratch);
-        gpu.ReleaseQuantScratch(inScratch);
         g_receipt.fallback_reason = "lmhead-batch: input upload failed";
         return false;
     }
@@ -955,22 +1095,15 @@ bool DispatchLmHeadBatchQ4K(
             static_cast<uint32_t>(cols),
             static_cast<uint32_t>(batch),
             static_cast<uint32_t>(quant_type))) {
-        gpu.ReleaseQuantScratch(outScratch);
-        gpu.ReleaseQuantScratch(inScratch);
         g_receipt.fallback_reason = "lmhead-batch: fused dispatch failed";
         return false;
     }
 
     // Download concatenated logits
     if (!gpu.DownloadBuffer(outScratch->buffer, outputBatch, outputBatchCount * sizeof(float))) {
-        gpu.ReleaseQuantScratch(outScratch);
-        gpu.ReleaseQuantScratch(inScratch);
         g_receipt.fallback_reason = "lmhead-batch: output download failed";
         return false;
     }
-
-    gpu.ReleaseQuantScratch(outScratch);
-    gpu.ReleaseQuantScratch(inScratch);
 
     g_receipt.used_gpu = true;
     g_receipt.gpu_rows = batch * rows;
