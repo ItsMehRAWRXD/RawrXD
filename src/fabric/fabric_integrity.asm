@@ -27,6 +27,10 @@ option casemap:none
 
 includelib bcrypt.lib
 
+MEM_COMMIT  EQU 1000h
+PAGE_READWRITE EQU 4
+MEM_RELEASE EQU 8000h
+
 EXTERN BCryptOpenAlgorithmProvider:PROC
 EXTERN BCryptGetProperty:PROC
 EXTERN BCryptCreateHash:PROC
@@ -126,7 +130,8 @@ FabricIntegrityInit PROC FRAME
     jnz fii_close
 
     ; Verify hash length is 32 bytes
-    cmp dword ptr g_dwHashLen, SHA256_DIGEST_SIZE
+    mov eax, dword ptr g_dwHashLen
+    cmp eax, SHA256_DIGEST_SIZE
     jne fii_wrong_size
 
     xor eax, eax
@@ -256,24 +261,27 @@ fps_compare_loop:
     cmp r9d, r8d
     je  fps_match                     ; all bytes compared
 
-    mov al, byte ptr [rcx+r9]         ; computed byte
-    mov r10b, byte ptr [rdx+r9]       ; expected byte
+    mov rax, rcx           ; address of computed byte
+    add rax, r9
+    movzx eax, byte ptr [rax]
+    mov r10, rdx           ; address of expected byte
+    add r10, r9
+    movzx r10d, byte ptr [r10]
     cmp al, r10b
-    jne fps_mismatch
 
     inc r9d
     jmp fps_compare_loop
 
 fps_match:
     ; Hashes match
-    mov rcx, rdi                      ; hHash
+    mov rcx, rdi               ; hHash
     call BCryptDestroyHash
     mov eax, 1
     jmp fps_done
 
 fps_mismatch:
     ; Hash mismatch
-    mov rcx, rdi                      ; hHash
+    mov rcx, rdi               ; hHash
     call BCryptDestroyHash
     xor eax, eax
     jmp fps_done

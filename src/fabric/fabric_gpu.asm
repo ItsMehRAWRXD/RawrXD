@@ -29,6 +29,9 @@ includelib kernel32.lib
 
 EXTERN VirtualAlloc:PROC
 EXTERN VirtualFree:PROC
+EXTERN AcquireSRWLockExclusive:PROC
+EXTERN ReleaseSRWLockExclusive:PROC
+EXTERN InterlockedCompareExchange:PROC
 EXTERN _memcpy:PROC
 
 PUBLIC FabricGpuInit
@@ -207,8 +210,10 @@ fga_found_slot:
     ; Publish handle
     mov qword ptr [rax + GPUH_OFF_HANDLE], rax
     mov dword ptr [rax + GPUH_OFF_BACKEND], GPU_BACKEND_CPU  ; default
-    mov qword ptr [rax + GPUH_OFF_SIZE], qword ptr [rsp+40h]
-    mov dword ptr [rax + GPUH_OFF_RESIDENT], 0
+    mov rax, qword ptr [rsp+40h]
+    mov qword ptr [rax + GPUH_OFF_SIZE], rax
+    xor rax, rax
+    mov qword ptr [rax + GPUH_OFF_RESIDENT], rax
 
     ; Release lock
     lea rcx, g_gpu_lock
@@ -588,6 +593,7 @@ fgs_next:
     jmp fgs_loop
 
 fgs_all_done:
+fgs_done:
     ; Free the handle table itself
     mov rcx, qword ptr g_gpu_handle_table
     xor edx, edx

@@ -46,6 +46,8 @@ PUBLIC g_shard_table_base
 PUBLIC g_shard_table_count
 PUBLIC g_fabric_open_stage_f1d4
 PUBLIC g_fabric_last_bytes_read
+PUBLIC g_fabric_last_ctx
+PUBLIC g_fabric_last_rax
 
 ; ---------------------------------------------------------------------------
 ; Constants
@@ -243,69 +245,70 @@ FabricShardTableOpen ENDP
 ; Per-slot SRW lock serializes access to that shard only.
 ;
 ; Stack layout (sub rsp, 80h):
-;   [rsp+20h] = lpOverlapped pointer (&OVERLAPPED at [rsp+50h])  -- ReadFile arg5
-;   [rsp+28h] = slot index (saved RCX)
-;   [rsp+30h] = offset (saved RDX)
-;   [rsp+38h] = destination (saved R8)
-;   [rsp+40h] = length (saved R9)
-;   [rsp+48h] = bytes-read output pointer (5th arg from caller)
-;   [rsp+50h] = OVERLAPPED.Internal (8 bytes)
-;   [rsp+58h] = OVERLAPPED.InternalHigh (8 bytes)
-;   [rsp+60h] = OVERLAPPED.Offset low (4 bytes)
-;   [rsp+64h] = OVERLAPPED.OffsetHigh (4 bytes)
-;   [rsp+68h] = OVERLAPPED.hEvent (8 bytes)
-;   [rsp+70h] = local handle copy
-;   [rsp+78h] = local bytes read (DWORD)
+;   [rsp+00h] = slot index (saved RCX)
+;   [rsp+08h] = offset (saved RDX)
+;   [rsp+10h] = destination (saved R8)
+;   [rsp+18h] = length (saved R9)
+;   [rsp+20h] = lpOverlapped pointer (&OVERLAPPED at [rsp+38h])  -- ReadFile arg5
+;   [rsp+28h] = bytes-read output pointer (5th arg from caller)
+;   [rsp+30h] = OVERLAPPED.Internal (8 bytes)
+;   [rsp+38h] = OVERLAPPED.InternalHigh (8 bytes)
+;   [rsp+40h] = OVERLAPPED.Offset low (4 bytes)
+;   [rsp+44h] = OVERLAPPED.OffsetHigh (4 bytes)
+;   [rsp+48h] = OVERLAPPED.hEvent (8 bytes)
+;   [rsp+50h] = local handle copy
+;   [rsp+58h] = local bytes read (DWORD)
 ; ============================================================================
 
 FabricShardTableReadAt PROC FRAME
-    sub rsp, 98h
-    .allocstack 98h
+    sub rsp, 80h
+    .allocstack 80h
     .endprolog
 
     ; Save register args.
-    mov qword ptr [rsp+80h], rcx    ; slot index
-    mov qword ptr [rsp+30h], rdx    ; offset
-    mov qword ptr [rsp+38h], r8     ; destination
-    mov qword ptr [rsp+40h], r9     ; length
+    mov qword ptr [rsp+00h], rcx    ; slot index
+    mov qword ptr [rsp+08h], rdx    ; offset
+    mov qword ptr [rsp+10h], r8     ; destination
+    mov qword ptr [rsp+18h], r9     ; length
 
     ; The caller's 5th argument (bytes-read output pointer) is at the
     ; caller's [rsp+20h]. After CALL pushes the return address (8 bytes)
-    ; and our `sub rsp, 98h`, that address is [rsp+20h+8+98h] = [rsp+0C0h].
-    mov rax, qword ptr [rsp+0C0h]
-    mov qword ptr [rsp+48h], rax    ; bytes-read output pointer
+    ; and our prologue (3 pushes + sub rsp, 80h = 104h), that address is
+    ; [rsp+20h+8+80h] = [rsp+0A8h].
+    mov rax, qword ptr [rsp+0A8h]
+    mov qword ptr [rsp+28h], rax    ; bytes-read output pointer
 
     ; Validate arguments.
-    mov rax, qword ptr [rsp+38h]    ; destination
+    mov rax, qword ptr [rsp+10h]    ; destination
     test rax, rax
     jz  fstra_fail
 
-    mov rax, qword ptr [rsp+48h]    ; bytes-read output
+    mov rax, qword ptr [rsp+28h]    ; bytes-read output
     test rax, rax
     jz  fstra_fail
 
-    mov rax, qword ptr [rsp+40h]    ; length
+    mov rax, qword ptr [rsp+18h]    ; length
     test rax, rax
     jz  fstra_zero_length
 
     ; Reject lengths whose high 32 bits are non-zero (DWORD limit).
-    mov rax, qword ptr [rsp+40h]
+    mov rax, qword ptr [rsp+18h]
     shr rax, 32
     test eax, eax
     jnz fstra_fail
 
     ; Validate slot index.
-    mov rax, qword ptr [rsp+80h]    ; slot index
+    mov rax, qword ptr [rsp+00h]    ; slot index
     cmp rax, FABRIC_MAX_SHARDS
     jae fstra_fail
 
     ; Compute slot record base address into RAX (volatile).
-    mov rax, qword ptr [rsp+80h]
+    mov rax, qword ptr [rsp+00h]
     imul rax, SHARD_RECORD_SIZE
     lea r10, g_ShardTable           ; r10 = table base (volatile)
     add rax, r10
-    mov qword ptr [rsp+20h], rax    ; temporarily store slot base here
-    mov rax, qword ptr [rsp+20h]    ; slot base
+    mov qword ptr [rsp+00h], rax    ; temporarily store slot base here
+    mov rax, qword ptr [rsp+00h]    ; slot base
 
     ; Acquire this slot's SRW lock.
     lea rcx, [rax+SHARD_LOCK_OFFSET]
@@ -313,7 +316,7 @@ FabricShardTableReadAt PROC FRAME
 
     ; AcquireSRWLockExclusive is an external call; RAX is volatile. Rebuild
     ; the slot address before reading the published fields.
-    mov rax, qword ptr [rsp+80h]
+    mov rax, qword ptr [rsp+00h]
     imul rax, SHARD_RECORD_SIZE
     lea r10, g_ShardTable
     add rax, r10
@@ -323,42 +326,42 @@ FabricShardTableReadAt PROC FRAME
     cmp rcx, INVALID_HANDLE_VALUE
     je  fstra_unlock_fail
 
-    mov qword ptr [rsp+70h], rcx    ; save handle locally
+    mov qword ptr [rsp+50h], rcx    ; save handle locally
 
-    mov rcx, qword ptr [rsp+30h]    ; offset
+    mov rcx, qword ptr [rsp+00h]    ; offset
     cmp rcx, qword ptr [rax+SHARD_SIZE_OFFSET]
     ja  fstra_unlock_fail
 
     mov rdx, qword ptr [rax+SHARD_SIZE_OFFSET]
     sub rdx, rcx                    ; remaining bytes in file
 
-    cmp qword ptr [rsp+40h], rdx    ; length <= remaining?
+    cmp qword ptr [rsp+18h], rdx    ; length <= remaining?
     ja  fstra_unlock_fail
 
     ; Set OVERLAPPED offset fields from 64-bit logical offset.
-    mov rcx, qword ptr [rsp+30h]
+    mov rcx, qword ptr [rsp+00h]
     mov eax, ecx                    ; low 32 bits
-    mov dword ptr [rsp+60h], eax    ; OVERLAPPED.Offset
+    mov dword ptr [rsp+48h], eax    ; OVERLAPPED.Offset
     shr rcx, 32
     mov eax, ecx                    ; high 32 bits
-    mov dword ptr [rsp+64h], eax    ; OVERLAPPED.OffsetHigh
+    mov dword ptr [rsp+4Ch], eax    ; OVERLAPPED.OffsetHigh
 
     ; Zero rest of OVERLAPPED.
-    mov qword ptr [rsp+50h], 0      ; Internal = 0
-    mov qword ptr [rsp+58h], 0      ; InternalHigh = 0
-    mov qword ptr [rsp+68h], 0      ; hEvent = NULL (synchronous)
+    mov qword ptr [rsp+38h], 0      ; Internal = 0
+    mov qword ptr [rsp+40h], 0      ; InternalHigh = 0
+    mov qword ptr [rsp+50h], 0      ; hEvent = NULL (synchronous)
 
     ; ReadFile(handle, buffer, length, &bytesRead, &overlapped)
     ;   RCX = handle
     ;   RDX = buffer
     ;   R8  = length (DWORD)
-    ;   R9  = &bytesRead (local DWORD at [rsp+78h])
-    ;   [rsp+20h] = &OVERLAPPED (at [rsp+50h]) with 64-bit offset embedded
-    mov rcx, qword ptr [rsp+70h]    ; handle
-    mov rdx, qword ptr [rsp+38h]    ; destination buffer
-    mov r8d, dword ptr [rsp+40h]    ; length (DWORD)
-    lea r9, [rsp+78h]               ; bytes read output (local DWORD)
-    lea r10, [rsp+50h]              ; &OVERLAPPED with offset embedded
+    ;   R9  = &bytesRead (local DWORD at [rsp+58h])
+    ;   [rsp+20h] = &OVERLAPPED (at [rsp+38h]) with 64-bit offset embedded
+    mov rcx, qword ptr [rsp+50h]    ; handle
+    mov rdx, qword ptr [rsp+10h]    ; destination buffer
+    mov r8d, dword ptr [rsp+18h]    ; length (DWORD)
+    lea r9, [rsp+58h]               ; bytes read output (local DWORD)
+    lea r10, [rsp+38h]              ; &OVERLAPPED with offset embedded
     mov qword ptr [rsp+20h], r10    ; 5th arg: lpOverlapped = &OVERLAPPED
 
     call ReadFile
@@ -370,18 +373,23 @@ FabricShardTableReadAt PROC FRAME
     jz  fstra_unlock_fail
 
     ; Require an exact read.
-    mov eax, dword ptr [rsp+78h]
-    cmp rax, qword ptr [rsp+40h]
+    xor rax, rax                    ; zero-extend bytes read into RAX
+    mov eax, dword ptr [rsp+58h]    ; bytes read (32-bit value)
+    cmp rax, qword ptr [rsp+18h]
     jne fstra_unlock_fail
 
     ; Publish bytes read to caller's output pointer.
-    mov rcx, qword ptr [rsp+48h]    ; caller's output pointer
-    mov rax, qword ptr [rsp+78h]    ; bytes read (zero-extended from DWORD)
+    ; Read the 5th argument directly from its stack position [rsp+0A8h]
+    ; (per the prologue comment: [rsp+20h+8+80h] = [rsp+0A8h]).
+    mov rcx, qword ptr [rsp+0A8h]   ; caller's output pointer
+    mov qword ptr [g_fabric_last_ctx], rcx   ; diagnostic: save output pointer address
+    mov rax, qword ptr [rsp+58h]    ; bytes read (zero-extended from DWORD)
+    mov qword ptr [g_fabric_last_rax], rax  ; diagnostic: save bytes_read value
     mov qword ptr [rcx], rax        ; write bytes read to caller's output
     mov qword ptr [g_fabric_last_bytes_read], rax  ; diagnostic: also save to global
 
     ; Release slot lock. RAX currently holds bytes-read; recompute slot base.
-    mov rax, qword ptr [rsp+80h]    ; slot index
+    mov rax, qword ptr [rsp+00h]    ; slot index
     imul rax, SHARD_RECORD_SIZE
     lea r10, g_ShardTable
     add rax, r10
@@ -389,12 +397,12 @@ FabricShardTableReadAt PROC FRAME
     call ReleaseSRWLockExclusive
 
     mov eax, 1
-    add rsp, 98h
+    add rsp, 80h
     ret
 
 fstra_unlock_fail:
     ; Release slot lock on failure path. Recompute slot base.
-    mov rax, qword ptr [rsp+80h]    ; slot index
+    mov rax, qword ptr [rsp+00h]    ; slot index
     imul rax, SHARD_RECORD_SIZE
     lea r10, g_ShardTable
     add rax, r10
@@ -404,25 +412,26 @@ fstra_unlock_fail:
 
 fstra_fail:
     ; Zero caller's output pointer if valid.
-    mov rcx, qword ptr [rsp+48h]
+    ; Read the 5th argument directly from its stack position [rsp+0A8h].
+    mov rcx, qword ptr [rsp+0A8h]
     test rcx, rcx
     jz  fstra_fail_return
     mov qword ptr [rcx], 0
 
 fstra_fail_return:
     xor eax, eax
-    add rsp, 98h
+    add rsp, 80h
     ret
 
 fstra_zero_length:
-    mov rcx, qword ptr [rsp+48h]
+    mov rcx, qword ptr [rsp+28h]
     test rcx, rcx
     jz  fstra_zero_return
     mov qword ptr [rcx], 0
 
 fstra_zero_return:
     mov eax, 1
-    add rsp, 98h
+    add rsp, 80h
     ret
 
 FabricShardTableReadAt ENDP
