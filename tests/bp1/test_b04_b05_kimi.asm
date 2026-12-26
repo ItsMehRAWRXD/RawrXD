@@ -104,6 +104,7 @@ g_ctx           BYTE 256 DUP(0)
 g_tentry        BYTE 176 DUP(0)
 g_pmc           BYTE 80 DUP(0)      ; PROCESS_MEMORY_COUNTERS (72 bytes)
 g_result        QWORD 16 DUP(0)     ; 128-byte binary result record
+ALIGN 16
 g_abs_f64_mask  QWORD 7FFFFFFFFFFFFFFFh, 0
 
 ; Per-braid streaming cursors inside the fixed 1 MiB tile
