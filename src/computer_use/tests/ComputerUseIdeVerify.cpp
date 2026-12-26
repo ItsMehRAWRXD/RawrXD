@@ -7,6 +7,35 @@
 
 using namespace rawrxd::computer_use;
 
+static bool OwnWindowIsForeground(HWND hwnd) {
+    HWND fg = GetForegroundWindow();
+    return fg == hwnd || (fg && GetAncestor(fg, GA_ROOT) == hwnd);
+}
+
+static void FocusOwnWindow(HWND hwnd) {
+    for (int attempt = 0; attempt < 40; ++attempt) {
+        HWND fg = GetForegroundWindow();
+        DWORD fgTid = fg ? GetWindowThreadProcessId(fg, nullptr) : 0;
+        DWORD myTid = GetCurrentThreadId();
+        BOOL attached = FALSE;
+        if (fgTid && fgTid != myTid) attached = AttachThreadInput(fgTid, myTid, TRUE);
+        BringWindowToTop(hwnd);
+        SetForegroundWindow(hwnd);
+        SetActiveWindow(hwnd);
+        if (attached) AttachThreadInput(fgTid, myTid, FALSE);
+        for (int i = 0; i < 4; ++i) {
+            MSG msg{};
+            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            Sleep(5);
+        }
+        if (OwnWindowIsForeground(hwnd)) return;
+        Sleep(25);
+    }
+}
+
 static int g_fails = 0;
 static void expect(bool ok, const char* name) {
     if (!ok) { std::cerr << "FAIL " << name << "\n"; ++g_fails; }
@@ -82,10 +111,22 @@ int main() {
     }
     ComputerAction move; move.type = ActionType::MoveMouse;
     move.targetWindow = hwnd; move.position = {40, 40};
-    expect(bridge.DispatchApproved(move, true).success, "mouse_own_window");
+    bool mouseOk = false;
+    for (int attempt = 0; attempt < 20 && !mouseOk; ++attempt) {
+        FocusOwnWindow(hwnd);
+        mouseOk = bridge.DispatchApproved(move, true).success;
+        if (!mouseOk && OwnWindowIsForeground(hwnd)) break;
+    }
+    expect(mouseOk, "mouse_own_window");
     ComputerAction type; type.type = ActionType::TypeText;
     type.targetWindow = hwnd; type.text = L"cu";
-    expect(bridge.DispatchApproved(type, true).success, "type_own_window");
+    bool typeOk = false;
+    for (int attempt = 0; attempt < 20 && !typeOk; ++attempt) {
+        FocusOwnWindow(hwnd);
+        typeOk = bridge.DispatchApproved(type, true).success;
+        if (!typeOk && OwnWindowIsForeground(hwnd)) break;
+    }
+    expect(typeOk, "type_own_window");
     bridge.SetMouseAllowed(false);
     bridge.SetTypingAllowed(false);
 
