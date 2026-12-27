@@ -1,0 +1,33 @@
+name: REAP Isolated Verification
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "src/reap/CompactPosting.cpp"
+      - "src/reap/CompactPosting.h"
+      - "cmake/reap-only/**"
+      - "tests/reap/**"
+      - ".github/workflows/reap-isolated.yml"
+  pull_request:
+    paths:
+      - "src/reap/CompactPosting.cpp"
+      - "src/reap/CompactPosting.h"
+      - "cmake/reap-only/**"
+      - "tests/reap/**"
+      - ".github/workflows/reap-isolated.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  reap-compact-posting:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure isolated REAP target
+        run: cmake -S cmake/reap-only -B build/reap-only -DCMAKE_BUILD_TYPE=Release
+      - name: Build isolated REAP target
+        run: cmake --build build/reap-only --config Release --parallel 2
+      - name: Run REAP smoke tests
+        run: ctest --test-dir build/reap-only --build-config Release --output-on-failure
