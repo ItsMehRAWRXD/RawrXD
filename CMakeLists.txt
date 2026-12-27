@@ -6124,6 +6124,29 @@ else()
 endif()
 add_test(NAME RidxPostingStoreTest COMMAND RidxPostingStoreTest)
 
+# FG069 — RwalJournal: Write-Ahead Logging Sector Journal over fabric_physical
+add_library(rawrxd_rwal STATIC
+    src/reap/RwalJournal.cpp)
+target_include_directories(rawrxd_rwal PUBLIC src/reap)
+target_compile_features(rawrxd_rwal PUBLIC cxx_std_17)
+target_link_libraries(rawrxd_rwal PUBLIC rawrxd_fabric)
+if(MSVC)
+    target_compile_options(rawrxd_rwal PUBLIC /EHsc /W4)
+else()
+    target_compile_options(rawrxd_rwal PUBLIC -Wall -Wextra)
+endif()
+
+add_executable(RwalJournalTest
+    tests/RwalJournalTest.cpp)
+target_link_libraries(RwalJournalTest PRIVATE rawrxd_rwal rawrxd_fabric)
+target_compile_features(RwalJournalTest PRIVATE cxx_std_17)
+if(MSVC)
+    target_compile_options(RwalJournalTest PRIVATE /EHsc /W4)
+else()
+    target_compile_options(RwalJournalTest PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME RwalJournalTest COMMAND RwalJournalTest)
+
 # REAP production contracts regression (Batches 311-340 source units).
 # Header-only, dependency-free: exercises bounded reconstruction, cancellation,
 # entropy parity, semantic metrics and the standalone acceptance contract.
