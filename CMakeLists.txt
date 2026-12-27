@@ -114,6 +114,7 @@ add_library(rawrxd_fabric STATIC
     src/fabric/fabric_residency.asm
     src/fabric/fabric_integrity.asm
     src/fabric/fabric_gpu.asm
+    src/fabric/fabric_physical.asm
 )
 target_include_directories(rawrxd_fabric PUBLIC
     ${CMAKE_SOURCE_DIR}/include
@@ -127,8 +128,9 @@ set_source_files_properties(${CMAKE_SOURCE_DIR}/src/fabric/fabric_core.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_residency.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_integrity.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_gpu.asm
+    ${CMAKE_SOURCE_DIR}/src/fabric/fabric_physical.asm
     PROPERTIES LANGUAGE ASM_MASM)
-target_link_libraries(rawrxd_fabric PUBLIC bcrypt.lib)
+target_link_libraries(rawrxd_fabric PUBLIC bcrypt.lib kernel32.lib)
 message(STATUS "rawrxd_fabric: 3,200 GiB logical tensor fabric (MASM x64) enabled")
 
 # Fabric runtime verification test
@@ -158,6 +160,24 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/fabric_f1_lifecycle_test.cpp")
         target_compile_options(fabric_f1_lifecycle_test PRIVATE /EHsc)
     endif()
     add_test(NAME fabric_f1_lifecycle_test COMMAND fabric_f1_lifecycle_test)
+endif()
+
+# Fabric physical storage (create/open/close + page lifecycle) acceptance test
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/fabric_phys_accept.cpp")
+    add_executable(fabric_phys_accept_test tests/fabric_phys_accept.cpp)
+    target_link_libraries(fabric_phys_accept_test PRIVATE rawrxd_fabric)
+    target_include_directories(fabric_phys_accept_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/fabric)
+    target_compile_features(fabric_phys_accept_test PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(fabric_phys_accept_test PRIVATE /EHsc)
+        # MASM objects in rawrxd_fabric use 32-bit absolute (ADDR32) relocations
+        # for data symbols (e.g. g_SHA256_K). Allow them in the test image so the
+        # x64 linker does not reject them under its default /LARGEADDRESSAWARE.
+        target_link_options(fabric_phys_accept_test PRIVATE /LARGEADDRESSAWARE:NO)
+    endif()
+    add_test(NAME fabric_phys_accept_test COMMAND fabric_phys_accept_test)
+    message(STATUS "fabric_phys_accept_test: physical storage acceptance test enabled")
 endif()
 
 # ============================================================
@@ -6065,6 +6085,44 @@ endif()
 enable_testing()
 add_test(NAME reap_tensor_bounds_test COMMAND reap_tensor_bounds_test)
 add_test(NAME quant_scalar_smoke COMMAND quant_scalar_smoke)
+
+# FG064 — Compact Associative Postings + Verification Harness
+add_executable(CompactPostingTest
+    src/reap/CompactPosting.cpp
+    tests/CompactPostingTest.cpp)
+target_include_directories(CompactPostingTest PRIVATE
+    "${CMAKE_SOURCE_DIR}/src"
+    "${CMAKE_SOURCE_DIR}/src/reap")
+target_compile_features(CompactPostingTest PRIVATE cxx_std_17)
+if(MSVC)
+    target_compile_options(CompactPostingTest PRIVATE /EHsc /W4)
+else()
+    target_compile_options(CompactPostingTest PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME CompactPostingTest COMMAND CompactPostingTest)
+
+# FG065 — RidxPostingStore: Persistent Disk-Backed Associative Index over fabric_physical
+add_library(rawrxd_ridx STATIC
+    src/reap/RidxPostingStore.cpp)
+target_include_directories(rawrxd_ridx PUBLIC src/reap)
+target_compile_features(rawrxd_ridx PUBLIC cxx_std_17)
+target_link_libraries(rawrxd_ridx PUBLIC rawrxd_fabric)
+if(MSVC)
+    target_compile_options(rawrxd_ridx PUBLIC /EHsc /W4)
+else()
+    target_compile_options(rawrxd_ridx PUBLIC -Wall -Wextra)
+endif()
+
+add_executable(RidxPostingStoreTest
+    tests/RidxPostingStoreTest.cpp)
+target_link_libraries(RidxPostingStoreTest PRIVATE rawrxd_ridx rawrxd_fabric)
+target_compile_features(RidxPostingStoreTest PRIVATE cxx_std_17)
+if(MSVC)
+    target_compile_options(RidxPostingStoreTest PRIVATE /EHsc /W4)
+else()
+    target_compile_options(RidxPostingStoreTest PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME RidxPostingStoreTest COMMAND RidxPostingStoreTest)
 
 # REAP production contracts regression (Batches 311-340 source units).
 # Header-only, dependency-free: exercises bounded reconstruction, cancellation,
