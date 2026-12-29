@@ -133,6 +133,21 @@ public:
                           const std::vector<std::string>& old_tokens,
                           const std::vector<std::string>& new_tokens);
 
+    // Token digest used for raw posting insertion and query planning
+    struct TokenDigest {
+        std::uint32_t bucket_idx;
+        std::uint64_t sig_hi;
+        std::uint64_t sig_lo;
+    };
+
+    // Raw posting insertion for reconstruction (bypasses string token digestion)
+    bool insert_raw_posting(const TokenDigest& td, RecordID record_id);
+
+    // Query postings stored under a raw token digest
+    [[nodiscard]] std::vector<RecordID> query_raw(const TokenDigest& td,
+                                                  std::size_t        top_k = 0,
+                                                  RecordID           after_record_id = 0) const;
+
     // Deterministic Queries (Strict Ascending RecordID Order)
     [[nodiscard]] std::vector<RecordID> query(std::string_view token,
                                               std::size_t      top_k = 0,
@@ -151,12 +166,6 @@ public:
     [[nodiscard]] RidxStats stats() const noexcept;
 
 private:
-    struct TokenDigest {
-        std::uint32_t bucket_idx;
-        std::uint64_t sig_hi;
-        std::uint64_t sig_lo;
-    };
-
     struct FrameSlot {
         std::uint64_t page_id    = kRidxInvalidLba;
         std::uint8_t* fabric_ptr = nullptr;
@@ -197,6 +206,7 @@ private:
     void unpin_frame(std::size_t frame_idx) const noexcept;
     bool flush_all_frames() const;
     void evict_all_frames() const;
+    void close_store();
 
     [[nodiscard]] std::uint64_t allocate_data_page();
     bool free_data_page(std::uint64_t page_id);
@@ -208,6 +218,7 @@ private:
                                                           std::size_t        top_k,
                                                           RecordID           after_record_id) const;
 
+    void*                   store_              = nullptr;
     std::uint32_t           shard_slot_         = 0;
     std::size_t             max_resident_pages_ = kRidxMaxResidentPages;
     bool                    is_open_            = false;

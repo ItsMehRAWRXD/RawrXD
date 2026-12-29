@@ -6,22 +6,7 @@
 #include <limits>
 #include <utility>
 
-// ---------------------------------------------------------------------------
-// MASM64 fabric_physical.asm C ABI Declarations
-// ---------------------------------------------------------------------------
-extern "C" {
-    std::uint64_t FabricPhysicalInit();
-    std::uint64_t FabricPhysicalCreate(const wchar_t* path, std::uint64_t capacity_bytes);
-    std::uint64_t FabricPhysicalOpen(const wchar_t* path);
-    std::uint64_t FabricPhysicalClose();
-    void*         FabricPageAcquire(std::uint64_t page_id,
-                                    std::uint64_t shard_slot,
-                                    std::uint64_t shard_offset,
-                                    std::uint64_t length);
-    std::uint64_t FabricPageRelease(std::uint64_t page_id);
-    std::uint64_t FabricPageEvict(std::uint64_t page_id);
-    void          FabricSHA256(const void* input, std::uint64_t len, void* output_32B);
-}
+#include "../fabric/fabric_store.h"
 
 namespace rawrxd::reap {
 
@@ -208,8 +193,8 @@ RidxPostingStore::PageLease RidxPostingStore::acquire_page(std::uint64_t page_id
 
             // Release and evict victim back to fabric_physical storage
             const std::uint64_t victim_page = cand.page_id;
-            FabricPageRelease(victim_page);
-            FabricPageEvict(victim_page);
+            FabricStorePageRelease(store_, victim_page);
+            FabricStorePageEvict(store_, victim_page);
             page_evictions_++;
 
             cand = FrameSlot{};
@@ -225,8 +210,7 @@ RidxPostingStore::PageLease RidxPostingStore::acquire_page(std::uint64_t page_id
     }
 
     // 3. Acquire physical page from fabric_physical (4096-byte page aligned)
-    const std::uint64_t shard_offset = page_id * kRidxPageSize;
-    void* ptr = FabricPageAcquire(page_id, shard_slot_, shard_offset, kRidxPageSize);
+    void* ptr = FabricStorePageAcquire(store_, page_id);
     if (ptr == nullptr) {
         return PageLease{};
     }
@@ -267,7 +251,7 @@ bool RidxPostingStore::flush_all_frames() const {
         }
         if (f.dirty) {
             const std::uint64_t pid = f.page_id;
-            if (FabricPageRelease(pid) == 0 || FabricPageEvict(pid) == 0) {
+            if (FabricStorePageRelease(store_, pid) == 0 || FabricStorePageEvict(store_, pid) == 0) {
                 return false;
             }
             page_evictions_++;
@@ -282,8 +266,8 @@ void RidxPostingStore::evict_all_frames() const {
     for (std::size_t i = 0; i < max_resident_pages_; ++i) {
         FrameSlot& f = frames_[i];
         if (f.occupied) {
-            FabricPageRelease(f.page_id);
-            FabricPageEvict(f.page_id);
+            FabricStorePageRelease(store_, f.page_id);
+            FabricStorePageEvict(store_, f.page_id);
             page_evictions_++;
             f = FrameSlot{};
         }
@@ -302,10 +286,8 @@ bool RidxPostingStore::create_or_format(const std::wstring& storage_path,
     if (capacity_bytes < min_bytes) {
         return false;
     }
-    if (FabricPhysicalInit() == 0) {
-        return false;
-    }
-    if (FabricPhysicalCreate(storage_path.c_str(), capacity_bytes) == 0) {
+    store_ = FabricStoreCreate(storage_path.c_str(), capacity_bytes);
+    if (store_ == nullptr) {
         return false;
     }
 
@@ -314,7 +296,7 @@ bool RidxPostingStore::create_or_format(const std::wstring& storage_path,
         const std::uint64_t page_id = kRidxDirectoryStartLba + dir_offset;
         PageLease lease = acquire_page(page_id);
         if (!lease.valid()) {
-            FabricPhysicalClose();
+            close_store();
             return false;
         }
         auto* entries = reinterpret_cast<RidxBucketEntry*>(lease.data());
@@ -347,7 +329,7 @@ bool RidxPostingStore::create_or_format(const std::wstring& storage_path,
         PageLease lease_a = acquire_page(kRidxSuperblockPageA);
         PageLease lease_b = acquire_page(kRidxSuperblockPageB);
         if (!lease_a.valid() || !lease_b.valid()) {
-            FabricPhysicalClose();
+            close_store();
             return false;
         }
         std::memcpy(lease_a.data(), &sb_a, sizeof(RidxSuperblock));
@@ -357,7 +339,7 @@ bool RidxPostingStore::create_or_format(const std::wstring& storage_path,
     }
 
     if (!flush_all_frames()) {
-        FabricPhysicalClose();
+        close_store();
         return false;
     }
     superblock_ = sb_a;
@@ -367,10 +349,8 @@ bool RidxPostingStore::create_or_format(const std::wstring& storage_path,
 
 bool RidxPostingStore::open(const std::wstring& storage_path) {
     close();
-    if (FabricPhysicalInit() == 0) {
-        return false;
-    }
-    if (FabricPhysicalOpen(storage_path.c_str()) == 0) {
+    store_ = FabricStoreOpen(storage_path.c_str());
+    if (store_ == nullptr) {
         return false;
     }
 
@@ -380,7 +360,7 @@ bool RidxPostingStore::open(const std::wstring& storage_path) {
         PageLease lease_a = acquire_page(kRidxSuperblockPageA);
         PageLease lease_b = acquire_page(kRidxSuperblockPageB);
         if (!lease_a.valid() || !lease_b.valid()) {
-            FabricPhysicalClose();
+            close_store();
             return false;
         }
         std::memcpy(&sb_a, lease_a.data(), sizeof(RidxSuperblock));
@@ -390,8 +370,7 @@ bool RidxPostingStore::open(const std::wstring& storage_path) {
     const bool valid_a = verify_superblock(sb_a);
     const bool valid_b = verify_superblock(sb_b);
     if (!valid_a && !valid_b) {
-        evict_all_frames();
-        FabricPhysicalClose();
+        close_store();
         return false;
     }
 
@@ -433,11 +412,21 @@ bool RidxPostingStore::commit() {
     return flush_all_frames();
 }
 
+void RidxPostingStore::close_store() {
+    // Any frames still held here belong to a failed open/format; drop them.
+    frames_.fill(FrameSlot{});
+    resident_count_ = 0;
+    clock_hand_ = 0;
+    if (store_ != nullptr) {
+        FabricStoreClose(store_);
+        store_ = nullptr;
+    }
+}
+
 void RidxPostingStore::close() {
     if (is_open_) {
         commit();
-        evict_all_frames();
-        FabricPhysicalClose();
+        close_store();
         is_open_ = false;
     }
 }
@@ -911,6 +900,22 @@ bool RidxPostingStore::add_record(RecordID record_id, const std::vector<std::str
         }
     }
     return true;
+}
+
+bool RidxPostingStore::insert_raw_posting(const TokenDigest& td, RecordID record_id) {
+    if (!is_open_ || td.bucket_idx >= kRidxBucketCount) {
+        return false;
+    }
+    return insert_single_posting(td, record_id);
+}
+
+std::vector<RecordID> RidxPostingStore::query_raw(const TokenDigest& td,
+                                                  std::size_t        top_k,
+                                                  RecordID           after_record_id) const {
+    if (!is_open_ || td.bucket_idx >= kRidxBucketCount) {
+        return {};
+    }
+    return scan_token_bucket(td, top_k, after_record_id);
 }
 
 bool RidxPostingStore::remove_record(RecordID record_id,

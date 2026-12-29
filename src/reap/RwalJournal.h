@@ -7,6 +7,8 @@
 #include <string_view>
 #include <vector>
 
+#include "RidxPostingStore.h"
+
 namespace rawrxd::reap {
 
 // ---------------------------------------------------------------------------
@@ -66,7 +68,7 @@ struct WalEntry {
     std::uint32_t bucket_idx;        // Target bucket index
     std::uint64_t page_id;           // RIDX page containing the slot
     std::uint16_t slot_index;        // Slot index within the page
-    std::uint8_t  status;            // 0=prepared, 1=committed
+    std::uint8_t  status;            // 0=prepared, 1=committed, 2=abandoned
     std::uint8_t  pad[4];            // Padding to reach 28 bytes
     // Variable payload follows header:
     //   kInsertSlot:     RidxPostingSlot (24 bytes)
@@ -77,13 +79,6 @@ static_assert(sizeof(WalEntry) == 28, "WalEntry header must be 28 bytes");
 
 inline constexpr std::size_t kWalEntryPayloadSize = 24; // RidxPostingSlot size
 inline constexpr std::size_t kWalEntryFixedSize   = sizeof(WalEntry) + kWalEntryPayloadSize; // 52 bytes
-
-struct RidxPostingSlot {
-    std::uint64_t token_sig_hi;      // SHA-256 bytes [0..7]
-    std::uint64_t token_sig_lo;      // SHA-256 bytes [8..15]
-    std::uint64_t record_id_tagged;  // Bit 63 = tombstone, bits [0..62] = RecordID
-};
-static_assert(sizeof(RidxPostingSlot) == 24, "RidxPostingSlot must be 24 bytes");
 
 #pragma pack(pop)
 
@@ -103,6 +98,12 @@ struct RwalStats {
     std::uint64_t page_evictions      = 0;
     std::uint64_t recoveries          = 0;
     std::uint64_t rollbacks           = 0;
+};
+
+// One committed WAL entry prepared for replay
+struct WalReplayEntry {
+    WalEntry        entry;
+    RidxPostingSlot payload;   // Valid for kInsertSlot, zero otherwise
 };
 
 // ---------------------------------------------------------------------------
@@ -147,6 +148,13 @@ public:
     // Returns number of entries replayed
     [[nodiscard]] std::uint64_t recover(std::uint64_t& replayed_entries);
 
+    // Collect committed, uncheckpointed entries with their payloads in LSN order.
+    // Returns false if the journal is closed or a WAL page is corrupt.
+    bool pending_entries(std::vector<WalReplayEntry>& out) const;
+
+    // Abandon prepared entries left by an interrupted writer. Returns the number abandoned.
+    std::uint64_t rollback_prepared();
+
     // Advance checkpoint (call after successful RIDX commit)
     bool checkpoint(Lsn lsn);
 
@@ -188,6 +196,8 @@ private:
     void unpin_frame(std::size_t frame_idx) const noexcept;
     bool flush_all_frames() const;
     void evict_all_frames() const;
+    void close_store();
+    bool append_entry(const WalEntry& entry, const void* payload, std::size_t payload_len);
 
     [[nodiscard]] std::uint64_t allocate_wal_page();
     bool free_wal_page(std::uint64_t page_id);
@@ -204,6 +214,7 @@ private:
     [[nodiscard]] std::uint64_t scan_wal_page(std::uint64_t page_id,
                                               std::vector<WalEntry>& entries_out) const;
 
+    void*                   store_              = nullptr;
     std::uint32_t           shard_slot_         = 0;
     std::size_t             max_resident_pages_ = kRwalMaxResidentPages;
     bool                    is_open_            = false;

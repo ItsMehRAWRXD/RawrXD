@@ -46,6 +46,8 @@ PUBLIC g_shard_table_base
 PUBLIC g_shard_table_count
 PUBLIC g_fabric_open_stage_f1d4
 PUBLIC g_fabric_last_bytes_read
+PUBLIC g_fabric_last_ctx
+PUBLIC g_fabric_last_rax
 
 ; ---------------------------------------------------------------------------
 ; Constants
@@ -376,8 +378,10 @@ FabricShardTableReadAt PROC FRAME
 
     ; Publish bytes read to caller's output pointer.
     mov rcx, qword ptr [rsp+48h]    ; caller's output pointer
-    mov rax, qword ptr [rsp+78h]    ; bytes read (zero-extended from DWORD)
+    mov eax, dword ptr [rsp+78h]    ; bytes read (zero-extended from DWORD)
     mov qword ptr [rcx], rax        ; write bytes read to caller's output
+    mov qword ptr [g_fabric_last_ctx], rcx
+    mov qword ptr [g_fabric_last_rax], rax
     mov qword ptr [g_fabric_last_bytes_read], rax  ; diagnostic: also save to global
 
     ; Release slot lock. RAX currently holds bytes-read; recompute slot base.

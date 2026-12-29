@@ -171,10 +171,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/fabric_phys_accept.cpp")
     target_compile_features(fabric_phys_accept_test PRIVATE cxx_std_20)
     if(MSVC)
         target_compile_options(fabric_phys_accept_test PRIVATE /EHsc)
-        # MASM objects in rawrxd_fabric use 32-bit absolute (ADDR32) relocations
-        # for data symbols (e.g. g_SHA256_K). Allow them in the test image so the
-        # x64 linker does not reject them under its default /LARGEADDRESSAWARE.
-        target_link_options(fabric_phys_accept_test PRIVATE /LARGEADDRESSAWARE:NO)
     endif()
     add_test(NAME fabric_phys_accept_test COMMAND fabric_phys_accept_test)
     message(STATUS "fabric_phys_accept_test: physical storage acceptance test enabled")

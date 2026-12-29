@@ -58,7 +58,6 @@ EXTERN VirtualAlloc:PROC
 EXTERN VirtualFree:PROC
 EXTERN VirtualLock:PROC
 EXTERN VirtualUnlock:PROC
-EXTERN InterlockedCompareExchange:PROC
 EXTERN FabricShardTableReadAt:PROC
 
 PUBLIC FabricLeaseAcquire
@@ -220,7 +219,7 @@ fpa_alloc_slot:
     lea rcx, [rsi + PAGE_OFF_STATE]
     mov edx, PAGE_LOADING
     xor eax, eax                    ; expected = EMPTY(0)
-    call InterlockedCompareExchange
+    lock cmpxchg dword ptr [rcx], edx
     test eax, eax
     jnz fpa_fail                    ; someone else changed it
 
@@ -465,9 +464,9 @@ fle_is_resident:
     lea rcx, [rax + PAGE_OFF_STATE]
     mov edx, PAGE_EVICTING
     mov eax, PAGE_RESIDENT
-    call InterlockedCompareExchange
-    cmp eax, PAGE_RESIDENT
+    lock cmpxchg dword ptr [rcx], edx
     jne  fle_state_changed
+    mov rax, rbx
 
     ; Free the fabric address range
     mov rcx, qword ptr [rax + PAGE_OFF_ADDR]
