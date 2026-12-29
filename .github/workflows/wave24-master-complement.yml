@@ -1,0 +1,24 @@
+name: Wave24 B201-B220 verified 465-target complement
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/batches_201_220_300_master_complement_20261207.md'
+      - 'scripts/closure/validate_wave24_master_complement.py'
+      - 'tests/closure_wave/test_wave24_master_complement.py'
+      - '.github/workflows/wave24-master-complement.yml'
+  push:
+    branches: [codex/reap-production-closure]
+    paths:
+      - 'docs/closure/batches_201_220_300_master_complement_20261207.md'
+      - 'scripts/closure/validate_wave24_master_complement.py'
+      - 'tests/closure_wave/test_wave24_master_complement.py'
+      - '.github/workflows/wave24-master-complement.yml'
+jobs:
+  canonical-master:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify 300 checks and 465 full crosswave union
+        run: python3 scripts/closure/validate_wave24_master_complement.py
+      - name: Execute strict negative-control fixtures
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave24_master_complement.py -v
