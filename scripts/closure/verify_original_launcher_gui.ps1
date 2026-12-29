@@ -42,7 +42,7 @@ $resolved = @(& $hostExe -NoProfile -ExecutionPolicy Bypass -File $launcher -Mod
 if ($LASTEXITCODE -ne 0 -or $resolved.Count -ne 1) { throw 'Canonical launcher failed to resolve exactly one native IDE.' }
 $exe = [IO.Path]::GetFullPath(([string]$resolved[0]).Trim())
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Resolved native IDE is absent.' }
-$peResult = @(& $hostExe -NoProfile -ExecutionPolicy Bypass -File $peGate -ExePath $exe -Arch $Arch)
+$peResult = @(& $hostExe -NoProfile -ExecutionPolicy Bypass -File $peGate -ExePath $exe -Arch $Arch -RequireGui)
 if ($LASTEXITCODE -ne 0 -or $peResult -notcontains 'RAWRXD_NATIVE_BINARY=PASS') {
     throw 'Selected native IDE failed PE admission.'
 }

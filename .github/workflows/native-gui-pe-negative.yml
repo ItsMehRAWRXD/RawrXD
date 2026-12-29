@@ -1,0 +1,21 @@
+name: Native GUI PE admission negative tests
+on:
+  pull_request:
+    paths:
+      - 'scripts/verify_native_binary.ps1'
+      - 'scripts/closure/verify_original_launcher_gui.ps1'
+      - 'tests/closure_wave/test_native_gui_pe_negative.ps1'
+      - '.github/workflows/native-gui-pe-negative.yml'
+  workflow_dispatch:
+jobs:
+  native-pe-negative:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise actual PE byte fixtures and original launcher GUI gate
+        shell: powershell
+        run: ./tests/closure_wave/test_native_gui_pe_negative.ps1
+      - name: Preserve hardware certification boundary
+        shell: powershell
+        run: Write-Output 'PE_STRUCTURE_ONLY; native IDE window and AMD GPU inference not tested'
