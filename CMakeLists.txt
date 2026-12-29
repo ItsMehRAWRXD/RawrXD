@@ -2194,6 +2194,52 @@ if(GLSLC_EXECUTABLE)
     endforeach()
     add_custom_target(deep2_qwen4exp_operator_shaders ALL
         DEPENDS ${_rawrxd_qwen4exp_operator_shader_outputs})
+
+    # Remaining SPIR-V modules loaded by name at runtime. Each entry is
+    # source|output|flags so a fresh clone produces every runtime shader.
+    set(_rawrxd_runtime_shader_specs
+        "src/deep2/shaders/deep2_ops.comp|src/deep2/shaders/deep2_ops.spv|"
+        "src/deep2/shaders/deep2_argmax.comp|src/deep2/shaders/deep2_argmax.spv|"
+        "src/deep2/shaders/deep2_b33_splitkv_partial.comp|src/deep2/shaders/deep2_b33_splitkv_partial.spv|"
+        "src/deep2/shaders/deep2_b34_splitkv_reduce.comp|src/deep2/shaders/deep2_b34_splitkv_reduce.spv|"
+        "src/deep2/shaders/deep2_mla_attention.comp|src/deep2/shaders/attn_decode_mla.spv|"
+        "src/deep2/shaders/deep2_moe_topk.comp|src/deep2/shaders/deep2_moe_topk.spv|-O,--target-env=vulkan1.1"
+        "src/deep2/shaders/deep2_qgemv_nvfp4.comp|src/deep2/shaders/deep2_qgemv_nvfp4.spv|-O,--target-env=vulkan1.2"
+        "src/deep2/shaders/deep2_spec_accept.comp|src/deep2/shaders/deep2_spec_accept.spv|-O,--target-env=vulkan1.2"
+        "src/deep2/shaders/deep2_spec_attn.comp|src/deep2/shaders/deep2_spec_attn.spv|-O,--target-env=vulkan1.2"
+        "src/deep2/shaders/deep2_qgemv_batch.comp|src/deep2/shaders/deep2_qgemv_batch.spv|-O,--target-env=vulkan1.3"
+        "src/deep2/shaders/deep2_qgemv_batch4row.comp|src/deep2/shaders/deep2_qgemv_batch4row.spv|-O,--target-env=vulkan1.3"
+        "src/deep2/shaders/deep2_qgemv_batch8row.comp|src/deep2/shaders/deep2_qgemv_batch8row.spv|-O,--target-env=vulkan1.3"
+        "tools/shaders/fp16_gemv.comp|tools/shaders/fp16_gemv.spv|"
+        "tools/shaders/fp16_gemv_row4.comp|tools/shaders/fp16_gemv_row4.spv|"
+        "tools/shaders/quant_attn_decode.comp|tools/shaders/quant_attn_decode.spv|"
+        "tools/shaders/matmul_fixed.comp|tools/shaders/matmul_fixed.spv|-O,--target-env=vulkan1.2"
+        "tools/shaders/quant_dot.comp|tools/shaders/quant_dot.spv|-O,--target-env=vulkan1.2"
+        "tools/shaders/rope_fixed.comp|tools/shaders/rope_fixed.spv|-O,--target-env=vulkan1.2"
+        "tools/shaders/quant_dot_row4.comp|tools/shaders/quant_dot_row4.spv|-O,--target-env=vulkan1.2"
+        "tools/shaders/quant_dot_row8.comp|tools/shaders/quant_dot_row8.spv|-O,--target-env=vulkan1.2"
+        "tools/shaders/quant_dot_row4.comp|tools/shaders/quant_dot_row4_q6tile.spv|-O,--target-env=vulkan1.2,-DDEEP2_Q6_SHARED_TILE=1"
+        "tools/shaders/quant_dot_row8.comp|tools/shaders/quant_dot_row8_q6tile.spv|-O,--target-env=vulkan1.2,-DDEEP2_Q6_SHARED_TILE=1")
+    set(_rawrxd_runtime_shader_outputs)
+    foreach(_spec ${_rawrxd_runtime_shader_specs})
+        string(REPLACE "|" ";" _spec_parts "${_spec}")
+        list(GET _spec_parts 0 _shader_src)
+        list(GET _spec_parts 1 _shader_out)
+        list(GET _spec_parts 2 _shader_flags)
+        string(REPLACE "," ";" _shader_flags "${_shader_flags}")
+        add_custom_command(
+            OUTPUT "${CMAKE_SOURCE_DIR}/${_shader_out}"
+            COMMAND ${GLSLC_EXECUTABLE} ${_shader_flags}
+                "${CMAKE_SOURCE_DIR}/${_shader_src}"
+                -o "${CMAKE_SOURCE_DIR}/${_shader_out}"
+            DEPENDS "${CMAKE_SOURCE_DIR}/${_shader_src}"
+            VERBATIM
+            COMMENT "Compiling runtime shader ${_shader_out}")
+        list(APPEND _rawrxd_runtime_shader_outputs "${CMAKE_SOURCE_DIR}/${_shader_out}")
+    endforeach()
+    add_custom_target(rawrxd_runtime_shaders ALL
+        DEPENDS ${_rawrxd_runtime_shader_outputs})
+    add_dependencies(deep2_resident_qgemv_shader rawrxd_runtime_shaders)
 endif()
 
 # CPU operator contract harness. It exercises the exact Qwen4Exp geometry for

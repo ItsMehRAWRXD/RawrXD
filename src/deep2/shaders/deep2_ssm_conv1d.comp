@@ -1,0 +1,92 @@
+// ============================================================================
+// deep2_ssm_conv1d.comp — Native Vulkan depthwise causal convolution for
+// SSM / Mamba-2 layers (Nemotron-H).  Increment 2A.
+//
+// Per-channel causal conv over the fused SSM projection [z | x | B | C]:
+//   y[c] = SiLU( bias[c] + sum_{k=0}^{K-1} w[c,k] * xt-K+1+k[c] )
+// History is ordered oldest -> newest; the current token occupies the newest
+// tap.  Committed (HistoryIn) and staged (HistoryOut) buffers are separate so
+// an incomplete GPU forward never mutates committed recurrent state.
+//
+// Bindings:
+//   0  Input xBC (current token, per channel)         read
+//   1  Depthwise conv weights [channels, kernelWidth]  read
+//   2  Conv bias [channels] (optional)                 read
+//   3  Committed conv history [channels, K-1]          read
+//   4  Conv output y[channels]                         write
+//   5  Staged conv history [channels, K-1]             write
+// Push constants: channels, kernelWidth, hasBias, applySiLU.
+// Dispatch: groupsX = (channels + 127) / 128.
+// ============================================================================
+#version 450
+
+layout(local_size_x = 128) in;
+
+layout(std430, binding = 0) readonly buffer Input {
+    float x[];
+};
+
+layout(std430, binding = 1) readonly buffer Weights {
+    float weights[];
+};
+
+layout(std430, binding = 2) readonly buffer Bias {
+    float bias[];
+};
+
+layout(std430, binding = 3) readonly buffer HistoryIn {
+    float historyIn[];
+};
+
+layout(std430, binding = 4) writeonly buffer Output {
+    float y[];
+};
+
+layout(std430, binding = 5) writeonly buffer HistoryOut {
+    float historyOut[];
+};
+
+layout(push_constant) uniform Params {
+    uint channels;
+    uint kernelWidth;
+    uint hasBias;
+    uint applySiLU;
+} pc;
+
+float silu(float v) {
+    return v / (1.0 + exp(-v));
+}
+
+void main() {
+    uint c = gl_GlobalInvocationID.x;
+
+    if (c >= pc.channels || pc.kernelWidth == 0u)
+        return;
+
+    uint historyWidth = pc.kernelWidth - 1u;
+    uint hbase = c * historyWidth;
+    uint wbase = c * pc.kernelWidth;
+
+    float sum = 0.0;
+
+    if (pc.hasBias != 0u)
+        sum = bias[c];
+
+    // History ordered oldest to newest.
+    for (uint k = 0u; k < historyWidth; ++k) {
+        sum += historyIn[hbase + k] * weights[wbase + k];
+    }
+
+    // Current token occupies the newest tap.
+    sum += x[c] * weights[wbase + historyWidth];
+
+    y[c] = pc.applySiLU != 0u ? silu(sum) : sum;
+
+    // Stage next history without mutating committed state.
+    if (historyWidth > 0u) {
+        for (uint k = 0u; k + 1u < historyWidth; ++k) {
+            historyOut[hbase + k] = historyIn[hbase + k + 1u];
+        }
+        historyOut[hbase + historyWidth - 1u] = x[c];
+    }
+}
