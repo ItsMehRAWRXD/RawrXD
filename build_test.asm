@@ -1,0 +1,2 @@
+@echo off
+"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\ml64.exe" /c /nologo /W3 /WX /DGENESIS_RELEASE_NO_PROBES=0 /Fo"F:\rawrxd\bin\genesis\objs\genesis_query_certify.obj" "F:\rawrxd\src\asm\genesis\genesis_query_certify.asm"

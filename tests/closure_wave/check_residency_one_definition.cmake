@@ -1,0 +1,15 @@
+# Fail when a second AcquireAsync implementation is introduced in the
+# ResidencyManager header; duplicate definitions break native C++ linkage.
+if(NOT DEFINED RAWRXD_ROOT OR NOT EXISTS "${RAWRXD_ROOT}/src/deep2/ResidencyManager.cpp")
+  message(FATAL_ERROR "RAWRXD_ROOT must identify the RawrXD source tree")
+endif()
+file(READ "${RAWRXD_ROOT}/src/deep2/ResidencyManager.hpp" header)
+file(READ "${RAWRXD_ROOT}/src/deep2/ResidencyManager.cpp" implementation)
+string(REGEX MATCHALL "ResidencyManager::AcquireAsync[ \\t\\r\\n]*\\(" in_header "${header}")
+string(REGEX MATCHALL "ResidencyManager::AcquireAsync[ \\t\\r\\n]*\\(" in_cpp "${implementation}")
+list(LENGTH in_header header_count)
+list(LENGTH in_cpp cpp_count)
+if(NOT header_count EQUAL 0 OR NOT cpp_count EQUAL 1)
+  message(FATAL_ERROR "AcquireAsync must be defined exactly once in ResidencyManager.cpp (header=${header_count}, cpp=${cpp_count})")
+endif()
+message(STATUS "RESIDENCY_ASYNC_ONE_DEFINITION=PASS")
