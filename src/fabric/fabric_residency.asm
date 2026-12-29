@@ -711,14 +711,9 @@ FabricSpaceMapShard PROC FRAME
     jz fsm_close_file
     mov rdi, rax
 
-    mov rcx, rdi
-    mov edx, FILE_MAP_READ
-    xor r8d, r8d
-    xor r9d, r9d
-    mov qword ptr [rsp+20h], 0
-    call MapViewOfFile
-    test rax, rax
-    jz fsm_close_map
+    ; The whole-shard view is created on the first FabricSpaceResolve, so
+    ; registering a shard commits no page tables for its full size.
+    xor eax, eax
 
     mov qword ptr [rsi+S_FILE], rbx
     mov qword ptr [rsi+S_MAP], rdi
@@ -734,9 +729,6 @@ FabricSpaceMapShard PROC FRAME
     mov rbp, r13
     jmp fsm_unlock
 
-fsm_close_map:
-    mov rcx, rdi
-    call CloseHandle
 fsm_close_file:
     mov rcx, rbx
     call CloseHandle
@@ -793,8 +785,23 @@ FabricSpaceResolve PROC FRAME
     xor esi, esi
     test rax, rax
     jz fsr_unlock
-    mov rsi, qword ptr [rax+S_VIEW]
-    add rsi, r8
+    mov rbx, rax
+    mov r14, r8
+    mov rsi, qword ptr [rbx+S_VIEW]
+    test rsi, rsi
+    jnz fsr_have
+    mov rcx, qword ptr [rbx+S_MAP]
+    mov edx, FILE_MAP_READ
+    xor r8d, r8d
+    xor r9d, r9d
+    mov qword ptr [rsp+20h], 0
+    call MapViewOfFile
+    mov rsi, rax
+    test rsi, rsi
+    jz fsr_unlock
+    mov qword ptr [rbx+S_VIEW], rsi
+fsr_have:
+    add rsi, r14
 fsr_unlock:
     lea rcx, g_space_lock
     call ReleaseSRWLockExclusive
@@ -966,10 +973,15 @@ FabricSpaceRead PROC FRAME
     test r14, r14
     jz fsd_out
     ; Validate the whole range once so a read never spans two shards.
+    lea rcx, g_space_lock
+    call AcquireSRWLockExclusive
     mov rcx, r12
     mov rdx, r14
-    call FabricSpaceResolve
-    test rax, rax
+    call SpaceFind
+    mov rbx, rax
+    lea rcx, g_space_lock
+    call ReleaseSRWLockExclusive
+    test rbx, rbx
     jz fsd_out
 
     mov r15, qword ptr g_space_budget
@@ -1113,7 +1125,10 @@ fsz_sloop:
     cmp rsi, qword ptr g_space_shards
     jae fsz_clear
     mov rcx, qword ptr [rbx+S_VIEW]
+    test rcx, rcx
+    jz fsz_noview
     call UnmapViewOfFile
+fsz_noview:
     mov rcx, qword ptr [rbx+S_MAP]
     call CloseHandle
     mov rcx, qword ptr [rbx+S_FILE]

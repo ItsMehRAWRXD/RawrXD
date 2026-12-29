@@ -176,6 +176,36 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/fabric_phys_accept.cpp")
     message(STATUS "fabric_phys_accept_test: physical storage acceptance test enabled")
 endif()
 
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/fabric_residency_test.cpp")
+    add_executable(fabric_residency_test tests/fabric_residency_test.cpp)
+    target_link_libraries(fabric_residency_test PRIVATE rawrxd_fabric)
+    target_include_directories(fabric_residency_test PRIVATE ${CMAKE_SOURCE_DIR}/src/fabric)
+    target_compile_features(fabric_residency_test PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(fabric_residency_test PRIVATE /EHsc)
+    endif()
+    add_test(NAME fabric_residency_test COMMAND fabric_residency_test)
+endif()
+
+# Fabric-backed DeepSeek R1 / Kimi K2 reference runtime.
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/fabric_infer_cli.cpp")
+    add_library(fabric_infer STATIC
+        src/fabric_infer/QuantKernels.cpp
+        src/fabric_infer/GgufModel.cpp
+        src/fabric_infer/Tokenizer.cpp
+        src/fabric_infer/DeepseekRuntime.cpp)
+    target_include_directories(fabric_infer PUBLIC ${CMAKE_SOURCE_DIR}/src/fabric_infer)
+    target_link_libraries(fabric_infer PUBLIC rawrxd_fabric)
+    add_executable(fabric_infer_cli tools/fabric_infer_cli.cpp)
+    target_link_libraries(fabric_infer_cli PRIVATE fabric_infer)
+    if(MSVC)
+        foreach(_fi fabric_infer fabric_infer_cli)
+            target_compile_options(${_fi} PRIVATE /EHsc /arch:AVX2 /utf-8)
+            target_compile_definitions(${_fi} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        endforeach()
+    endif()
+endif()
+
 # ============================================================
 # 64-BIT ARCHITECTURE ENFORCEMENT
 # ============================================================
