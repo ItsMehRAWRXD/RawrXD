@@ -236,5 +236,43 @@ class GuiReceiptTest(unittest.TestCase):
             self.check()
 
 
+    def test_nonfinite_elapsed_nan_rejected(self):
+        self.record['elapsed_ms'] = float('nan')
+        self.save()
+        with self.assertRaisesRegex(ValueError, 'elapsed time'):
+            self.check()
+
+    def test_nonfinite_elapsed_infinity_rejected(self):
+        self.record['elapsed_ms'] = float('inf')
+        self.save()
+        with self.assertRaisesRegex(ValueError, 'elapsed time'):
+            self.check()
+
+    def test_linked_build_directory_rejected(self):
+        actual = self.repo / 'actual-release'
+        actual.mkdir()
+        native = actual / self.exe.name
+        native.write_bytes(self.exe.read_bytes())
+        alias = self.repo / 'linked-build'
+        alias.symlink_to(actual, target_is_directory=True)
+        self.record['executable'] = str(alias / native.name)
+        self.save()
+        with self.assertRaisesRegex(ValueError, 'Redirected executable'):
+            self.check()
+
+    def test_symlinked_receipt_rejected(self):
+        target = self.root / 'real-receipt.json'
+        target.write_bytes(self.receipt.read_bytes())
+        self.receipt.unlink()
+        self.receipt.symlink_to(target)
+        with self.assertRaisesRegex(ValueError, 'redirected'):
+            self.check()
+
+    def test_oversized_receipt_rejected(self):
+        self.receipt.write_bytes(b' ' * 65537)
+        with self.assertRaisesRegex(ValueError, 'oversized'):
+            self.check()
+
+
 if __name__ == '__main__':
     unittest.main()

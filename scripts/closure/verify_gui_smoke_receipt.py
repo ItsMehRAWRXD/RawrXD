@@ -8,6 +8,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import math
 import re
 import struct
 import subprocess
@@ -92,7 +93,11 @@ def check_receipt(checkout, receipt_path, source_sha, allowed_build_root=None, a
     if subprocess.run(['git', '-C', str(checkout), 'diff', '--quiet', 'HEAD', '--'],
                       check=False).returncode:
         raise ValueError('Tracked checkout source differs from HEAD')
-    raw = json.loads(Path(receipt_path).read_text(encoding='utf-8'),
+    receipt_file = Path(receipt_path)
+    if receipt_file.is_symlink() or not receipt_file.is_file() or (
+        receipt_file.stat().st_size <= 0 or receipt_file.stat().st_size > 65536):
+        raise ValueError('Missing, redirected, empty or oversized GUI receipt')
+    raw = json.loads(receipt_file.read_text(encoding='utf-8'),
                      object_pairs_hook=no_duplicate_keys)
     if not isinstance(raw, dict):
         raise ValueError('Receipt must be a JSON object')
@@ -113,10 +118,19 @@ def check_receipt(checkout, receipt_path, source_sha, allowed_build_root=None, a
     exe_literal = Path(raw['executable'])
     if not exe_literal.is_absolute() or not NAMES.fullmatch(exe_literal.name):
         raise ValueError('Unrecognized or non-absolute native IDE executable path')
-    if exe_literal.is_symlink():
-        raise ValueError('Symlinked native IDE executable is not accepted')
+    # Path.resolve alone silently follows linked intermediate directories,
+    # and the receipt cannot authorize a different underlying build tree.
+    enclosing = next((root for root in admitted_roots
+                      if exe_literal.is_relative_to(root)), None)
+    if enclosing is None:
+        raise ValueError('Executable escapes the selected checkout and authorized build root')
+    component = exe_literal
+    while component != enclosing:
+        if component.is_symlink():
+            raise ValueError('Redirected executable or build directory is not accepted')
+        component = component.parent
     exe = exe_literal.resolve(strict=True)
-    if not exe.is_file() or not any(exe.is_relative_to(root) for root in admitted_roots):
+    if not exe.is_file() or not exe.is_relative_to(enclosing):
         raise ValueError('Executable escapes the selected checkout and authorized build root')
     size = exe.stat().st_size
     positive_integer(raw['executable_bytes'], 'executable_bytes')
@@ -134,7 +148,8 @@ def check_receipt(checkout, receipt_path, source_sha, allowed_build_root=None, a
     positive_integer(raw['process_id'], 'process_id')
     positive_integer(raw['main_window_handle'], 'main_window_handle')
     elapsed = raw['elapsed_ms']
-    if isinstance(elapsed, bool) or not isinstance(elapsed, (int, float)) or not 0 < elapsed < 120000:
+    if (isinstance(elapsed, bool) or not isinstance(elapsed, (int, float))
+            or not math.isfinite(elapsed) or not 0 < elapsed < 120000):
         raise ValueError('Invalid GUI observation elapsed time')
     if not isinstance(raw['observed_utc'], str):
         raise ValueError('Invalid observation timestamp')
