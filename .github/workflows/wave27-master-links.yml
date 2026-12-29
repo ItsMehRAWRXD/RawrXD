@@ -1,0 +1,23 @@
+name: Wave 27 master inventory contracts
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/batches_261_280_300_master_linked_20261207.md'
+      - 'scripts/closure/validate_wave27_master_links.py'
+      - 'tests/closure_wave/test_wave27_master_links.py'
+      - '.github/workflows/wave27-master-links.yml'
+  workflow_dispatch:
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check master-backed 300 actions
+        run: python scripts/closure/validate_wave27_master_links.py --master docs/closure/31_batch_465_target_ledger_20261207.md --wave docs/closure/batches_261_280_300_master_linked_20261207.md
+      - name: Run negative fixture tests
+        run: python -m unittest discover -s tests/closure_wave -p 'test_wave27_master_links.py' -v
