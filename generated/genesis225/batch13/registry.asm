@@ -1,0 +1,23 @@
+; generated -- structural registry; ABI remains NEEDS_SPEC until proven
+OPTION CASEMAP:NONE
+.data
+PUBLIC GenesisBatchRegistry
+GenesisBatchRegistry LABEL QWORD
+    DQ 0 ; GA031 NEEDS_SPEC
+    DQ 0 ; GA032 NEEDS_SPEC
+    DQ 0 ; GA033 NEEDS_SPEC
+    DQ 0 ; GA034 NEEDS_SPEC
+    DQ 0 ; GA035 NEEDS_SPEC
+    DQ 0 ; GA036 NEEDS_SPEC
+    DQ 0 ; GA037 NEEDS_SPEC
+    DQ 0 ; GA038 NEEDS_SPEC
+    DQ 0 ; GA039 NEEDS_SPEC
+    DQ 0 ; GA040 NEEDS_SPEC
+    DQ 0 ; GA041 NEEDS_SPEC
+    DQ 0 ; GA042 NEEDS_SPEC
+    DQ 0 ; GA043 NEEDS_SPEC
+    DQ 0 ; GA044 NEEDS_SPEC
+    DQ 0 ; GA045 NEEDS_SPEC
+PUBLIC GenesisBatchRegistryCount
+GenesisBatchRegistryCount DD 15
+END

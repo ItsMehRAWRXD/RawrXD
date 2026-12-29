@@ -1,0 +1,23 @@
+; generated -- structural registry; ABI remains NEEDS_SPEC until proven
+OPTION CASEMAP:NONE
+.data
+PUBLIC GenesisBatchRegistry
+GenesisBatchRegistry LABEL QWORD
+    DQ OFFSET GB_Validate ; B001 ABI=NEEDS_SPEC
+    DQ OFFSET GB_FileCRC ; B002 ABI=NEEDS_SPEC
+    DQ OFFSET GB_PublishPrepared ; B003 ABI=NEEDS_SPEC
+    DQ OFFSET GB_RestoreBytes ; B004 ABI=NEEDS_SPEC
+    DQ OFFSET GB_DiscardOwnedTemp ; B005 ABI=NEEDS_SPEC
+    DQ OFFSET GB_Version ; B006 ABI=NEEDS_SPEC
+    DQ OFFSET GB_EqualBytes ; B007 ABI=NEEDS_SPEC
+    DQ OFFSET GB_Snapshot ; B008 ABI=NEEDS_SPEC
+    DQ OFFSET GB_RestoreV4 ; B009 ABI=NEEDS_SPEC
+    DQ OFFSET GB_CheckModes ; B010 ABI=NEEDS_SPEC
+    DQ OFFSET GB_ABIVersion ; B011 ABI=NEEDS_SPEC
+    DQ OFFSET GB_Register ; B012 ABI=NEEDS_SPEC
+    DQ OFFSET GB_Discover ; B013 ABI=NEEDS_SPEC
+    DQ OFFSET GB_Invoke ; B014 ABI=NEEDS_SPEC
+    DQ OFFSET Genesis_B015_CreativeGenerate ; B015 ABI=NEEDS_SPEC
+PUBLIC GenesisBatchRegistryCount
+GenesisBatchRegistryCount DD 15
+END

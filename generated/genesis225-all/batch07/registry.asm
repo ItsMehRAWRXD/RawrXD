@@ -1,0 +1,23 @@
+; generated -- structural registry; ABI remains NEEDS_SPEC until proven
+OPTION CASEMAP:NONE
+.data
+PUBLIC GenesisBatchRegistry
+GenesisBatchRegistry LABEL QWORD
+    DQ OFFSET G7_FrameBytes ; B091 ABI=NEEDS_SPEC
+    DQ OFFSET G7_FrameCount ; B092 ABI=NEEDS_SPEC
+    DQ OFFSET G7_FrameTime ; B093 ABI=NEEDS_SPEC
+    DQ OFFSET G7_Lerp ; B094 ABI=NEEDS_SPEC
+    DQ OFFSET G7_Smoothstep ; B095 ABI=NEEDS_SPEC
+    DQ OFFSET G7_Motion ; B096 ABI=NEEDS_SPEC
+    DQ OFFSET G7_Acceleration ; B097 ABI=NEEDS_SPEC
+    DQ OFFSET G7_LoopFrame ; B098 ABI=NEEDS_SPEC
+    DQ OFFSET G7_FrameOffset ; B099 ABI=NEEDS_SPEC
+    DQ OFFSET G7_CopyFrame ; B100 ABI=NEEDS_SPEC
+    DQ OFFSET G7_ChangedBytes ; B101 ABI=NEEDS_SPEC
+    DQ OFFSET G7_BlendByte ; B102 ABI=NEEDS_SPEC
+    DQ OFFSET G7_Keyframe ; B103 ABI=NEEDS_SPEC
+    DQ OFFSET G7_ChunkBytes ; B104 ABI=NEEDS_SPEC
+    DQ OFFSET G7_RiffHeader ; B105 ABI=NEEDS_SPEC
+PUBLIC GenesisBatchRegistryCount
+GenesisBatchRegistryCount DD 15
+END

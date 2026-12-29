@@ -1,0 +1,17 @@
+; generated -- do not edit
+OPTION CASEMAP:NONE
+EXTERN G7_FrameBytes:PROC
+EXTERN G7_FrameCount:PROC
+EXTERN G7_FrameTime:PROC
+EXTERN G7_Lerp:PROC
+EXTERN G7_Smoothstep:PROC
+EXTERN G7_Motion:PROC
+EXTERN G7_Acceleration:PROC
+EXTERN G7_LoopFrame:PROC
+EXTERN G7_FrameOffset:PROC
+EXTERN G7_CopyFrame:PROC
+EXTERN G7_ChangedBytes:PROC
+EXTERN G7_BlendByte:PROC
+EXTERN G7_Keyframe:PROC
+EXTERN G7_ChunkBytes:PROC
+EXTERN G7_RiffHeader:PROC

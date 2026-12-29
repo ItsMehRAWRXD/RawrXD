@@ -1,0 +1,15 @@
+EXTERN Genesis_GA061_context:PROC
+EXTERN Genesis_GA062_routing:PROC
+EXTERN Genesis_GA063_experience:PROC
+EXTERN Genesis_GA064_acquisition:PROC
+EXTERN Genesis_GA065_retention:PROC
+EXTERN Genesis_GA066_transfer:PROC
+EXTERN Genesis_GA067_strategy:PROC
+EXTERN Genesis_GA068_algorithm:PROC
+EXTERN Genesis_GA069_revision:PROC
+EXTERN Genesis_GA070_metacognition:PROC
+EXTERN Genesis_GA071_objective:PROC
+EXTERN Genesis_GA072_permissions:PROC
+EXTERN Genesis_GA073_recovery:PROC
+EXTERN Genesis_GA074_benchmark:PROC
+EXTERN Genesis_GA075_certification:PROC

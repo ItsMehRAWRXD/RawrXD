@@ -1,0 +1,17 @@
+; generated -- do not edit
+OPTION CASEMAP:NONE
+EXTERN Genesis_B046_gguf_header:PROC
+EXTERN Genesis_B047_safetensors_header:PROC
+EXTERN Genesis_B048_range_validate:PROC
+EXTERN Genesis_B049_shape_product:PROC
+EXTERN Genesis_B050_tensor_bytes:PROC
+EXTERN Genesis_B051_block_bytes:PROC
+EXTERN Genesis_B052_align_offset:PROC
+EXTERN Genesis_B053_gguf_string:PROC
+EXTERN Genesis_B054_q4_nibble:PROC
+EXTERN Genesis_B055_q8_dequant:PROC
+EXTERN Genesis_B056_f32_dot:PROC
+EXTERN Genesis_B057_f32_energy:PROC
+EXTERN Genesis_B058_shard_lookup:PROC
+EXTERN Genesis_B059_token_match:PROC
+EXTERN Genesis_B060_argmax_f32:PROC

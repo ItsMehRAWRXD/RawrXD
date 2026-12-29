@@ -1,0 +1,17 @@
+; generated -- do not edit
+OPTION CASEMAP:NONE
+EXTERN Genesis_GA046_bmp_validate:PROC
+EXTERN Genesis_GA047_feature_distance:PROC
+EXTERN Genesis_GA048_object_match:PROC
+EXTERN Genesis_GA049_spatial_relation:PROC
+EXTERN Genesis_GA050_describe_color:PROC
+EXTERN Genesis_GA051_visual_answer:PROC
+EXTERN Genesis_GA052_render_rect:PROC
+EXTERN Genesis_GA053_image_edit:PROC
+EXTERN Genesis_GA054_frame_blend:PROC
+EXTERN Genesis_GA055_video_change:PROC
+EXTERN Genesis_GA056_pcm_peak:PROC
+EXTERN Genesis_GA057_speech_features:PROC
+EXTERN Genesis_GA058_tone_synthesis:PROC
+EXTERN Genesis_GA059_modal_fusion:PROC
+EXTERN Genesis_GA060_acceptance:PROC

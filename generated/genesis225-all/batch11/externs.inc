@@ -1,0 +1,17 @@
+; generated -- do not edit
+OPTION CASEMAP:NONE
+EXTERN Genesis_GA001_token_span:PROC
+EXTERN Genesis_GA002_input_validate:PROC
+EXTERN Genesis_GA003_intent_lookup:PROC
+EXTERN Genesis_GA004_sentence_append:PROC
+EXTERN Genesis_GA005_context_score:PROC
+EXTERN Genesis_GA006_turn_append:PROC
+EXTERN Genesis_GA007_reference_latest:PROC
+EXTERN Genesis_GA008_memory_checksum:PROC
+EXTERN Genesis_GA009_preference_update:PROC
+EXTERN Genesis_GA010_clarification_gate:PROC
+EXTERN Genesis_GA011_relevance_overlap:PROC
+EXTERN Genesis_GA012_depth_budget:PROC
+EXTERN Genesis_GA013_ascii_case:PROC
+EXTERN Genesis_GA014_revision_select:PROC
+EXTERN Genesis_GA015_acceptance_mask:PROC

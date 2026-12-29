@@ -1,0 +1,15 @@
+EXTERN Genesis_GA031_task_missing:PROC
+EXTERN Genesis_GA032_ready_task:PROC
+EXTERN Genesis_GA033_skill_lookup:PROC
+EXTERN Genesis_GA034_compose_masks:PROC
+EXTERN Genesis_GA035_emit_hex:PROC
+EXTERN Genesis_GA036_identifier_length:PROC
+EXTERN Genesis_GA037_first_difference:PROC
+EXTERN Genesis_GA038_revision_select:PROC
+EXTERN Genesis_GA039_append_bytes:PROC
+EXTERN Genesis_GA040_sentence_prefix:PROC
+EXTERN Genesis_GA041_sum_u32:PROC
+EXTERN Genesis_GA042_join_words:PROC
+EXTERN Genesis_GA043_permission_check:PROC
+EXTERN Genesis_GA044_retry_budget:PROC
+EXTERN Genesis_GA045_acceptance:PROC

@@ -1,0 +1,15 @@
+EXTERN Genesis_GA016_document_lines:PROC
+EXTERN Genesis_GA017_extract_triple:PROC
+EXTERN Genesis_GA018_concept_lookup:PROC
+EXTERN Genesis_GA019_relation_match:PROC
+EXTERN Genesis_GA020_compose:PROC
+EXTERN Genesis_GA021_deduction:PROC
+EXTERN Genesis_GA022_induction:PROC
+EXTERN Genesis_GA023_abduction:PROC
+EXTERN Genesis_GA024_causal_delta:PROC
+EXTERN Genesis_GA025_counterfactual:PROC
+EXTERN Genesis_GA026_math_gcd:PROC
+EXTERN Genesis_GA027_analogy:PROC
+EXTERN Genesis_GA028_evidence:PROC
+EXTERN Genesis_GA029_contradiction:PROC
+EXTERN Genesis_GA030_acceptance:PROC
