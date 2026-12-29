@@ -1,0 +1,39 @@
+name: Native logit capture source identity
+on:
+  pull_request:
+    paths:
+      - 'src/deep2/NativeLogitCapture.hpp'
+      - 'src/deep2/NativeLogitParity.hpp'
+      - 'tests/closure_wave/native_logit_source_identity_contract.cpp'
+      - '.github/workflows/native-logit-source-identity.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-source-identity:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and execute actual parity headers on Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          c++ -std=c++17 -O2 -Wall -Wextra -I. tests/closure_wave/native_logit_source_identity_contract.cpp -o native_logit_source_identity_contract
+          ./native_logit_source_identity_contract
+      - name: Compile and execute actual parity headers on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $locator = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (!(Test-Path -LiteralPath $locator)) { throw 'MSVC discovery is unavailable' }
+          $vsroot = & $locator -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vsroot) { throw 'MSVC C++ toolset unavailable' }
+          $devcmd = Join-Path $vsroot 'Common7\Tools\VsDevCmd.bat'
+          if (!(Test-Path -LiteralPath $devcmd)) { throw 'MSVC environment script unavailable' }
+          $cmdline = 'call "' + $devcmd + '" -arch=amd64 && cl /nologo /EHsc /std:c++17 /W4 /I. tests\closure_wave\native_logit_source_identity_contract.cpp /Fe:native_logit_source_identity_contract.exe && native_logit_source_identity_contract.exe'
+          cmd /d /s /c $cmdline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
