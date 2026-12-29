@@ -1,0 +1,28 @@
+{
+  "harness": "rgie_p3_cert",
+  "tests": [
+    {"id": "RGIE-01", "what": "Perceive: UTF-8 validate/decode (rgie_utf8)", "verdict": "FAIL", "exit_code": "0x00000001"},
+    {"id": "RGIE-02", "what": "Tokenize + intern dedup (rgie_tokenizer -> RgieCore_Intern)", "verdict": "FAIL", "exit_code": "0x00000001"},
+    {"id": "RGIE-03", "what": "Morphology stems (rgie_morphology)", "verdict": "PASS", "exit_code": "0x00000000"},
+    {"id": "RGIE-04", "what": "Syntax delimiter balance (rgie_syntax)", "verdict": "FAIL", "exit_code": "0x00000001"},
+    {"id": "RGIE-05", "what": "Semantics/intent/entities", "verdict": "FAIL", "exit_code": "0x00000001"},
+    {"id": "RGIE-06", "what": "Relations key + context ring", "verdict": "PASS", "exit_code": "0x00000000"},
+    {"id": "RGIE-07", "what": "Graph upsert visible in engine (rgie_graph bridge)", "verdict": "CRASH", "exit_code": "0xC0000005"},
+    {"id": "RGIE-08", "what": "Retrieval/Hebbian/AVX2 dot", "verdict": "PASS", "exit_code": "0x00000000"},
+    {"id": "RGIE-09", "what": "Logic/deduction/induction/abduction", "verdict": "PASS", "exit_code": "0x00000000"},
+    {"id": "RGIE-10", "what": "Exact arithmetic via rgie_math -> RgieCore_Arithmetic", "verdict": "CRASH", "exit_code": "0xC0000005"},
+    {"id": "RGIE-11", "what": "Constraints + planner/search bridges", "verdict": "CRASH", "exit_code": "0xC0000005"},
+    {"id": "RGIE-12", "what": "Probability/candidates/rank", "verdict": "PASS", "exit_code": "0x00000000"},
+    {"id": "RGIE-13", "what": "Contradiction/evidence/correct/verify bridge", "verdict": "PASS", "exit_code": "0x00000000"},
+    {"id": "RGIE-14", "what": "Generate (core + bridge)/grammar/stream", "verdict": "FAIL", "exit_code": "0x00000001"},
+    {"id": "RGIE-15", "what": "Confidence calibration + rgie_verify_x64_abi", "verdict": "FAIL", "exit_code": "0x00000001"},
+    {"id": "SELF-01", "what": "Deterministic generation", "verdict": "PASS", "exit_code": "0x00000000"},
+    {"id": "SELF-02", "what": "ABI sweep: non-volatile GPR + XMM6-15 preserved", "verdict": "FAIL", "exit_code": "0x00000001"},
+    {"id": "SELF-03", "what": "Error paths set documented codes", "verdict": "PASS", "exit_code": "0x00000000"},
+    {"id": "SELF-04", "what": "Contradiction -> self-correction -> confidence", "verdict": "PASS", "exit_code": "0x00000000"},
+    {"id": "SELF-05", "what": "Plan -> verify -> execute to completion", "verdict": "FAIL", "exit_code": "0x00000001"},
+    {"id": "SELF-06", "what": "Vocabulary capacity + full handling", "verdict": "FAIL", "exit_code": "0x00000001"}
+  ],
+  "passed": 9,
+  "total": 21
+}
