@@ -1,0 +1,22 @@
+name: Portable installation verification contracts
+on:
+  pull_request:
+    paths:
+      - 'scripts/verify_install.ps1'
+      - 'tests/test_portable_install_contract.ps1'
+      - '.github/workflows/portable-install-contract.yml'
+  workflow_dispatch:
+jobs:
+  portable-install-contract:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse and inspect native portable-install verification
+        shell: powershell
+        run: ./tests/test_portable_install_contract.ps1
+      - name: Certification boundary
+        shell: powershell
+        run: |
+          Write-Host 'SOURCE_CONTRACT_ONLY=PASS'
+          Write-Host 'A real clean machine installed CLI/runtime-assets invocation is required for portability certification.'
