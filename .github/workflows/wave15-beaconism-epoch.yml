@@ -1,0 +1,30 @@
+name: Wave 15 Beaconism generation-qualified GPU acknowledgements
+on:
+  pull_request:
+    paths:
+      - 'src/deep2/BeaconismResidency.h'
+      - 'tests/closure_wave/beaconism_epoch_ack_regression.cpp'
+      - 'tests/closure_wave/beaconism_epoch/**'
+      - '.github/workflows/wave15-beaconism-epoch.yml'
+  push:
+    branches: [codex/reap-production-closure]
+    paths:
+      - 'src/deep2/BeaconismResidency.h'
+      - 'tests/closure_wave/beaconism_epoch_ack_regression.cpp'
+      - 'tests/closure_wave/beaconism_epoch/**'
+      - '.github/workflows/wave15-beaconism-epoch.yml'
+jobs:
+  epoch-contract:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure exact-source residency contract
+        run: cmake -S tests/closure_wave/beaconism_epoch -B build/beaconism-epoch -DCMAKE_BUILD_TYPE=Release
+      - name: Build epoch contract
+        run: cmake --build build/beaconism-epoch --config Release --parallel
+      - name: Execute epoch contract
+        run: ctest --test-dir build/beaconism-epoch -C Release --output-on-failure
