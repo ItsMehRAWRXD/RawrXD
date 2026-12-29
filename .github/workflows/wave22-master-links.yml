@@ -1,0 +1,23 @@
+name: Wave 22 B161–180 master-linked acceptance contract
+on:
+  pull_request:
+    branches: [codex/reap-production-closure]
+    paths:
+      - docs/closure/31_batch_465_target_ledger_20261207.md
+      - docs/closure/batches_161_180_300_master_linked_checks_20261207.md
+      - scripts/closure/validate_wave22_master_links.py
+      - tests/closure_wave/test_wave22_master_links.py
+      - .github/workflows/wave22-master-links.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wave22-exact-master-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate 20 batches, 300 unique master links, six-ledger 3/15
+        run: python3 scripts/closure/validate_wave22_master_links.py --master docs/closure/31_batch_465_target_ledger_20261207.md --ledger docs/closure/batches_161_180_300_master_linked_checks_20261207.md
+      - name: Execute 15 positive/negative coverage tests
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave22_master_links.py -v
