@@ -1,0 +1,30 @@
+name: Deep2 chat role retention and complete EOS sentinel truth
+on:
+  pull_request:
+    paths:
+      - "src/ChatTemplate.cpp"
+      - "tests/closure_wave/deep2_chat_template_policy.cpp"
+      - "tests/closure_wave/chat_template/**"
+      - ".github/workflows/deep2-chat-template-contract.yml"
+  push:
+    branches: [codex/reap-production-closure]
+    paths:
+      - "src/ChatTemplate.cpp"
+      - "tests/closure_wave/deep2_chat_template_policy.cpp"
+      - "tests/closure_wave/chat_template/**"
+      - ".github/workflows/deep2-chat-template-contract.yml"
+jobs:
+  native-policy:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure production ChatTemplate regression
+        run: cmake -S tests/closure_wave/chat_template -B build/chat-template -DCMAKE_BUILD_TYPE=Release
+      - name: Build actual production formatter
+        run: cmake --build build/chat-template --config Release --parallel
+      - name: Run native formatter regression
+        run: ctest --test-dir build/chat-template -C Release --output-on-failure
