@@ -1,0 +1,27 @@
+name: Wave 26 master links
+
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/batches_241_260_300_master_linked_20261207.md'
+      - 'docs/closure/31_batch_465_target_ledger_20261207.md'
+      - 'scripts/closure/validate_wave26_master_links.py'
+      - 'tests/closure_wave/test_wave26_master_links.py'
+      - '.github/workflows/wave26-master-links.yml'
+  workflow_dispatch:
+
+jobs:
+  validate-wave26:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify exactly 300 unchecked master-linked tasks
+        run: |
+          python scripts/closure/validate_wave26_master_links.py --master docs/closure/31_batch_465_target_ledger_20261207.md --wave docs/closure/batches_241_260_300_master_linked_20261207.md
+      - name: Run source integrity negative tests
+        run: python -m unittest discover -s tests/closure_wave -p 'test_wave26_master_links.py' -v
