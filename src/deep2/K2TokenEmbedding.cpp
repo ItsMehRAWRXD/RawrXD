@@ -3,6 +3,7 @@
 // ============================================================================
 
 #include "K2TokenEmbedding.hpp"
+#include "Deep2FabricBridge.hpp"
 #include "K2GlobalTensorIndex.hpp"
 #include "QuantKernelRegistry.hpp"
 #include <cstdio>
@@ -93,18 +94,17 @@ static inline void unpackQ4KScaleMin(const uint8_t* scales, int j,
 static void dequantizeQ4KBlock(const Q4_K_Block* block, float* out) {
     float d    = fp16ToFloat(block->d);
     float dmin = fp16ToFloat(block->dmin);
+    // GGML Q4_K: each 32-byte group holds 64 values; low nibbles are the
+    // first 32-value sub-block and high nibbles the next.
     for (int j = 0; j < 8; j++) {
         uint8_t sc, m;
         unpackQ4KScaleMin(block->scales, j, sc, m);
         float scale = d * sc;
         float min   = dmin * m;
-        const uint8_t* quants = block->qs + j * 16;
-        for (int k = 0; k < 16; k++) {
-            uint8_t byte = quants[k];
-            int lo = byte & 0xF;
-            int hi = (byte >> 4) & 0xF;
-            out[j * 32 + k]      = scale * lo - min;
-            out[j * 32 + k + 16] = scale * hi - min;
+        const uint8_t* quants = block->qs + (j / 2) * 32;
+        const int shift = (j & 1) * 4;
+        for (int k = 0; k < 32; k++) {
+            out[j * 32 + k] = scale * ((quants[k] >> shift) & 0xF) - min;
         }
     }
 }
@@ -231,7 +231,10 @@ K2TokenEmbedding::Result K2TokenEmbedding::lookup(std::uint32_t tokenId, float* 
     acquire(rowBytes);
 #ifdef _WIN32
     const std::uint64_t absOff = ref.fileOffset + rowOffset;
-    if (!ReadAtWin32(shardPath.wstring(), absOff, rowBuf.data(), rowBytes)) {
+    const bool readOk = fabric::active()
+        ? fabric::readShard(shardPath.string(), absOff, rowBuf.data(), rowBytes)
+        : ReadAtWin32(shardPath.wstring(), absOff, rowBuf.data(), rowBytes);
+    if (!readOk) {
         release(rowBytes);
         result.error = "Read size mismatch for row";
         return result;

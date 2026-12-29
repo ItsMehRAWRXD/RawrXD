@@ -1,45 +1,29 @@
 ; ============================================================================
-; RawrXD Fabric Residency — Generation-Based Leases
+; RawrXD Fabric Residency
 ; Target: Windows x64 / MASM ml64
 ;
-; Lease model:
-;   FabricLeaseAcquire  -> returns (fabric_addr, generation)
-;   FabricLeaseRelease  -> requires (page_id, generation), decrements pin
-;   FabricLeaseEvict    -> requires (page_id, generation), evicts if pin==0
+; 1. Generation-based leases over the shared page table (fabric_paging.asm).
+;    FabricLeaseInit      (RCX=budget_bytes) -> EAX 1/0
+;    FabricLeaseShutdown  -> EAX 1/0 (fails while leases are pinned)
+;    FabricLeaseAcquire   (RCX=page_id, RDX=shard_slot, R8=shard_offset,
+;                          R9=length) -> RAX=addr, RDX=generation
+;    FabricLeaseAcquireEx (same, [rsp+20h]=&generation) -> RAX=addr
+;    FabricLeaseRelease   (RCX=page_id, RDX=generation) -> EAX 1/0
+;    FabricLeaseEvict     (RCX=page_id, RDX=generation) -> EAX 1/0
+;    FabricLeaseQuery     (RCX=page_id, RDX=&generation) -> EAX 1/0
 ;
-; Generation counter increments on each page reuse (after eviction+reload).
-; Stale leases (stale generation) are rejected at release/evict time.
-;
-; Public:
-;   FabricLeaseAcquire   (RCX=page_id, RDX=shard_slot, R8=shard_offset, R9=length
-;                          -> RAX=fabric_addr, RDX=generation)
-;   FabricLeaseRelease   (RCX=page_id, RDX=generation -> EAX=1/0)
-;   FabricLeaseEvict     (RCX=page_id, RDX=generation -> EAX=1/0)
-;   FabricLeaseQuery     (RCX=page_id, RDX=&generation_output -> EAX=1/0)
-;
-; Page entry (32 bytes, shared with fabric_paging.asm):
-;   +00h QWORD fabric_addr   (virtual address; 0 if EMPTY)
-;   +08h QWORD shard_offset  (offset within source shard)
-;   +10h DWORD shard_slot    (index into FabricShardTable)
-;   +14h DWORD length        (bytes)
-;   +18h DWORD state         (0=EMPTY, 1=LOADING, 2=RESIDENT, 3=EVICTING)
-;   +1Ch DWORD pin_count     (active leases)
-;   +20h DWORD generation    (incremented on each reload)
-;   +24h DWORD reserved
-;
-; Lease entry (32 bytes):
-;   +00h QWORD page_id       (0 if EMPTY)
-;   +08h QWORD generation    (generation at lease time)
-;   +10h DWORD lease_state   (0=EMPTY, 1=ACTIVE)
-;   +14h DWORD reserved
-;   +18h QWORD reserved2
-;   +20h QWORD reserved3
-;
-; Constants:
-;   PAGE_SIZE        = 32
-;   PAGE_MAX         = 65536
-;   LEASE_SIZE       = 32
-;   LEASE_MAX        = 65536
+; 2. FabricSpace: one 3,200 GiB logical address space over read-only
+;    file-backed shard mappings.
+;    FabricSpaceInit      (RCX=view_budget_bytes) -> EAX 1/0
+;    FabricSpaceMapShard  (RCX=path) -> RAX=shard id or -1
+;    FabricSpaceShardInfo (RCX=shard, RDX=&logical_base, R8=&size) -> EAX 1/0
+;    FabricSpaceResolve   (RCX=logical, RDX=length) -> RAX=stable pointer
+;    FabricSpaceAcquire   (RCX=logical, RDX=length, R8=&lease[2]) -> RAX=ptr
+;    FabricSpaceRelease   (RCX=lease_id, RDX=generation) -> EAX 1/0
+;    FabricSpaceRead      (RCX=logical, RDX=dst, R8=length) -> EAX 1/0
+;    FabricSpaceTrim      -> RAX=bytes unmapped
+;    FabricSpaceStats     (RCX=&stats[12]) -> EAX 1/0
+;    FabricSpaceDestroy   -> EAX 1/0 (fails while range leases are pinned)
 ;
 ; No third-party dependencies. Uses Windows kernel32 APIs only.
 ; ============================================================================
@@ -50,531 +34,1113 @@ includelib kernel32.lib
 
 EXTERN CreateFileW:PROC
 EXTERN GetFileSizeEx:PROC
-EXTERN ReadFile:PROC
 EXTERN CloseHandle:PROC
+EXTERN CreateFileMappingW:PROC
+EXTERN MapViewOfFile:PROC
+EXTERN UnmapViewOfFile:PROC
 EXTERN AcquireSRWLockExclusive:PROC
 EXTERN ReleaseSRWLockExclusive:PROC
 EXTERN VirtualAlloc:PROC
 EXTERN VirtualFree:PROC
-EXTERN VirtualLock:PROC
-EXTERN VirtualUnlock:PROC
 EXTERN FabricShardTableReadAt:PROC
+EXTERN g_page_table_base:QWORD
+EXTERN g_page_capacity:DWORD
 
+PUBLIC FabricLeaseInit
+PUBLIC FabricLeaseShutdown
 PUBLIC FabricLeaseAcquire
+PUBLIC FabricLeaseAcquireEx
 PUBLIC FabricLeaseRelease
 PUBLIC FabricLeaseEvict
 PUBLIC FabricLeaseQuery
+PUBLIC FabricSpaceInit
+PUBLIC FabricSpaceMapShard
+PUBLIC FabricSpaceShardInfo
+PUBLIC FabricSpaceResolve
+PUBLIC FabricSpaceAcquire
+PUBLIC FabricSpaceRelease
+PUBLIC FabricSpaceRead
+PUBLIC FabricSpaceTrim
+PUBLIC FabricSpaceStats
+PUBLIC FabricSpaceDestroy
 
-; ---------------------------------------------------------------------------
-; Constants
-; ---------------------------------------------------------------------------
+PAGE_MAX            EQU 65536
+PAGE_EMPTY          EQU 0
+PAGE_RESIDENT       EQU 2
+P_ADDR              EQU 00h
+P_OFF               EQU 08h
+P_SLOT              EQU 10h
+P_LEN               EQU 14h
+P_STATE             EQU 18h
+P_PIN               EQU 1Ch
 
-PAGE_SIZE        EQU 32
-PAGE_MAX         EQU 65536
-LEASE_SIZE       EQU 32
-LEASE_MAX        EQU 65536
+FABRIC_CAPACITY     EQU 0000032000000000h
+MAX_SHARDS          EQU 64
+MAX_VIEWS           EQU 4096
+GRANULE             EQU 10000h
+READ_CHUNK          EQU 1000000h
 
-PAGE_EMPTY       EQU 0
-PAGE_LOADING     EQU 1
-PAGE_RESIDENT    EQU 2
-PAGE_EVICTING    EQU 3
+S_FILE              EQU 00h
+S_MAP               EQU 08h
+S_VIEW              EQU 10h
+S_SIZE              EQU 18h
+S_BASE              EQU 20h
 
-LEASE_EMPTY      EQU 0
-LEASE_ACTIVE     EQU 1
+V_BASE              EQU 00h
+V_OFF               EQU 08h
+V_LEN               EQU 10h
+V_SHARD             EQU 18h
+V_PIN               EQU 20h
+V_TICK              EQU 28h
+V_GEN               EQU 30h
 
-PAGE_OFF_ADDR          EQU 00h
-PAGE_OFF_SHARD_OFFSET  EQU 08h
-PAGE_OFF_SHARD_SLOT    EQU 10h
-PAGE_OFF_LENGTH        EQU 14h
-PAGE_OFF_STATE         EQU 18h
-PAGE_OFF_PIN_COUNT     EQU 1Ch
-PAGE_OFF_GENERATION    EQU 20h
-PAGE_OFF_RESERVED      EQU 24h
+MEM_COMMIT_RESERVE  EQU 3000h
+MEM_RELEASE         EQU 8000h
+PAGE_READWRITE      EQU 4
+PAGE_READONLY       EQU 2
+FILE_MAP_READ       EQU 4
 
-LEASE_OFF_PAGE_ID      EQU 00h
-LEASE_OFF_GENERATION   EQU 08h
-LEASE_OFF_STATE        EQU 10h
-LEASE_OFF_RESERVED     EQU 14h
-LEASE_OFF_RESERVED2    EQU 18h
-LEASE_OFF_RESERVED3    EQU 20h
-
-GENERIC_READ       EQU 80000000h
-FILE_SHARE_READ    EQU 00000001h
-OPEN_EXISTING      EQU 00000003h
-FILE_ATTRIBUTE_NORMAL EQU 00000080h
-INVALID_HANDLE_VALUE EQU -1
-
-MEM_COMMIT         EQU 00001000h
-MEM_RESERVE        EQU 00002000h
-MEM_RELEASE        EQU 00008000h
-PAGE_READWRITE     EQU 00000004h
-PAGE_READONLY      EQU 00000002h
-
-FILE_BEGIN         EQU 0
-
-; ---------------------------------------------------------------------------
-; Global state
-; ---------------------------------------------------------------------------
-
-.data
-
-ALIGN 8
-
-; Page table (shared with fabric_paging.asm)
-g_page_table_base QWORD 0
-g_page_count      DWORD 0
-g_page_capacity   DWORD 0
-g_page_cursor     QWORD 0
-
-; Lease table (owned by this module)
-g_lease_table_base QWORD 0
-g_lease_count      DWORD 0
-g_lease_capacity   DWORD 0
-
-; Global lock for page table and lease table (serializes all transitions)
-g_ResidencyLock    QWORD 0      ; SRW lock
-
-.code
-
-; ============================================================================
-; FabricLeaseAcquire
-;
-; RCX = page_id (DWORD)
-; RDX = shard_slot (DWORD)
-; R8  = shard_offset (QWORD)
-; R9  = length (DWORD)
-;
-; Returns:
-;   RAX = fabric address (QWORD) on success, 0 on failure
-;   RDX = generation (QWORD) on success, 0 on failure
-;
-; Acquires a lease on the page. If the page is not resident, it is loaded
-; via FabricShardTableReadAt. Pin count is incremented.
-; ============================================================================
-
-FabricLeaseAcquire PROC FRAME
+; Common frame: 8 pushes + 88h locals keeps rsp 16-byte aligned.
+; [rsp+00h..1Fh] shadow, [rsp+20h..38h] outgoing args, [rsp+40h..] locals.
+ENTERF MACRO
     push rbx
+    .pushreg rbx
+    push rbp
+    .pushreg rbp
     push rsi
+    .pushreg rsi
     push rdi
+    .pushreg rdi
     push r12
+    .pushreg r12
     push r13
+    .pushreg r13
     push r14
+    .pushreg r14
     push r15
-    sub rsp, 80h
-    .allocstack 80h
+    .pushreg r15
+    sub rsp, 88h
+    .allocstack 88h
     .endprolog
+ENDM
 
-    ; Save register args
-    mov qword ptr [rsp+80h], rcx    ; page_id
-    mov qword ptr [rsp+88h], rdx    ; shard_slot
-    mov qword ptr [rsp+90h], r8     ; shard_offset
-    mov qword ptr [rsp+98h], r9     ; length
-
-    mov r12d, ecx                   ; r12 = page_id
-    mov r13d, edx                   ; r13 = shard_slot
-    mov r14, r8                     ; r14 = shard_offset
-    mov r15d, r9d                   ; r15 = length
-
-    ; Validate page_id
-    cmp r12d, dword ptr g_page_capacity
-    jae fpa_fail
-
-    ; Validate length
-    test r15d, r15d
-    jz  fla_zero_length
-
-    ; Reject lengths > DWORD (shouldn't happen since r9d is DWORD)
-    shr r15, 32
-    test r15d, r15d
-    jnz fpa_fail
-
-    ; Compute page entry address
-    mov rax, qword ptr g_page_table_base
-    test rax, rax
-    jz  fpa_fail
-
-    mov rax, r12
-    imul rax, PAGE_SIZE
-    add rax, qword ptr g_page_table_base
-    jc  fpa_fail
-    mov rsi, rax                    ; rsi = page entry address
-
-    ; Acquire global lock
-    lea rcx, g_ResidencyLock
-    call AcquireSRWLockExclusive
-
-    ; Check current state
-    cmp dword ptr [rsi + PAGE_OFF_STATE], PAGE_RESIDENT
-    je  fla_already_resident
-
-    ; If EMPTY, allocate and load the page
-    cmp dword ptr [rsi + PAGE_OFF_STATE], PAGE_EMPTY
-    je  fpa_alloc_slot
-
-    ; If LOADING or EVICTING, another operation is in progress — fail
-    jmp fpa_fail
-
-fpa_alloc_slot:
-    ; CAS state EMPTY(0) -> LOADING(1)
-    lea rcx, [rsi + PAGE_OFF_STATE]
-    mov edx, PAGE_LOADING
-    xor eax, eax                    ; expected = EMPTY(0)
-    lock cmpxchg dword ptr [rcx], edx
-    test eax, eax
-    jnz fpa_fail                    ; someone else changed it
-
-    ; Bump-allocate fabric address
-    mov rax, qword ptr g_page_cursor
-    mov rbx, rax                    ; rbx = fabric address
-
-    ; Align up to PAGE_SIZE (32 bytes)
-    add rax, PAGE_SIZE - 1
-    and rax, -(PAGE_SIZE)
-
-    ; Compute new cursor
-    mov rcx, rax
-    add rcx, r14                    ; rcx = aligned_addr + length
-    jc  fla_overflow                ; overflow
-
-    mov qword ptr g_page_cursor, rcx
-
-    ; Publish fabric address in slot
-    mov qword ptr [rsi + PAGE_OFF_ADDR], rax
-    mov qword ptr [rsi + PAGE_OFF_SHARD_OFFSET], r14
-    mov dword ptr [rsi + PAGE_OFF_SHARD_SLOT], r13d
-    mov dword ptr [rsi + PAGE_OFF_LENGTH], r15d
-    mov dword ptr [rsi + PAGE_OFF_PIN_COUNT], 1
-    mov dword ptr [rsi + PAGE_OFF_GENERATION], 0
-
-    ; Release lock before doing I/O
-    lea rcx, g_ResidencyLock
-    call ReleaseSRWLockExclusive
-
-    ; Read from source shard into fabric address
-    mov rcx, r13                    ; shard_slot
-    mov rdx, r14                    ; shard_offset
-    mov r8, rax                     ; buffer = fabric address
-    mov r9d, r15d                   ; length
-    lea r8, [rsp+20h]               ; bytes_read output
-    mov qword ptr [rsp+20h], r8     ; 5th arg
-
-    call FabricShardTableReadAt
-    test eax, eax
-    jnz fla_read_ok
-
-    ; Read failed — revert slot to EMPTY
-    lea rcx, g_ResidencyLock
-    call AcquireSRWLockExclusive
-    mov dword ptr [rsi + PAGE_OFF_STATE], PAGE_EMPTY
-    mov qword ptr [rsi + PAGE_OFF_ADDR], 0
-    lea rcx, g_ResidencyLock
-    call ReleaseSRWLockExclusive
-
-    jmp fpa_fail
-
-fla_read_ok:
-    ; Read succeeded — transition to RESIDENT
-    lea rcx, g_ResidencyLock
-    call AcquireSRWLockExclusive
-    mov dword ptr [rsi + PAGE_OFF_STATE], PAGE_RESIDENT
-    lea rcx, g_ResidencyLock
-    call ReleaseSRWLockExclusive
-
-    mov rax, rbx                    ; return fabric address (aligned)
-    mov rdx, 0                      ; generation = 0 for new page
-    jmp  fla_done
-
-fla_already_resident:
-    ; Bump pin count
-    lea rcx, g_ResidencyLock
-    call AcquireSRWLockExclusive
-    inc dword ptr [rsi + PAGE_OFF_PIN_COUNT]
-    lea rcx, g_ResidencyLock
-    call ReleaseSRWLockExclusive
-
-    mov rax, qword ptr [rsi + PAGE_OFF_ADDR]
-    mov rdx, qword ptr [rsi + PAGE_OFF_GENERATION]
-    jmp  fla_done
-
-fla_overflow:
-    lea rcx, g_ResidencyLock
-    call ReleaseSRWLockExclusive
-    jmp fpa_fail
-
-fpa_fail:
-    xor eax, eax
-    xor rdx, rdx
-    jmp  fla_done
-
-fla_zero_length:
-    xor eax, eax
-    xor rdx, rdx
-    jmp  fla_done
-
-fla_done:
-    add rsp, 80h
+LEAVEF MACRO
+    add rsp, 88h
     pop r15
     pop r14
     pop r13
     pop r12
     pop rdi
     pop rsi
+    pop rbp
     pop rbx
     ret
+ENDM
+
+; Caller's 5th argument after ENTERF: 88h + 8*8 + 8 + 20h = 0F0h
+ARG5 EQU 0F0h
+
+.data
+ALIGN 8
+g_lease_lock        QWORD 0
+g_lease_budget      QWORD 0
+g_lease_used        QWORD 0
+g_lease_gen_next    QWORD 0
+
+g_space_lock        QWORD 0
+g_space_ready       QWORD 0
+g_space_budget      QWORD 0
+g_space_shards      QWORD 0
+g_space_cursor      QWORD 0
+g_space_mapped      QWORD 0
+g_space_viewbytes   QWORD 0
+g_space_peak        QWORD 0
+g_space_views       QWORD 0
+g_space_pins        QWORD 0
+g_space_acquires    QWORD 0
+g_space_hits        QWORD 0
+g_space_evictions   QWORD 0
+g_space_rejects     QWORD 0
+g_space_readbytes   QWORD 0
+g_space_tick        QWORD 0
+g_space_gen         QWORD 0
+
+.data?
+ALIGN 8
+g_lease_gen         QWORD PAGE_MAX DUP (?)
+g_shards            BYTE (MAX_SHARDS * 64) DUP (?)
+g_views             BYTE (MAX_VIEWS * 64) DUP (?)
+
+.code
+
+; ---------------------------------------------------------------------------
+; Lease helpers. Caller holds g_lease_lock.
+; ---------------------------------------------------------------------------
+
+; RCX = page id -> RAX = entry or 0
+LeaseEntry PROC
+    xor eax, eax
+    mov r10d, dword ptr g_page_capacity
+    cmp rcx, r10
+    jae le_out
+    mov rax, qword ptr g_page_table_base
+    test rax, rax
+    jz le_out
+    mov r10, rcx
+    shl r10, 5
+    add rax, r10
+le_out:
+    ret
+LeaseEntry ENDP
+
+; RCX = page id, RDX = entry. Frees an owned resident page.
+LeaseDrop PROC FRAME
+    push rbx
+    .pushreg rbx
+    push rsi
+    .pushreg rsi
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov rbx, rcx
+    mov rsi, rdx
+    mov rcx, qword ptr [rsi+P_ADDR]
+    xor edx, edx
+    mov r8d, MEM_RELEASE
+    call VirtualFree
+    mov eax, dword ptr [rsi+P_LEN]
+    add rax, 0FFFh
+    and rax, -1000h
+    sub qword ptr g_lease_used, rax
+    xor eax, eax
+    mov qword ptr [rsi], rax
+    mov qword ptr [rsi+8], rax
+    mov qword ptr [rsi+10h], rax
+    mov qword ptr [rsi+18h], rax
+    lea rcx, g_lease_gen
+    mov qword ptr [rcx+rbx*8], rax
+    add rsp, 28h
+    pop rsi
+    pop rbx
+    ret
+LeaseDrop ENDP
+
+FabricLeaseInit PROC FRAME
+    ENTERF
+    mov rbx, rcx
+    xor esi, esi
+    test rbx, rbx
+    jz fli_out
+    lea rcx, g_lease_lock
+    call AcquireSRWLockExclusive
+    cmp qword ptr g_lease_budget, 0
+    jne fli_unlock
+    cmp qword ptr g_page_table_base, 0
+    je fli_unlock
+    mov qword ptr g_lease_budget, rbx
+    mov qword ptr g_lease_used, 0
+    mov esi, 1
+fli_unlock:
+    lea rcx, g_lease_lock
+    call ReleaseSRWLockExclusive
+fli_out:
+    mov eax, esi
+    LEAVEF
+FabricLeaseInit ENDP
+
+FabricLeaseShutdown PROC FRAME
+    ENTERF
+    lea rcx, g_lease_lock
+    call AcquireSRWLockExclusive
+    xor esi, esi
+    cmp qword ptr g_lease_budget, 0
+    je fls_ok
+    mov r12d, dword ptr g_page_capacity
+    lea r13, g_lease_gen
+    xor ebx, ebx
+fls_scan:
+    cmp rbx, r12
+    jae fls_drop
+    cmp qword ptr [r13+rbx*8], 0
+    je fls_scan_next
+    mov rcx, rbx
+    call LeaseEntry
+    cmp dword ptr [rax+P_PIN], 0
+    jne fls_unlock
+fls_scan_next:
+    inc rbx
+    jmp fls_scan
+fls_drop:
+    xor ebx, ebx
+fls_drop_loop:
+    cmp rbx, r12
+    jae fls_clear
+    cmp qword ptr [r13+rbx*8], 0
+    je fls_drop_next
+    mov rcx, rbx
+    call LeaseEntry
+    mov rcx, rbx
+    mov rdx, rax
+    call LeaseDrop
+fls_drop_next:
+    inc rbx
+    jmp fls_drop_loop
+fls_clear:
+    mov qword ptr g_lease_budget, 0
+    mov qword ptr g_lease_used, 0
+fls_ok:
+    mov esi, 1
+fls_unlock:
+    lea rcx, g_lease_lock
+    call ReleaseSRWLockExclusive
+    mov eax, esi
+    LEAVEF
+FabricLeaseShutdown ENDP
+
+FabricLeaseAcquireEx PROC FRAME
+    ENTERF
+    mov rbx, qword ptr [rsp+ARG5]
+    test rbx, rbx
+    jz flx_null
+    mov qword ptr [rbx], 0
+    call FabricLeaseAcquire
+    mov qword ptr [rbx], rdx
+    LEAVEF
+flx_null:
+    xor eax, eax
+    LEAVEF
+FabricLeaseAcquireEx ENDP
+
+FabricLeaseAcquire PROC FRAME
+    ENTERF
+    mov r12d, ecx                   ; page id
+    mov r13d, edx                   ; shard slot
+    mov r14, r8                     ; offset
+    mov r15d, r9d                   ; length
+    xor edi, edi                    ; result addr
+    xor ebp, ebp                    ; result gen
+    test r15d, r15d
+    jz fla_out
+
+    lea rcx, g_lease_lock
+    call AcquireSRWLockExclusive
+    cmp qword ptr g_lease_budget, 0
+    je fla_unlock
+    mov rcx, r12
+    call LeaseEntry
+    test rax, rax
+    jz fla_unlock
+    mov rsi, rax
+
+    cmp dword ptr [rsi+P_STATE], PAGE_RESIDENT
+    je fla_resident
+    cmp dword ptr [rsi+P_STATE], PAGE_EMPTY
+    jne fla_unlock
+
+    mov rbx, r15
+    add rbx, 0FFFh
+    and rbx, -1000h
+    cmp rbx, qword ptr g_lease_budget
+    ja fla_unlock
+
+    mov qword ptr [rsp+48h], 0
+fla_room:
+    mov rax, qword ptr g_lease_used
+    add rax, rbx
+    cmp rax, qword ptr g_lease_budget
+    jbe fla_alloc
+    mov rcx, qword ptr [rsp+48h]
+    mov eax, dword ptr g_page_capacity
+    cmp rcx, rax
+    jae fla_unlock
+    inc qword ptr [rsp+48h]
+    lea rdx, g_lease_gen
+    cmp qword ptr [rdx+rcx*8], 0
+    je fla_room
+    mov qword ptr [rsp+50h], rcx
+    call LeaseEntry
+    cmp dword ptr [rax+P_PIN], 0
+    jne fla_room
+    mov rcx, qword ptr [rsp+50h]
+    mov rdx, rax
+    call LeaseDrop
+    jmp fla_room
+
+fla_alloc:
+    xor ecx, ecx
+    mov rdx, rbx
+    mov r8d, MEM_COMMIT_RESERVE
+    mov r9d, PAGE_READWRITE
+    call VirtualAlloc
+    test rax, rax
+    jz fla_unlock
+    mov rdi, rax
+
+    mov rcx, r13
+    mov rdx, r14
+    mov r8, rdi
+    mov r9, r15
+    lea rax, [rsp+58h]
+    mov qword ptr [rsp+20h], rax
+    call FabricShardTableReadAt
+    test eax, eax
+    jnz fla_publish
+    mov rcx, rdi
+    xor edx, edx
+    mov r8d, MEM_RELEASE
+    call VirtualFree
+    xor edi, edi
+    jmp fla_unlock
+
+fla_publish:
+    mov qword ptr [rsi+P_ADDR], rdi
+    mov qword ptr [rsi+P_OFF], r14
+    mov dword ptr [rsi+P_SLOT], r13d
+    mov dword ptr [rsi+P_LEN], r15d
+    mov dword ptr [rsi+P_STATE], PAGE_RESIDENT
+    mov dword ptr [rsi+P_PIN], 1
+    add qword ptr g_lease_used, rbx
+    inc qword ptr g_lease_gen_next
+    mov rbp, qword ptr g_lease_gen_next
+    lea rax, g_lease_gen
+    mov qword ptr [rax+r12*8], rbp
+    jmp fla_unlock
+
+fla_resident:
+    lea rax, g_lease_gen
+    mov rcx, qword ptr [rax+r12*8]
+    test rcx, rcx
+    jz fla_unlock
+    cmp qword ptr [rsi+P_OFF], r14
+    jne fla_unlock
+    cmp dword ptr [rsi+P_SLOT], r13d
+    jne fla_unlock
+    cmp dword ptr [rsi+P_LEN], r15d
+    jne fla_unlock
+    inc dword ptr [rsi+P_PIN]
+    mov rdi, qword ptr [rsi+P_ADDR]
+    mov rbp, rcx
+
+fla_unlock:
+    lea rcx, g_lease_lock
+    call ReleaseSRWLockExclusive
+fla_out:
+    mov rax, rdi
+    mov rdx, rbp
+    LEAVEF
 FabricLeaseAcquire ENDP
 
-; ============================================================================
-; FabricLeaseRelease
-;
-; RCX = page_id (DWORD)
-; RDX = generation (QWORD)
-;
-; Returns:
-;   EAX = 1 success, 0 failure (stale generation or not resident)
-;
-; Decrements pin count. If pin count reaches 0, page stays RESIDENT
-; (eviction is a separate operation).
-; ============================================================================
-
 FabricLeaseRelease PROC FRAME
-    sub rsp, 48h
-    .allocstack 48h
-    .endprolog
-
-    mov qword ptr [rsp+40h], rdx    ; save generation
-
-    ; Validate page_id
-    cmp ecx, dword ptr g_page_capacity
-    jae flr_fail
-
-    mov rax, qword ptr g_page_table_base
-    test rax, rax
-    jz  flr_fail
-
-    mov rax, rcx
-    imul rax, PAGE_SIZE
-    add rax, qword ptr g_page_table_base
-    jc  flr_fail
-    mov rbx, rax                    ; rbx = page entry address
-
-    ; Acquire lock
-    lea rcx, g_ResidencyLock
+    ENTERF
+    mov r12d, ecx
+    mov r13, rdx
+    xor esi, esi
+    test r13, r13
+    jz flr_out
+    lea rcx, g_lease_lock
     call AcquireSRWLockExclusive
-
-    ; Rebuild slot address
-    mov rax, rbx
-
-    cmp dword ptr [rax + PAGE_OFF_STATE], PAGE_RESIDENT
-    je  fpr_check_gen
-
-    lea rcx, g_ResidencyLock
+    mov rcx, r12
+    call LeaseEntry
+    test rax, rax
+    jz flr_unlock
+    lea rcx, g_lease_gen
+    cmp qword ptr [rcx+r12*8], r13
+    jne flr_unlock
+    cmp dword ptr [rax+P_STATE], PAGE_RESIDENT
+    jne flr_unlock
+    cmp dword ptr [rax+P_PIN], 0
+    je flr_unlock
+    dec dword ptr [rax+P_PIN]
+    mov esi, 1
+flr_unlock:
+    lea rcx, g_lease_lock
     call ReleaseSRWLockExclusive
-    jmp flr_fail
-
-fpr_check_gen:
-    mov rdx, qword ptr [rsp+40h]    ; generation
-    cmp qword ptr [rax + PAGE_OFF_GENERATION], rdx
-    jne  flr_stale_gen
-
-    cmp dword ptr [rax + PAGE_OFF_PIN_COUNT], 0
-    je  flr_no_pin
-
-    dec dword ptr [rax + PAGE_OFF_PIN_COUNT]
-
-    lea rcx, g_ResidencyLock
-    call ReleaseSRWLockExclusive
-
-    mov eax, 1
-    add rsp, 48h
-    ret
-
-flr_stale_gen:
-    lea rcx, g_ResidencyLock
-    call ReleaseSRWLockExclusive
-    jmp flr_fail
-
-flr_no_pin:
-    lea rcx, g_ResidencyLock
-    call ReleaseSRWLockExclusive
-
-flr_ok:
-    mov eax, 1
-    add rsp, 48h
-    ret
-
-flr_fail:
-    xor eax, eax
-    add rsp, 48h
-    ret
+flr_out:
+    mov eax, esi
+    LEAVEF
 FabricLeaseRelease ENDP
 
-; ============================================================================
-; FabricLeaseEvict
-;
-; RCX = page_id (DWORD)
-; RDX = generation (QWORD)
-;
-; Returns:
-;   EAX = 1 success (page evicted), 0 failure (pinned or stale)
-;
-; Evicts a RESIDENT page if pin_count == 0 and generation matches.
-; Transitions: RESIDENT -> EVICTING -> EMPTY.
-; ============================================================================
-
 FabricLeaseEvict PROC FRAME
-    sub rsp, 48h
-    .allocstack 48h
-    .endprolog
-
-    mov qword ptr [rsp+40h], rdx    ; save generation
-
-    cmp ecx, dword ptr g_page_capacity
-    jae fle_fail
-
-    mov rax, qword ptr g_page_table_base
-    test rax, rax
-    jz  fle_fail
-
-    mov rax, rcx
-    imul rax, PAGE_SIZE
-    add rax, qword ptr g_page_table_base
-    jc  fle_fail
-    mov rbx, rax
-
-    lea rcx, g_ResidencyLock
+    ENTERF
+    mov r12d, ecx
+    mov r13, rdx
+    xor esi, esi
+    test r13, r13
+    jz fle_out
+    lea rcx, g_lease_lock
     call AcquireSRWLockExclusive
-
-    mov rax, rbx
-    cmp dword ptr [rax + PAGE_OFF_STATE], PAGE_RESIDENT
-    je  fle_is_resident
-
-    lea rcx, g_ResidencyLock
+    mov rcx, r12
+    call LeaseEntry
+    test rax, rax
+    jz fle_unlock
+    lea rcx, g_lease_gen
+    cmp qword ptr [rcx+r12*8], r13
+    jne fle_unlock
+    cmp dword ptr [rax+P_STATE], PAGE_RESIDENT
+    jne fle_unlock
+    cmp dword ptr [rax+P_PIN], 0
+    jne fle_unlock
+    mov rcx, r12
+    mov rdx, rax
+    call LeaseDrop
+    mov esi, 1
+fle_unlock:
+    lea rcx, g_lease_lock
     call ReleaseSRWLockExclusive
-    jmp fle_fail
-
-fle_is_resident:
-    mov rdx, qword ptr [rsp+40h]    ; generation
-    cmp qword ptr [rax + PAGE_OFF_GENERATION], rdx
-    jne  fle_stale_gen
-
-    cmp dword ptr [rax + PAGE_OFF_PIN_COUNT], 0
-    jne  fle_pinned
-
-    ; Transition to EVICTING
-    lea rcx, [rax + PAGE_OFF_STATE]
-    mov edx, PAGE_EVICTING
-    mov eax, PAGE_RESIDENT
-    lock cmpxchg dword ptr [rcx], edx
-    jne  fle_state_changed
-    mov rax, rbx
-
-    ; Free the fabric address range
-    mov rcx, qword ptr [rax + PAGE_OFF_ADDR]
-    test rcx, rcx
-    jz  fle_no_addr
-
-    mov edx, MEM_RELEASE
-    xor r8d, r8d
-    call VirtualFree
-
-fle_no_addr:
-    ; Mark slot EMPTY
-    mov qword ptr [rax + PAGE_OFF_ADDR], 0
-    mov qword ptr [rax + PAGE_OFF_SHARD_OFFSET], 0
-    mov dword ptr [rax + PAGE_OFF_SHARD_SLOT], 0
-    mov dword ptr [rax + PAGE_OFF_LENGTH], 0
-    mov dword ptr [rax + PAGE_OFF_STATE], PAGE_EMPTY
-    mov dword ptr [rax + PAGE_OFF_PIN_COUNT], 0
-    mov dword ptr [rax + PAGE_OFF_GENERATION], 0
-
-    lea rcx, g_ResidencyLock
-    call ReleaseSRWLockExclusive
-
-    mov eax, 1
-    add rsp, 48h
-    ret
-
-fle_pinned:
-    lea rcx, g_ResidencyLock
-    call ReleaseSRWLockExclusive
-    jmp fle_fail
-
-fle_stale_gen:
-    lea rcx, g_ResidencyLock
-    call ReleaseSRWLockExclusive
-    jmp fle_fail
-
-fle_state_changed:
-    lea rcx, g_ResidencyLock
-    call ReleaseSRWLockExclusive
-    jmp fle_fail
-
-fle_fail:
-    xor eax, eax
-    add rsp, 48h
-    ret
+fle_out:
+    mov eax, esi
+    LEAVEF
 FabricLeaseEvict ENDP
 
-; ============================================================================
-; FabricLeaseQuery
-;
-; RCX = page_id (DWORD)
-; RDX = pointer to output QWORD generation
-;
-; Returns:
-;   EAX = 1 success, 0 failure
-;
-; Returns the current generation of the page if it is RESIDENT.
-; ============================================================================
-
 FabricLeaseQuery PROC FRAME
-    sub rsp, 48h
-    .allocstack 48h
-    .endprolog
-
-    test rdx, rdx
-    jz  flq_fail
-
-    cmp ecx, dword ptr g_page_capacity
-    jae flq_fail
-
-    mov rax, qword ptr g_page_table_base
+    ENTERF
+    mov r12d, ecx
+    mov r13, rdx
+    xor esi, esi
+    test r13, r13
+    jz flq_out
+    lea rcx, g_lease_lock
+    call AcquireSRWLockExclusive
+    mov rcx, r12
+    call LeaseEntry
     test rax, rax
-    jz  flq_fail
+    jz flq_unlock
+    lea rcx, g_lease_gen
+    mov rdx, qword ptr [rcx+r12*8]
+    test rdx, rdx
+    jz flq_unlock
+    mov qword ptr [r13], rdx
+    mov esi, 1
+flq_unlock:
+    lea rcx, g_lease_lock
+    call ReleaseSRWLockExclusive
+flq_out:
+    mov eax, esi
+    LEAVEF
+FabricLeaseQuery ENDP
 
-    mov rax, rcx
-    imul rax, PAGE_SIZE
-    add rax, qword ptr g_page_table_base
-    jc  flq_fail
+; ---------------------------------------------------------------------------
+; FabricSpace helpers. Caller holds g_space_lock.
+; ---------------------------------------------------------------------------
+
+; RCX = logical, RDX = length -> RAX = shard record or 0, RDX = shard id,
+; R8 = file offset
+SpaceFind PROC
+    xor eax, eax
+    test rdx, rdx
+    jz sf_out
+    cmp qword ptr g_space_ready, 0
+    je sf_out
+    lea r9, g_shards
+    xor r10d, r10d
+sf_loop:
+    cmp r10, qword ptr g_space_shards
+    jae sf_out
+    mov r8, rcx
+    sub r8, qword ptr [r9+S_BASE]
+    jb sf_out
+    mov r11, qword ptr [r9+S_SIZE]
+    cmp r8, r11
+    jae sf_next
+    sub r11, r8
+    cmp rdx, r11
+    ja sf_out
+    mov rax, r9
+    mov rdx, r10
+    ret
+sf_next:
+    add r9, 64
+    inc r10
+    jmp sf_loop
+sf_out:
+    xor eax, eax
+    ret
+SpaceFind ENDP
+
+; RCX = view record
+ViewDrop PROC FRAME
+    push rbx
+    .pushreg rbx
+    sub rsp, 20h
+    .allocstack 20h
+    .endprolog
+    mov rbx, rcx
+    mov rcx, qword ptr [rbx+V_BASE]
+    call UnmapViewOfFile
+    mov rax, qword ptr [rbx+V_LEN]
+    sub qword ptr g_space_viewbytes, rax
+    dec qword ptr g_space_views
+    xor eax, eax
+    mov qword ptr [rbx+V_BASE], rax
+    mov qword ptr [rbx+V_LEN], rax
+    mov qword ptr [rbx+V_PIN], rax
+    mov qword ptr [rbx+V_GEN], rax
+    add rsp, 20h
+    pop rbx
+    ret
+ViewDrop ENDP
+
+; -> RAX = bytes dropped, 0 if nothing evictable
+ViewEvictLru PROC FRAME
+    push rbx
+    .pushreg rbx
+    sub rsp, 20h
+    .allocstack 20h
+    .endprolog
+    lea rcx, g_views
+    xor edx, edx
+    xor r8d, r8d
+    mov r9, -1
+vel_loop:
+    cmp r8d, MAX_VIEWS
+    jae vel_done
+    cmp qword ptr [rcx+V_BASE], 0
+    je vel_next
+    cmp qword ptr [rcx+V_PIN], 0
+    jne vel_next
+    mov rax, qword ptr [rcx+V_TICK]
+    cmp rax, r9
+    jae vel_next
+    mov r9, rax
+    mov rdx, rcx
+vel_next:
+    add rcx, 64
+    inc r8d
+    jmp vel_loop
+vel_done:
+    xor ebx, ebx
+    test rdx, rdx
+    jz vel_out
+    mov rbx, qword ptr [rdx+V_LEN]
+    mov rcx, rdx
+    call ViewDrop
+    inc qword ptr g_space_evictions
+vel_out:
+    mov rax, rbx
+    add rsp, 20h
+    pop rbx
+    ret
+ViewEvictLru ENDP
+
+FabricSpaceInit PROC FRAME
+    ENTERF
+    mov rbx, rcx
+    xor esi, esi
+    cmp rbx, GRANULE
+    jb fsi_out
+    lea rcx, g_space_lock
+    call AcquireSRWLockExclusive
+    cmp qword ptr g_space_ready, 0
+    jne fsi_unlock
+    mov qword ptr g_space_budget, rbx
+    xor eax, eax
+    mov qword ptr g_space_shards, rax
+    mov qword ptr g_space_cursor, rax
+    mov qword ptr g_space_mapped, rax
+    mov qword ptr g_space_viewbytes, rax
+    mov qword ptr g_space_peak, rax
+    mov qword ptr g_space_views, rax
+    mov qword ptr g_space_pins, rax
+    mov qword ptr g_space_acquires, rax
+    mov qword ptr g_space_hits, rax
+    mov qword ptr g_space_evictions, rax
+    mov qword ptr g_space_rejects, rax
+    mov qword ptr g_space_readbytes, rax
+    mov qword ptr g_space_ready, 1
+    mov esi, 1
+fsi_unlock:
+    lea rcx, g_space_lock
+    call ReleaseSRWLockExclusive
+fsi_out:
+    mov eax, esi
+    LEAVEF
+FabricSpaceInit ENDP
+
+FabricSpaceMapShard PROC FRAME
+    ENTERF
+    mov r12, rcx
+    mov rbp, -1
+    test r12, r12
+    jz fsm_out
+    lea rcx, g_space_lock
+    call AcquireSRWLockExclusive
+    cmp qword ptr g_space_ready, 0
+    je fsm_unlock
+    mov r13, qword ptr g_space_shards
+    cmp r13, MAX_SHARDS
+    jae fsm_unlock
+    mov rsi, r13
+    shl rsi, 6
+    lea rax, g_shards
+    add rsi, rax
+
+    mov rcx, r12
+    mov edx, 80000000h
+    mov r8d, 1
+    xor r9d, r9d
+    mov qword ptr [rsp+20h], 3
+    mov qword ptr [rsp+28h], 80h
+    mov qword ptr [rsp+30h], 0
+    call CreateFileW
+    cmp rax, -1
+    je fsm_unlock
     mov rbx, rax
 
-    lea rcx, g_ResidencyLock
+    mov rcx, rbx
+    lea rdx, [rsp+40h]
+    call GetFileSizeEx
+    test eax, eax
+    jz fsm_close_file
+    mov r14, qword ptr [rsp+40h]
+    test r14, r14
+    jz fsm_close_file
+    mov r15, qword ptr g_space_cursor
+    mov rax, FABRIC_CAPACITY
+    sub rax, r15
+    cmp r14, rax
+    ja fsm_close_file
+
+    mov rcx, rbx
+    xor edx, edx
+    mov r8d, PAGE_READONLY
+    xor r9d, r9d
+    mov qword ptr [rsp+20h], 0
+    mov qword ptr [rsp+28h], 0
+    call CreateFileMappingW
+    test rax, rax
+    jz fsm_close_file
+    mov rdi, rax
+
+    mov rcx, rdi
+    mov edx, FILE_MAP_READ
+    xor r8d, r8d
+    xor r9d, r9d
+    mov qword ptr [rsp+20h], 0
+    call MapViewOfFile
+    test rax, rax
+    jz fsm_close_map
+
+    mov qword ptr [rsi+S_FILE], rbx
+    mov qword ptr [rsi+S_MAP], rdi
+    mov qword ptr [rsi+S_VIEW], rax
+    mov qword ptr [rsi+S_SIZE], r14
+    mov qword ptr [rsi+S_BASE], r15
+    add r15, r14
+    add r15, GRANULE - 1
+    and r15, -GRANULE
+    mov qword ptr g_space_cursor, r15
+    add qword ptr g_space_mapped, r14
+    inc qword ptr g_space_shards
+    mov rbp, r13
+    jmp fsm_unlock
+
+fsm_close_map:
+    mov rcx, rdi
+    call CloseHandle
+fsm_close_file:
+    mov rcx, rbx
+    call CloseHandle
+fsm_unlock:
+    lea rcx, g_space_lock
+    call ReleaseSRWLockExclusive
+fsm_out:
+    mov rax, rbp
+    LEAVEF
+FabricSpaceMapShard ENDP
+
+FabricSpaceShardInfo PROC FRAME
+    ENTERF
+    mov r12, rcx
+    mov r13, rdx
+    mov r14, r8
+    xor esi, esi
+    lea rcx, g_space_lock
     call AcquireSRWLockExclusive
-
-    mov rax, rbx
-    cmp dword ptr [rax + PAGE_OFF_STATE], PAGE_RESIDENT
-    je  flq_is_resident
-
-    lea rcx, g_ResidencyLock
+    cmp qword ptr g_space_ready, 0
+    je fss_unlock
+    cmp r12, qword ptr g_space_shards
+    jae fss_unlock
+    shl r12, 6
+    lea rax, g_shards
+    add rax, r12
+    test r13, r13
+    jz fss_size
+    mov rcx, qword ptr [rax+S_BASE]
+    mov qword ptr [r13], rcx
+fss_size:
+    test r14, r14
+    jz fss_ok
+    mov rcx, qword ptr [rax+S_SIZE]
+    mov qword ptr [r14], rcx
+fss_ok:
+    mov esi, 1
+fss_unlock:
+    lea rcx, g_space_lock
     call ReleaseSRWLockExclusive
-    jmp flq_fail
+    mov eax, esi
+    LEAVEF
+FabricSpaceShardInfo ENDP
 
-flq_is_resident:
-    mov rax, qword ptr [rax + PAGE_OFF_GENERATION]
+FabricSpaceResolve PROC FRAME
+    ENTERF
+    mov r12, rcx
+    mov r13, rdx
+    lea rcx, g_space_lock
+    call AcquireSRWLockExclusive
+    mov rcx, r12
+    mov rdx, r13
+    call SpaceFind
+    xor esi, esi
+    test rax, rax
+    jz fsr_unlock
+    mov rsi, qword ptr [rax+S_VIEW]
+    add rsi, r8
+fsr_unlock:
+    lea rcx, g_space_lock
+    call ReleaseSRWLockExclusive
+    mov rax, rsi
+    LEAVEF
+FabricSpaceResolve ENDP
+
+FabricSpaceAcquire PROC FRAME
+    ENTERF
+    mov r12, rcx
+    mov r13, rdx
+    mov r14, r8
+    xor edi, edi
+    test r14, r14
+    jz fsa_out
+    mov qword ptr [r14], 0
+    mov qword ptr [r14+8], 0
+    lea rcx, g_space_lock
+    call AcquireSRWLockExclusive
+    mov rcx, r12
+    mov rdx, r13
+    call SpaceFind
+    test rax, rax
+    jz fsa_unlock
+    mov rsi, rax                    ; shard record
+    mov r15, rdx                    ; shard id
+    mov rbp, r8                     ; file offset
+    mov rbx, rbp
+    and rbx, -GRANULE               ; aligned offset
+    sub rbp, rbx                    ; delta
+    add r13, rbp                    ; view length
+    inc qword ptr g_space_acquires
+    inc qword ptr g_space_tick
+
+    lea r12, g_views
+    xor ecx, ecx
+fsa_find:
+    cmp ecx, MAX_VIEWS
+    jae fsa_new
+    cmp qword ptr [r12+V_BASE], 0
+    je fsa_find_next
+    cmp qword ptr [r12+V_SHARD], r15
+    jne fsa_find_next
+    cmp qword ptr [r12+V_OFF], rbx
+    jne fsa_find_next
+    cmp qword ptr [r12+V_LEN], r13
+    jb fsa_find_next
+    inc qword ptr g_space_hits
+    jmp fsa_pin
+fsa_find_next:
+    add r12, 64
+    inc ecx
+    jmp fsa_find
+
+fsa_new:
+    cmp r13, qword ptr g_space_budget
+    ja fsa_reject
+fsa_room:
+    mov rax, qword ptr g_space_viewbytes
+    add rax, r13
+    cmp rax, qword ptr g_space_budget
+    ja fsa_evict
+    cmp qword ptr g_space_views, MAX_VIEWS
+    jb fsa_slot
+fsa_evict:
+    call ViewEvictLru
+    test rax, rax
+    jz fsa_reject
+    jmp fsa_room
+
+fsa_slot:
+    lea r12, g_views
+fsa_slot_loop:
+    cmp qword ptr [r12+V_BASE], 0
+    je fsa_map
+    add r12, 64
+    jmp fsa_slot_loop
+
+fsa_map:
+    mov rcx, qword ptr [rsi+S_MAP]
+    mov edx, FILE_MAP_READ
+    mov r8, rbx
+    shr r8, 32
+    mov r9d, ebx
+    mov qword ptr [rsp+20h], r13
+    call MapViewOfFile
+    test rax, rax
+    jz fsa_reject
+    mov qword ptr [r12+V_BASE], rax
+    mov qword ptr [r12+V_OFF], rbx
+    mov qword ptr [r12+V_LEN], r13
+    mov qword ptr [r12+V_SHARD], r15
+    mov qword ptr [r12+V_PIN], 0
+    inc qword ptr g_space_gen
+    mov rax, qword ptr g_space_gen
+    mov qword ptr [r12+V_GEN], rax
+    inc qword ptr g_space_views
+    add qword ptr g_space_viewbytes, r13
+    mov rax, qword ptr g_space_viewbytes
+    cmp rax, qword ptr g_space_peak
+    jbe fsa_pin
+    mov qword ptr g_space_peak, rax
+
+fsa_pin:
+    inc qword ptr [r12+V_PIN]
+    inc qword ptr g_space_pins
+    mov rax, qword ptr g_space_tick
+    mov qword ptr [r12+V_TICK], rax
+    mov rdi, qword ptr [r12+V_BASE]
+    add rdi, rbp
+    mov rax, r12
+    lea rcx, g_views
+    sub rax, rcx
+    shr rax, 6
+    mov qword ptr [r14], rax
+    mov rax, qword ptr [r12+V_GEN]
+    mov qword ptr [r14+8], rax
+    jmp fsa_unlock
+
+fsa_reject:
+    inc qword ptr g_space_rejects
+fsa_unlock:
+    lea rcx, g_space_lock
+    call ReleaseSRWLockExclusive
+fsa_out:
+    mov rax, rdi
+    LEAVEF
+FabricSpaceAcquire ENDP
+
+FabricSpaceRelease PROC FRAME
+    ENTERF
+    mov r12, rcx
+    mov r13, rdx
+    xor esi, esi
+    cmp r12, MAX_VIEWS
+    jae fsl_out
+    test r13, r13
+    jz fsl_out
+    lea rcx, g_space_lock
+    call AcquireSRWLockExclusive
+    shl r12, 6
+    lea rax, g_views
+    add rax, r12
+    cmp qword ptr [rax+V_BASE], 0
+    je fsl_unlock
+    cmp qword ptr [rax+V_GEN], r13
+    jne fsl_unlock
+    cmp qword ptr [rax+V_PIN], 0
+    je fsl_unlock
+    dec qword ptr [rax+V_PIN]
+    dec qword ptr g_space_pins
+    mov esi, 1
+fsl_unlock:
+    lea rcx, g_space_lock
+    call ReleaseSRWLockExclusive
+fsl_out:
+    mov eax, esi
+    LEAVEF
+FabricSpaceRelease ENDP
+
+FabricSpaceRead PROC FRAME
+    ENTERF
+    mov r12, rcx                    ; logical
+    mov r13, rdx                    ; dst
+    mov r14, r8                     ; remaining
+    xor ebp, ebp
+    test r13, r13
+    jz fsd_out
+    test r14, r14
+    jz fsd_out
+    ; Validate the whole range once so a read never spans two shards.
+    mov rcx, r12
+    mov rdx, r14
+    call FabricSpaceResolve
+    test rax, rax
+    jz fsd_out
+
+    mov r15, qword ptr g_space_budget
+    cmp r15, READ_CHUNK
+    jbe fsd_chunk
+    mov r15, READ_CHUNK
+fsd_chunk:
+    and r15, -GRANULE
+fsd_loop:
+    test r14, r14
+    jz fsd_out_ok
+    ; Shards start on granule boundaries, so the logical slack equals the
+    ; file slack. Keep each view within r15 bytes.
+    mov rax, r12
+    and rax, GRANULE - 1
+    mov rbx, r15
+    sub rbx, rax
+    cmp rbx, r14
+    jbe fsd_have
+    mov rbx, r14
+fsd_have:
+    mov rcx, r12
+    mov rdx, rbx
+    lea r8, [rsp+40h]
+    call FabricSpaceAcquire
+    test rax, rax
+    jz fsd_out
+    mov rsi, rax
+    mov rdi, r13
+    mov rcx, rbx
+    rep movsb
     mov rcx, qword ptr [rsp+40h]
-    mov qword ptr [rcx], rax
+    mov rdx, qword ptr [rsp+48h]
+    call FabricSpaceRelease
+    lock add qword ptr g_space_readbytes, rbx
+    add r12, rbx
+    add r13, rbx
+    sub r14, rbx
+    jmp fsd_loop
+fsd_out_ok:
+    mov ebp, 1
+fsd_out:
+    mov eax, ebp
+    LEAVEF
+FabricSpaceRead ENDP
 
-    lea rcx, g_ResidencyLock
+FabricSpaceTrim PROC FRAME
+    ENTERF
+    xor edi, edi
+    lea rcx, g_space_lock
+    call AcquireSRWLockExclusive
+    lea rbx, g_views
+    xor esi, esi
+fst_loop:
+    cmp esi, MAX_VIEWS
+    jae fst_unlock
+    cmp qword ptr [rbx+V_BASE], 0
+    je fst_next
+    cmp qword ptr [rbx+V_PIN], 0
+    jne fst_next
+    add rdi, qword ptr [rbx+V_LEN]
+    mov rcx, rbx
+    call ViewDrop
+fst_next:
+    add rbx, 64
+    inc esi
+    jmp fst_loop
+fst_unlock:
+    lea rcx, g_space_lock
     call ReleaseSRWLockExclusive
+    mov rax, rdi
+    LEAVEF
+FabricSpaceTrim ENDP
 
-    mov eax, 1
-    add rsp, 48h
-    ret
+FabricSpaceStats PROC FRAME
+    ENTERF
+    mov rbx, rcx
+    xor esi, esi
+    test rbx, rbx
+    jz fsx_out
+    lea rcx, g_space_lock
+    call AcquireSRWLockExclusive
+    mov rax, FABRIC_CAPACITY
+    mov qword ptr [rbx+00h], rax
+    mov rax, qword ptr g_space_budget
+    mov qword ptr [rbx+08h], rax
+    mov rax, qword ptr g_space_shards
+    mov qword ptr [rbx+10h], rax
+    mov rax, qword ptr g_space_mapped
+    mov qword ptr [rbx+18h], rax
+    mov rax, qword ptr g_space_viewbytes
+    mov qword ptr [rbx+20h], rax
+    mov rax, qword ptr g_space_peak
+    mov qword ptr [rbx+28h], rax
+    mov rax, qword ptr g_space_views
+    mov qword ptr [rbx+30h], rax
+    mov rax, qword ptr g_space_pins
+    mov qword ptr [rbx+38h], rax
+    mov rax, qword ptr g_space_acquires
+    mov qword ptr [rbx+40h], rax
+    mov rax, qword ptr g_space_hits
+    mov qword ptr [rbx+48h], rax
+    mov rax, qword ptr g_space_evictions
+    mov qword ptr [rbx+50h], rax
+    mov rax, qword ptr g_space_readbytes
+    mov qword ptr [rbx+58h], rax
+    mov esi, 1
+    lea rcx, g_space_lock
+    call ReleaseSRWLockExclusive
+fsx_out:
+    mov eax, esi
+    LEAVEF
+FabricSpaceStats ENDP
 
-flq_fail:
+FabricSpaceDestroy PROC FRAME
+    ENTERF
+    xor edi, edi
+    lea rcx, g_space_lock
+    call AcquireSRWLockExclusive
+    cmp qword ptr g_space_ready, 0
+    je fsz_ok
+    cmp qword ptr g_space_pins, 0
+    jne fsz_unlock
+    lea rbx, g_views
+    xor esi, esi
+fsz_views:
+    cmp esi, MAX_VIEWS
+    jae fsz_shards
+    cmp qword ptr [rbx+V_BASE], 0
+    je fsz_vnext
+    mov rcx, rbx
+    call ViewDrop
+fsz_vnext:
+    add rbx, 64
+    inc esi
+    jmp fsz_views
+fsz_shards:
+    lea rbx, g_shards
+    xor esi, esi
+fsz_sloop:
+    cmp rsi, qword ptr g_space_shards
+    jae fsz_clear
+    mov rcx, qword ptr [rbx+S_VIEW]
+    call UnmapViewOfFile
+    mov rcx, qword ptr [rbx+S_MAP]
+    call CloseHandle
+    mov rcx, qword ptr [rbx+S_FILE]
+    call CloseHandle
     xor eax, eax
-    add rsp, 48h
-    ret
-FabricLeaseQuery ENDP
+    mov qword ptr [rbx+S_FILE], rax
+    mov qword ptr [rbx+S_MAP], rax
+    mov qword ptr [rbx+S_VIEW], rax
+    mov qword ptr [rbx+S_SIZE], rax
+    mov qword ptr [rbx+S_BASE], rax
+    add rbx, 64
+    inc rsi
+    jmp fsz_sloop
+fsz_clear:
+    xor eax, eax
+    mov qword ptr g_space_ready, rax
+    mov qword ptr g_space_shards, rax
+    mov qword ptr g_space_cursor, rax
+    mov qword ptr g_space_mapped, rax
+    mov qword ptr g_space_budget, rax
+fsz_ok:
+    mov edi, 1
+fsz_unlock:
+    lea rcx, g_space_lock
+    call ReleaseSRWLockExclusive
+    mov eax, edi
+    LEAVEF
+FabricSpaceDestroy ENDP
 
 END

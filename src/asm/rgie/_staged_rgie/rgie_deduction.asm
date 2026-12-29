@@ -1,0 +1,12 @@
+INCLUDE rgie.inc
+EXTERN GetProcessHeap:PROC
+EXTERN HeapAlloc:PROC
+EXTERN HeapFree:PROC
+EXTERN GetStdHandle:PROC
+EXTERN WriteFile:PROC
+EXTERN ExitProcess:PROC
+
+
+
+__IMPL_RgieDeduction_Prove EQU 1;============================================================================== ; rgie_deduction.asm ??? Deductive Reasoning (RGIE Module 017) ; Backward chaining to prove goals. ;==============================================================================  INCLUDE rgie.inc  .code  ;--------------------------------------------------------------------------- ; RgieDeduction_Prove ;   rcx = ctx ;   rdx = goal_ptr (null-terminated string) ;   r8  = goal_len ;   r9  = rule_base_ptr ;   [rsp+40] = rule_count ; Returns: rax = 1 if proved, 0 otherwise ;--------------------------------------------------------------------------- PUBLIC RgieDeduction_Prove RgieDeduction_Prove PROC     push rbx     push rsi     push rdi     push r12     push r13     sub rsp, 48     .endprolog      mov rbx, rcx     mov rsi, rdx              ; goal string     mov r12, r8               ; goal len     mov r13, r9               ; rule base     mov rdi, [rsp + 48]       ; rule count      ; Simple backward chaining: check if goal matches any consequent     ; and if antecedent can be proved (recursive, depth-limited)     xor rbx, rbx              ; depth .prove_loop:     cmp rbx, 16               ; max depth     jae .fail     xor rax, rax              ; rule index .rule_scan:     cmp rax, rdi     jae .fail     mov rcx, [r13 + rax * 16 + 8] ; consequent     ; compare goal with consequent     call .str_equal     test eax, eax     jnz .check_ant .next_rule:     inc rax     jmp .rule_scan .check_ant:     ; antecedent at [r13 + rax * 16]     mov rdx, [r13 + rax * 16]     test rdx, rdx     jz .fail     ; recursively prove antecedent     inc rbx     mov rsi, rdx     mov r12, [rsi]            ; simplify: use string ptr     jmp .prove_loop .fail:     xor eax, eax     jmp .done .str_equal:     ; rsi = goal, rcx = consequent     push rdi     push rsi     xor rdi, rdi .eq_loop:     movzx r8d, byte [rsi + rdi]     movzx r9d, byte [rcx + rdi]     cmp r8b, r9b     jne .eq_no     test r8b, r8b     jz .eq_yes     inc rdi     jmp .eq_loop .eq_yes:     mov eax, 1     jmp .eq_done .eq_no:     xor eax, eax .eq_done:     pop rsi     pop rdi     ret  .done:     add rsp, 48     pop r13     pop r12     pop rdi     pop rsi     pop rbx     ret RgieDeduction_Prove ENDP
+END

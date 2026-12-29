@@ -235,6 +235,9 @@ Genesis_CreativeDraw PROC FRAME
     lea     r9, [rsp + 20h]
     mov     DWORD PTR [Genesis_CreativeLastStage], 1
     call    Genesis_CreativeNormalizePrompt
+    mov     rcx, [rbx + CR_off_hStdOut]
+    lea     rdx, [szNpDoneRet]
+    call    PrintA
     mov     QWORD PTR [Genesis_CreativeCallAfter], rax
     test    eax, eax
     jnz     cd_ret
@@ -460,8 +463,6 @@ np_loop:
     mov     rcx, [rbx + CR_off_hStdOut]
     lea     rdx, [szNpRead]
     call    PrintA
-    add     r12, 1
-    jmp     np_loop
     test    eax, eax
     je      np_done
     cmp     eax, 'A'
@@ -504,9 +505,16 @@ np_write_char:
     mov     BYTE PTR [rdi], al
     inc     rdi
 np_skip_space:
+    add     r12, 1
     jmp     np_loop
 
 np_done:
+    mov     rcx, [rbx + CR_off_hStdOut]
+    lea     rdx, [szNpDone]
+    call    PrintA
+    mov     rcx, [rbx + CR_off_hStdOut]
+    lea     rdx, [szNpDoneRet]
+    call    PrintA
     mov     BYTE PTR [rdi], 0
     mov     rcx, [rbx + CR_off_pPromptA]
     xor     eax, eax
@@ -547,60 +555,70 @@ Genesis_CreativeParseObjects PROC FRAME
     .ENDPROLOG
 
     mov     rbx, rcx      ; pCtx
+    mov     rcx, [rbx + CR_off_hStdOut]
+    lea     rdx, [szParseEnter]
+    call    PrintA
     mov     rsi, [rbx + CR_off_pPromptA]
     test    rsi, rsi
     jz      po_bad
 
     ; Check flamingo
-    mov     rcx, rsi
-    lea     rdx, [szKwFlamingo]
-    call    Genesis_CreativeContains
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwFlamingo]
     test    eax, eax
     jnz     po_add_flamingo
 
     ; Check bicycle
-    mov     rcx, rsi
-    lea     rdx, [szKwBicycle]
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwBicycle]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_bicycle
-    mov     rcx, rsi
-    lea     rdx, [szKwBike]
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwBike]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_bicycle
 
     ; Check octopus
-    mov     rcx, rsi
-    lea     rdx, [szKwOctopus]
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwOctopus]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_octopus
 
     ; Check tractor
-    mov     rcx, rsi
-    lea     rdx, [szKwTractor]
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwTractor]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_tractor
 
     ; Check giraffe
-    mov     rcx, rsi
-    lea     rdx, [szKwGiraffe]
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwGiraffe]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_giraffe
 
     ; Check skateboard
-    mov     rcx, rsi
-    lea     rdx, [szKwSkateboard]
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwSkateboard]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_skateboard
 
     ; Check sunset
-    mov     rcx, rsi
-    lea     rdx, [szKwSunset]
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwSunset]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_sunset
@@ -678,53 +696,60 @@ po_add_sunset:
     jmp     po_done
 
 po_check_bicycle:
-    mov     rcx, rsi
-    lea     rdx, [szKwBicycle]
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwBicycle]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_bicycle
-    mov     rcx, rsi
-    lea     rdx, [szKwBike]
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwBike]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_bicycle
     jmp     po_check_octopus
 
 po_check_octopus:
-    mov     rcx, rsi
-    lea     rdx, [szKwOctopus]
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwOctopus]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_octopus
     jmp     po_check_tractor
 
 po_check_tractor:
-    mov     rcx, rsi
-    lea     rdx, [szKwTractor]
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwTractor]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_tractor
     jmp     po_check_giraffe
 
 po_check_giraffe:
-    mov     rcx, rsi
-    lea     rdx, [szKwGiraffe]
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwGiraffe]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_giraffe
     jmp     po_check_skateboard
 
 po_check_skateboard:
-    mov     rcx, rsi
-    lea     rdx, [szKwSkateboard]
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwSkateboard]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_skateboard
     jmp     po_check_sunset
 
 po_check_sunset:
-    mov     rcx, rsi
-    lea     rdx, [szKwSunset]
+    mov     rcx, rbx      ; pCtx
+    mov     rdx, rsi      ; pPromptA
+    lea     r8, [szKwSunset]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_sunset
@@ -1043,22 +1068,36 @@ Genesis_CreativeContains PROC FRAME
     .ALLOCSTACK 20h
     .ENDPROLOG
 
-    mov     rsi, rcx      ; rsi = pPromptW (PRESERVE RBX!)
+    mov     rbx, rcx      ; rbx = pCtx (RCX already has it)
+    mov     rsi, rdx      ; rsi = pPromptA
+    mov     rdi, r8       ; rdi = pKeyword
     test    rsi, rsi
     jz      cc_false
-    test    rsi, rsi
-    jz      cc_true
+    test    rdi, rdi
+    jz      cc_false
 
-    xor     r10d, r10d
+    xor     r10d, r10d    ; r10d = offset within pPromptA
 cc_outer:
-    cmp     BYTE PTR [rsi + r10], 0
-    je      cc_false
-    mov     rcx, rsi      ; rcx = pPromptW
-    add     rcx, r10      ; rcx = pPromptW + offset
-    ; rdx = keyword (unchanged)
-    call    Genesis_CreativePrefixMatch
-    test    eax, eax
-    jnz     cc_true
+    cmp     BYTE PTR [rsi + r10], 0   ; End of pPromptA?
+    je      cc_false                      ; Yes - pKeyword not found
+    
+    xor     r11d, r11d                    ; r11d = offset within keyword for comparison
+cc_compare:
+    mov     rax, rsi
+    add     rax, r10
+    add     rax, r11
+    mov     al, BYTE PTR [rax]      ; pPromptA[r10+r11]
+    mov     dl, BYTE PTR [rdi + r11]         ; pKeyword[r11]
+    test    dl, dl                          ; End of pKeyword?
+    jz      cc_true                         ; Yes - pKeyword matched completely!
+    cmp     al, dl                          ; Compare characters
+    jne     cc_no_match                     ; Mismatch - try next offset
+    test    al, al                          ; End of pPromptA?
+    jz      cc_no_match                     ; pPromptA ended but pKeyword didn't - no match
+    inc     r11d
+    jmp     cc_compare
+
+cc_no_match:
     inc     r10d
     jmp     cc_outer
 
@@ -1106,6 +1145,8 @@ Genesis_CreativePrefixMatch ENDP
 .DATA
 ALIGN 8
 szKwFlamingo   DB "flamingo", 0
+szKwFlamingoEnter DB "KW_FLAMINGO_ENTER", 13, 10, 0
+szKwFlamingoRet   DB "KW_FLAMINGO_RET", 13, 10, 0
 szKwBicycle    DB "bicycle", 0
 szKwBike       DB "bike", 0
 szKwOctopus    DB "octopus", 0
@@ -1128,6 +1169,9 @@ szNpLoop       DB "NP_LOOP", 13, 10, 0
 szNpRead       DB "NP_READ", 13, 10, 0
 szNpLen        DB "NP_LEN=", 0
 szNpLenNL      DB 13, 10, 0
+szNpDone       DB "NP_DONE", 13, 10, 0
+szNpDoneRet    DB "NP_DONE_RET", 13, 10, 0
+szParseEnter   DB "PARSE_ENTER", 13, 10, 0
 
 ENDIF ; GENESIS_CREATIVE_INC
 

@@ -1,5 +1,6 @@
 // K2WeightResolve.cpp — authoritative ResolveWeight (borrow ≠ memcpy)
 #include "K2WeightResolve.hpp"
+#include "Deep2FabricBridge.hpp"
 #include "K2LivePathOwnership.hpp"
 #include "K2LivePathTensorCache.hpp"
 #include "K2ShardIo.hpp"
@@ -155,6 +156,10 @@ bool ResolveWeight(const GlobalTensorIndex& index, const char* name,
             (unsigned long long)ref.fileOffset,
             (unsigned long long)ref.byteSize);
         fflush(stderr);
+        if (fabric::active()) {
+            error = std::string("Fabric read failed: ") + name;
+            return false;
+        }
         std::ifstream f(path, std::ios::binary);
         StreamPathTiming_Add(SPT_shardOpen(), tOpen);
         if (attn) {

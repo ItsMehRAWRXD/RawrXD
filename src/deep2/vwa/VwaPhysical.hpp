@@ -5,6 +5,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "../Deep2FabricBridge.hpp"
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -48,6 +49,12 @@ class FileBackend final : public IPhysicalBackend {
 public:
     bool OpenShard(uint32_t shard, const char* path) {
 #ifdef _WIN32
+        if (const Deep2::fabric::Hooks* fh = Deep2::fabric::active()) {
+            FabricShard fs{};
+            if (!fh->mapShard(path, fs.base, fs.size)) return false;
+            fabric_[shard] = fs;
+            return true;
+        }
         HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr,
                                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (h == INVALID_HANDLE_VALUE) return false;
@@ -64,6 +71,12 @@ public:
     }
     bool Read(uint32_t shard, uint64_t off, uint64_t n, void* dst) override {
 #ifdef _WIN32
+        auto fit = fabric_.find(shard);
+        if (fit != fabric_.end()) {
+            const Deep2::fabric::Hooks* fh = Deep2::fabric::active();
+            if (!fh || off > fit->second.size || n > fit->second.size - off) return false;
+            return n == 0 || fh->read(fit->second.base + off, dst, n);
+        }
         auto it = files_.find(shard);
         if (it == files_.end()) return false;
         OVERLAPPED ov{};
@@ -79,7 +92,9 @@ public:
     }
 private:
 #ifdef _WIN32
+    struct FabricShard { uint64_t base; uint64_t size; };
     std::unordered_map<uint32_t, HANDLE> files_;
+    std::unordered_map<uint32_t, FabricShard> fabric_;
 #endif
 };
 

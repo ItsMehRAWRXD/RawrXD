@@ -1,0 +1,311 @@
+// ============================================================================
+// Deep2GPUBackend.cpp - AMD GPU Backend for Deep2 Engine
+// Supports: Radeon AI PRO R9700 32GB, Radeon RX 7800 XT 16GB
+// Backends: Vulkan Compute, ROCm/HIP
+// ============================================================================
+
+#include "deep2_gpu_backend.hpp"
+#include <algorithm>
+#include <cstring>
+#include <iostream>
+
+namespace Deep2 {
+namespace GPU {
+
+// ============================================================================
+// GPU Device Information Methods
+// ============================================================================
+
+std::string GPUDevice::GetInfoString() const {
+    std::string info = name + " (" + std::to_string(vramBytes / (1024 * 1024)) + "MB";
+    info += ", " + std::to_string(computeUnits) + " CUs";
+    info += ", GFX arch: 0x" + std::to_string(gfxArch);
+    info += ", available: " + std::string(isAvailable ? "yes" : "no");
+    if (isPrimary) info += ", PRIMARY";
+    if (isSecondary) info += ", SECONDARY";
+    return info;
+}
+
+// ============================================================================
+// Deep2GPUBackend Implementation
+// ============================================================================
+
+Deep2GPUBackend::Deep2GPUBackend()
+    : g_running(false)
+    , g_upstreamPort(11434)
+    , g_listenSock(INVALID_SOCKET)
+{
+}
+
+Deep2GPUBackend::~Deep2GPUBackend() {
+    Stop();
+}
+
+bool Deep2GPUBackend::Initialize() {
+    if (g_running.load()) {
+        return true; // Already initialized
+    }
+
+    // Discover GPU devices
+    if (!DiscoverDevices()) {
+        std::clog << "[proxy] WARNING: No GPU devices discovered via device discovery" << std::endl;
+        // Continue anyway - may still work with default config
+    }
+
+    // Try Vulkan first (preferred for AMD GPUs)
+    if (!InitializeVulkan()) {
+        std::clog << "[proxy] Vulkan initialization failed, trying ROCm..." << std::endl;
+        if (!InitializeROCm()) {
+            std::clog << "[proxy] WARNING: No GPU backend available" << std::endl;
+            return false;
+        }
+    }
+
+    g_running.store(true);
+    return true;
+}
+
+void Deep2GPUBackend::Shutdown() {
+    g_running.store(false);
+
+    // Free all allocations
+    for (auto& alloc : gpuAllocations_) {
+        if (alloc.devicePtr) {
+            // In a real implementation, we'd free GPU memory here
+            // For now, just track it
+        }
+    }
+    allocations_.clear();
+
+    // Clean up Vulkan resources
+    // (In a full implementation, we'd properly destroy Vulkan objects here)
+}
+
+bool Deep2GPUBackend::EnumerateDevices() {
+    return DiscoverDevices();
+}
+
+const GPUDevice* Deep2GPUBackend::GetDevice(uint32_t index) const {
+    if (index < devices_.size()) {
+        return &devices_[index];
+    }
+    return nullptr;
+}
+
+const GPUDevice* Deep2GPUBackend::GetPrimaryDevice() const {
+    for (const auto& dev : devices_) {
+        if (dev.isPrimary) {
+            return &dev;
+        }
+    }
+    return nullptr;
+}
+
+const GPUDevice* Deep2GPUBackend::GetSecondaryDevice() const {
+    for (const auto& dev : devices_) {
+        if (dev.isSecondary) {
+            return &dev;
+        }
+    }
+    return nullptr;
+}
+
+bool Deep2GPUBackend::AllocateVRAM(uint32_t deviceIndex,
+                                    std::size_t bytes,
+                                    VRAMAllocation& allocation,
+                                    const char* tag) {
+    std::lock_guard<std::mutex> lock(gpuMu_);
+
+    if (deviceIndex >= devices_.size()) {
+        return false;
+    }
+
+    auto& dev = devices_[deviceIndex];
+    if (!dev.isAvailable) {
+        return false;
+    }
+
+    if (bytes == 0) return false;
+    // This legacy facade has no live allocator. Never publish a successful
+    // allocation with null device pointers.
+    allocation.deviceIndex = deviceIndex;
+    allocation.sizeBytes = bytes;
+    allocation.devicePtr = nullptr; // Would be actual GPU memory in full implementation
+    allocation.hostPtr = nullptr;
+    allocation.isHostVisible = false;
+    allocation.tag = tag;
+
+    return false;
+}
+
+bool Deep2GPUBackend::FreeVRAM(VRAMAllocation& allocation) {
+    std::lock_guard<std::mutex> lock(gpuMu_);
+
+    for (auto it = allocations_.begin(); it != allocations_.end(); ++it) {
+        if (it->deviceIndex == allocation.deviceIndex &&
+            it->sizeBytes == allocation.sizeBytes) {
+            allocations_.erase(it);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Deep2GPUBackend::CopyToDevice(const VRAMAllocation& allocation,
+                                    const void* hostData,
+                                    size_t bytes) {
+    (void)allocation; (void)hostData; (void)bytes;
+    return false;
+}
+
+bool Deep2GPUBackend::CopyFromDevice(void* hostData,
+                                      const VRAMAllocation& allocation,
+                                      size_t bytes) {
+    (void)allocation; (void)hostData; (void)bytes;
+    return false;
+}
+
+size_t Deep2GPUBackend::GetAllocatedVRAM(uint32_t deviceIndex) const {
+    std::lock_guard<std::mutex> lock(gpuMu_);
+    size_t total = 0;
+    for (const auto& alloc : allocations_) {
+        if (alloc.deviceIndex == deviceIndex) {
+            total += alloc.sizeBytes;
+        }
+    }
+    return total;
+}
+
+size_t Deep2GPUBackend::GetFreeVRAM(uint32_t deviceIndex) const {
+    std::lock_guard<std::mutex> lock(gpuMu_);
+
+    if (deviceIndex >= devices_.size()) {
+        return 0;
+    }
+
+    const auto& dev = devices_[deviceIndex];
+    size_t total = dev.vramBytes;
+    size_t used = GetAllocatedVRAM(deviceIndex);
+    return total > used ? total - used : 0;
+}
+
+bool Deep2GPUBackend::DispatchRMSNorm(uint32_t deviceIndex,
+                                       const VRAMAllocation& input,
+                                       VRAMAllocation& output,
+                                       std::size_t dim,
+                                       float eps) {
+    (void)deviceIndex; (void)input; (void)output; (void)dim; (void)eps;
+    return false;
+}
+
+bool Deep2GPUBackend::DispatchSwiGLU(uint32_t deviceIndex,
+                                      const VRAMAllocation& gate,
+                                      const VRAMAllocation& up,
+                                      VRAMAllocation& output,
+                                      std::size_t dim) {
+    (void)deviceIndex; (void)gate; (void)up; (void)output; (void)dim;
+    return false;
+}
+
+bool Deep2GPUBackend::DispatchVecDot(uint32_t deviceIndex,
+                                      const VRAMAllocation& a,
+                                      const VRAMAllocation& b,
+                                      float* result,
+                                      std::size_t n) {
+    (void)deviceIndex; (void)a; (void)b; (void)result; (void)n;
+    return false;
+}
+
+bool Deep2GPUBackend::DispatchMatMul(uint32_t deviceIndex,
+                                      const VRAMAllocation& A,
+                                      const VRAMAllocation& B,
+                                      VRAMAllocation& C,
+                                      std::size_t M,
+                                      std::size_t N,
+                                      std::size_t K) {
+    (void)deviceIndex; (void)A; (void)B; (void)C; (void)M; (void)N; (void)K;
+    return false;
+}
+
+bool Deep2GPUBackend::PlaceTensor(const std::string& tensorName,
+                                   std::size_t bytes,
+                                   uint32_t deviceIndex) {
+    (void)tensorName; (void)bytes; (void)deviceIndex;
+    return false;
+}
+
+uint32_t Deep2GPUBackend::GetTensorDevice(const std::string& tensorName) const {
+    (void)tensorName;
+    return UINT32_MAX;
+}
+
+bool Deep2GPUBackend::SynchronizeDevice(uint32_t deviceIndex) {
+    (void)deviceIndex;
+    return false;
+}
+
+bool Deep2GPUBackend::SynchronizeAll() {
+    // Synchronize all devices
+    return false;
+}
+
+float Deep2GPUBackend::GetLastKernelTimeMs() const {
+    return lastKernelTimeMs_;
+}
+
+void Deep2GPUBackend::PrintDeviceInfo() const {
+    for (const auto& dev : devices_) {
+        std::cout << dev.GetInfoString() << std::endl;
+    }
+}
+
+std::string Deep2GPUBackend::GetBackendName() const {
+    if (vulkanInitialized_) return "Vulkan";
+    if (gpuBackend_.loaded_) return "ROCm/HIP";
+    return "None";
+}
+
+std::string Deep2GPUBackend::GetBackendVersion() const {
+    return "1.0.0";
+}
+
+bool Deep2GPUBackend::InitializeVulkan() {
+    // Vulkan initialization would go here
+    // For now, this is a placeholder that sets up the structure
+    // for actual Vulkan initialization
+    return false; // Not fully implemented - would need full Vulkan init
+}
+
+bool Deep2GPUBackend::InitializeROCm() {
+    // ROCm initialization would go here
+    return false; // Not fully implemented
+}
+
+void Deep2GPUBackend::DetectAMDDevices() {
+    // This legacy façade has no platform enumeration implementation. Never
+    // fabricate device identities or capacities; the live MultiGPU registry
+    // owns discovery for production execution.
+    devices_.clear();
+}
+
+uint32_t Deep2GPUBackend::ParseGfxArch(const std::string& deviceName) {
+    // Parse GFX architecture from device name
+    // This is a simplified implementation
+    if (deviceName.find("R9700") != std::string::npos) {
+        return 0x1201; // GFX12 (RDNA 3)
+    }
+    if (deviceName.find("7800 XT") != std::string::npos) {
+        return 0x1201; // GFX12 (RDNA 3)
+    }
+    return 0;
+}
+
+float Deep2GPUBackend::CalculateComputeScore(const GPUDevice& device) {
+    // Simple scoring based on compute units and memory bandwidth
+    float score = static_cast<float>(device.computeUnits) * 0.5f;
+    score += device.memoryBandwidth * 0.1f;
+    return score;
+}
+
+} // namespace GPU
+} // namespace Deep2

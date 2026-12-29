@@ -3,6 +3,7 @@
 // ============================================================================
 
 #include "K2MLAWeights.hpp"
+#include "Deep2FabricBridge.hpp"
 #include "K2MLA_GpuGemv.hpp"
 #include "K2MLA_QPathDevice.hpp"
 #include "K2MLA_KvExpand_Fused.hpp"
@@ -126,7 +127,8 @@ static inline void unpackQ4KScaleMin(const uint8_t* scales, int j,
     }
 }
 
-// Interleaved Q4_K dequant (matches live gemv_q4k path used for MLA parity).
+// Canonical GGML Q4_K layout: each 32-byte group holds 64 values, low
+// nibbles first and high nibbles in the following 32-value sub-block.
 static void dequantizeQ4KBlock(const Q4_K_Block* block, float* out) {
     float d    = fp16ToFloat(block->d);
     float dmin = fp16ToFloat(block->dmin);
@@ -135,11 +137,10 @@ static void dequantizeQ4KBlock(const Q4_K_Block* block, float* out) {
         unpackQ4KScaleMin(block->scales, j, sc, m);
         float scale = d * sc;
         float min   = dmin * m;
-        const uint8_t* quants = block->qs + j * 16;
-        for (int k = 0; k < 16; k++) {
-            uint8_t byte = quants[k];
-            out[j * 32 + k]      = scale * (float)(byte & 0xF) - min;
-            out[j * 32 + k + 16] = scale * (float)((byte >> 4) & 0xF) - min;
+        const uint8_t* quants = block->qs + (j / 2) * 32;
+        const int shift = (j & 1) * 4;
+        for (int k = 0; k < 32; k++) {
+            out[j * 32 + k] = scale * (float)((quants[k] >> shift) & 0xF) - min;
         }
     }
 }
@@ -418,12 +419,10 @@ static void gemvQ4KTransposedRowRange(const uint8_t* base, const float* input,
                 unpackQ4KScaleMin(block->scales, s, sc, m);
                 const float scale = d * (float)sc;
                 const float minv = dmin * (float)m;
-                const uint8_t* quants = block->qs + s * 16;
-                // Same layout as dequantizeQ4KBlock: lo[0..15], hi[0..15].
-                for (int k = 0; k < 16; ++k) {
-                    const uint8_t byte = quants[k];
-                    blk[k] = scale * (float)(byte & 0xF) - minv;
-                    blk[k + 16] = scale * (float)((byte >> 4) & 0xF) - minv;
+                const uint8_t* quants = block->qs + (s / 2) * 32;
+                const int shift = (s & 1) * 4;
+                for (int k = 0; k < 32; ++k) {
+                    blk[k] = scale * (float)((quants[k] >> shift) & 0xF) - minv;
                 }
                 const size_t n = (std::min)(size_t(32), cols - i);
 #if defined(__AVX512F__)
@@ -890,16 +889,25 @@ uint64_t MLAWeights::ResolveAndLoad(const GlobalTensorIndex& index, uint32_t lay
         const auto& ref = *refOpt;
 
         const auto& shardPath = index.ShardPath(ref.shardId);
-        std::ifstream f(shardPath.string(), std::ios::binary);
-        if (!f) return false;
-        f.seekg(static_cast<std::streamoff>(ref.fileOffset));
-        if (!f.good()) return false;
+        std::ifstream f;
+        if (!fabric::active()) {
+            f.open(shardPath.string(), std::ios::binary);
+            if (!f) return false;
+            f.seekg(static_cast<std::streamoff>(ref.fileOffset));
+            if (!f.good()) return false;
+        }
 
         void* buffer = _aligned_malloc(ref.byteSize, 64);
         if (!buffer) return false;
 
-        f.read(reinterpret_cast<char*>(buffer), ref.byteSize);
-        if (static_cast<size_t>(f.gcount()) != ref.byteSize) {
+        bool readOk;
+        if (fabric::active()) {
+            readOk = fabric::readShard(shardPath.string(), ref.fileOffset, buffer, ref.byteSize);
+        } else {
+            f.read(reinterpret_cast<char*>(buffer), ref.byteSize);
+            readOk = static_cast<size_t>(f.gcount()) == ref.byteSize;
+        }
+        if (!readOk) {
             _aligned_free(buffer);
             return false;
         }

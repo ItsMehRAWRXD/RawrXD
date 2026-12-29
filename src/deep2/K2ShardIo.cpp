@@ -1,5 +1,6 @@
 // K2ShardIo.cpp — keep shard HANDLEs open across tensor loads
 #include "K2ShardIo.hpp"
+#include "Deep2FabricBridge.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -40,6 +41,7 @@ uint64_t NowUs() {
 
 void K2ShardIo_SetEnabled(bool on) { g_on = on; }
 bool K2ShardIo_Enabled() {
+    if (fabric::active()) return true;
     const char* e = std::getenv("DEEP2_TRAMP_FAST_IO");
     if (e && e[0] == '0' && e[1] == 0) return false;
     if (e && e[0] == '1' && e[1] == 0) return true;
@@ -99,6 +101,19 @@ bool K2ShardIo_Read(const std::string& path, uint64_t offset, void* dst,
 #ifdef _WIN32
     if (!K2ShardIo_Enabled()) return false;
     const uint64_t t0 = NowUs();
+    if (fabric::active()) {
+        const bool ok = fabric::readShard(path, offset, dst, n);
+        std::lock_guard<std::mutex> lock(g_mu);
+        if (!ok) {
+            ++g_mapFaults;
+            g_mapFaultUs += NowUs() - t0;
+            return false;
+        }
+        ++g_readCalls;
+        g_readBytes += n;
+        g_readUs += NowUs() - t0;
+        return true;
+    }
     ShardHandle* sh = nullptr;
     {
         std::lock_guard<std::mutex> lock(g_mu);

@@ -29,6 +29,9 @@ MAX_TOKEN_LEN   EQU 00000040h        ; 64 bytes max token
 ; GENESIS_CTX field offsets (from genesis_g19.inc GENESIS_CTX STRUCT)
 OFF_CONCEPT_COUNT   EQU 00000060h
 
+PUBLIC Genesis_LearnText
+PUBLIC Genesis_LearnSource
+
 ; ------------------------------------------------------------------------------
 ; .CODE
 ; ------------------------------------------------------------------------------

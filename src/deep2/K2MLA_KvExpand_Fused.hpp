@@ -28,7 +28,8 @@ enum class KvExpandQuantType : uint8_t {
 // Fused K+V expand from compressed KV latent.
 //
 // Inputs:
-//   kWeights, vWeights  — packed quantized weight blocks (per-head contiguous)
+//   kWeights            — GGUF attn_k_b [qkNopeHeadDim, kvLoraRank, numHeads]
+//   vWeights            — GGUF attn_v_b [kvLoraRank, vHeadDim, numHeads]
 //   compressedKV        — [kvLoraRank] FP32 latent (read once)
 //   kOut                — [numHeads * qkNopeHeadDim] FP32 output
 //   vOut                — [numHeads * vHeadDim] FP32 output

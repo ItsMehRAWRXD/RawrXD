@@ -23,6 +23,7 @@
 #include <utility>
 #include <vector>
 #include "QuantTypeTable.hpp"
+#include "Deep2FabricBridge.hpp"
 #include "ReapSelfContainedCodec.hpp"
 #ifndef RAWRXD_GGUF_STANDARD_ONLY
 #include <nlohmann/json.hpp>
@@ -257,6 +258,10 @@ public:
     }
 
     size_t tensorCount() const { return tensors_.size(); }
+
+    std::string shardPath(uint32_t shardId) const {
+        return shardId < maps_.size() ? maps_[shardId]->path : std::string();
+    }
 
     bool setMetaInt(const std::string& key, int64_t value) {
         metaInt_[key] = value;
@@ -586,6 +591,7 @@ private:
 #ifdef _WIN32
         HANDLE file = INVALID_HANDLE_VALUE;
         HANDLE mapping = nullptr;
+        bool fabricBacked = false;
 #else
         int fd = -1;
 #endif
@@ -618,6 +624,22 @@ private:
                 return true;
             }
 #ifdef _WIN32
+            if (const Deep2::fabric::Hooks* fh = Deep2::fabric::active()) {
+                uint64_t base = 0, bytes = 0;
+                if (!fh->mapShard(p, base, bytes)) {
+                    err = "FabricSpaceMapShard failed for " + p;
+                    return false;
+                }
+                data = static_cast<const uint8_t*>(fh->resolve(base, bytes));
+                if (!data) {
+                    err = "FabricSpaceResolve failed for " + p;
+                    return false;
+                }
+                fabricBacked = true;
+                size = static_cast<size_t>(bytes);
+                fileSize = bytes;
+                return true;
+            }
             file = CreateFileA(p.c_str(), GENERIC_READ,
                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -677,7 +699,8 @@ private:
 
         void close() {
 #ifdef _WIN32
-            if (data) UnmapViewOfFile(data);
+            if (data && !fabricBacked) UnmapViewOfFile(data);
+            fabricBacked = false;
             data = nullptr;
             if (mapping) CloseHandle(mapping);
             mapping = nullptr;

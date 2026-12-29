@@ -27,6 +27,7 @@
 #include <optional>
 #include <functional>
 #include <algorithm>
+#include "Deep2FabricBridge.hpp"
 
 #if defined(_WIN32)
   #ifndef WIN32_LEAN_AND_MEAN
@@ -50,6 +51,8 @@ struct ShardHandle {
     uint64_t    size = 0;
 #if defined(_WIN32)
     HANDLE h = INVALID_HANDLE_VALUE;
+    bool fabric = false;
+    uint64_t fabricBase = 0;
 #else
     int fd = -1;
 #endif
@@ -57,6 +60,13 @@ struct ShardHandle {
     bool open(const std::string& p) {
         path = p;
 #if defined(_WIN32)
+        if (const Deep2::fabric::Hooks* fh = Deep2::fabric::active()) {
+            uint64_t bytes = 0;
+            if (!fh->mapShard(path, fabricBase, bytes)) return false;
+            fabric = true;
+            size = bytes;
+            return true;
+        }
         h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (h == INVALID_HANDLE_VALUE) return false;
@@ -88,6 +98,7 @@ struct ShardHandle {
     ShardHandle(ShardHandle&& o) noexcept {
 #if defined(_WIN32)
         h = o.h; o.h = INVALID_HANDLE_VALUE;
+        fabric = o.fabric; fabricBase = o.fabricBase; o.fabric = false;
 #else
         fd = o.fd; o.fd = -1;
 #endif
@@ -122,6 +133,8 @@ struct Mapping {
     uint64_t generation = 0;
     uint64_t last_use = 0;
     std::list<MappingKey>::iterator lru_it;
+    bool fabric = false;
+    Deep2::fabric::Lease fabricLease;
 };
 
 // ============================================================================
@@ -252,14 +265,24 @@ public:
         ++diagnostics_.acquisitions;
 
 #if defined(_WIN32)
-        HANDLE fh = shards_[shard_idx].h;
-        DWORD hi = (DWORD)(aligned_off >> 32);
-        DWORD lo = (DWORD)(aligned_off & 0xFFFFFFFFu);
-        HANDLE fm = CreateFileMapping(fh, nullptr, PAGE_READONLY, 0, 0, nullptr);
-        if (!fm) return nullptr;
-        void* base = MapViewOfFile(fm, FILE_MAP_READ, hi, lo, (SIZE_T)map_len);
-        CloseHandle(fm);
-        if (!base) return nullptr;
+        void* base = nullptr;
+        if (shards_[shard_idx].fabric) {
+            const Deep2::fabric::Hooks* hooks = Deep2::fabric::active();
+            if (!hooks || map_len == 0) return nullptr;
+            base = const_cast<void*>(hooks->acquire(shards_[shard_idx].fabricBase + aligned_off,
+                                                    map_len, m.fabricLease));
+            if (!base) return nullptr;
+            m.fabric = true;
+        } else {
+            HANDLE fh = shards_[shard_idx].h;
+            DWORD hi = (DWORD)(aligned_off >> 32);
+            DWORD lo = (DWORD)(aligned_off & 0xFFFFFFFFu);
+            HANDLE fm = CreateFileMapping(fh, nullptr, PAGE_READONLY, 0, 0, nullptr);
+            if (!fm) return nullptr;
+            base = MapViewOfFile(fm, FILE_MAP_READ, hi, lo, (SIZE_T)map_len);
+            CloseHandle(fm);
+            if (!base) return nullptr;
+        }
         m.base = base;
         m.data = (char*)base + delta;
         m.map_len = map_len;
@@ -303,6 +326,12 @@ public:
             return;
         }
         --it->second.refcount;
+        if (it->second.refcount == 0 && it->second.fabric) {
+            // FabricSpace owns idle caching; holding the lease would pin budget.
+            lru_.erase(it->second.lru_it);
+            unmap(it->second);
+            map_.erase(it);
+        }
     }
 
     // Force unmap everything.
@@ -400,7 +429,13 @@ private:
     void unmap(Mapping& m) {
         if (!m.base) return;
  #if defined(_WIN32)
-        UnmapViewOfFile(m.base);
+        if (m.fabric) {
+            if (const Deep2::fabric::Hooks* hooks = Deep2::fabric::active())
+                hooks->release(m.fabricLease);
+            m.fabric = false;
+        } else {
+            UnmapViewOfFile(m.base);
+        }
 #else
         ::munmap(m.base, (size_t)m.map_len);
 #endif

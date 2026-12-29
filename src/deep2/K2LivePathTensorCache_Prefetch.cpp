@@ -1,5 +1,6 @@
 // K2LivePathTensorCache_Prefetch.cpp — warm NEXT layers; count accept/suppress
 #include "K2LivePathTensorCache.hpp"
+#include "Deep2FabricBridge.hpp"
 #include "K2LivePathOwnership.hpp"
 #include "Deep2LivePath.hpp"
 #include "K2GlobalTensorIndex.hpp"
@@ -15,12 +16,19 @@ static bool DiskLoad(const GlobalTensorIndex& index, const char* name,
     auto refOpt = index.Find(name);
     if (!refOpt) return false;
     const auto& ref = *refOpt;
-    std::ifstream f(index.ShardPath(ref.shardId).string(), std::ios::binary);
-    if (!f) return false;
-    f.seekg(static_cast<std::streamoff>(ref.fileOffset));
-    out.resize(ref.byteSize);
-    f.read(reinterpret_cast<char*>(out.data()), ref.byteSize);
-    if (static_cast<size_t>(f.gcount()) != ref.byteSize) return false;
+    if (fabric::active()) {
+        out.resize(ref.byteSize);
+        if (!fabric::readShard(index.ShardPath(ref.shardId).string(), ref.fileOffset,
+                               out.data(), ref.byteSize))
+            return false;
+    } else {
+        std::ifstream f(index.ShardPath(ref.shardId).string(), std::ios::binary);
+        if (!f) return false;
+        f.seekg(static_cast<std::streamoff>(ref.fileOffset));
+        out.resize(ref.byteSize);
+        f.read(reinterpret_cast<char*>(out.data()), ref.byteSize);
+        if (static_cast<size_t>(f.gcount()) != ref.byteSize) return false;
+    }
     StreamTransfer_RecordRead(ref.byteSize, false);
     if (ref.ggmlType == 0) StreamTransfer_RecordReconstruct(ref.byteSize);
     return true;
