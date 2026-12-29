@@ -1,0 +1,24 @@
+name: Deep2 independent capture evidence
+on:
+  pull_request:
+    paths:
+      - 'src/deep2/NativeLogitCapture.hpp'
+      - 'src/deep2/NativeLogitParity.hpp'
+      - 'tests/closure_wave/deep2_independent_capture.cpp'
+      - 'tests/closure_wave/independent_capture/CMakeLists.txt'
+      - '.github/workflows/deep2-independent-capture.yml'
+  workflow_dispatch:
+jobs:
+  independent-parity-witness:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S tests/closure_wave/independent_capture -B build-independent-parity
+      - name: Build
+        run: cmake --build build-independent-parity --config Release
+      - name: Test
+        run: ctest --test-dir build-independent-parity -C Release --output-on-failure
