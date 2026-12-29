@@ -1,0 +1,20 @@
+name: Wave 18 exact master-linked acceptance gate
+on:
+  pull_request:
+    paths:
+      - 'docs/closure/31_batch_465_target_ledger_20261207.md'
+      - 'docs/closure/batches_141_160_300_master_linked_checks_20261207.md'
+      - 'scripts/closure/validate_wave18_master_links.py'
+      - 'tests/closure_wave/test_wave18_master_links.py'
+      - '.github/workflows/wave18-master-links.yml'
+  workflow_dispatch:
+jobs:
+  master-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check exact 300 master references
+        run: python3 scripts/closure/validate_wave18_master_links.py --master docs/closure/31_batch_465_target_ledger_20261207.md --ledger docs/closure/batches_141_160_300_master_linked_checks_20261207.md
+      - name: Test fail-closed inventory behavior
+        run: python3 -m unittest discover -s tests/closure_wave -p test_wave18_master_links.py -v
