@@ -25,6 +25,24 @@ try {
         [IO.Path]::GetFullPath(($actual -join '').Trim()) -ne [IO.Path]::GetFullPath($legacy)) {
         throw 'canonical launcher did not recover historical build'
     }
+    Remove-Item -LiteralPath $legacy
+    $flat = Join-Path $tmp 'build_crashfix_verify/bin/RawrXD-Win32IDE-Native.exe'
+    $configured = Join-Path $tmp 'build_crashfix_verify/bin/Release/RawrXD-Win32IDE-Native.exe'
+    foreach ($path in @($flat,$configured)) {
+        New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
+        [IO.File]::WriteAllText($path,'historical resolution fixture')
+    }
+    $actual = & $env:ComSpec /d /c $invoke
+    if ($LASTEXITCODE -ne 0 -or
+        [IO.Path]::GetFullPath(($actual -join '').Trim()) -ne [IO.Path]::GetFullPath($configured)) {
+        throw 'canonical launcher ignored selected historical configuration'
+    }
+    Remove-Item -LiteralPath $configured
+    $actual = & $env:ComSpec /d /c $invoke
+    if ($LASTEXITCODE -ne 0 -or
+        [IO.Path]::GetFullPath(($actual -join '').Trim()) -ne [IO.Path]::GetFullPath($flat)) {
+        throw 'canonical launcher did not recover flat historical configuration'
+    }
     Remove-Item -LiteralPath (Join-Path $tmp 'STARTUP.ps1')
     $null = & $env:ComSpec /d /c $invoke
     if ($LASTEXITCODE -ne 2) { throw 'canonical launcher missing-script error not forwarded' }
