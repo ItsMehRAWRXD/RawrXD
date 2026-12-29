@@ -57,6 +57,29 @@ inline std::string NativeToolRemoveEndMarkers(std::string value) {
     }
 }
 
+// Only workspace-relative paths can cross the untrusted native text-tool boundary.
+// This lexical admission is defense in depth; the file executor must still
+// canonicalize under its allowed workspace and reject symlink/reparse escapes.
+inline bool NativeToolValidRelativePath(std::string_view path) {
+    if (path.empty() || path.size() > 4096 || path.front() == '/' || path.front() == '\\')
+        return false;
+    std::size_t start = 0;
+    for (std::size_t i = 0; i <= path.size(); ++i) {
+        if (i != path.size()) {
+            const unsigned char c = static_cast<unsigned char>(path[i]);
+            if (c < 0x20 || c == 0x7f || c == ':' || c == '*' || c == '?' ||
+                c == '"' || c == '<' || c == '>' || c == '|') return false;
+            if (path[i] != '/' && path[i] != '\\') continue;
+        }
+        // No empty, current-dir or parent-dir components; reject doubled
+        // separators and a trailing slash/backslash as malformed filenames.
+        const auto component = path.substr(start, i - start);
+        if (component.empty() || component == "." || component == ".." ||
+            component.back() == '.') return false;
+        start = i + 1;
+    }
+    return true;
+}
 inline NativeToolCommand ParseNativeToolCommand(std::string_view response) {
     NativeToolCommand out;
     const std::string text = NativeToolRemoveEndMarkers(std::string(response));
@@ -80,7 +103,8 @@ inline NativeToolCommand ParseNativeToolCommand(std::string_view response) {
     constexpr std::string_view readPrefix = "TOOL read ";
     if (text.rfind(readPrefix, 0) == 0) {
         const std::string path = NativeToolTrim(text.substr(readPrefix.size()));
-        if (path.empty() || path.find_first_of("\r\n\t ") != std::string::npos) {
+        if (!NativeToolValidRelativePath(path) ||
+            path.find_first_of("\r\n\t ") != std::string::npos) {
             out.error = "read requires one relative path";
             return out;
         }
@@ -100,11 +124,13 @@ inline NativeToolCommand ParseNativeToolCommand(std::string_view response) {
         }
         const std::string path = std::string(text.substr(writePrefix.size(),
                                                           pathEnd - writePrefix.size()));
-        const size_t open = text.find("@@", pathEnd);
-        const size_t close = open == std::string::npos
-            ? std::string::npos : text.rfind("@@");
-        if (path.empty() || path.find_first_of("\r\n\t ") != std::string::npos ||
-            open == std::string::npos || close <= open + 1 ||
+        // Grammar is exactly "TOOL write <relative-path> @@<content>@@"
+        // with no unlabeled prose between the path and opening delimiter.
+        const bool startsPayload = text.compare(pathEnd, 3, " @@") == 0;
+        const size_t open = startsPayload ? pathEnd + 1 : std::string::npos;
+        const size_t close = startsPayload ? text.rfind("@@") : std::string::npos;
+        if (!NativeToolValidRelativePath(path) || !startsPayload ||
+            close == std::string::npos || close <= open + 2 ||
             close + 2 != text.size()) {
             out.error = "write requires one path and a complete @@...@@ payload";
             return out;
