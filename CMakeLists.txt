@@ -6143,6 +6143,40 @@ else()
 endif()
 add_test(NAME RwalJournalTest COMMAND RwalJournalTest)
 
+# FG066 — Rambridge: 3,200 GiB logical address mapping (rambridge_3200GiB.S port)
+add_library(rawrxd_rambridge STATIC
+    src/reap/Rambridge.cpp)
+target_include_directories(rawrxd_rambridge PUBLIC src/reap)
+target_compile_features(rawrxd_rambridge PUBLIC cxx_std_17)
+if(MSVC)
+    target_compile_options(rawrxd_rambridge PUBLIC /EHsc /W4)
+else()
+    target_compile_options(rawrxd_rambridge PUBLIC -Wall -Wextra)
+endif()
+
+# FG066 — RampRecon: Bounded RIDX Reconstruction from RAMF Pages
+add_library(rawrxd_ramprecon STATIC
+    src/reap/RampRecon.cpp)
+target_include_directories(rawrxd_ramprecon PUBLIC src/reap)
+target_compile_features(rawrxd_ramprecon PUBLIC cxx_std_17)
+target_link_libraries(rawrxd_ramprecon PUBLIC rawrxd_fabric rawrxd_ridx rawrxd_rwal rawrxd_rambridge)
+if(MSVC)
+    target_compile_options(rawrxd_ramprecon PUBLIC /EHsc /W4)
+else()
+    target_compile_options(rawrxd_ramprecon PUBLIC -Wall -Wextra)
+endif()
+
+add_executable(RampReconTest
+    tests/RampReconTest.cpp)
+target_link_libraries(RampReconTest PRIVATE rawrxd_ramprecon)
+target_compile_features(RampReconTest PRIVATE cxx_std_17)
+if(MSVC)
+    target_compile_options(RampReconTest PRIVATE /EHsc /W4)
+else()
+    target_compile_options(RampReconTest PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME RampReconTest COMMAND RampReconTest)
+
 # REAP production contracts regression (Batches 311-340 source units).
 # Header-only, dependency-free: exercises bounded reconstruction, cancellation,
 # entropy parity, semantic metrics and the standalone acceptance contract.
