@@ -1,0 +1,31 @@
+name: Source-bound release receipt negative controls
+on:
+  pull_request:
+    branches: [codex/reap-production-closure]
+    paths:
+      - 'scripts/release_integrity.ps1'
+      - 'tests/release_receipt_source_regression.ps1'
+      - '.github/workflows/release-receipt-source.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-bound-release-receipts:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse source-bound Windows PowerShell 5.1 verifier and fixtures
+        shell: powershell
+        run: |
+          foreach ($p in @('.\scripts\release_integrity.ps1','.\tests\release_receipt_source_regression.ps1')) {
+            $tokens=$null; $errors=$null
+            [void][System.Management.Automation.Language.Parser]::ParseFile(
+                (Resolve-Path $p).ProviderPath, [ref]$tokens, [ref]$errors)
+            if ($errors.Count -gt 0) { throw "Invalid PowerShell syntax: $p $errors" }
+          }
+      - name: Verify real file/receipt hash and source-SHA negative controls
+        shell: powershell
+        run: |
+          & .\tests\release_receipt_source_regression.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
