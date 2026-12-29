@@ -1,0 +1,740 @@
+; ==============================================================================
+; genesis_main.asm — File 2/6: Native Windows x64 CLI Entry Point & Dispatcher
+; Architecture: Pure MASM64, Zero-CRT, Win32 UTF-16 CommandLineToArgvW
+; ABI: Windows x64, strict 16-byte stack alignment before every CALL
+; ==============================================================================
+
+INCLUDE genesis_g19.inc
+
+.DATA
+ALIGN 8
+g_Ctx               GENESIS_CTX <>
+
+szBanner            BYTE "Genesis B19 Native Engine (x64 MASM64 Zero-CRT)", 13, 10, 0
+szBannerL           EQU $ - szBanner
+
+szUsage             BYTE "Usage: genesis.exe [--learn <txt>] [--learn-source <path>] [--save <ramf>] [--load <ramf>] [--ask <q>] [--verify] [--inspect] [--certify]", 13, 10, 0
+szUsageL            EQU $ - szUsage
+
+szErrInit           BYTE "[FAIL] Context arena initialization failed.", 13, 10, 0
+szErrInitL          EQU $ - szErrInit
+
+szErrArgs           BYTE "[FAIL] Invalid or missing CLI arguments.", 13, 10, 0
+szErrArgsL          EQU $ - szErrArgs
+
+szErrStep           BYTE "[FAIL] Pipeline step returned non-zero status.", 13, 10, 0
+szErrStepL          EQU $ - szErrStep
+
+szOkDone            BYTE "[OK] Genesis pipeline completed cleanly.", 13, 10, 0
+szOkDoneL           EQU $ - szOkDone
+
+; ------------------------------------------------------------------------------
+; Instrumentation markers (flushed via synchronous WriteFile in PrintA)
+; ------------------------------------------------------------------------------
+szMkEntry           DB "GENESIS_ENTRY", 13, 10, 0
+szMkNumericCanary   DB "PRINTU32_V2=", 0
+szMkLoadSuccess     DB "LOAD_SUCCESS", 13, 10, 0
+szDbgPostConcepts   DB "POST_LOAD_CONCEPTS=",0
+szDbgPostEdges      DB "POST_LOAD_EDGES=",0
+szDbgPostProv       DB "POST_LOAD_PROVENANCE=",0
+szDbgPostTriples    DB "POST_LOAD_TRIPLES=",0
+szDbgPostLexicon    DB "POST_LOAD_LEXICON_BYTES=",0
+szMkArgvAlloc       DB "ARGV_ALLOCATED", 13, 10, 0
+szMkArgvParsed      DB "ARGV_PARSED", 13, 10, 0
+szMkCtxCreateB      DB "CONTEXT_CREATE_BEGIN", 13, 10, 0
+szMkCtxCreateE      DB "CONTEXT_CREATE_END", 13, 10, 0
+szMkModeDispatch    DB "MODE_DISPATCH_BEGIN", 13, 10, 0
+szMkCompactBegin     DB "COMPACT_BEGIN", 13, 10, 0
+szMkCompactEnd       DB "COMPACT_END", 13, 10, 0
+szMkSaveBegin         DB "SAVE_BEGIN", 13, 10, 0
+szMkSaveEnd           DB "SAVE_END", 13, 10, 0
+szDbgSaveStatus       DB "SAVE_STATUS=", 0
+szMkLoadBegin         DB "LOAD_BEGIN", 13, 10, 0
+szMkLoadEnd           DB "LOAD_END", 13, 10, 0
+szDbgLoadStatus       DB "LOAD_STATUS=", 0
+szMkAskBegin          DB "ASK_BEGIN", 13, 10, 0
+szMkAskEnd            DB "ASK_END", 13, 10, 0
+szMkVerifyB         DB "VERIFY_BEGIN", 13, 10, 0
+szMkVerifyE         DB "VERIFY_END", 13, 10, 0
+szMkInspectB        DB "INSPECT_BEGIN", 13, 10, 0
+szMkInspectE        DB "INSPECT_END", 13, 10, 0
+szMkCertifyB        DB "CERTIFY_BEGIN", 13, 10, 0
+szMkCertifyE        DB "CERTIFY_END", 13, 10, 0
+szMkCtxDestroyB     DB "CONTEXT_DESTROY_BEGIN", 13, 10, 0
+szMkCtxDestroyE     DB "CONTEXT_DESTROY_END", 13, 10, 0
+szMkArgvReleased    DB "ARGV_RELEASED", 13, 10, 0
+szMkExit            DB "PROCESS_EXIT", 13, 10, 0
+
+; ------------------------------------------------------------------------------
+; Temporary diagnostics for CLI parser debugging
+; ------------------------------------------------------------------------------
+szDbgArgc           DB "ARGC=", 0
+szDbgParseStatus    DB "PARSE=", 0
+szDbgNewline        DB 13, 10, 0
+szMkParseOk         DB "PARSE_OK", 13, 10, 0
+szMkParseBad        DB "PARSE_BAD", 13, 10, 0
+szMkParseEnter      DB "PARSE_ENTER", 13, 10, 0
+szMkParseVerify     DB "PARSE_VERIFY", 13, 10, 0
+
+szDbgCreate         BYTE "[DBG] after Genesis_Create", 13, 10, 0
+szDbgCreateLen      EQU $ - szDbgCreate
+
+szDbgCertify        BYTE "[DBG] before Genesis_Certify", 13, 10, 0
+szDbgCertifyLen     EQU $ - szDbgCertify
+
+wOptLearn           DW '-', '-', 'l', 'e', 'a', 'r', 'n', 0
+wOptLearnSrc        DW '-', '-', 'l', 'e', 'a', 'r', 'n', '-', 's', 'o', 'u', 'r', 'c', 'e', 0
+wOptSave            DW '-', '-', 's', 'a', 'v', 'e', 0
+wOptLoad            DW '-', '-', 'l', 'o', 'a', 'd', 0
+wOptAsk             DW '-', '-', 'a', 's', 'k', 0
+wOptVerify          DW '-', '-', 'v', 'e', 'r', 'i', 'f', 'y', 0
+wOptInspect         DW '-', '-', 'i', 'n', 's', 'p', 'e', 'c', 't', 0
+wOptCertify         DW '-', '-', 'c', 'e', 'r', 't', 'i', 'f', 'y', 0
+wOptHelp            DW '-', '-', 'h', 'e', 'l', 'p', 0
+
+.CODE
+
+; ------------------------------------------------------------------------------
+; StrCmpW: RCX = pW1, RDX = pW2 -> EAX = 0 if equal, non-zero otherwise
+; Leaf: no calls, preserves all non-volatile registers
+; ------------------------------------------------------------------------------
+StrCmpW PROC FRAME
+    .ENDPROLOG
+@@loop:
+    movzx   eax, WORD PTR [rcx]
+    movzx   r8d, WORD PTR [rdx]
+    sub     eax, r8d
+    jnz     @@done
+    test    r8d, r8d
+    jz      @@done
+    add     rcx, 2
+    add     rdx, 2
+    jmp     @@loop
+@@done:
+    ret
+StrCmpW ENDP
+
+; ------------------------------------------------------------------------------
+; PrintA: RCX = hHandle, RDX = pStrA -> preserves RAX
+; Stack: entry RSP ≡ 8 (mod 16), 2 pushes (rbx, rsi), sub rsp, 38h
+;        RSP after prologue ≡ 0 (mod 16) -> safe for CALL WriteFile
+; ------------------------------------------------------------------------------
+PrintA PROC FRAME
+    push    rbx
+    .PUSHREG rbx
+    push    rsi
+    .PUSHREG rsi
+    sub     rsp, 38h
+    .ALLOCSTACK 38h
+    .ENDPROLOG
+
+    mov     QWORD PTR [rsp + 30h], rax   ; preserve incoming RAX
+    mov     rbx, rcx                      ; hHandle
+    mov     rsi, rdx                      ; pStrA
+
+    cmp     rbx, INVALID_HANDLE_VALUE
+    je      pa_exit
+    test    rbx, rbx
+    jz      pa_exit
+    test    rsi, rsi
+    jz      pa_exit
+
+    ; Compute string length
+    xor     r8d, r8d
+pa_length:
+    cmp     BYTE PTR [rsi + r8], 0
+    je      pa_write
+    inc     r8d
+    jmp     pa_length
+
+pa_write:
+    test    r8d, r8d
+    jz      pa_exit
+
+    ; WriteFile(hHandle, pStr, len, &written, NULL)
+    ; 5th arg (lpOverlapped) = 0 at [rsp + 20h]
+    ; output count at [rsp + 28h] (separate from 5th arg)
+    mov     DWORD PTR [rsp + 28h], 0      ; lpNumberOfBytesWritten storage
+    mov     QWORD PTR [rsp + 20h], 0      ; lpOverlapped = NULL
+    lea     r9, [rsp + 28h]               ; lpNumberOfBytesWritten
+    mov     rcx, rbx                      ; hFile
+    mov     rdx, rsi                      ; lpBuffer
+    call    WriteFile
+
+pa_exit:
+    mov     rax, QWORD PTR [rsp + 30h]   ; restore RAX
+    add     rsp, 38h
+    pop     rsi
+    pop     rbx
+    ret
+PrintA ENDP
+
+; ------------------------------------------------------------------------------
+; ParseCliArgs: RCX = pCtx, RDX = argc, R8 = argvW -> EAX = GEN_OK / GEN_ERR_ARGS
+; Stack: entry RSP ≡ 8 (mod 16), 4 pushes (rbx, rsi, rdi, r12), sub rsp, 28h
+;        RSP after prologue ≡ 0 (mod 16) -> safe for CALL StrCmpW
+; ------------------------------------------------------------------------------
+ParseCliArgs PROC FRAME
+    push    rbx
+    .PUSHREG rbx
+    push    rsi
+    .PUSHREG rsi
+    push    rdi
+    .PUSHREG rdi
+    push    r12
+    .PUSHREG r12
+    sub     rsp, 28h
+    .ALLOCSTACK 28h
+    .ENDPROLOG
+
+    mov     rbx, rcx                      ; pCtx
+    mov     esi, edx                      ; argc
+    mov     rdi, r8                       ; argvW
+    mov     r12d, 1                       ; index = 1 (skip program name)
+
+    cmp     esi, 2
+    jl      @@bad_args
+
+@@arg_loop:
+    cmp     r12d, esi
+    jge     @@validate
+
+    ; Check --learn
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptLearn
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@chk_learn_src
+    inc     r12d
+    cmp     r12d, esi
+    jge     @@bad_args
+    mov     rax, QWORD PTR [rdi + r12 * 8]
+    mov     [rbx].GENESIS_CTX.pLearnPathW, rax
+    or      [rbx].GENESIS_CTX.mode_flags, MODE_LEARN
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_learn_src:
+    ; Check --learn-source
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptLearnSrc
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@chk_save
+    inc     r12d
+    cmp     r12d, esi
+    jge     @@bad_args
+    mov     rax, QWORD PTR [rdi + r12 * 8]
+    mov     [rbx].GENESIS_CTX.pLearnSourcePathW, rax
+    or      [rbx].GENESIS_CTX.mode_flags, MODE_LEARN_SOURCE
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_save:
+    ; Check --save
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptSave
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@chk_load
+    inc     r12d
+    cmp     r12d, esi
+    jge     @@bad_args
+    mov     rax, QWORD PTR [rdi + r12 * 8]
+    mov     [rbx].GENESIS_CTX.pSavePathW, rax
+    or      [rbx].GENESIS_CTX.mode_flags, MODE_SAVE
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_load:
+    ; Check --load
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptLoad
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@chk_ask
+    inc     r12d
+    cmp     r12d, esi
+    jge     @@bad_args
+    mov     rax, QWORD PTR [rdi + r12 * 8]
+    mov     [rbx].GENESIS_CTX.pLoadPathW, rax
+    or      [rbx].GENESIS_CTX.mode_flags, MODE_LOAD
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_ask:
+    ; Check --ask
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptAsk
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@chk_verify
+    inc     r12d
+    cmp     r12d, esi
+    jge     @@bad_args
+    mov     rax, QWORD PTR [rdi + r12 * 8]
+    mov     [rbx].GENESIS_CTX.pAskQueryW, rax
+    or      [rbx].GENESIS_CTX.mode_flags, MODE_ASK
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_verify:
+    ; Check --verify
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptVerify
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@chk_inspect
+    or      [rbx].GENESIS_CTX.mode_flags, MODE_VERIFY
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_inspect:
+    ; Check --inspect
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptInspect
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@chk_certify
+    or      [rbx].GENESIS_CTX.mode_flags, MODE_INSPECT
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_certify:
+    ; Check --certify
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptCertify
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@chk_help
+    or      [rbx].GENESIS_CTX.mode_flags, MODE_CERTIFY
+    inc     r12d
+    jmp     @@arg_loop
+
+@@chk_help:
+    ; Check --help
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    lea     rdx, wOptHelp
+    call    StrCmpW
+    test    eax, eax
+    jnz     @@bad_args
+    or      [rbx].GENESIS_CTX.mode_flags, MODE_HELP
+    inc     r12d
+    jmp     @@arg_loop
+
+@@validate:
+    mov     eax, [rbx].GENESIS_CTX.mode_flags
+    test    eax, eax
+    jz      @@bad_args
+
+    ; PARSE_OK marker (mode_flags non-zero, returning GEN_OK)
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkParseOk
+    call    PrintA
+
+    xor     eax, eax                      ; GEN_OK
+    jmp     @@ret
+
+@@bad_args:
+    ; PARSE_BAD marker (returning GEN_ERR_ARGS)
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    lea     rdx, szMkParseBad
+    call    PrintA
+
+    mov     eax, GEN_ERR_ARGS
+@@ret:
+    add     rsp, 28h
+    pop     r12
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+ParseCliArgs ENDP
+
+; ------------------------------------------------------------------------------
+; mainCRTStartup: Zero-CRT Entry Point
+; OS entry: RSP ≡ 8 (mod 16)
+; Stack: 5 pushes (rbx, rsi, rdi, r12, r13), sub rsp, 20h
+;        RSP after prologue ≡ 0 (mod 16) -> safe for CALL
+;
+; Argument lifetime fix (GR03/GR04):
+;   The CommandLineToArgvW allocation is RETAINED until all selected operations
+;   complete (ParseCliArgs stores the argv pointers directly into the context).
+;   It is released exactly once, through the common @@common_cleanup path used
+;   by both success and failure exits.
+;
+; Register usage:
+;   RBX = pCtx (nonvolatile)
+;   RSI = argvW (nonvolatile)
+;   RDI = scratch / exit code temp
+;   R12 = exit code (nonvolatile)
+;   R13 = hStdOut (nonvolatile, preserved across Genesis_Destroy)
+; ------------------------------------------------------------------------------
+PUBLIC mainCRTStartup
+mainCRTStartup PROC FRAME
+    push    rbx
+    .PUSHREG rbx
+    push    rsi
+    .PUSHREG rsi
+    push    rdi
+    .PUSHREG rdi
+    push    r12
+    .PUSHREG r12
+    push    r13
+    .PUSHREG r13
+    sub     rsp, 20h
+    .ALLOCSTACK 20h
+    .ENDPROLOG
+
+    lea     rbx, g_Ctx                    ; RBX = pCtx (context in .DATA)
+
+    ; Get stdout handle -> preserve in R13 (nonvolatile, survives Genesis_Destroy)
+    mov     ecx, STD_OUTPUT_HANDLE
+    call    GetStdHandle
+    mov     [rbx].GENESIS_CTX.hStdOut, rax
+    mov     r13, rax                      ; R13 = hStdOut
+
+    ; GENESIS_ENTRY
+    mov     rcx, r13
+    lea     rdx, szMkEntry
+    call    PrintA
+
+    ; Get stderr handle
+    mov     ecx, STD_ERROR_HANDLE
+    call    GetStdHandle
+    mov     [rbx].GENESIS_CTX.hStdErr, rax
+
+    ; Print banner
+    mov     rcx, r13
+    lea     rdx, szBanner
+    call    PrintA
+
+    ; GetCommandLineW -> CommandLineToArgvW
+    ; Retain argvW until cleanup (do NOT LocalFree here).
+    xor     rsi, rsi                      ; argvW = NULL (LocalFree(NULL) is safe)
+    call    GetCommandLineW
+    mov     rcx, rax                      ; lpCmdLine
+    lea     rdx, [rsp + 32]               ; &argc at [rsp+32]
+    call    CommandLineToArgvW
+    test    rax, rax
+    jz      @@fail_args                   ; rsi == 0 -> LocalFree safe in cleanup
+    mov     rsi, rax                      ; argvW (retained, owned by this proc)
+    mov     edi, DWORD PTR [rsp + 32]     ; argc
+
+    ; ARGV_ALLOCATED
+    mov     rcx, r13
+    lea     rdx, szMkArgvAlloc
+    call    PrintA
+
+    ; Parse CLI arguments (stores argv pointers into ctx; argvW still valid)
+    mov     rcx, rbx                      ; pCtx
+    mov     edx, edi                      ; argc
+    mov     r8, rsi                       ; argvW
+    call    ParseCliArgs                  ; EAX = GEN_OK / GEN_ERR_ARGS
+
+    ; Check parse status immediately (RAX is volatile across CALL)
+    test    eax, eax
+    jnz     @@fail_args
+
+    ; ARGV_PARSED
+    mov     rcx, r13
+    lea     rdx, szMkArgvParsed
+    call    PrintA
+
+    ; PARSE_OK marker
+    mov     rcx, r13
+    lea     rdx, szMkParseOk
+    call    PrintA
+
+    ; Genesis_Create: allocate all arenas
+    mov     rcx, r13
+    lea     rdx, szMkCtxCreateB
+    call    PrintA
+    mov     rcx, rbx                      ; pCtx
+    call    Genesis_Create
+    mov     rcx, r13
+    lea     rdx, szMkCtxCreateE
+    call    PrintA
+    test    eax, eax
+    jnz     @@fail_init
+
+    ; DEBUG: report after create
+    mov     rcx, r13
+    lea     rdx, [szDbgCreate]
+    mov     r8d, szDbgCreateLen
+    call    PrintA
+
+    ; MODE_DISPATCH_BEGIN
+    mov     rcx, r13
+    lea     rdx, szMkModeDispatch
+    call    PrintA
+
+    ; Step 0: --help
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_HELP
+    jz      @@step_load
+    mov     rcx, r13
+    lea     rdx, szUsage
+    call    PrintA
+    jmp     @@cleanup_ok
+
+    ; Step 1: --load <state.ramf> (hydrate from existing RAMF)
+@@step_load:
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_LOAD
+    jz      @@step_learn
+    mov     rcx, r13
+    lea     rdx, szMkLoadBegin
+    call    PrintA
+    mov     rcx, rbx
+    mov     rdx, [rbx].GENESIS_CTX.pLoadPathW
+    call    Genesis_Load
+    mov     r12d, eax
+    mov     rcx, r13
+    lea     rdx, szMkLoadEnd
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgLoadStatus
+    call    PrintA
+    mov     eax, r12d
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, r13
+    lea     rdx, szMkLoadSuccess
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPostConcepts
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.concept_count
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPostEdges
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.edge_count
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPostProv
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.prov_count
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPostTriples
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.triple_count
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgPostLexicon
+    call    PrintA
+    mov     ecx, [rbx].GENESIS_CTX.lexicon_used
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+
+@@step_learn:
+    ; Step 2: --learn <corpus.txt> (text ingestion)
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_LEARN
+    jz      @@step_learn_src
+    mov     rcx, rbx
+    mov     rdx, [rbx].GENESIS_CTX.pLearnPathW
+    call    Genesis_LearnText
+    test    eax, eax
+    jnz     @@fail_step
+
+@@step_learn_src:
+    ; Step 3: --learn-source <file_or_dir> (recursive source digestion)
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_LEARN_SOURCE
+    jz      @@step_save
+    mov     rcx, rbx
+    mov     rdx, [rbx].GENESIS_CTX.pLearnSourcePathW
+    call    Genesis_LearnSource
+    test    eax, eax
+    jnz     @@fail_step
+
+@@step_save:
+    ; Step 4: Compact CSR + --save <state.ramf>
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_SAVE
+    jz      @@step_verify
+    mov     rcx, r13
+    lea     rdx, szMkCompactBegin
+    call    PrintA
+    mov     rcx, rbx
+    call    Genesis_CompactCsr
+    mov     r12d, eax
+    mov     rcx, r13
+    lea     rdx, szMkCompactEnd
+    call    PrintA
+    mov     eax, r12d
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, r13
+    lea     rdx, szMkSaveBegin
+    call    PrintA
+    mov     rcx, rbx
+    mov     rdx, [rbx].GENESIS_CTX.pSavePathW
+    call    Genesis_Save
+    mov     r12d, eax
+    mov     rcx, r13
+    lea     rdx, szMkSaveEnd
+    call    PrintA
+    mov     rcx, r13
+    lea     rdx, szDbgSaveStatus
+    call    PrintA
+    mov     ecx, r12d
+    call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     eax, r12d
+    test    eax, eax
+    jnz     @@fail_step
+
+@@step_verify:
+    ; Step 5: --verify (validate in-memory state)
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_VERIFY
+    jz      @@step_inspect
+    mov     rcx, r13
+    lea     rdx, szMkVerifyB
+    call    PrintA
+    mov     rcx, rbx
+    call    Genesis_Verify
+    mov     rcx, r13
+    lea     rdx, szMkVerifyE
+    call    PrintA
+    test    eax, eax
+    jnz     @@fail_step
+
+@@step_inspect:
+    ; Step 6: --inspect (dump state statistics)
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_INSPECT
+    jz      @@step_ask
+    mov     rcx, r13
+    lea     rdx, szMkInspectB
+    call    PrintA
+    mov     rcx, rbx
+    call    Genesis_Inspect
+    mov     rcx, r13
+    lea     rdx, szMkInspectE
+    call    PrintA
+    test    eax, eax
+    jnz     @@fail_step
+
+@@step_ask:
+    ; Step 7: --ask <query> (multi-hop reasoning + synthesis)
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_ASK
+    jz      @@step_certify
+    cmp     [rbx].GENESIS_CTX.csr_dirty, 0
+    je      @@do_ask
+    mov     rcx, rbx
+    call    Genesis_CompactCsr
+    test    eax, eax
+    jnz     @@fail_step
+@@do_ask:
+    mov     rcx, rbx
+    mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
+    mov     r12d, 0
+    mov     rcx, r13
+    lea     rdx, szMkAskBegin
+    call    PrintA
+    mov     rcx, rbx
+    mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
+    call    Genesis_Query
+    mov     r12d, eax
+    mov     rcx, r13
+    lea     rdx, szMkAskEnd
+    call    PrintA
+    mov     eax, r12d
+    test    eax, eax
+    jnz     @@fail_step
+
+@@step_certify:
+    ; Step 8: --certify (run certification gates)
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_CERTIFY
+    jz      @@cleanup_ok
+
+    ; DEBUG: before certify
+    mov     rcx, r13
+    lea     rdx, [szDbgCertify]
+    mov     r8d, szDbgCertifyLen
+    call    PrintA
+
+    mov     rcx, r13
+    lea     rdx, szMkCertifyB
+    call    PrintA
+    mov     rcx, rbx
+    call    Genesis_Certify
+    mov     rcx, r13
+    lea     rdx, szMkCertifyE
+    call    PrintA
+    test    eax, eax
+    jnz     @@fail_step
+
+@@cleanup_ok:
+    ; Destroy context and exit success
+    mov     rcx, rbx
+    call    Genesis_Destroy
+    mov     rcx, r13
+    lea     rdx, szOkDone
+    call    PrintA
+    mov     r12d, 0                       ; exit_code = GEN_OK
+    jmp     @@common_cleanup
+
+@@fail_args:
+    mov     rcx, [rbx].GENESIS_CTX.hStdErr
+    lea     rdx, szErrArgs
+    call    PrintA
+    mov     rcx, [rbx].GENESIS_CTX.hStdErr
+    lea     rdx, szUsage
+    call    PrintA
+    mov     r12d, GEN_ERR_ARGS            ; exit_code = GEN_ERR_ARGS
+    jmp     @@common_cleanup
+
+@@fail_init:
+    mov     rcx, [rbx].GENESIS_CTX.hStdErr
+    lea     rdx, szErrInit
+    call    PrintA
+    mov     r12d, GEN_ERR_OOM             ; exit_code = GEN_ERR_OOM
+    jmp     @@common_cleanup
+
+@@fail_step:
+    mov     r12d, eax                      ; save exit code (R12 nonvolatile)
+    mov     r13, [rbx].GENESIS_CTX.hStdOut ; save stdout handle before Destroy zeroes it
+    mov     rcx, rbx
+    call    Genesis_Destroy
+    mov     rcx, r13                       ; restored stdout handle
+    lea     rdx, szErrStep
+    call    PrintA
+    mov     ecx, r12d                      ; restore exit code
+    jmp     @@common_cleanup
+
+; ------------------------------------------------------------------------------
+; @@common_cleanup: single cleanup path for success and failure.
+;   Releases the retained CommandLineToArgvW allocation exactly once, then exits.
+; ------------------------------------------------------------------------------
+@@common_cleanup:
+    ; ARGV_RELEASED
+    mov     rcx, r13
+    lea     rdx, szMkArgvReleased
+    call    PrintA
+    mov     rcx, rsi                      ; argvW (NULL-safe)
+    call    LocalFree
+
+    ; PROCESS_EXIT
+    mov     rcx, r13
+    lea     rdx, szMkExit
+    call    PrintA
+    mov     ecx, r12d                      ; exit code already in R12 (nonvolatile)
+    call    ExitProcess
+mainCRTStartup ENDP
+
+END
