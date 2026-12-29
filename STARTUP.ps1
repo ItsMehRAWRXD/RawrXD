@@ -63,6 +63,36 @@ if (-not $explicitBuild -and $BuildDir -eq $defaultBuild) {
         (Join-Path $root 'build_crashfix_verify/bin-clang')
     )
 }
+# Native binary identity includes the directories used to reach it.
+# Checking only the executable's ReparsePoint bit misses a junction in
+# build/bin/Release or a linked explicitly selected build root.
+function Test-TrustedLauncherParents([string]$filePath, [string]$boundaryPath) {
+    $boundary = [IO.Path]::GetFullPath($boundaryPath)
+    $current = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($filePath))
+    $prefix = $boundary.TrimEnd([char[]]@('\','/')) +
+              [IO.Path]::DirectorySeparatorChar
+    while (-not [string]::IsNullOrWhiteSpace($current)) {
+        if (-not ($current.Equals($boundary,[StringComparison]::OrdinalIgnoreCase) -or
+                  $current.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase))) {
+            return $false
+        }
+        try {
+            $item = Get-Item -LiteralPath $current -Force -ErrorAction Stop
+            if (-not $item.PSIsContainer -or
+                (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+                return $false
+            }
+        } catch { return $false }
+        if ($current.Equals($boundary,[StringComparison]::OrdinalIgnoreCase)) {
+            return $true
+        }
+        $next = [IO.Path]::GetDirectoryName($current)
+        if (-not $next -or $next -eq $current) { return $false }
+        $current = $next
+    }
+    return $false
+}
+
 foreach ($dir in ($dirs | Select-Object -Unique)) {
     foreach ($name in $names) {
         $candidate = Join-Path $dir $name
@@ -71,6 +101,18 @@ foreach ($dir in ($dirs | Select-Object -Unique)) {
         $selected = Get-Item -LiteralPath $candidate
         if (($selected.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
             [Console]::Error.WriteLine("Refusing linked RawrXD executable: $candidate")
+            exit 3
+        }
+        # Include every ancestor from the selected binary back to the
+        # checkout root, or to an explicitly selected external build root.
+        # ResolveOnly must fail closed too: GUI acceptance relies on its path.
+        $checkoutPrefix = $root.TrimEnd([char[]]@('\','/')) +
+                          [IO.Path]::DirectorySeparatorChar
+        $boundary = if ($candidate.StartsWith($checkoutPrefix,
+                         [StringComparison]::OrdinalIgnoreCase)) { $root }
+                    else { $BuildDir }
+        if (-not (Test-TrustedLauncherParents $candidate $boundary)) {
+            [Console]::Error.WriteLine("Refusing linked/escaped RawrXD build directory: $candidate")
             exit 3
         }
         $candidate = (Resolve-Path -LiteralPath $candidate).ProviderPath
