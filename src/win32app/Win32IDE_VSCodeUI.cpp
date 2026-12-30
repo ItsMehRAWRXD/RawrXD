@@ -1324,8 +1324,9 @@ void Win32IDE::goToProblem(int index)
             }
             std::string content((std::istreambuf_iterator<char>(file)),
                                std::istreambuf_iterator<char>());
-            setEditorText(content);
+            setEditorText(rawrxd::textformat::body(content));
             m_currentFile = problem.file;
+            rememberTextFormat(content);
             m_fileModified = false;
             updateTitleBarText();
         }
@@ -1354,7 +1355,8 @@ void Win32IDE::goToProblem(int index)
         if (file) {
             std::string content((std::istreambuf_iterator<char>(file)),
                                 std::istreambuf_iterator<char>());
-            setEditorText(content);
+            setEditorText(rawrxd::textformat::body(content));
+            rememberTextFormat(content);
         }
     }
 

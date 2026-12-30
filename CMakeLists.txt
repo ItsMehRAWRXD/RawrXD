@@ -250,6 +250,39 @@ if(RAWRXD_NU3200_PYTHON)
         ${CMAKE_SOURCE_DIR}/tools/nu3200/test_nu_combiner.py $<TARGET_FILE:nu_combiner_run>)
 endif()
 
+# X1111 reversible weight transforms and the hotpatch registry built on them.
+if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+    enable_testing()
+    set(_x1111_dir ${CMAKE_SOURCE_DIR}/src/asm/x1111)
+    set_source_files_properties(${_x1111_dir}/x1111_re02.asm ${CMAKE_SOURCE_DIR}/tests/x1111_abi_probe.asm
+        PROPERTIES LANGUAGE ASM_MASM COMPILE_OPTIONS "/W3;/WX")
+    add_library(rawrxd_x1111 STATIC ${_x1111_dir}/x1111_re02.asm)
+    target_include_directories(rawrxd_x1111 PUBLIC ${_x1111_dir})
+    add_library(rawrxd_x1111_hotpatch STATIC ${CMAKE_SOURCE_DIR}/src/core/x1111_hotpatch.cpp)
+    target_include_directories(rawrxd_x1111_hotpatch PUBLIC ${CMAKE_SOURCE_DIR}/src)
+    target_compile_options(rawrxd_x1111_hotpatch PRIVATE /EHsc /W4)
+    target_link_libraries(rawrxd_x1111_hotpatch PUBLIC rawrxd_x1111 bcrypt)
+
+    add_executable(x1111_kernel_test tests/x1111_kernel_test.cpp tests/x1111_abi_probe.asm)
+    target_link_libraries(x1111_kernel_test PRIVATE rawrxd_x1111)
+    add_executable(x1111_hotpatch_test tests/x1111_hotpatch_test.cpp)
+    target_link_libraries(x1111_hotpatch_test PRIVATE rawrxd_x1111_hotpatch)
+    add_executable(x1111_gguf_reconstruct tools/x1111_gguf_reconstruct.cpp)
+    add_executable(x1115_direct_tensor_probe tools/x1115_direct_tensor_probe.cpp)
+    target_link_libraries(x1111_gguf_reconstruct PRIVATE rawrxd_x1111)
+    target_link_libraries(x1115_direct_tensor_probe PRIVATE rawrxd_x1111)
+    foreach(_t x1111_kernel_test x1111_hotpatch_test x1111_gguf_reconstruct x1115_direct_tensor_probe)
+        target_compile_options(${_t} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/EHsc /W4>)
+        target_link_options(${_t} PRIVATE /INCREMENTAL:NO)
+        set_target_properties(${_t} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    endforeach()
+    add_test(NAME x1111_kernel_test COMMAND x1111_kernel_test)
+    add_test(NAME x1111_hotpatch_test COMMAND x1111_hotpatch_test)
+    add_test(NAME x1111_real_model_test COMMAND x1111_hotpatch_test ${CMAKE_SOURCE_DIR}/models/tinyllama.gguf 201)
+    set_tests_properties(x1111_kernel_test x1111_hotpatch_test x1111_real_model_test
+        PROPERTIES LABELS x1111 TIMEOUT 300 SKIP_RETURN_CODE 77)
+endif()
+
 # Genesis native x64 MASM runtime. Every module under src/asm/genesis is wired
 # explicitly; configuration fails if a module is missing or left unwired.
 if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -4998,6 +5031,21 @@ if(MSVC AND TARGET deep2_engine_lib AND EXISTS "${CMAKE_SOURCE_DIR}/tools/releas
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     )
     message(STATUS "S018 deep2_bridge_lifecycle_test enabled")
+
+    target_link_libraries(deep2_bridge_lifecycle_test PRIVATE rawrxd_x1111_hotpatch)
+    add_executable(x1111_bridge_test
+        tests/x1111_bridge_test.cpp
+        src/win32app/Win32IDE_Deep2Bridge.cpp
+        src/core/native_hotpatch.cpp
+    )
+    foreach(_p INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS LINK_LIBRARIES RUNTIME_OUTPUT_DIRECTORY)
+        get_target_property(_v deep2_bridge_lifecycle_test ${_p})
+        set_property(TARGET x1111_bridge_test PROPERTY ${_p} "${_v}")
+    endforeach()
+    set(RAWRXD_X1111_SCRATCH "${CMAKE_BINARY_DIR}/x1111_scratch" CACHE PATH "Scratch directory for X1111 model copies")
+    add_test(NAME x1111_bridge_test COMMAND x1111_bridge_test ${CMAKE_SOURCE_DIR}/models/tinyllama.gguf ${RAWRXD_X1111_SCRATCH})
+    add_test(NAME x1111_bridge_cpu_test COMMAND x1111_bridge_test ${CMAKE_SOURCE_DIR}/models/tinyllama.gguf ${RAWRXD_X1111_SCRATCH} --cpu)
+    set_tests_properties(x1111_bridge_test x1111_bridge_cpu_test PROPERTIES LABELS x1111 TIMEOUT 900 SKIP_RETURN_CODE 77 RUN_SERIAL TRUE)
 endif()
 
 # ============================================================================
@@ -5082,6 +5130,7 @@ src/win32app/Win32IDE_Commands.cpp
         src/win32app/Win32IDE_GhostTextIntegration.cpp
         # Batch 1: Core Editor Features (15 features)
         src/win32app/Win32IDE_SyntaxHighlight.cpp
+        src/win32app/Win32IDE_EditKeys.cpp
         src/win32app/Win32IDE_MultiCursor.cpp
         src/win32app/Win32IDE_Minimap.cpp
         src/win32app/Win32IDE_Breadcrumbs.cpp
@@ -5410,7 +5459,7 @@ src/win32app/Win32IDE_Commands.cpp
         endif()
         # Link the real Deep2Engine so Win32IDE_Deep2Bridge uses GPU inference
         if(TARGET deep2_engine_lib)
-            target_link_libraries(RawrXD-Win32IDE-Native PRIVATE deep2_engine_lib)
+            target_link_libraries(RawrXD-Win32IDE-Native PRIVATE deep2_engine_lib rawrxd_x1111_hotpatch)
             target_compile_definitions(RawrXD-Win32IDE-Native PRIVATE HAVE_DEEP2_ENGINE=1)
         elseif(RAWRXD_REQUIRE_PRODUCT_DEPS)
             message(FATAL_ERROR "RawrXD-Win32IDE-Native requires deep2_engine_lib but it is not configured (RAWRXD_BUILD_DEEP2_ENGINE=OFF). The product must link the real Deep2 engine; set RAWRXD_REQUIRE_PRODUCT_DEPS=OFF only for a deliberate engine-less build.")
@@ -5627,7 +5676,7 @@ src/win32app/Win32IDE_Commands.cpp
                     target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE rawrxd_agent_esp)
                 endif()
                 if(TARGET deep2_engine_lib)
-                    target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE deep2_engine_lib)
+                    target_link_libraries(RawrXD-Win32IDE-Native-Ext PRIVATE deep2_engine_lib rawrxd_x1111_hotpatch)
                     target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE HAVE_DEEP2_ENGINE=1)
                 elseif(RAWRXD_REQUIRE_PRODUCT_DEPS)
                     message(FATAL_ERROR "RawrXD-Win32IDE-Native-Ext requires deep2_engine_lib but it is not configured (RAWRXD_BUILD_DEEP2_ENGINE=OFF). Set RAWRXD_REQUIRE_PRODUCT_DEPS=OFF only for a deliberate engine-less build.")

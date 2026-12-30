@@ -23,6 +23,8 @@
 #include "Win32NativeDebugBackend.h"
 
 #include "Win32IDE_CommandIDs.h"
+#include "Win32IDE_EditKeys.h"
+void rawrxdSetEditorTextColor(HWND editor, COLORREF color); // Win32IDE_SyntaxHighlight.cpp
 
 #include "Win32IDE_Deep2Bridge.h"
 #include "../core/native_hotpatch.hpp"
@@ -6366,6 +6368,7 @@ void Win32IDE::createMenuBar(HWND hwnd)
     AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_NEW, "&New\tCtrl+N");
 
     AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_OPEN, "&Open\tCtrl+O");
+    AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_QUICK_OPEN, "&Quick Open...\tCtrl+P");
 
     AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_SAVE, "&Save\tCtrl+S");
 
@@ -6409,6 +6412,14 @@ void Win32IDE::createMenuBar(HWND hwnd)
 
     AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_FIND_PREV, "Find Pre&vious\tShift+F3");
     AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_GOTO_LINE, "&Go to Line...\tCtrl+G");
+    AppendMenuA(hEditMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_TOGGLE_COMMENT, "Toggle Co&mment\tCtrl+/");
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_INDENT, "Indent Lines\tCtrl+]");
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_OUTDENT, "Outdent Lines\tCtrl+[");
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_MOVE_UP, "Move Lines Up\tAlt+Up");
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_MOVE_DOWN, "Move Lines Down\tAlt+Down");
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_DUPLICATE, "Duplicate Lines\tCtrl+D");
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_DELETE_LINE, "Delete Lines\tCtrl+Shift+K");
 
     AppendMenuA(hEditMenu, MF_SEPARATOR, 0, nullptr);
 
@@ -6616,6 +6627,11 @@ void Win32IDE::createMenuBar(HWND hwnd)
     AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_MEMORY_APPLY, "&Memory Patch...");
     AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_MEMORY_UNDO, "&Undo Memory Patches");
     AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_BYTE_APPLY, "&Byte Patch...");
+    AppendMenuA(hHotpatchMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_X1111_APPLY, "&X1111 Field Patch...");
+    AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_X1111_REVERSE, "Re&verse X1111 Patch...");
+    AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_X1111_VERIFY, "Verify X1111 R&ound Trip...");
+    AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_X1111_SAVE, "S&ave X1111 Patches as Copy");
     AppendMenuA(hHotpatchMenu, MF_SEPARATOR, 0, nullptr);
     AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_SERVER_PROMPT, "Server &Prompt...");
     AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_SERVER_PREFIX, "Server Response Pre&fix...");
@@ -7809,6 +7825,7 @@ void Win32IDE::newFile()
     setEditorText("");
 
     m_currentFile.clear();
+    m_detachedTextFormat.reset();
 
     m_fileModified = false;
 
@@ -7821,6 +7838,7 @@ void Win32IDE::newFile()
         auto& buffer = m_documentBuffers[static_cast<size_t>(m_activeDocument)];
 
         buffer.path.clear();
+        buffer.format.reset();
 
         buffer.text.clear();
 
@@ -7978,9 +7996,10 @@ bool Win32IDE::loadFileIntoEditor(const std::string& path)
 
 
 
-        setEditorText(content);
+        setEditorText(rawrxd::textformat::body(content));
 
         m_currentFile = path;
+        rememberTextFormat(content);
 
         m_fileModified = false;
 
@@ -7994,7 +8013,7 @@ bool Win32IDE::loadFileIntoEditor(const std::string& path)
 
             buffer.path = path;
 
-            buffer.text = content;
+            buffer.text = rawrxd::textformat::body(content);
 
             buffer.modified = false;
 
@@ -8316,11 +8335,12 @@ if (m_currentFile.empty()) {
 
         }
 
-        // Preserve editor bytes exactly; text-mode streams can translate
+        // Write in the document's own format. Text-mode streams can translate
 
         // newlines on Windows and make save/reopen integrity lossy.
 
-std::ofstream file(m_currentFile, std::ios::binary | std::ios::trunc);
+        content = encodeActiveDocument(content);
+        std::ofstream file(m_currentFile, std::ios::binary | std::ios::trunc);
         if (!file) {
             appendToOutput("SAVE_FAIL reason=open_failed path=" + m_currentFile +
                                " errno=" + std::to_string(errno) + "\n",
@@ -8355,6 +8375,7 @@ std::ofstream file(m_currentFile, std::ios::binary | std::ios::trunc);
 
             }
 
+            rememberTextFormat(content, true);
             m_fileModified = false;
 
             SendMessageW(m_hwndEditor, EM_SETMODIFY, FALSE, 0);
@@ -8367,7 +8388,7 @@ std::ofstream file(m_currentFile, std::ios::binary | std::ios::trunc);
 
                 buffer.path = m_currentFile;
 
-                buffer.text = content;
+                buffer.text = rawrxd::textformat::body(content);
 
                 buffer.modified = false;
 
@@ -8486,7 +8507,11 @@ bool Win32IDE::saveFileAs()
 
         updateTitleBarText();
 
-        if (saveFile()) return true;
+        // The copy keeps the format of the document it came from.
+        m_savingAs = true;
+        const bool saved = saveFile();
+        m_savingAs = false;
+        if (saved) return true;
 
 
 
@@ -9230,7 +9255,7 @@ void Win32IDE::applyTheme()
 
     if (m_hwndEditor && IsWindow(m_hwndEditor)) {
 
-        SendMessage(m_hwndEditor, EM_SETCHARFORMAT, SCF_ALL, (LPARAM)&cf); scheduleSyntaxColoring();
+        rawrxdSetEditorTextColor(m_hwndEditor, m_currentTheme.textColor); scheduleSyntaxColoring();
 
     }
 
@@ -10333,29 +10358,7 @@ void Win32IDE::copyWithFormatting()
 void Win32IDE::pasteWithoutFormatting()
 
 {
-
-    if (OpenClipboard(m_hwndMain)) {
-
-        HANDLE hData = GetClipboardData(CF_TEXT);
-
-        if (hData) {
-
-            const char* data = (const char*)GlobalLock(hData);
-
-            if (data) {
-
-                SendMessageA(m_hwndEditor, EM_REPLACESEL, TRUE, (LPARAM)data);
-
-                GlobalUnlock(hData);
-
-            }
-
-        }
-
-        CloseClipboard();
-
-    }
-
+    rawrxd::editkeys::pastePlain(m_hwndEditor);
 }
 
 

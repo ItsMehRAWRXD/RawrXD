@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][string]$WorkDir
 )
 # Drives everyday editing in the real IDE window: find, replace, save,
-# go to line, the command palette, document tabs and syntax highlighting.
+# go to line, the command palette, document tabs, code editing keys,
+# syntax highlighting, quick open and line ending preservation.
 $ErrorActionPreference = 'Stop'
 Add-Type @"
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
@@ -32,6 +33,7 @@ public static class Ide {
   public static void Str(IntPtr h,uint m,long w,string s){ IntPtr r; SendMessageTimeoutW(h,m,(IntPtr)w,s,2,5000,out r); }
   public static void Post(IntPtr h,uint m,int w){ PostMessageW(h,m,(IntPtr)w,IntPtr.Zero); }
   public static string Text(IntPtr h){ int n=(int)Msg(h,0xE,0,0); var s=new StringBuilder(n+2); IntPtr r; SendMessageTimeoutW(h,0xD,(IntPtr)(n+1),s,2,5000,out r); return s.ToString(); }
+  public static string Item(IntPtr h,int i){ var s=new StringBuilder(1024); IntPtr r; SendMessageTimeoutW(h,0x189,(IntPtr)i,s,2,5000,out r); return s.ToString(); }
   public static void Set(IntPtr h,string t){ Str(h,0xC,0,t); }
   public static List<IntPtr> Tops(uint pid){ var o=new List<IntPtr>(); EnumWindows((h,l)=>{uint p; GetWindowThreadProcessId(h,out p); if(p==pid&&IsWindowVisible(h)) o.Add(h); return true;},IntPtr.Zero); return o; }
   public static List<IntPtr> Kids(IntPtr p){ var o=new List<IntPtr>(); EnumChildWindows(p,(h,l)=>{o.Add(h);return true;},IntPtr.Zero); return o; }
@@ -45,14 +47,16 @@ public static class Ide {
   public static IntPtr Focus(IntPtr h){ uint t=Attach(h); IntPtr f=GetFocus(); Detach(t); return f; }
   public static void FocusOn(IntPtr h){ uint t=Attach(h); SetFocus(h); Detach(t); }
   // Posts a key with modifiers held in the target thread's keyboard state.
-  public static void Key(IntPtr h,int vk,bool ctrl,bool shift){
+  public static void Key(IntPtr h,int vk,bool ctrl,bool shift){ Key(h,vk,ctrl,shift,false); }
+  public static void Key(IntPtr h,int vk,bool ctrl,bool shift,bool alt){
     uint t=Attach(h);
     var old=new byte[256]; GetKeyboardState(old); var s=new byte[256];
+    if(alt){s[0x12]=0x80;s[0xA4]=0x80;}
     if(ctrl){s[0x11]=0x80;s[0xA2]=0x80;} if(shift){s[0x10]=0x80;s[0xA0]=0x80;}
     SetKeyboardState(s);
-    PostMessageW(h,0x100,(IntPtr)vk,(IntPtr)1);
+    PostMessageW(h,alt?0x104u:0x100u,(IntPtr)vk,(IntPtr)(alt?0x20000001:1));
     System.Threading.Thread.Sleep(300);
-    PostMessageW(h,0x101,(IntPtr)vk,(IntPtr)unchecked((int)0xC0000001));
+    PostMessageW(h,alt?0x105u:0x101u,(IntPtr)vk,(IntPtr)unchecked((int)0xC0000001));
     System.Threading.Thread.Sleep(100);
     SetKeyboardState(old);
     Detach(t);
@@ -105,6 +109,7 @@ $src = "int alpha = 1;`r`nint beta = 2;`r`nint gamma = alpha + beta;`r`nreturn a
 $accent = "caf$([char]0xE9)"; $kanji = "$([char]0x65E5)$([char]0x672C)"; $astral = [char]::ConvertFromUtf32(0x1F600)
 $hl = @(
     "// $accent $kanji $astral return"
+    "// $([char]0x4F60) keeps the editor window"
     "/* open `"quote`""
     "   int inside */"
     "const char* label = `"$kanji $astral // text`"; while (ready) break;"
@@ -113,6 +118,44 @@ $hl = @(
     ""
 ) -join "`r`n"
 [IO.File]::WriteAllText("$ws\hl.cpp", $hl)
+New-Item -ItemType Directory "$ws\lib", "$ws\node_modules" | Out-Null
+[IO.File]::WriteAllText("$ws\lib\widget_one.cpp", "// widget one`r`n")
+[IO.File]::WriteAllText("$ws\lib\widget_two.cpp", "// widget two`r`n")
+[IO.File]::WriteAllText("$ws\node_modules\widget_dep.js", "// skipped`r`n")
+New-Item -ItemType Directory "$dir\fresh" | Out-Null
+$fresh = [ordered]@{
+    'CMakeLists.txt' = "# build $([char]0x2014) setup`n" + ("set(OPTION_NAME value) # $kanji`n" * 12000)
+    'mixed.cpp' = "int a;`r`nint b;`nint c;"
+    'bom.txt' = "$([char]0xFEFF)text`r`n"
+    'empty.txt' = ''
+}
+foreach ($k in $fresh.Keys) { [IO.File]::WriteAllText("$dir\fresh\$k", $fresh[$k]) }
+
+# Each fixture is saved untouched, then with 'new' and a line break inserted at the start.
+$fmt = "$dir\fresh\fmt"; New-Item -ItemType Directory $fmt | Out-Null
+$bom = "$([char]0xFEFF)"; $wide = "$accent $kanji $([char]0x4F60) $astral e$([char]0x301)"
+$formats = [ordered]@{
+    'unix' = @("one`ntwo`nthree`n", "new`none`ntwo`nthree`n")
+    'windows' = @("one`r`ntwo`r`nthree`r`n", "new`r`none`r`ntwo`r`nthree`r`n")
+    'classic' = @("one`rtwo`r", "new`rone`rtwo`r")
+    'mostlylf' = @("one`r`ntwo`nthree`nfour`nfive", "new`none`ntwo`nthree`nfour`nfive")
+    'mostlycrlf' = @("one`ntwo`r`nthree`r`n", "new`r`none`r`ntwo`r`nthree`r`n")
+    'tie' = @("one`ntwo`r`n", "new`none`ntwo`n")
+    'marked' = @("${bom}one`ntwo`n", "${bom}new`none`ntwo`n")
+    'markedwin' = @("${bom}one`r`ntwo", "${bom}new`r`none`r`ntwo")
+    'world' = @("$wide`n$wide", "new`n$wide`n$wide")
+    'worldwin' = @("$bom$wide`r`n$wide`r`n", "${bom}new`r`n$wide`r`n$wide`r`n")
+    'single' = @('alone', "new`r`nalone")
+    'blank' = @('', "new`r`n")
+}
+$utf8 = New-Object Text.UTF8Encoding $false
+$stamp = [datetime]'2020-01-02'
+foreach ($k in $formats.Keys) {
+    [IO.File]::WriteAllBytes("$fmt\$k.txt", $utf8.GetBytes($formats[$k][0]))
+    [IO.File]::SetLastWriteTime("$fmt\$k.txt", $stamp)
+}
+[IO.File]::WriteAllBytes("$fmt\bystander.txt", $utf8.GetBytes("${bom}a`nb`r`nc"))
+[IO.File]::SetLastWriteTime("$fmt\bystander.txt", $stamp)
 
 $script:failed = 0
 function Check($name, $ok, $detail = '') {
@@ -148,6 +191,15 @@ function Click($d, $id) { [Ide]::Post([Ide]::Kid($d, $id), 0xF5, 0); Start-Sleep
 function Answer($v) { $d = Top '' 'RawrXD.InputDialog'; $e = [Ide]::Kid($d, 1001); [Ide]::Set($e, $v); [Ide]::Post($e, 0x100, 0x0D); $null = Wait-For { -not [Ide]::IsWindow($d) } }
 function Reply($code) { $d = Top 'Unsaved Changes'; [Ide]::Post($d, 0x111, $code); $null = Wait-For { -not [Ide]::IsWindow($d) }; Start-Sleep -Milliseconds 400 }
 
+# True when neither RichEdit nor the IDE's dirty tracking has recorded an edit.
+function Clean($logDir = $logs) {
+    Start-Sleep -Milliseconds 600
+    $e = Ed
+    [Ide]::Msg($e, 0xB8, 0, 0) -eq 0 -and [Ide]::Msg($e, 0xC6, 0, 0) -eq 0 -and
+        @(Select-String "$logDir\RawrXD_IDE_*.log" -Pattern 'EDITOR_CHANGE.*suppressed=0').Count -eq 0
+}
+function Theme($code) { Cmd 2023; $d = Top 'RawrXD Theme Gallery'; [Ide]::Post($d, 0x111, $code); $null = Wait-For { -not [Ide]::IsWindow($d) } }
+
 # Control ids from the Find and Replace dialogs.
 $FIND = 5010; $REPL = 5011; $REGEX = 5022; $NEXT = 5030; $ONE = 5031; $ALL = 5032; $CLOSE = 5033
 
@@ -161,6 +213,7 @@ try {
     if ($main -eq [IntPtr]::Zero) { throw 'IDE window did not open' }
     Check 'OPEN' ((Title 'a.cpp') -and (Wait-For { (EdText) -match 'gamma' }))
     Start-Sleep -Seconds 4
+    Check 'FRESH_STARTUP_CLEAN' ((Clean) -and @(Select-String "$logs\ide.log" -Pattern 'unsaved buffers').Count -eq 0)
     $e = Ed; [Ide]::FocusOn($e); [Ide]::Sel($e, 0, 0)
 
     Key $e 'F' $true; $d = Top 'Find'; $f = [Ide]::Kid($d, $FIND)
@@ -238,6 +291,33 @@ try {
     Key $e 'W' $true; Reply 7; Check 'CLOSE_DISCARD' ((Title 'a.cpp') -and (EdText) -match 'long y')
     Key $e 'W' $true; Check 'CLOSE_LAST' ((Title 'Untitled') -and (EdText) -eq '')
 
+    # Code editing keys. '|' marks line breaks and '^' marks the caret.
+    function Load($spec) {
+        $t = $spec.Replace('|', "`r"); $at = $t.IndexOf('^')
+        [Ide]::Sel($e, 0, -1); [Ide]::Str($e, 0xC2, 1, $t.Replace('^', ''))
+        if ($at -lt 0) { $at = 0 }
+        [Ide]::Sel($e, $at, $at); [Ide]::FocusOn($e)
+    }
+    function Shown { $t = EdText; $at = [Math]::Min([Ide]::SelStart($e), $t.Length); $t.Insert($at, '^').Replace("`r", '|') }
+    function Expect($name, $spec) { $ok = Wait-For { (Shown) -ceq $spec } 3; Check $name $ok $(if ($ok) { '' } else { Shown }) }
+    $e = Ed
+    Load 'if (a) {^}'; Key $e 0x0D; Expect 'EDIT_ENTER_BRACES' 'if (a) {|    ^|}'
+    Load '    x = 1;^'; Key $e 0x0D; Expect 'EDIT_ENTER_INDENT' '    x = 1;|    ^'
+    Load 'f() {|        ^'; [Ide]::Type($e, '}'); Expect 'EDIT_CLOSE_BRACE' 'f() {|    }^'
+    Load '^x'; Key $e 0x09; Expect 'EDIT_TAB' '    ^x'
+    Key $e 0x09 $false $true; Expect 'EDIT_SHIFT_TAB' '^x'
+    Load 'a||b|c'; [Ide]::Sel($e, 0, 5); Key $e 0x09
+    Check 'EDIT_INDENT_BLOCK' ((Wait-For { (EdText) -ceq "    a`r`r    b`rc" } 3) -and (Selected) -ceq "    a`r`r    b`r")
+    $null = [Ide]::Msg($e, 0xC7, 0, 0); Check 'EDIT_BLOCK_UNDO' (Wait-For { (EdText) -ceq "a`r`rb`rc" } 3)
+    Load '    ^x = 1;'; Key $e 0xBF $true; Expect 'EDIT_COMMENT' '    // ^x = 1;'
+    Key $e 0xBF $true; Expect 'EDIT_UNCOMMENT' '    ^x = 1;'
+    Load "a|b^$([char]0x65E5)|c"; [Ide]::Key($e, 0x26, $false, $false, $true); Expect 'EDIT_MOVE_UP' "b^$([char]0x65E5)|a|c"
+    [Ide]::Key($e, 0x28, $false, $false, $true); Expect 'EDIT_MOVE_DOWN' "a|b^$([char]0x65E5)|c"
+    Key $e 'D' $true; Expect 'EDIT_DUPLICATE' "a|b$([char]0x65E5)|b^$([char]0x65E5)|c"
+    Key $e 'K' $true $true; Expect 'EDIT_DELETE_LINE' "a|b$([char]0x65E5)|c^"
+    Cmd 2075; Expect 'EDIT_MENU_COMMAND' "a|b$([char]0x65E5)|c|c^"
+    Key $e 'W' $true; Reply 7; $null = Wait-For { (EdText) -eq '' }
+
     function ColorOf($word, $skip = 0) {
         $at = (EdText).IndexOf($word, [StringComparison]::Ordinal)
         if ($at -lt 0) { return -2 }
@@ -251,6 +331,7 @@ try {
     if ($name -eq [IntPtr]::Zero) { $name = [Ide]::KidCls($d, 'Edit') }
     [Ide]::Set($name, "$ws\hl.cpp"); Start-Sleep -Milliseconds 300; [Ide]::Post($d, 0x111, 1)
     $null = Title 'hl.cpp'; $null = Wait-For { (EdText) -match 'inside' }
+    Check 'OPEN_CJK_KEEPS_EDITOR' ((Ed) -eq $e)
     $e = Ed
     Check 'SYNTAX_APPLIED' (Wait-For { Distinct @((ColorOf 'const'), (ColorOf 'label')) })
     $plain = ColorOf 'label'; $kw = ColorOf 'const'; $ty = ColorOf 'double'
@@ -285,6 +366,41 @@ try {
     Key $e 'W' $true
     if ((Wait-For { (Find-Top 'Unsaved Changes') -ne [IntPtr]::Zero -or (EdText) -eq '' }) -and (EdText) -ne '') { Reply 7 }
     Check 'SYNTAX_CLOSE' (Wait-For { (EdText) -eq '' })
+
+    function QuickOpen {
+        $e = Ed; [Ide]::FocusOn($e); Key $e 'P' $true
+        $q = Top '' 'RawrXD.QuickOpen'
+        $null = Wait-For { [Ide]::Text([Ide]::Kid($q, 9905)) -notmatch 'scanning' }
+        $q
+    }
+    function Items($q) { $l = [Ide]::Kid($q, 9904); $n = [Ide]::Msg($l, 0x18B, 0, 0); (0..($n - 1) | Where-Object { $_ -lt $n } | ForEach-Object { [Ide]::Item($l, $_) }) -join ',' }
+    function Search($q, $text) { [Ide]::Set([Ide]::Kid($q, 9903), ''); if ($text) { [Ide]::Type([Ide]::Kid($q, 9903), $text) } }
+    $one = 'lib\widget_one.cpp'; $two = 'lib\widget_two.cpp'
+
+    $q = QuickOpen; $in = [Ide]::Kid($q, 9903)
+    Check 'QUICKOPEN_SHOW' ([Ide]::Focus($q) -eq $in -and (Items $q) -ceq "hl.cpp,b.cpp,a.cpp,$one,$two") (Items $q)
+    Search $q 'WIDGET'; Check 'QUICKOPEN_FILTER' (Wait-For { (Items $q) -ceq "$one,$two" } 3) (Items $q)
+    Search $q 'wdtwo'; Check 'QUICKOPEN_FUZZY' (Wait-For { (Items $q) -ceq $two } 3) (Items $q)
+    Search $q 'zzzz'; Key $in 0x0D
+    Check 'QUICKOPEN_NO_MATCH' ((Items $q) -eq '' -and [Ide]::IsWindow($q) -and [Ide]::Text([Ide]::Kid($q, 9905)) -match 'No matching')
+    Key $in 0x1B
+    Check 'QUICKOPEN_ESCAPE' ((Wait-For { -not [Ide]::IsWindow($q) -and [Ide]::Focus($main) -eq (Ed) } 3) -and (EdText) -eq '')
+
+    $q = QuickOpen; $in = [Ide]::Kid($q, 9903); $l = [Ide]::Kid($q, 9904)
+    Search $q 'widget'
+    Key $in 0x28; Check 'QUICKOPEN_DOWN' ([Ide]::Msg($l, 0x188, 0, 0) -eq 1)
+    Key $in 0x26; Check 'QUICKOPEN_UP' ([Ide]::Msg($l, 0x188, 0, 0) -eq 0)
+    Key $in 0x28; Key $in 0x0D
+    Check 'QUICKOPEN_OPEN' ((Title 'widget_two.cpp') -and (Wait-For { (EdText) -ceq "// widget two`r" -and -not [Ide]::IsWindow($q) -and [Ide]::Focus($main) -eq (Ed) }))
+
+    $e = Ed; [Ide]::Sel($e, 0, 0); [Ide]::Str($e, 0xC2, 1, 'Z'); Start-Sleep -Milliseconds 300
+    Cmd 2038; $q = Top '' 'RawrXD.QuickOpen'; Search $q 'widget_one'; Key ([Ide]::Kid($q, 9903)) 0x0D
+    Check 'QUICKOPEN_MENU' ((Title 'widget_one.cpp') -and (Wait-For { (EdText) -ceq "// widget one`r" }))
+    $q = QuickOpen
+    Check 'QUICKOPEN_RECENT_FIRST' ((Items $q).StartsWith("$two,")) (Items $q)
+    Key ([Ide]::Kid($q, 9903)) 0x0D
+    Check 'QUICKOPEN_KEEPS_EDITS' ((Title 'widget_two.cpp') -and (Wait-For { (EdText) -ceq "Z// widget two`r" }))
+    Key (Ed) 'W' $true; Reply 7; $null = Title 'widget_one.cpp'
 } catch {
     Check 'UNEXPECTED' $false $_.Exception.Message
 } finally {
@@ -293,7 +409,109 @@ try {
     if (-not $exited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
     Check 'EXIT' ($exited -and $p.ExitCode -eq 0)
 }
-$stray = @(Get-ChildItem -Recurse -Force $ws | Where-Object { $_.Name -notin 'a.cpp', 'b.cpp', 'hl.cpp' } | ForEach-Object Name)
+
+# A second session opens fresh files of several shapes and closes them untouched.
+$freshLogs = "$dir\fresh_logs"; $freshProfile = "$dir\fresh_profile"
+New-Item -ItemType Directory -Force $freshLogs, $freshProfile | Out-Null
+$env:RAWRXD_LOG_DIR = $freshLogs; $env:RAWRXD_USER_DATA_DIR = $freshProfile; $env:RAWRXD_IDE_LOG = "$freshLogs\ide.log"
+$before = @{}; foreach ($k in $fresh.Keys) { $before[$k] = (Get-FileHash "$dir\fresh\$k").Hash }
+$p = Start-Process -FilePath $Exe -ArgumentList "`"$dir\fresh\CMakeLists.txt`"" -WorkingDirectory "$dir\fresh" -PassThru `
+    -RedirectStandardOutput "$dir\fresh.out" -RedirectStandardError "$dir\fresh.err"
+$null = $p.Handle
+$main = [IntPtr]::Zero
+try {
+    $null = Wait-For { $p.Refresh(); $p.MainWindowHandle -ne [IntPtr]::Zero } 60
+    $main = $p.MainWindowHandle
+    if ($main -eq [IntPtr]::Zero) { throw 'IDE window did not open' }
+    $opened = (Title 'CMakeLists.txt') -and (Wait-For { [Ide]::Msg((Ed), 0xE, 0, 0) -gt 300000 } 15)
+    Start-Sleep -Seconds 4
+    Check 'FRESH_LARGE_LF_CLEAN' ($opened -and (Clean $freshLogs))
+    foreach ($k in 'mixed.cpp', 'bom.txt', 'empty.txt') {
+        Cmd 2038; $q = Top '' 'RawrXD.QuickOpen'
+        [Ide]::Set([Ide]::Kid($q, 9903), $k)
+        $null = Wait-For { [Ide]::Item([Ide]::Kid($q, 9904), 0) -ceq $k }
+        Key ([Ide]::Kid($q, 9903)) 0x0D
+        Check "FRESH_OPEN_CLEAN_$k" ((Title $k) -and (Clean $freshLogs))
+    }
+    Key (Ed) 0x09 $true $true
+    Check 'FRESH_TAB_SWITCH_CLEAN' ((Title 'bom.txt') -and (Clean $freshLogs))
+    Theme 6; Check 'FRESH_THEME_CLEAN' (Clean $freshLogs)
+    Check 'FRESH_NO_RECOVERY' (@(Select-String "$freshLogs\ide.log" -Pattern 'unsaved buffers').Count -eq 0)
+    $e = Ed; $text = EdText
+    [Ide]::Sel($e, 0, 0); [Ide]::FocusOn($e); [Ide]::Type($e, 'q')
+    Check 'FRESH_EDIT_DIRTY' (Wait-For { [Ide]::Msg($e, 0xB8, 0, 0) -ne 0 -and @(Select-String "$freshLogs\RawrXD_IDE_*.log" -Pattern 'EDITOR_CHANGE.*suppressed=0').Count -gt 0 })
+    Theme 7; Start-Sleep -Milliseconds 600
+    Check 'FRESH_THEME_KEEPS_DIRTY' ([Ide]::Msg($e, 0xB8, 0, 0) -ne 0)
+    $null = [Ide]::Msg($e, 0xC7, 0, 0)
+    Check 'FRESH_THEME_KEEPS_UNDO' ((EdText) -ceq $text)
+    Key $e 'W' $true; Reply 7
+
+    function OpenFmt($k) {
+        Cmd 2038; $q = Top '' 'RawrXD.QuickOpen'
+        [Ide]::Set([Ide]::Kid($q, 9903), "$k.txt")
+        if (-not (Wait-For { [Ide]::Item([Ide]::Kid($q, 9904), 0) -ceq "fmt\$k.txt" })) { throw "fmt\$k.txt not listed" }
+        [Ide]::Post([Ide]::Kid($q, 9903), 0x100, 0x0D)
+        if (-not ((Title "$k.txt") -and (Wait-For { -not [Ide]::IsWindow($q) }))) { throw "fmt\$k.txt did not open" }
+        Start-Sleep -Milliseconds 200
+    }
+    function Hex([byte[]]$b) { [BitConverter]::ToString($b) }
+    function OnDisk($k) { try { Hex ([IO.File]::ReadAllBytes("$fmt\$k.txt")) } catch { 'busy' } }
+    function Insert($t) { $e = Ed; [Ide]::Sel($e, 0, 0); [Ide]::Str($e, 0xC2, 1, $t); $null = Wait-For { [Ide]::Msg($e, 0xB8, 0, 0) -ne 0 } 3 }
+    function SaveFmt($k) {
+        Cmd 2003
+        Wait-For { [IO.File]::GetLastWriteTime("$fmt\$k.txt") -ne $stamp -and [Ide]::Msg((Ed), 0xB8, 0, 0) -eq 0 }
+    }
+    function Same($name, $k, $want) {
+        $w = Hex ($utf8.GetBytes($want)); $ok = Wait-For { (OnDisk $k) -ceq $w } 4
+        Check $name $ok $(if ($ok) { '' } else { "got=$(OnDisk $k) want=$w" })
+    }
+    # Open every fixture so each tab has to carry its own format.
+    foreach ($k in $formats.Keys) {
+        OpenFmt $k
+        $saved = SaveFmt $k
+        Check "FMT_UNTOUCHED_SAVE_$k" $saved
+        Same "FMT_UNTOUCHED_$k" $k $formats[$k][0]
+    }
+    # Edit and undo: the buffer is dirty again but holds the original text.
+    OpenFmt 'mostlylf'; Insert 'x'; $null = [Ide]::Msg((Ed), 0xC7, 0, 0); Cmd 2003
+    $null = Wait-For { [Ide]::Msg((Ed), 0xB8, 0, 0) -eq 0 }
+    Same 'FMT_UNDONE_KEEPS_MIXED' 'mostlylf' $formats['mostlylf'][0]
+
+    foreach ($k in $formats.Keys) { OpenFmt $k; Insert "new`r" }
+    Check 'FMT_EDIT_LEAVES_DISK' ((OnDisk 'unix') -ceq (Hex ($utf8.GetBytes($formats['unix'][0]))))
+    OpenFmt 'unix'; Cmd 2003; Same 'FMT_SAVED_unix' 'unix' $formats['unix'][1]
+    Cmd 2030
+    foreach ($k in $formats.Keys) { if ($k -ne 'unix') { Same "FMT_SAVED_$k" $k $formats[$k][1] } }
+    $null = Title 'unix.txt'; Start-Sleep -Milliseconds 500
+
+    # A later save, even after the file was cut to one line, keeps the style.
+    $e = Ed; [Ide]::Sel($e, 0, -1); [Ide]::Str($e, 0xC2, 1, 'solo'); Cmd 2003; Same 'FMT_CUT_TO_ONE_LINE' 'unix' 'solo'
+    Insert "again`r"; Cmd 2003; Same 'FMT_STYLE_SURVIVES' 'unix' "again`nsolo"
+
+    OpenFmt 'world'; Insert "$astral$kanji`r"; Cmd 2003
+    Same 'FMT_TYPED_UNICODE' 'world' "$astral$kanji`n$($formats['world'][1])"
+
+    OpenFmt 'marked'; Check 'FMT_BOM_HIDDEN' ((EdText) -ceq "new`rone`rtwo`r")
+    Cmd 2004; $d = Top '' '#32770'
+    $null = Wait-For { [Ide]::KidCls($d, 'Edit') -ne [IntPtr]::Zero }
+    Start-Sleep -Milliseconds 800
+    $name = [Ide]::KidCls($d, 'Edit')
+    [Ide]::Set($name, "$fmt\copy.txt"); Start-Sleep -Milliseconds 300; [Ide]::Post($d, 0x111, 1)
+    Check 'FMT_SAVE_AS' (Title 'copy.txt')
+    Same 'FMT_SAVE_AS_BYTES' 'copy' $formats['marked'][1]
+    Insert "more`r"; Cmd 2003; Same 'FMT_SAVE_AS_KEEPS_STYLE' 'copy' "${bom}more`nnew`none`ntwo`n"
+    Check 'FMT_BYSTANDER' ([IO.File]::GetLastWriteTime("$fmt\bystander.txt") -eq $stamp -and (OnDisk 'bystander') -ceq (Hex ($utf8.GetBytes("${bom}a`nb`r`nc"))))
+} catch {
+    Check 'FRESH_UNEXPECTED' $false $_.Exception.Message
+} finally {
+    if ($main -ne [IntPtr]::Zero) { Cmd 2005 }
+    $exited = $p.WaitForExit(20000)
+    if (-not $exited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+    Check 'FRESH_EXIT_WITHOUT_PROMPT' ($exited -and $p.ExitCode -eq 0)
+}
+Check 'FRESH_FILES_UNCHANGED' (@($fresh.Keys | Where-Object { (Get-FileHash "$dir\fresh\$_").Hash -ne $before[$_] }).Count -eq 0)
+
+$stray = @(Get-ChildItem -Recurse -Force $ws | Where-Object { $_.Name -notin 'a.cpp', 'b.cpp', 'hl.cpp', 'lib', 'node_modules', 'widget_one.cpp', 'widget_two.cpp', 'widget_dep.js' } | ForEach-Object Name)
 Check 'WORKSPACE_CLEAN' ($stray.Count -eq 0) ($stray -join ',')
 Check 'SESSION_LOG' (@(Get-ChildItem "$logs\RawrXD_IDE_*.log" -ErrorAction SilentlyContinue).Count -eq 1)
 "IDE_EDITING failures=$script:failed"

@@ -2,6 +2,7 @@
 // 9 comprehensive file management features
 
 #include "Win32IDE.h"
+#include "Win32IDE_EditKeys.h"
 #include "IDELogger.h"
 #include "NativeProfilePath.h"
 #include <fstream>
@@ -266,8 +267,15 @@ bool Win32IDE::setEditorTextUtf8FromFile(const std::string& text) {
         appendTrace("decoder_wide", wide);
         const bool wantCjk = wide.find(wchar_t(0x4F60)) != std::wstring::npos;
 
+        // Rebuilding the editor drops its key handling, so only do that when
+        // the live control actually loses the character.
+        bool lostCjk = false;
+        if (wantCjk) {
+            SetWindowTextW(m_hwndEditor, wide.c_str());
+            lostCjk = readEditorWide().find(wchar_t(0x4F60)) == std::wstring::npos;
+        }
         // A/B probe: pristine temporary RICHEDIT50W in the same process.
-        if (wantCjk && m_hwndMain) {
+        if (lostCjk && m_hwndMain) {
             HWND temp = CreateWindowExW(0, MSFTEDIT_CLASS, L"", WS_CHILD, 0, 0, 8, 8,
                                         m_hwndMain, nullptr, m_hInstance, nullptr);
             if (temp) {
@@ -316,6 +324,8 @@ bool Win32IDE::setEditorTextUtf8FromFile(const std::string& text) {
                         SendMessageW(m_hwndEditor, EM_SETCHARFORMAT, SCF_ALL,
                                      reinterpret_cast<LPARAM>(&cf));
                         DestroyWindow(old);
+                        installLspEditorSubclass();
+                        rawrxd::editkeys::install(m_hwndEditor, &m_currentFile);
                         appendTrace("live_recreated", std::wstring());
                     } else {
                         m_hwndEditor = old;
@@ -341,6 +351,35 @@ bool Win32IDE::setEditorTextUtf8FromFile(const std::string& text) {
         return false;
     }
     return true;
+}
+
+void Win32IDE::rememberTextFormat(const std::string& bytes, bool afterSave) {
+    namespace tf = rawrxd::textformat;
+    const bool tabbed = m_activeDocument >= 0 && m_activeDocument < static_cast<int>(m_documentBuffers.size());
+    auto& slot = tabbed ? m_documentBuffers[static_cast<size_t>(m_activeDocument)].format : m_detachedTextFormat;
+    // Saving a document down to one line keeps the style it had.
+    const tf::Eol fallback = afterSave && slot ? slot->eol : tf::Eol::Crlf;
+    slot = tf::withBaseline(tf::detect(bytes, fallback), getEditorTextUtf8ForFile());
+    if (tabbed) m_detachedTextFormat.reset();
+    else m_detachedTextFormatPath = m_currentFile;
+}
+
+std::string Win32IDE::encodeActiveDocument(const std::string& editorText) {
+    namespace tf = rawrxd::textformat;
+    DocumentBuffer* buffer = nullptr;
+    if (m_activeDocument >= 0 && m_activeDocument < static_cast<int>(m_documentBuffers.size()))
+        buffer = &m_documentBuffers[static_cast<size_t>(m_activeDocument)];
+    std::shared_ptr<const tf::Format> format = buffer ? buffer->format
+        : m_savingAs || m_detachedTextFormatPath == m_currentFile ? m_detachedTextFormat : nullptr;
+    // Paths bound without going through a loader still keep their format.
+    if (!format && !m_savingAs) {
+        std::string bytes, error;
+        if (readBinaryFile(m_currentFile, bytes, error) && bytes.find('\0') == std::string::npos) {
+            format = tf::detect(bytes);
+            if (buffer) buffer->format = format;
+        }
+    }
+    return format ? tf::encode(*format, editorText) : tf::withEol(editorText, tf::Eol::Crlf);
 }
 
 std::string Win32IDE::getEditorTextUtf8ForFile() const {
@@ -547,9 +586,10 @@ void Win32IDE::openRecentFile(int index) {
                     return;
                 }
 
-                if (!setEditorTextUtf8FromFile(content)) return;
+                if (!setEditorTextUtf8FromFile(rawrxd::textformat::body(content))) return;
             
             m_currentFile = filePath;
+            rememberTextFormat(content);
             m_fileModified = false;
             if (m_hwndEditor) SendMessageW(m_hwndEditor, EM_SETMODIFY, FALSE, 0);
             setCurrentDirectoryFromFile(m_currentFile);
@@ -780,6 +820,7 @@ void Win32IDE::closeFile() {
 
     // Reset state
     m_currentFile.clear();
+    m_detachedTextFormat.reset();
     m_fileModified = false;
     updateTitleBarText();
 
@@ -959,7 +1000,8 @@ void Win32IDE::pollFileSafety() {
     const bool diskReadable = current.exists &&
         readBinaryFile(m_currentFile, diskBytes, readError);
     const std::string editorBytes = getEditorTextUtf8ForFile();
-    if (diskReadable && diskBytes == editorBytes) {
+    if (diskReadable && (diskBytes == editorBytes || diskBytes == encodeActiveDocument(editorBytes))) {
+        if (!m_fileModified) rememberTextFormat(diskBytes, true);
         m_fileSafetyBaseline = current;
         m_fileSafetyBaselineValid = true;
         return;
@@ -986,14 +1028,15 @@ void Win32IDE::pollFileSafety() {
         "Choose No to keep the current view.",
         "External File Change", MB_YESNO | MB_ICONWARNING);
     if (choice == IDYES && diskReadable) {
-        if (setEditorTextUtf8FromFile(diskBytes)) {
+        if (setEditorTextUtf8FromFile(rawrxd::textformat::body(diskBytes))) {
+            rememberTextFormat(diskBytes);
             m_fileModified = false;
             if (m_hwndEditor) SendMessageW(m_hwndEditor, EM_SETMODIFY, FALSE, 0);
             if (m_activeDocument >= 0 &&
                 m_activeDocument < static_cast<int>(m_documentBuffers.size())) {
                 auto& buffer = m_documentBuffers[static_cast<size_t>(m_activeDocument)];
                 buffer.path = m_currentFile;
-                buffer.text = diskBytes;
+                buffer.text = rawrxd::textformat::body(diskBytes);
                 buffer.modified = false;
             }
             updateTitleBarText();
@@ -1440,6 +1483,9 @@ void Win32IDE::loadIdeSession() {
                     path.clear();
                     buffer.path.clear();
                     buffer.label = "Untitled  x";
+                } else {
+                    buffer.format = rawrxd::textformat::detect(buffer.text);
+                    if (buffer.format->bom) buffer.text.erase(0, rawrxd::textformat::kBom.size());
                 }
             }
             // D2 fix: if session says modified but file exists on disk, verify content.
@@ -1448,8 +1494,13 @@ void Win32IDE::loadIdeSession() {
                 std::string diskText;
                 std::string diskError;
                 if (readBinaryFile(buffer.path, diskText, diskError)) {
-                    if (diskText == buffer.text) {
+                    buffer.format = rawrxd::textformat::detect(diskText);
+                    // Older sessions kept the byte order mark in the text.
+                    if (buffer.format->bom && rawrxd::textformat::hasBom(buffer.text))
+                        buffer.text.erase(0, rawrxd::textformat::kBom.size());
+                    if (diskText == buffer.text || diskText == rawrxd::textformat::encode(*buffer.format, buffer.text)) {
                         buffer.modified = false;
+                        buffer.text = rawrxd::textformat::body(diskText);
                     }
                 }
             }

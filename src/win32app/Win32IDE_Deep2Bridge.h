@@ -12,6 +12,7 @@
 #include "agent_esp.hpp"
 #include "Deep2Engine.h"
 #include "cpu_inference_engine.h"
+#include "../core/x1111_hotpatch.hpp"
 
 // Forward declarations
 class Win32IDE;
@@ -110,6 +111,19 @@ public:
     bool UndoTensorPatches(std::string& error);
     size_t ActiveTensorPatches();
     std::string TensorPatchMode();
+    // X1111 field-level patches: "tensor,op[=value][,offset:length]".
+    bool ApplyX1111Patch(const std::string& spec, rawrxd::x1111::PatchRecord& applied, std::string& error);
+    // Reverses one patch. `how` says whether the field inverse or saved bytes were used.
+    bool ReverseX1111Patch(uint32_t id, std::string& how, std::string& error);
+    std::vector<rawrxd::x1111::PatchRecord> ListX1111Patches();
+    // "tensor[,offset:length]". Checks a lossless round trip without writing.
+    bool VerifyX1111(const std::string& spec, rawrxd::x1111::VerifyReport& report, std::string& error);
+    // Writes a new GGUF carrying every active patch. An empty path picks one beside the model.
+    bool SaveX1111Patches(std::string& path, std::string& error);
+    std::string DefaultX1111Spec();
+    // Generates and also returns the logits of the first generated token.
+    bool GenerateWithLogits(const std::string& prompt, int maxTokens, std::string& response,
+                            std::vector<float>& logits, std::string& error);
     unsigned LoadGeneration() const { return m_loadGeneration.load(); }
     std::string GetCurrentModel() const { return m_modelPath; }
     std::string GetModelInfo() const;
@@ -199,7 +213,11 @@ private:
         uint64_t fileOffset = 0;
         std::vector<unsigned char> original;
         std::vector<unsigned char> patched;
+        rawrxd::x1111::PatchRecord x1111;  // id 0 for raw byte patches
     };
+    uint32_t m_nextX1111Id = 1;
+    std::vector<float>* m_logitCapture = nullptr;
+    bool commitTensorPatch(TensorPatch&& patch, std::string& error);
     std::vector<TensorPatch> m_tensorPatches;
     std::string m_patchBackingPath;  // private copy used when weights are cached off the mapping
     std::atomic<unsigned> m_loadGeneration{0};

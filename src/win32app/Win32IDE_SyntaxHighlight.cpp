@@ -132,6 +132,26 @@ bool IsIdentChar(char c) {
 
 } // namespace
 
+// Recolors all editor text for a theme change. RichEdit treats this as an
+// edit, so it runs without change notifications or an undo entry.
+void rawrxdSetEditorTextColor(HWND editor, COLORREF color) {
+    CHARFORMAT2W cf{};
+    cf.cbSize = sizeof(cf);
+    cf.dwMask = CFM_COLOR;
+    cf.crTextColor = color;
+    EditorPainter guard(editor);
+    if (guard.ok()) {
+        SendMessageW(editor, EM_SETCHARFORMAT, SCF_ALL, reinterpret_cast<LPARAM>(&cf));
+    } else {
+        const LRESULT modified = SendMessageW(editor, EM_GETMODIFY, 0, 0);
+        const LRESULT mask = SendMessageW(editor, EM_SETEVENTMASK, 0, 0);
+        SendMessageW(editor, EM_SETCHARFORMAT, SCF_ALL, reinterpret_cast<LPARAM>(&cf));
+        SendMessageW(editor, EM_SETMODIFY, modified ? TRUE : FALSE, 0);
+        SendMessageW(editor, EM_SETEVENTMASK, 0, mask);
+    }
+    g_color.colored = false;
+}
+
 // ============================================================================
 // KEYWORD TABLES — per language
 // ============================================================================

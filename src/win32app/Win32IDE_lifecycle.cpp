@@ -19,6 +19,7 @@
 #include <atomic>
 #include "IDELogger.h"
 #include "Win32IDE_CommandIDs.h"
+#include "Win32IDE_EditKeys.h"
 #include "Win32IDE_LayoutManifest.h"
 #include "Win32IDE_LayoutTheme.h"
 #include "context/context_mention_parser.h"
@@ -2883,6 +2884,7 @@ int Win32IDE::runMessageLoop()
         { FVIRTKEY, VK_F3, IDM_EDIT_FIND_NEXT },
         { FVIRTKEY | FSHIFT, VK_F3, IDM_EDIT_FIND_PREV },
         { FVIRTKEY | FCONTROL | FSHIFT, 'P', IDM_VIEW_COMMAND_PALETTE },
+        { FVIRTKEY | FCONTROL, 'P', IDM_FILE_QUICK_OPEN },
         { FVIRTKEY | FCONTROL, 'W', IDM_FILE_CLOSE },
         { FVIRTKEY | FCONTROL, 'G', IDM_EDIT_GOTO_LINE },
         { FVIRTKEY | FCONTROL, 'B', IDM_VIEW_SIDEBAR },
@@ -2932,6 +2934,7 @@ int Win32IDE::runMessageLoop()
                 }
             }
         }
+        if (rawrxd::editkeys::preTranslate(m_hwndEditor, msg)) continue;
         if (fileAcceleratorTable &&
             TranslateAcceleratorA(m_hwndMain, fileAcceleratorTable, &msg)) {
             continue;
@@ -3577,6 +3580,7 @@ void Win32IDE::initializeEditorSurface()
     }
     // I1: F12 go-to-definition key subclass on the editor.
     installLspEditorSubclass();
+    rawrxd::editkeys::install(m_hwndEditor, &m_currentFile);
     // B03: create the line-number gutter now that the editor HWND exists, so it
     // is present at startup (not only after the first scroll/edit).
     updateLineNumbers();
@@ -3938,6 +3942,8 @@ void Win32IDE::switchDocumentTab(int index)
         setEditorText(buffer.text);
         m_suppressEditorDirty = wasSuppressed;
         m_currentFile = path;
+        if (buffer.format && !buffer.modified && buffer.text == rawrxd::textformat::body(buffer.format->original))
+            rememberTextFormat(std::string(buffer.format->original), true);
         m_fileModified = buffer.modified;
         if (m_hwndEditor) {
             SendMessageW(m_hwndEditor, EM_SETMODIFY, buffer.modified ? TRUE : FALSE, 0);
@@ -3998,6 +4004,7 @@ void Win32IDE::switchDocumentTab(int index)
                 buffer.label = "Untitled  x";
                 buffer.modified = false;
                 buffer.hasViewState = false;
+                buffer.format.reset();
             }
             m_openDocuments[static_cast<size_t>(badIndex)].clear();
             updateDocumentTabs();

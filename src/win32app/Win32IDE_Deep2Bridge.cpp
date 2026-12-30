@@ -745,7 +745,19 @@ bool Deep2Bridge::startStream(const std::string& prompt,
             OnGenerationComplete(true);
             return;
         }
+#ifdef HAVE_DEEP2_ENGINE
+        if (m_logitCapture) {
+            m_engine->SetReferenceObserver([](const Deep2::Deep2Engine::ReferenceObservation& obs, void* user) {
+                auto* out = static_cast<std::vector<float>*>(user);
+                if (out->empty() && obs.logits) out->assign(obs.logits, obs.logits + obs.logits_count);
+                return true;
+            }, m_logitCapture);
+        }
+#endif
         GenerationWorker(prompt, maxTokens);
+#ifdef HAVE_DEEP2_ENGINE
+        if (m_logitCapture && m_engine) m_engine->SetReferenceObserver(nullptr, nullptr);
+#endif
     });
 
     return true;
@@ -1703,8 +1715,31 @@ bool Deep2Bridge::PatchTensorBytes(const std::string& tensorName, uint64_t offse
     patch.fileOffset = tensor->dataOffset;
     patch.patched.assign(static_cast<const uint8_t*>(bytes), static_cast<const uint8_t*>(bytes) + size);
     if (!ReadTensorBytes(tensorName, offset, size, patch.original, error)) return false;
+    return commitTensorPatch(std::move(patch), error);
+#else
+    (void)tensorName;
+    (void)offset;
+    (void)bytes;
+    (void)size;
+    error = "Deep2 engine is not linked";
+    return false;
+#endif
+}
 
-    if (!tensor->data || !m_patchBackingPath.empty() || weightsAreCached()) {
+bool Deep2Bridge::commitTensorPatch(TensorPatch&& patch, std::string& error)
+{
+#ifdef HAVE_DEEP2_ENGINE
+    const std::string tensorName = patch.tensor;
+    const uint64_t offset = patch.offset;
+    const void* bytes = patch.patched.data();
+    const size_t size = patch.patched.size();
+    const Deep2::TensorInfo* tensor = locateTensor(m_engine, tensorName, offset, size, error);
+    if (!tensor) return false;
+    // On the CPU path, elastic residency computes from its own copies of the
+    // weights. Only the final norm is known to be read from the mapping.
+    const bool residencyCopy = m_engine->isElasticResidencyEnabled() && m_engine->getElasticResidencyManager() &&
+                               tensor->data != m_engine->getModelWeights().finalNorm.data;
+    if (!tensor->data || !m_patchBackingPath.empty() || weightsAreCached() || residencyCopy) {
         // GPU-resident or file-streamed weights ignore writes to the host
         // mapping, so reload from a private copy that carries the patch.
         std::vector<TensorPatch> next = m_tensorPatches;
@@ -1721,10 +1756,7 @@ bool Deep2Bridge::PatchTensorBytes(const std::string& tensorName, uint64_t offse
     NativeHotpatch::instance().recordMemoryPatch();
     return true;
 #else
-    (void)tensorName;
-    (void)offset;
-    (void)bytes;
-    (void)size;
+    (void)patch;
     error = "Deep2 engine is not linked";
     return false;
 #endif
@@ -1774,4 +1806,196 @@ std::string Deep2Bridge::TensorPatchMode()
 {
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
     return (!m_patchBackingPath.empty() || weightsAreCached()) ? "session copy (weights reloaded)" : "in place";
+}
+
+namespace {
+constexpr uint64_t MAX_X1111_PATCH_BYTES = 256ull * 1024 * 1024;
+constexpr uint64_t MAX_X1111_VERIFY_BYTES = 1024ull * 1024 * 1024;
+}
+
+bool Deep2Bridge::ApplyX1111Patch(const std::string& spec, rawrxd::x1111::PatchRecord& applied, std::string& error)
+{
+    namespace x = rawrxd::x1111;
+    error.clear();
+    applied = x::PatchRecord{};
+#ifdef HAVE_DEEP2_ENGINE
+    x::Request request;
+    PatchResult result = x::parseRequest(spec, request);
+    if (!result.success) { error = result.detail; return false; }
+    if (!quiesceBackground(error)) return false;
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    if (m_generating.load()) { error = "Cannot hotpatch while generation is running"; return false; }
+    const Deep2::TensorInfo* tensor = locateTensor(m_engine, request.tensor, 0, 1, error);
+    if (!tensor) return false;
+    if (Deep2::fabric::Enabled() || tensor->shardId != 0) {
+        error = "Memory hotpatch is unavailable for Fabric-backed or multi-shard models";
+        return false;
+    }
+    uint64_t length = 0;
+    result = x::resolveRange(request, tensor->type, tensor->size, length);
+    if (!result.success) { error = result.detail; return false; }
+    if (length > MAX_X1111_PATCH_BYTES) { error = "An X1111 patch is limited to 256 MiB"; return false; }
+    TensorPatch patch;
+    patch.tensor = request.tensor;
+    patch.offset = request.offset;
+    patch.fileOffset = tensor->dataOffset;
+    if (!ReadTensorBytes(patch.tensor, patch.offset, static_cast<size_t>(length), patch.original, error)) return false;
+    result = x::Registry::instance().apply(request, tensor->type, patch.original, patch.patched, patch.x1111);
+    if (!result.success) { error = result.detail; return false; }
+    patch.x1111.id = m_nextX1111Id;
+    const x::PatchRecord record = patch.x1111;
+    if (!commitTensorPatch(std::move(patch), error)) return false;
+    ++m_nextX1111Id;
+    applied = record;
+    return true;
+#else
+    (void)spec;
+    error = "Deep2 engine is not linked";
+    return false;
+#endif
+}
+
+bool Deep2Bridge::ReverseX1111Patch(uint32_t id, std::string& how, std::string& error)
+{
+    namespace x = rawrxd::x1111;
+    error.clear();
+    how.clear();
+#ifdef HAVE_DEEP2_ENGINE
+    if (!quiesceBackground(error)) return false;
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    if (m_generating.load()) { error = "Cannot hotpatch while generation is running"; return false; }
+    size_t index = 0;
+    while (index < m_tensorPatches.size() && (id == 0 || m_tensorPatches[index].x1111.id != id)) ++index;
+    if (index == m_tensorPatches.size()) { error = "No active X1111 patch #" + std::to_string(id); return false; }
+    const TensorPatch& patch = m_tensorPatches[index];
+    const uint64_t end = patch.offset + patch.patched.size();
+    for (size_t later = index + 1; later < m_tensorPatches.size(); ++later) {
+        const TensorPatch& other = m_tensorPatches[later];
+        if (other.tensor == patch.tensor && other.offset < end && patch.offset < other.offset + other.patched.size()) {
+            error = other.x1111.id
+                ? "Reverse the overlapping patch #" + std::to_string(other.x1111.id) + " first"
+                : "A later memory patch overlaps this one; use Undo Memory Patches";
+            return false;
+        }
+    }
+    std::vector<unsigned char> current, restored;
+    if (!ReadTensorBytes(patch.tensor, patch.offset, patch.patched.size(), current, error)) return false;
+    bool exact = false;
+    const PatchResult result = x::Registry::instance().reverse(patch.x1111, current, patch.original, restored, exact);
+    if (!result.success) { error = result.detail; return false; }
+    const x::PatchRecord record = patch.x1111;
+    if (!m_patchBackingPath.empty()) {
+        std::vector<TensorPatch> next = m_tensorPatches;
+        next.erase(next.begin() + static_cast<std::ptrdiff_t>(index));
+        if (!applyTensorPatchesToBacking(next, error)) return false;
+        m_tensorPatches = std::move(next);
+    } else {
+        const Deep2::TensorInfo* tensor = locateTensor(m_engine, record.tensor, record.offset, restored.size(), error);
+        if (!tensor) return false;
+        if (!writeLive(m_engine, *tensor, record.offset, restored.data(), restored.size())) {
+            error = "Could not restore " + record.tensor + "; reload the model";
+            return false;
+        }
+        m_engine->resetInferenceState();
+        m_tensorPatches.erase(m_tensorPatches.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+    if (!ReadTensorBytes(record.tensor, record.offset, restored.size(), current, error)) return false;
+    if (x::sha256(current.data(), current.size()) != record.hashBefore) {
+        error = "Restored bytes of " + record.tensor + " do not match the original hash; reload the model";
+        return false;
+    }
+    how = exact ? "field inverse" : "saved bytes";
+    return true;
+#else
+    (void)id;
+    error = "Deep2 engine is not linked";
+    return false;
+#endif
+}
+
+std::vector<rawrxd::x1111::PatchRecord> Deep2Bridge::ListX1111Patches()
+{
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    std::vector<rawrxd::x1111::PatchRecord> out;
+    for (const auto& patch : m_tensorPatches)
+        if (patch.x1111.id) out.push_back(patch.x1111);
+    return out;
+}
+
+bool Deep2Bridge::VerifyX1111(const std::string& spec, rawrxd::x1111::VerifyReport& report, std::string& error)
+{
+    namespace x = rawrxd::x1111;
+    error.clear();
+    report = x::VerifyReport{};
+#ifdef HAVE_DEEP2_ENGINE
+    // Reuse the request parser for the tensor and range.
+    const size_t comma = spec.find(',');
+    x::Request request;
+    PatchResult result = x::parseRequest(
+        spec.substr(0, comma) + ",f32.flip" + (comma == std::string::npos ? "" : spec.substr(comma)), request);
+    if (!result.success) { error = "Expected tensor[,offset:length]: " + result.detail; return false; }
+    request.op.clear();
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    const Deep2::TensorInfo* tensor = locateTensor(m_engine, request.tensor, 0, 1, error);
+    if (!tensor) return false;
+    uint64_t length = 0;
+    result = x::resolveRange(request, tensor->type, tensor->size, length);
+    if (!result.success) { error = result.detail; return false; }
+    if (length > MAX_X1111_VERIFY_BYTES) { error = "X1111 verification is limited to 1 GiB per range"; return false; }
+    std::vector<unsigned char> bytes;
+    if (!ReadTensorBytes(request.tensor, request.offset, static_cast<size_t>(length), bytes, error)) return false;
+    result = x::Registry::instance().verify(tensor->type, bytes.data(), bytes.size(), report);
+    if (!result.success) error = result.detail;
+    return result.success;
+#else
+    (void)spec;
+    error = "Deep2 engine is not linked";
+    return false;
+#endif
+}
+
+bool Deep2Bridge::SaveX1111Patches(std::string& path, std::string& error)
+{
+    error.clear();
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    if (m_tensorPatches.empty()) { error = "No memory patches are active"; return false; }
+    std::vector<HotpatchFileEdit> edits;
+    for (const auto& patch : m_tensorPatches) {
+        if (patch.fileOffset < 24) { error = "Tensor " + patch.tensor + " has no single-file offset"; return false; }
+        edits.push_back({patch.fileOffset + patch.offset, patch.patched});
+    }
+    if (path.empty()) path = NativeHotpatch::nextPatchedPath(m_modelPath);
+    const PatchResult wrote = NativeHotpatch::instance().writePatchedCopy(m_modelPath, path, edits);
+    if (!wrote.success) error = wrote.detail;
+    return wrote.success;
+}
+
+std::string Deep2Bridge::DefaultX1111Spec()
+{
+#ifdef HAVE_DEEP2_ENGINE
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    if (!m_engine || !m_engine->isModelLoaded()) return {};
+    for (const char* name : {"output_norm.weight", "token_embd.weight", "output.weight"}) {
+        const Deep2::TensorInfo* tensor = m_engine->findLoadedTensor(name);
+        if (!tensor) continue;
+        if (tensor->type == rawrxd::x1111::TYPE_F32) return std::string(name) + ",f32.scale=0.5,0:all";
+        if (tensor->type == rawrxd::x1111::TYPE_Q4K) return std::string(name) + ",q4k.d=0.5,0:all";
+        if (tensor->type == rawrxd::x1111::TYPE_Q6K) return std::string(name) + ",q6k.d=0.5,0:all";
+    }
+#endif
+    return {};
+}
+
+bool Deep2Bridge::GenerateWithLogits(const std::string& prompt, int maxTokens, std::string& response,
+                                     std::vector<float>& logits, std::string& error)
+{
+    logits.clear();
+    CancelBackground();
+    std::lock_guard<std::recursive_mutex> owner(m_blockingMutex);
+    if (m_generating.load()) { error = "Generation is running"; return false; }
+    m_logitCapture = &logits;
+    const bool ok = GenerateStreamBlocking(prompt, nullptr, maxTokens, response, error);
+    m_logitCapture = nullptr;
+    if (ok && logits.empty()) { error = "Deep2 did not report logits"; return false; }
+    return ok;
 }

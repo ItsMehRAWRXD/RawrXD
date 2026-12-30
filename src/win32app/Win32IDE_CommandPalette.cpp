@@ -674,6 +674,10 @@ void CommandProvider::BuildIndex() {
     addCmd(IDM_HOTPATCH_SERVER_PREFIX, "hotpatch.serverPrefix", L"Hotpatch");
     addCmd(IDM_HOTPATCH_SERVER_TEMPERATURE, "hotpatch.serverTemperature", L"Hotpatch");
     addCmd(IDM_HOTPATCH_SERVER_CLEAR, "hotpatch.serverClear", L"Hotpatch");
+    addCmd(IDM_HOTPATCH_X1111_APPLY, "hotpatch.x1111Apply", L"Hotpatch");
+    addCmd(IDM_HOTPATCH_X1111_REVERSE, "hotpatch.x1111Reverse", L"Hotpatch");
+    addCmd(IDM_HOTPATCH_X1111_VERIFY, "hotpatch.x1111Verify", L"Hotpatch");
+    addCmd(IDM_HOTPATCH_X1111_SAVE, "hotpatch.x1111Save", L"Hotpatch");
 }
 
 std::wstring CommandProvider::CanonicalToDisplay(const std::string& canonical) {

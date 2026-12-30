@@ -260,7 +260,14 @@ void Win32IDE::handleHotpatchCommand(int commandId)
             text += "  deep2_load_count: " + std::to_string(bridge->LoadGeneration()) + "\n";
             text += "  active_memory_patches: " + std::to_string(bridge->ActiveTensorPatches()) + "\n";
             text += "  memory_patch_mode: " + bridge->TensorPatchMode() + "\n";
+#ifdef HAVE_DEEP2_ENGINE
+            for (const auto& patch : bridge->ListX1111Patches())
+                text += "  x1111_patch: " + rawrxd::x1111::describe(patch) + "\n";
+#endif
         }
+#ifdef HAVE_DEEP2_ENGINE
+        text += rawrxd::x1111::Registry::instance().status();
+#endif
         const std::string backend = chatBackend();
         text += "  chat_backend: " + (backend.empty() ? std::string("(auto)") : backend) + "\n";
         publish(this, text, false);
@@ -352,6 +359,86 @@ void Win32IDE::handleHotpatchCommand(int commandId)
             break;
         }
         done("Byte hotpatch saved and loaded: " + saved);
+        break;
+    }
+    case IDM_HOTPATCH_X1111_APPLY:
+    case IDM_HOTPATCH_X1111_REVERSE:
+    case IDM_HOTPATCH_X1111_VERIFY:
+    case IDM_HOTPATCH_X1111_SAVE: {
+        const std::string path = loadedModelPath(this);
+        if (path.empty()) {
+            fail("X1111 hotpatches require a loaded GGUF model. Use Hotpatch > Hot-swap Model first.");
+            break;
+        }
+        Deep2Bridge* bridge = existingDeep2Bridge();
+        std::string error;
+        // Applying, reversing and saving can rewrite a full model copy.
+        auto busy = [&](const char* what, auto&& work) {
+            status(what);
+            HCURSOR previousCursor = SetCursor(LoadCursor(nullptr, IDC_WAIT));
+            const bool ok = work();
+            SetCursor(previousCursor);
+            return ok;
+        };
+        if (commandId == IDM_HOTPATCH_X1111_APPLY) {
+            std::string text = bridge->DefaultX1111Spec();
+#ifdef HAVE_DEEP2_ENGINE
+            publish(this, "X1111 syntax: " + rawrxd::x1111::usage() + "\n", false);
+#endif
+            if (!promptText(m_hwndMain, L"X1111 Field Patch", "tensor,op[=value],offset:length (operations are listed in Output)", text)) break;
+            rawrxd::x1111::PatchRecord record;
+            if (!busy("Applying X1111 patch...", [&] { return bridge->ApplyX1111Patch(text, record, error); })) {
+                fail("X1111 patch failed: " + error);
+                break;
+            }
+            invalidateNativeGhostText();
+#ifdef HAVE_DEEP2_ENGINE
+            done("X1111 patch applied: " + rawrxd::x1111::describe(record) + "\n  mode: " + bridge->TensorPatchMode() +
+                 "\n" + adoptForChat(path));
+#endif
+        } else if (commandId == IDM_HOTPATCH_X1111_REVERSE) {
+            const auto patches = bridge->ListX1111Patches();
+            if (patches.empty()) {
+                fail("No X1111 patches are active.");
+                break;
+            }
+#ifdef HAVE_DEEP2_ENGINE
+            for (const auto& patch : patches) publish(this, "  " + rawrxd::x1111::describe(patch) + "\n", false);
+#endif
+            std::string text = std::to_string(patches.back().id);
+            if (!promptText(m_hwndMain, L"Reverse X1111 Patch", "Number of the patch to reverse (active patches are listed in Output)", text)) break;
+            text = trim(text);
+            if (!text.empty() && text[0] == '#') text.erase(0, 1);
+            uint64_t id = 0;
+            if (!parseNumber(text, id) || id > UINT32_MAX) {
+                fail("Enter the number of an active X1111 patch.");
+                break;
+            }
+            std::string how;
+            if (!busy("Reversing X1111 patch...", [&] { return bridge->ReverseX1111Patch(static_cast<uint32_t>(id), how, error); })) {
+                fail("X1111 reversal failed: " + error);
+                break;
+            }
+            invalidateNativeGhostText();
+            done("X1111 patch #" + std::to_string(id) + " reversed (" + how + "); original bytes verified.");
+        } else if (commandId == IDM_HOTPATCH_X1111_VERIFY) {
+            std::string text = bridge->DefaultX1111Spec();
+            text = text.substr(0, text.find(','));
+            if (!promptText(m_hwndMain, L"Verify X1111 Round Trip", "tensor[,offset:length]. Nothing is written.", text)) break;
+            rawrxd::x1111::VerifyReport report;
+            if (!busy("Verifying X1111 round trip...", [&] { return bridge->VerifyX1111(text, report, error); })) {
+                fail("X1111 verification failed: " + error);
+                break;
+            }
+            done("X1111 round trip exact for " + trim(text) + " (" + std::to_string(report.bytes) + " bytes).");
+        } else {
+            std::string saved;
+            if (!busy("Saving X1111 patches...", [&] { return bridge->SaveX1111Patches(saved, error); })) {
+                fail("Saving X1111 patches failed: " + error);
+                break;
+            }
+            done("X1111 patches saved to " + saved);
+        }
         break;
     }
     case IDM_HOTPATCH_SERVER_PROMPT: {

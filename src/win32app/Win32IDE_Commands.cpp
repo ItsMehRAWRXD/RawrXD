@@ -2,6 +2,7 @@
 // Centralized command routing with 25+ features
 
 #include "Win32IDE.h"
+#include "Win32IDE_EditKeys.h"
 #include <commctrl.h>
 #include <commdlg.h>
 #include <richedit.h>
@@ -245,6 +246,11 @@ bool Win32IDE::routeCommand(int commandId) {
         handleFileCommand(commandId);
         return true;
     }
+    if (rawrxd::editkeys::isCommand(commandId)) {
+        rawrxd::editkeys::run(m_hwndEditor, commandId);
+        if (m_hwndEditor) SetFocus(m_hwndEditor);
+        return true;
+    }
     switch (commandId) {
     case IDM_FILE_NEW: case IDM_FILE_OPEN: case IDM_FILE_SAVE:
     case IDM_FILE_SAVEAS: case IDM_FILE_EXIT: case IDM_FILE_LOAD_MODEL:
@@ -264,7 +270,10 @@ bool Win32IDE::routeCommand(int commandId) {
     case IDM_VIEW_PANEL:
         handleViewCommand(commandId); return true;
     case IDM_VIEW_COMMAND_PALETTE:
+        if (isQuickOpenPickerVisible()) hideQuickOpenPicker();
         showCommandPalette(); return true;
+    case IDM_FILE_QUICK_OPEN:
+        showQuickOpenPicker(); return true;
     case IDM_TERMINAL_POWERSHELL: case IDM_TERMINAL_CMD: case IDM_TERMINAL_STOP:
     case IDM_TERMINAL_SPLIT_H: case IDM_TERMINAL_SPLIT_V: case IDM_TERMINAL_CLEAR_ALL:
         handleTerminalCommand(commandId); return true;
@@ -331,6 +340,8 @@ bool Win32IDE::routeCommand(int commandId) {
     case IDM_HOTPATCH_SWAP_MODEL: case IDM_HOTPATCH_RELOAD:
     case IDM_HOTPATCH_MEMORY_UNDO: case IDM_HOTPATCH_SERVER_PREFIX:
     case IDM_HOTPATCH_SERVER_TEMPERATURE: case IDM_HOTPATCH_SERVER_CLEAR:
+    case IDM_HOTPATCH_X1111_APPLY: case IDM_HOTPATCH_X1111_REVERSE:
+    case IDM_HOTPATCH_X1111_VERIFY: case IDM_HOTPATCH_X1111_SAVE:
         handleHotpatchCommand(commandId); return true;
     case IDM_AGENTIC_LOOP_RUN: onAgenticLoopRunTask(); return true;
     case IDM_AGENTIC_LOOP_CANCEL: onAgenticLoopCancel(); return true;
@@ -1221,6 +1232,7 @@ void Win32IDE::handleHelpCommand(int commandId) {
                        "File Operations:\n"
                        "  Ctrl+N - New File\n"
                        "  Ctrl+O - Open File\n"
+                       "  Ctrl+P - Quick Open\n"
                        "  Ctrl+S - Save File\n"
                        "  Ctrl+Shift+S - Save As\n\n"
                        "Edit Operations:\n"
@@ -1231,7 +1243,13 @@ void Win32IDE::handleHelpCommand(int commandId) {
                        "  Ctrl+V - Paste\n"
                        "  Ctrl+A - Select All\n"
                        "  Ctrl+F - Find\n"
-                       "  Ctrl+H - Replace\n\n"
+                       "  Ctrl+H - Replace\n"
+                       "  Ctrl+G - Go to Line\n"
+                       "  Tab / Shift+Tab - Indent / Outdent\n"
+                       "  Ctrl+/ - Toggle Comment\n"
+                       "  Alt+Up / Alt+Down - Move Lines\n"
+                       "  Ctrl+D - Duplicate Lines\n"
+                       "  Ctrl+Shift+K - Delete Lines\n\n"
                        "View:\n"
                        "  F11 - Toggle Floating Panel\n"
                        "  Ctrl+M - Toggle Minimap\n"
@@ -1339,6 +1357,7 @@ void Win32IDE::buildCommandRegistry()
     // File commands
     m_commandRegistry.push_back({IDM_FILE_NEW, "File: New File", "Ctrl+N", "File"});
     m_commandRegistry.push_back({IDM_FILE_OPEN, "File: Open File", "Ctrl+O", "File"});
+    m_commandRegistry.push_back({IDM_FILE_QUICK_OPEN, "File: Quick Open", "Ctrl+P", "File"});
     m_commandRegistry.push_back({IDM_FILE_SAVE, "File: Save", "Ctrl+S", "File"});
     m_commandRegistry.push_back({IDM_FILE_SAVEAS, "File: Save As", "Ctrl+Shift+S", "File"});
     m_commandRegistry.push_back({IDM_FILE_SAVEALL, "File: Save All", "", "File"});
@@ -1357,6 +1376,13 @@ void Win32IDE::buildCommandRegistry()
     m_commandRegistry.push_back({IDM_EDIT_FIND_NEXT, "Edit: Find Next", "F3", "Edit"});
     m_commandRegistry.push_back({IDM_EDIT_FIND_PREV, "Edit: Find Previous", "Shift+F3", "Edit"});
     m_commandRegistry.push_back({IDM_EDIT_GOTO_LINE, "Go to Line", "Ctrl+G", "Edit"});
+    m_commandRegistry.push_back({IDM_EDIT_TOGGLE_COMMENT, "Edit: Toggle Comment", "Ctrl+/", "Edit"});
+    m_commandRegistry.push_back({IDM_EDIT_INDENT, "Edit: Indent Lines", "Ctrl+]", "Edit"});
+    m_commandRegistry.push_back({IDM_EDIT_OUTDENT, "Edit: Outdent Lines", "Ctrl+[", "Edit"});
+    m_commandRegistry.push_back({IDM_EDIT_MOVE_UP, "Edit: Move Lines Up", "Alt+Up", "Edit"});
+    m_commandRegistry.push_back({IDM_EDIT_MOVE_DOWN, "Edit: Move Lines Down", "Alt+Down", "Edit"});
+    m_commandRegistry.push_back({IDM_EDIT_DUPLICATE, "Edit: Duplicate Lines", "Ctrl+D", "Edit"});
+    m_commandRegistry.push_back({IDM_EDIT_DELETE_LINE, "Edit: Delete Lines", "Ctrl+Shift+K", "Edit"});
     
     // View commands
     m_commandRegistry.push_back({IDM_VIEW_SYNTAX, "View: Toggle Syntax Highlighting", "", "View"});

@@ -64,7 +64,8 @@ bool Win32IDE::undoLastAgentEdit() {
     }
     g_agentFileSnapshots[path] = restored;
     if (!m_currentFile.empty() && m_currentFile == path) {
-        setEditorText(restored);
+        setEditorText(rawrxd::textformat::body(restored));
+        rememberTextFormat(restored);
     }
     appendToOutput("[AgentHistory] Restored " + path +
                    " bytes=" + std::to_string(restored.size()) + "\n",

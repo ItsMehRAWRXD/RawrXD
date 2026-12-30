@@ -296,11 +296,12 @@ void Win32IDE::applySelectedRenames() {
     // Reload current file if affected
     if (byFile.count(m_currentFile)) {
         // Trigger reload
-        std::ifstream reloadStream(m_currentFile);
+        std::ifstream reloadStream(m_currentFile, std::ios::binary);
         if (reloadStream.is_open()) {
             std::string newContent((std::istreambuf_iterator<char>(reloadStream)),
                                     std::istreambuf_iterator<char>());
-            SetWindowTextA(m_hwndEditor, newContent.c_str());
+            setEditorText(rawrxd::textformat::body(newContent));
+            rememberTextFormat(newContent);
         }
     }
 

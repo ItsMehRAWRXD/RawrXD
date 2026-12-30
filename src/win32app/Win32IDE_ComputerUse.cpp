@@ -688,7 +688,7 @@ void Win32IDE::tickChatSmoke() {
         if (m_hwndDiffPanel) SendMessageA(m_hwndDiffPanel, WM_COMMAND, IDM_AI_EDIT_APPLY, 0);
         const std::string applied = getEditorTextUtf8ForFile();
         const bool applyOk = !m_aiEditPending && applied != original && applied.find("int beta = 2;") != std::string::npos &&
-                readProbe(editPath) == applied;
+                readProbe(editPath) == rawrxd::textformat::withEol(applied, rawrxd::textformat::Eol::Lf);
         feature("AI_APPLY", applyOk, applyOk ? std::string() :
                 "range_intact=" + std::to_string(rangeIntact) + " selected=" + nlohmann::json(selected).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) + " proposal=" + nlohmann::json(proposal).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) +
                 " applied=" + nlohmann::json(applied).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));

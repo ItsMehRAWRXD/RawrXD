@@ -1,7 +1,7 @@
 $ErrorActionPreference='Stop'
 $bat='C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat'
 New-Item -ItemType Directory -Force generated | Out-Null
-$line='call "'+$bat+'" >nul && cl /nologo /O2 /EHsc /W4 /WX tools\x1111_gguf_reconstruct.cpp /Fe:generated\x1111-gguf-reconstruct.exe && generated\x1111-gguf-reconstruct.exe models\tinyllama.gguf generated\tinyllama.x1111.reconstructed.gguf'
+$line='call "'+$bat+'" >nul && ml64 /nologo /c /W3 /WX /Fogenerated\x1111_re02.obj src\asm\x1111\x1111_re02.asm && cl /nologo /O2 /EHsc /W4 /WX tools\x1111_gguf_reconstruct.cpp generated\x1111_re02.obj /Fe:generated\x1111-gguf-reconstruct.exe && generated\x1111-gguf-reconstruct.exe models\tinyllama.gguf generated\tinyllama.x1111.reconstructed.gguf'
 $run = @(cmd.exe /d /s /c $line 2>&1)
 $run | ForEach-Object { $_ }
 if($LASTEXITCODE){throw "GGUF_RECONSTRUCT_FAILED=$LASTEXITCODE"}

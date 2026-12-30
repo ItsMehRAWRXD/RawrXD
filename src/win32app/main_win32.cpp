@@ -537,6 +537,33 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
                 if (wrote.success) DeleteFileA(copy.c_str());
             }
 
+            // X1111 field patches: one F32 and one quantized tensor, each reversed on its own.
+            for (const std::string& target : {tensor, std::string("blk.0.attn_output.weight")}) {
+                const std::string label = target == tensor ? "X1111_F32" : "X1111_QUANT";
+                uint64_t offset = 0, bytes = 0;
+                std::vector<unsigned char> original, patchedBytes, restored;
+                rawrxd::x1111::PatchRecord record;
+                std::string how;
+                bool applied = bridge->LocateTensor(target, offset, bytes, error) &&
+                               bridge->ReadTensorBytes(target, 0, static_cast<size_t>(bytes), original, error);
+                if (applied) {
+                    const std::string half = std::to_string(bytes / 2 / 4 * 4);
+                    applied = target == tensor
+                        ? bridge->ApplyX1111Patch(target + ",f32.flip,0:" + half, record, error)
+                        : (bridge->ApplyX1111Patch(target + ",q4k.d=0.25", record, error) ||
+                           bridge->ApplyX1111Patch(target + ",q6k.d=0.25", record, error));
+                }
+                applied = applied && bridge->ReadTensorBytes(target, 0, original.size(), patchedBytes, error) &&
+                          patchedBytes != original;
+                check((label + "_APPLY").c_str(), applied, applied ? rawrxd::x1111::describe(record) : error);
+                if (!applied) continue;
+                const bool reversed = bridge->ReverseX1111Patch(record.id, how, error) &&
+                                      bridge->ReadTensorBytes(target, 0, original.size(), restored, error) &&
+                                      restored == original;
+                const std::string afterReverse = generate(ok);
+                check((label + "_REVERSE").c_str(), reversed && ok && afterReverse == baseline, how + error + " => " + afterReverse);
+            }
+
             const unsigned before = bridge->LoadGeneration();
             const bool reloaded = bridge->HotSwapModel(swapPath, error) && bridge->LoadGeneration() > before;
             const std::string afterReload = generate(ok);

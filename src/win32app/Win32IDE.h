@@ -17,6 +17,7 @@ class Win32IDE_AgentExecutor;
 #include <windows.h>
 #include <richedit.h>
 #include "Win32IDE_Types.h"
+#include "Win32IDE_TextFormat.h"
 #include "Win32IDE_LanguagePlugin.h"
 
 // Forward declarations for peek overlay (definition in Win32IDE_PeekOverlay.cpp)
@@ -827,6 +828,13 @@ private:
     // ANSI code page.  These helpers are implemented in Win32IDE_FileOps.cpp.
     bool setEditorTextUtf8FromFile(const std::string& text);
     std::string getEditorTextUtf8ForFile() const;
+    // Records the on-disk format of the active document, just loaded into the editor.
+    void rememberTextFormat(const std::string& bytes, bool afterSave = false);
+    // Encodes editor text in the active document's format for writing.
+    std::string encodeActiveDocument(const std::string& editorText);
+    std::shared_ptr<const rawrxd::textformat::Format> m_detachedTextFormat;
+    std::string m_detachedTextFormatPath;
+    bool m_savingAs = false;
     static std::string sha256Hex(const std::string& bytes);
     std::string getFileDialogPath(bool isSave = false);
 
@@ -2122,6 +2130,7 @@ private:
         int selEnd = 0;
         int firstVisibleLine = 0;
         bool hasViewState = false;
+        std::shared_ptr<const rawrxd::textformat::Format> format;
     };
     std::vector<std::string> m_openDocuments;
     std::vector<DocumentBuffer> m_documentBuffers;
