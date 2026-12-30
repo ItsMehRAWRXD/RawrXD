@@ -1,13 +1,15 @@
 FG180 ledger for the committed tree
 branch=codex/genesis-native-push
-commit=53df81f73965f5f6b9b95bf1b628b484f4bf58ec
+commit=70b460b0cf2bfcbddea46feb4aabd122d56ac635
 source=E:\rawrxd_clone_20261229
 worktree=clean
 uncommitted_changes=0
 build=Release build of the bundle-derived clone, fast-forwarded to this commit; Genesis binaries rebuilt from scratch
-ctest=170 passed, 5 skipped, 0 failed
-genesis_ctest=34/34 (acceptance/genesis_receipts/GENESIS_RECEIPTS.json)
+ctest=178 passed, 5 skipped, 0 failed
+genesis_ctest=36/36 (acceptance/genesis_receipts/GENESIS_RECEIPTS.json)
 genesis_gates_previously_unsupported=FG139, FG145, FG146, FG147, FG148, FG149, FG150 now PARTIAL_RUNTIME_EVIDENCE
+ramf_gates_newly_evidenced=FG154, FG156, FG158, FG160 now PARTIAL_RUNTIME_EVIDENCE
+ide_genesis=PASSED
 FG088=PARTIAL_RUNTIME_EVIDENCE
 certified_gates=0
 PROMOTE=0
@@ -15,4 +17,4 @@ CERTIFIED=0
 RELEASE=HELD
 timing=single-run/cache-sensitive
 skipped=rawrxd_dual_agent_acceptance (external Ollama services unreachable), deep2_h11_prefill_parity, deep2_persistent_kv_smoke, strata_chat_smoke, modelgenie_provider_parity (model configuration absent)
-note=This ledger commit is later than 53df81f739; the validated source commit remains 53df81f739.
+note=This ledger commit is later than 70b460b0cf; the validated source commit remains 70b460b0cf.
