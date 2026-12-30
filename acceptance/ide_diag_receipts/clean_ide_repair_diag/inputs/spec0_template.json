@@ -1,0 +1,17 @@
+{
+  "workspace": ".",
+  "goal": "Describe the bug to fix and the behavior you expect.",
+  "writable_files": ["server.ini"],
+  "readable_files": [],
+  "checks": [
+    {
+      "name": "tests",
+      "steps": [
+        { "argv": ["C:/WINDOWS/system32/cmd.exe", "/c", "echo Replace this step with your test command & exit 1"], "timeout_ms": 60000 }
+      ]
+    }
+  ],
+  "max_attempts": 3,
+  "endpoint": "http://127.0.0.1:11434",
+  "model": "qwen3:8b"
+}

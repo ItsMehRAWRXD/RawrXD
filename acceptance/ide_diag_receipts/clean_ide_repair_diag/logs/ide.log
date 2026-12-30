@@ -1,0 +1,89 @@
+2026-12-30 18:19:07.352 [DEBUG] [WinMain] Creating Win32IDE instance
+2026-12-30 18:19:07.353 [INFO ] [Win32IDE::Win32IDE] Win32IDE constructor started
+2026-12-30 18:19:07.353 [INFO ] [Win32IDE::initializeAgenticBridge] Initializing legacy Agentic Bridge (isolated from autonomous loop)
+2026-12-30 18:19:07.353 [INFO ] [AgenticBridge::AgenticBridge] AgenticBridge constructed (Native Mode)
+2026-12-30 18:19:07.353 [INFO ] [Win32IDE::ensureComputerUseReady] ComputerUse bound to session Registry + ToolCallBridge
+2026-12-30 18:19:07.353 [INFO ] [AgenticBridge::Initialize] AgenticBridge::Initialize called [NATIVE STACK]
+2026-12-30 18:19:07.354 [INFO ] [AgenticBridge::Initialize] Creating BackendRouter for IDE agent model turns...
+2026-12-30 18:19:11.419 [INFO ] [AgenticBridge::Initialize] AgenticBridge initialized (BackendRouter + ToolCallBridge SSOT).
+2026-12-30 18:19:11.420 [INFO ] [Win32IDE::initializeAgenticBridge] Agentic Bridge initialized (BackendRouter + ToolCallBridge SSOT/SecurityGate)
+2026-12-30 18:19:11.421 [DEBUG] [WinMain] Win32IDE constructor completed
+2026-12-30 18:19:11.425 [INFO ] [Win32IDE] onCreate: main window ready
+2026-12-30 18:19:11.425 [INFO ] [Win32IDE::createMenuBar] createMenuBar() called
+2026-12-30 18:19:11.425 [DEBUG] [Win32IDE::createMenuBar] Menu bar created, populating menu items...
+2026-12-30 18:19:11.557 [INFO ] [Win32IDE::initSyntaxColorizer] Syntax colorizer initialized. Language: 0 for file: (none)
+2026-12-30 18:19:11.560 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for <untitled>
+2026-12-30 18:19:11.560 [INFO ] [WinMain] Main window created successfully
+2026-12-30 18:19:11.613 [INFO ] [WinMain] Queueing initial document (post-session): E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-181907-216_repair_33844\work space\server.ini
+2026-12-30 18:19:11.613 [INFO ] [WinMain] Entering message loop
+2026-12-30 18:19:12.188 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-181907-216_repair_33844\work space\server.ini
+2026-12-30 18:19:15.325 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR nothing is running.
+2026-12-30 18:19:15.370 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR no repair spec found in E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-181907-216_repair_33844\work space.
+2026-12-30 18:19:15.849 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-181907-216_repair_33844\work space\rawrxd-repair.json
+2026-12-30 18:19:15.856 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR edit E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-181907-216_repair_33844\work space\rawrxd-repair.json, save it, and run Agent > Run Bounded Repair again.
+2026-12-30 18:19:17.264 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR planning with qwen3:8b...
+2026-12-30 18:20:08.667 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR plan ready (1 steps).
+2026-12-30 18:20:10.009 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR planning with qwen3:8b...
+2026-12-30 18:20:46.745 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR plan ready (2 steps).
+2026-12-30 18:20:47.506 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:20:47.567 [WARN ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR not started: save or discard your unsaved edits first.
+2026-12-30 18:20:48.207 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-181907-216_repair_33844\work space\notes.txt
+2026-12-30 18:20:49.027 [WARN ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR not started: save or discard your unsaved edits first.
+2026-12-30 18:20:49.709 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:20:51.218 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:20:52.586 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-181907-216_repair_33844\work space\server.ini
+2026-12-30 18:20:53.397 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR review this repair before it runs.
+2026-12-30 18:20:54.446 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR review this repair before it runs.
+2026-12-30 18:20:55.027 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR starting repair with qwen3:8b...
+2026-12-30 18:21:25.368 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR repair succeeded: all checks passed on attempt 1
+2026-12-30 18:21:28.941 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR review this repair before it runs.
+2026-12-30 18:21:29.521 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR starting repair with qwen3:8b...
+2026-12-30 18:21:29.903 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR no repair needed: all checks already pass
+2026-12-30 18:21:31.658 [WARN ] [Win32IDE::pollFileSafety] [FILE_SAFETY] external change detected: E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-181907-216_repair_33844\work space\server.ini
+2026-12-30 18:21:31.746 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] external change reloaded: E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-181907-216_repair_33844\work space\server.ini
+2026-12-30 18:21:33.153 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR review this repair before it runs.
+2026-12-30 18:21:33.737 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR starting repair with qwen3:8b...
+2026-12-30 18:21:42.340 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR repair succeeded: all checks passed on attempt 1
+2026-12-30 18:21:45.188 [WARN ] [Win32IDE::pollFileSafety] [FILE_SAFETY] external change detected: E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-181907-216_repair_33844\work space\server.ini
+2026-12-30 18:21:45.230 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] external change reloaded: E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-181907-216_repair_33844\work space\server.ini
+2026-12-30 18:21:45.241 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR review this repair before it runs.
+2026-12-30 18:21:45.825 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR starting repair with qwen3:8b...
+2026-12-30 18:22:17.612 [WARN ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR repair failed and the original files were restored.
+2026-12-30 18:22:18.031 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR review this repair before it runs.
+2026-12-30 18:22:18.607 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR starting repair with qwen3:8b...
+2026-12-30 18:22:33.477 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR a repair is already running. Wait for it or use Agent > Cancel Repair.
+2026-12-30 18:22:36.535 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR cancelling and restoring the original files...
+2026-12-30 18:22:36.594 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR repair cancelled. The original files are in place.
+2026-12-30 18:22:37.037 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR review this repair before it runs.
+2026-12-30 18:22:37.611 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR starting repair with qwen3:8b...
+2026-12-30 18:22:37.665 [WARN ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR repair was rejected: spec.checks must list at least one check
+2026-12-30 18:22:38.346 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR review this repair before it runs.
+2026-12-30 18:22:38.918 [INFO ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR starting repair with qwen3:8b...
+2026-12-30 18:22:47.600 [INFO ] [`anonymous-namespace'::shutdownJob] REPAIR cancelling before the IDE closes
+2026-12-30 18:22:47.728 [INFO ] [`anonymous-namespace'::shutdownJob] REPAIR stopped before close, exit code 8
+2026-12-30 18:22:47.741 [INFO ] [WinMain] Message loop exited with code 0
+2026-12-30 18:22:47.822 [INFO ] [AgenticBridge::~AgenticBridge] AgenticBridge destroyed
+2026-12-30 18:22:47.822 [INFO ] [IDELogger] Logging system shutdown
+2026-12-30 18:22:47.862 [DEBUG] [WinMain] Creating Win32IDE instance
+2026-12-30 18:22:47.863 [INFO ] [Win32IDE::Win32IDE] Win32IDE constructor started
+2026-12-30 18:22:47.863 [INFO ] [Win32IDE::initializeAgenticBridge] Initializing legacy Agentic Bridge (isolated from autonomous loop)
+2026-12-30 18:22:47.863 [INFO ] [AgenticBridge::AgenticBridge] AgenticBridge constructed (Native Mode)
+2026-12-30 18:22:47.863 [INFO ] [Win32IDE::ensureComputerUseReady] ComputerUse bound to session Registry + ToolCallBridge
+2026-12-30 18:22:47.863 [INFO ] [AgenticBridge::Initialize] AgenticBridge::Initialize called [NATIVE STACK]
+2026-12-30 18:22:47.863 [INFO ] [AgenticBridge::Initialize] Creating BackendRouter for IDE agent model turns...
+2026-12-30 18:22:51.935 [INFO ] [AgenticBridge::Initialize] AgenticBridge initialized (BackendRouter + ToolCallBridge SSOT).
+2026-12-30 18:22:51.935 [INFO ] [Win32IDE::initializeAgenticBridge] Agentic Bridge initialized (BackendRouter + ToolCallBridge SSOT/SecurityGate)
+2026-12-30 18:22:51.937 [DEBUG] [WinMain] Win32IDE constructor completed
+2026-12-30 18:22:51.940 [INFO ] [Win32IDE] onCreate: main window ready
+2026-12-30 18:22:51.940 [INFO ] [Win32IDE::createMenuBar] createMenuBar() called
+2026-12-30 18:22:51.940 [DEBUG] [Win32IDE::createMenuBar] Menu bar created, populating menu items...
+2026-12-30 18:22:52.052 [INFO ] [Win32IDE::initSyntaxColorizer] Syntax colorizer initialized. Language: 0 for file: (none)
+2026-12-30 18:22:52.056 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for <untitled>
+2026-12-30 18:22:52.056 [INFO ] [WinMain] Main window created successfully
+2026-12-30 18:22:52.107 [INFO ] [WinMain] Queueing initial document (post-session): E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-181907-216_repair_33844\work space\server.ini
+2026-12-30 18:22:52.107 [INFO ] [WinMain] Entering message loop
+2026-12-30 18:22:52.680 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-181907-216_repair_33844\work space\server.ini
+2026-12-30 18:22:55.828 [WARN ] [Win32IDE::handleRepairCommand::<lambda_3>::operator ()] REPAIR rawrxd_repair.exe was not found.
+2026-12-30 18:22:55.903 [INFO ] [WinMain] Message loop exited with code 0
+2026-12-30 18:22:55.976 [INFO ] [AgenticBridge::~AgenticBridge] AgenticBridge destroyed
+2026-12-30 18:22:55.976 [INFO ] [IDELogger] Logging system shutdown

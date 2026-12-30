@@ -1,0 +1,66 @@
+2026-12-30 18:02:55.519 [DEBUG] [WinMain] Creating Win32IDE instance
+2026-12-30 18:02:55.520 [INFO ] [Win32IDE::Win32IDE] Win32IDE constructor started
+2026-12-30 18:02:55.520 [INFO ] [Win32IDE::initializeAgenticBridge] Initializing legacy Agentic Bridge (isolated from autonomous loop)
+2026-12-30 18:02:55.520 [INFO ] [AgenticBridge::AgenticBridge] AgenticBridge constructed (Native Mode)
+2026-12-30 18:02:55.521 [INFO ] [Win32IDE::ensureComputerUseReady] ComputerUse bound to session Registry + ToolCallBridge
+2026-12-30 18:02:55.521 [INFO ] [AgenticBridge::Initialize] AgenticBridge::Initialize called [NATIVE STACK]
+2026-12-30 18:02:55.521 [INFO ] [AgenticBridge::Initialize] Creating BackendRouter for IDE agent model turns...
+2026-12-30 18:02:59.603 [INFO ] [AgenticBridge::Initialize] AgenticBridge initialized (BackendRouter + ToolCallBridge SSOT).
+2026-12-30 18:02:59.603 [INFO ] [Win32IDE::initializeAgenticBridge] Agentic Bridge initialized (BackendRouter + ToolCallBridge SSOT/SecurityGate)
+2026-12-30 18:02:59.604 [DEBUG] [WinMain] Win32IDE constructor completed
+2026-12-30 18:02:59.608 [INFO ] [Win32IDE] onCreate: main window ready
+2026-12-30 18:02:59.608 [INFO ] [Win32IDE::createMenuBar] createMenuBar() called
+2026-12-30 18:02:59.608 [DEBUG] [Win32IDE::createMenuBar] Menu bar created, populating menu items...
+2026-12-30 18:02:59.715 [INFO ] [Win32IDE::initSyntaxColorizer] Syntax colorizer initialized. Language: 0 for file: (none)
+2026-12-30 18:02:59.717 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for <untitled>
+2026-12-30 18:02:59.718 [INFO ] [WinMain] Main window created successfully
+2026-12-30 18:02:59.766 [INFO ] [WinMain] Queueing initial document (post-session): E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-180255-373_source_debug_35820\workspace\source_debuggee.cpp
+2026-12-30 18:02:59.766 [INFO ] [WinMain] Entering message loop
+2026-12-30 18:03:00.312 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-180255-373_source_debug_35820\workspace\source_debuggee.cpp
+2026-12-30 18:03:03.456 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG no debug session is running. Press F5 to start one.
+2026-12-30 18:03:03.937 [WARN ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-180255-373_source_debug_35820\missing.exe was not found.
+2026-12-30 18:03:04.017 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG breakpoint set at source_debuggee.cpp:42
+2026-12-30 18:03:05.323 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG started source_debuggee.exe (pid 11312)
+2026-12-30 18:03:05.368 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG breakpoint hit at source_debuggee.cpp:42 in crash
+2026-12-30 18:03:05.453 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG 1 breakpoint(s)
+2026-12-30 18:03:06.345 [WARN ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG exception 0xC0000005 (Access violation, writing address 0x10) at source_debuggee.cpp:42 in crash
+2026-12-30 18:03:06.773 [WARN ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG unhandled exception 0xC0000005 (Access violation, writing address 0x10) at source_debuggee.cpp:42 in crash
+2026-12-30 18:03:09.256 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG program exited with code 0xC0000005.
+2026-12-30 18:03:09.335 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG all breakpoints cleared.
+2026-12-30 18:03:09.951 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG target set to E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-180255-373_source_debug_35820\bin\source_debuggee.exe
+2026-12-30 18:03:10.106 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG breakpoint set at source_debuggee.cpp:75
+2026-12-30 18:03:10.550 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG started source_debuggee.exe (pid 18812)
+2026-12-30 18:03:10.588 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG breakpoint hit at source_debuggee.cpp:75 in main
+2026-12-30 18:03:11.943 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG watch x = 50
+2026-12-30 18:03:12.672 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG watch g_total = 5
+2026-12-30 18:03:13.402 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG watch pt.y * 2 = 18
+2026-12-30 18:03:14.117 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG watch absent_name = <cannot evaluate>
+2026-12-30 18:03:14.288 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG variables
+2026-12-30 18:03:14.337 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG registers
+2026-12-30 18:03:14.969 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG memory at g_bytes (0x7FF7D9495080)
+2026-12-30 18:03:15.693 [WARN ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG memory at 0x10 is not readable.
+2026-12-30 18:03:15.855 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG stepped at source_debuggee.cpp:25 in middle
+2026-12-30 18:03:16.276 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG stepped at source_debuggee.cpp:26 in middle
+2026-12-30 18:03:16.701 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG stepped at source_debuggee.cpp:27 in middle
+2026-12-30 18:03:17.122 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG stepped at source_debuggee.cpp:75 in main
+2026-12-30 18:03:17.544 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG stepped at source_debuggee.cpp:76 in main
+2026-12-30 18:03:17.696 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG all watches cleared.
+2026-12-30 18:03:17.765 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG breakpoint set at source_debuggee.cpp:33
+2026-12-30 18:03:18.184 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG breakpoint hit at source_debuggee.cpp:33 in recurse
+2026-12-30 18:03:18.603 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG call stack (5 frames)
+2026-12-30 18:03:19.945 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG all breakpoints cleared.
+2026-12-30 18:03:19.997 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG program output
+2026-12-30 18:03:20.039 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG program exited with code 42.
+2026-12-30 18:03:20.421 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG started source_debuggee.exe (pid 6820)
+2026-12-30 18:03:20.458 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG stopped on entry at source_debuggee.cpp:57 in main
+2026-12-30 18:03:20.671 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG stopped source_debuggee.exe (pid 6820).
+2026-12-30 18:03:21.094 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG no debug session is running. Press F5 to start one.
+2026-12-30 18:03:21.725 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG target set to E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-180255-373_source_debug_35820\bin\source_debuggee.exe spin
+2026-12-30 18:03:21.893 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG breakpoint set at source_debuggee.cpp:76
+2026-12-30 18:03:22.335 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG started source_debuggee.exe (pid 10368)
+2026-12-30 18:03:22.885 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG paused at source_debuggee.cpp:70 in main
+2026-12-30 18:03:23.505 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG stopped source_debuggee.exe (pid 10368).
+2026-12-30 18:03:23.729 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG started source_debuggee.exe (pid 7816)
+2026-12-30 18:03:23.865 [INFO ] [WinMain] Message loop exited with code 0
+2026-12-30 18:03:23.933 [INFO ] [AgenticBridge::~AgenticBridge] AgenticBridge destroyed
+2026-12-30 18:03:23.934 [INFO ] [IDELogger] Logging system shutdown

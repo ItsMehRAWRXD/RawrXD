@@ -1,0 +1,40 @@
+{
+  "attempts": [],
+  "backend_failed": false,
+  "baseline": [
+    {
+      "exit_code": 0,
+      "failed_step": 0,
+      "launched": true,
+      "name": "config",
+      "output": "PASS\r\n",
+      "passed": true,
+      "timed_out": false
+    }
+  ],
+  "blocker": {
+    "attempts_used": 0,
+    "escalated": false,
+    "files": [],
+    "kind": "",
+    "last_failure": "",
+    "max_attempts": 0,
+    "summary": ""
+  },
+  "completion_tokens": 0,
+  "host": {
+    "backend": "ollama",
+    "cancel_requested": false,
+    "command": "repair",
+    "endpoint": "http://127.0.0.1:11434",
+    "exit_code": 7,
+    "model": "qwen3:8b",
+    "spec": "E:\\rawrxd_clone_20261229\\build\\ide_tests\\runs\\20261230-181907-216_repair_33844\\profile\\repair\\run-20261230-182129-516-22912-4\\spec.json",
+    "workspace": "E:\\rawrxd_clone_20261229\\build\\ide_tests\\runs\\20261230-181907-216_repair_33844\\work space",
+    "writable_files": [
+      "server.ini"
+    ]
+  },
+  "outcome": "not_needed",
+  "reason": "all checks already pass"
+}

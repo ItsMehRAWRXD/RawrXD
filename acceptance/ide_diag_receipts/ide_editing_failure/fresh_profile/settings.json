@@ -1,0 +1,30 @@
+{
+  "aiContextWindow": 4096,
+  "aiMaxTokens": 512,
+  "aiModelPath": "",
+  "aiOllamaUrl": "",
+  "aiTemperature": 0.699999988079071,
+  "aiTopK": 40,
+  "aiTopP": 0.8999999761581421,
+  "appearance": {
+    "editorFontSizePt": 14,
+    "fontFamily": "Consolas",
+    "insertSpaces": true,
+    "ligatures": false,
+    "tabSize": 4,
+    "theme": "",
+    "uiScale": 1.0
+  },
+  "autoSave": false,
+  "autoSaveIntervalSec": 60,
+  "breadcrumbsEnabled": true,
+  "fontName": "Consolas",
+  "fontSize": 14,
+  "ghostTextEnabled": true,
+  "lineNumbers": true,
+  "minimapEnabled": true,
+  "tabSize": 4,
+  "useSpaces": true,
+  "wordWrap": false,
+  "workingDirectory": ""
+}

@@ -1,0 +1,72 @@
+2026-12-30 18:12:22.517 [DEBUG] [WinMain] Creating Win32IDE instance
+2026-12-30 18:12:22.518 [INFO ] [Win32IDE::Win32IDE] Win32IDE constructor started
+2026-12-30 18:12:22.518 [INFO ] [Win32IDE::initializeAgenticBridge] Initializing legacy Agentic Bridge (isolated from autonomous loop)
+2026-12-30 18:12:22.518 [INFO ] [AgenticBridge::AgenticBridge] AgenticBridge constructed (Native Mode)
+2026-12-30 18:12:22.519 [INFO ] [Win32IDE::ensureComputerUseReady] ComputerUse bound to session Registry + ToolCallBridge
+2026-12-30 18:12:22.519 [INFO ] [AgenticBridge::Initialize] AgenticBridge::Initialize called [NATIVE STACK]
+2026-12-30 18:12:22.519 [INFO ] [AgenticBridge::Initialize] Creating BackendRouter for IDE agent model turns...
+2026-12-30 18:12:26.592 [INFO ] [AgenticBridge::Initialize] AgenticBridge initialized (BackendRouter + ToolCallBridge SSOT).
+2026-12-30 18:12:26.592 [INFO ] [Win32IDE::initializeAgenticBridge] Agentic Bridge initialized (BackendRouter + ToolCallBridge SSOT/SecurityGate)
+2026-12-30 18:12:26.593 [DEBUG] [WinMain] Win32IDE constructor completed
+2026-12-30 18:12:26.597 [INFO ] [Win32IDE] onCreate: main window ready
+2026-12-30 18:12:26.597 [INFO ] [Win32IDE::createMenuBar] createMenuBar() called
+2026-12-30 18:12:26.597 [DEBUG] [Win32IDE::createMenuBar] Menu bar created, populating menu items...
+2026-12-30 18:12:26.706 [INFO ] [Win32IDE::initSyntaxColorizer] Syntax colorizer initialized. Language: 0 for file: (none)
+2026-12-30 18:12:26.709 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for <untitled>
+2026-12-30 18:12:26.710 [INFO ] [WinMain] Main window created successfully
+2026-12-30 18:12:26.759 [INFO ] [WinMain] Queueing initial document (post-session): E:\rawrxd_clone_20261229\build\ide_tests\editing\ws\a.cpp
+2026-12-30 18:12:26.759 [INFO ] [WinMain] Entering message loop
+2026-12-30 18:12:27.279 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\ws\a.cpp
+2026-12-30 18:12:37.783 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:12:39.286 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:12:39.501 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\ws\a.cpp
+2026-12-30 18:12:48.545 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:12:50.031 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:12:51.037 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\ws\b.cpp
+2026-12-30 18:12:51.508 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\ws\b.cpp
+2026-12-30 18:12:51.522 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\ws\a.cpp
+2026-12-30 18:12:53.041 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:12:54.537 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:12:56.046 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:12:57.537 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:12:59.036 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:00.538 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:04.224 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\ws\hl.cpp
+2026-12-30 18:13:05.018 [INFO ] [Win32IDE::toggleSyntaxHighlighting] Syntax highlighting disabled
+2026-12-30 18:13:05.028 [INFO ] [Win32IDE::toggleSyntaxHighlighting] Syntax highlighting enabled
+2026-12-30 18:13:05.749 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:07.242 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:08.741 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:15.598 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\ws\lib\widget_two.cpp
+2026-12-30 18:13:17.102 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:18.595 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:20.098 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:21.614 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:23.122 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:24.639 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:26.129 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:26.667 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\ws\hl.cpp
+2026-12-30 18:13:28.173 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:29.675 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:31.186 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:32.680 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:34.194 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:35.711 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:37.203 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:38.721 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:40.226 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:41.719 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:43.225 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:44.745 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:46.235 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:47.757 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:49.260 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:50.759 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:52.256 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:53.764 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:55.256 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:56.767 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:58.291 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:13:59.798 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:14:01.300 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:14:02.807 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery

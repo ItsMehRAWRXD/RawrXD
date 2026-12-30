@@ -1,0 +1,685 @@
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=10955 notify=1024 source=0000000000DD0506
+[GUI_COMMAND] id=10955 notify=1024 ctl=0000000000DD0506
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=10955 notify=768 source=0000000000DD0506
+[GUI_COMMAND] id=10955 notify=768 ctl=0000000000DD0506
+[SIDEBAR_INIT] hwnd=0000000000B10898 valid=1 tid=31568 subclass=1
+[MODEL_DISCOVERY_ENTRY] combo=0000000001B40AF6 ctrlId=1206 thread=31568
+[MODEL_DISCOVERY] tid=31568 hwnd=0000000001B40AF6 id=1206 forcedLocalFile=0 available=0 countBefore=0
+[MODEL_DISCOVERY_PATH] path='' forced=0
+[MODEL_DISCOVERY] path='' forcedLocalFile=0
+[MODEL_DISCOVERY_PATH] modelsDir=E:\rawrxd_clone_20261229\models
+[MODEL_DISCOVERY_ADD] E:\rawrxd_clone_20261229\models\tinyllama.gguf
+[MODEL_ADD] stage=sync index=0 result=1 label='tinyllama.gguf'
+[MODEL_DISCOVERY] count=2
+[MODEL_SETCURSEL] stage=sync row=0 setResult=0 curSel=0 count=2
+[MODEL_SELECT_ENTRY]
+[COPILOT_OUTPUT_HWND] hwnd=00000000021D102A id=1203 parent=0000000000B10898 root=0000000001AC0EF8 pid=16388 site=win32ide
+[COPILOT_INPUT] hwnd=000000000164106C parent=0000000000B10898 id=1202 valid=1
+[BACKEND_SELECTOR_STATE] count=4 sel=2 pref=ollama
+[BACKEND_SELECTOR_ITEM] 0='Deep2 (Vulkan)'
+[BACKEND_SELECTOR_ITEM] 1='Strata (Deep2 + residency)'
+[BACKEND_SELECTOR_ITEM] 2='Ollama (HTTP)'
+[BACKEND_SELECTOR_ITEM] 3='Colibri (OpenAI)'
+[BACKEND_SELECTOR_CREATE] parent=0000000000B10898 hwnd=000000000316107A error=0
+[SEND_PROD] hwnd=00000000020D108C parent=0000000000B10898 root=0000000001AC0EF8 id=1204
+[CREATE_PROBE] idx=0 hwnd=00000000020D108C style=0x50000000 exstyle=0x0 parent=0000000000B10898 id=1204 hinst=00007FF680B10000 bm_state=0
+[LIFECYCLE_PROBE] stage=CREATE hwnd=00000000020D108C
+[PARENT_COMMAND] hwnd=0000000000B10898 id=1204 notify=0 source=00000000020D108C source_matches_1204=1
+[LIFECYCLE_NOTIFICATION] id=1204 notify=BN_CLICKED source=00000000020D108C
+[LIFECYCLE_PROBE_DONE] stage=CREATE
+[SEND_SIBLING] hwnd=0000000001830804 id=19877
+[SUBCLASS_INSTALL] parent=0000000000B10898 ok=1 verified=1
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=768 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=768 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=6501 notify=1024 source=0000000001A51138
+[GUI_COMMAND] id=6501 notify=1024 ctl=0000000001A51138
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=6501 notify=768 source=0000000001A51138
+[GUI_COMMAND] id=6501 notify=768 ctl=0000000001A51138
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=6501 notify=1024 source=0000000001A51138
+[GUI_COMMAND] id=6501 notify=1024 ctl=0000000001A51138
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=6501 notify=768 source=0000000001A51138
+[GUI_COMMAND] id=6501 notify=768 ctl=0000000001A51138
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=6501 notify=1024 source=0000000001A51138
+[GUI_COMMAND] id=6501 notify=1024 ctl=0000000001A51138
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=6501 notify=768 source=0000000001A51138
+[GUI_COMMAND] id=6501 notify=768 ctl=0000000001A51138
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=6501 notify=1024 source=0000000001A51138
+[GUI_COMMAND] id=6501 notify=1024 ctl=0000000001A51138
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=6501 notify=768 source=0000000001A51138
+[GUI_COMMAND] id=6501 notify=768 ctl=0000000001A51138
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=6501 notify=1024 source=0000000001A51138
+[GUI_COMMAND] id=6501 notify=1024 ctl=0000000001A51138
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=6501 notify=768 source=0000000001A51138
+[GUI_COMMAND] id=6501 notify=768 ctl=0000000001A51138
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=8 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000020D108C capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=8 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000020D108C capture=0000000000000000 result=8 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x0008 w=0x4280c34 l=0x0 phase=before bm_state=8 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000004280C34 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x0008 w=0x4280c34 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000004280C34 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=6502 notify=1024 source=00000000013E06BE
+[GUI_COMMAND] id=6502 notify=1024 ctl=00000000013E06BE
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=256 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=256 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=768 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=768 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[MODEL_ADD] stage=async index=0 result=0 label='Local models / Ollama / bigdaddyg-productivity-local:latest'
+[MODEL_ADD] stage=async index=1 result=1 label='Local models / Ollama / bigdaddyg-productivity-native:latest'
+[MODEL_ADD] stage=async index=2 result=2 label='Local models / Ollama / bigdaddyglocal:latest'
+[MODEL_ADD] stage=async index=3 result=3 label='Local models / Ollama / bigdaddygnative:latest'
+[MODEL_ADD] stage=async index=4 result=4 label='Local models / Ollama / blackgrg26/WORMGPT-14:latest'
+[MODEL_ADD] stage=async index=5 result=5 label='Local models / Ollama / bluehawana/deepseek-v4-flash:iq2_m'
+[MODEL_ADD] stage=async index=6 result=6 label='Local models / Ollama / bluehawana/deepseek-v4-flash:iq2_m-ctx128k'
+[MODEL_ADD] stage=async index=7 result=7 label='Local models / Ollama / deepseek-coder-v2:16b'
+[MODEL_ADD] stage=async index=8 result=8 label='Local models / Ollama / deepseek-r1:32b'
+[MODEL_ADD] stage=async index=9 result=9 label='Local models / Ollama / deepseek-r1:70b'
+[MODEL_ADD] stage=async index=10 result=10 label='Local models / Ollama / deepseek-v4-flash:0731-cloud'
+[MODEL_ADD] stage=async index=11 result=11 label='Local models / Ollama / deepseek-v4-flash:cloud'
+[MODEL_ADD] stage=async index=12 result=12 label='Local models / Ollama / deepseek-v4.1-flash:cloud'
+[MODEL_ADD] stage=async index=13 result=13 label='Local models / Ollama / embeddinggemma-2:740m'
+[MODEL_ADD] stage=async index=14 result=14 label='Local models / Ollama / flint:latest'
+[MODEL_ADD] stage=async index=15 result=15 label='Local models / Ollama / gemma3:4b'
+[MODEL_ADD] stage=async index=16 result=16 label='Local models / Ollama / gemma3:latest'
+[MODEL_ADD] stage=async index=17 result=17 label='Local models / Ollama / glm-5.2:cloud'
+[MODEL_ADD] stage=async index=18 result=18 label='Local models / Ollama / glm-5.3-flash:cloud'
+[MODEL_ADD] stage=async index=19 result=19 label='Local models / Ollama / glm-5.3:cloud'
+[MODEL_ADD] stage=async index=20 result=20 label='Local models / Ollama / gpt-oss:120b'
+[MODEL_ADD] stage=async index=21 result=21 label='Local models / Ollama / gpt-oss:20b'
+[MODEL_ADD] stage=async index=22 result=22 label='Local models / Ollama / gpt-oss:latest'
+[MODEL_ADD] stage=async index=23 result=23 label='Local models / Ollama / granite3.3:8b'
+[MODEL_ADD] stage=async index=24 result=24 label='Local models / Ollama / hf.co/KookiesXy/Inkling-2-Mini-Uncensored-GGUF:Q4_0-Q8_0'
+[MODEL_ADD] stage=async index=25 result=25 label='Local models / Ollama / kimi-k2.6:cloud'
+[MODEL_ADD] stage=async index=26 result=26 label='Local models / Ollama / kiminoto/T0.0.1:latest'
+[MODEL_ADD] stage=async index=27 result=27 label='Local models / Ollama / laguna-s-2.1:Q4_K_M'
+[MODEL_ADD] stage=async index=28 result=28 label='Local models / Ollama / llama3.1:8b'
+[MODEL_ADD] stage=async index=29 result=29 label='Local models / Ollama / llama3.2:3b'
+[MODEL_ADD] stage=async index=30 result=30 label='Local models / Ollama / llama3.2:latest'
+[MODEL_ADD] stage=async index=31 result=31 label='Local models / Ollama / minimax-m3:cloud'
+[MODEL_ADD] stage=async index=32 result=32 label='Local models / Ollama / n4-tiny-oracle:latest'
+[MODEL_ADD] stage=async index=33 result=33 label='Local models / Ollama / nemotron-3-nano:4b'
+[MODEL_ADD] stage=async index=34 result=34 label='Local models / Ollama / nemotron-3.5-30b:latest'
+[MODEL_ADD] stage=async index=35 result=35 label='Local models / Ollama / nemotron-3.5-bolt:latest'
+[MODEL_ADD] stage=async index=36 result=36 label='Local models / Ollama / nomic-embed-text:latest'
+[MODEL_ADD] stage=async index=37 result=37 label='Local models / Ollama / ornith-1.5:35b'
+[MODEL_ADD] stage=async index=38 result=38 label='Local models / Ollama / pdurugyan/qwen3.5-9b-deepseek-v4-flash-Q4_K_M-v_2:latest'
+[MODEL_ADD] stage=async index=39 result=39 label='Local models / Ollama / qwen2.5-coder:1.5b-base'
+[MODEL_ADD] stage=async index=40 result=40 label='Local models / Ollama / qwen2.5-coder:7b'
+[MODEL_ADD] stage=async index=41 result=41 label='Local models / Ollama / qwen2.5-coder:latest'
+[MODEL_ADD] stage=async index=42 result=42 label='Local models / Ollama / qwen3.8:27b'
+[MODEL_ADD] stage=async index=43 result=43 label='Local models / Ollama / qwen35-40b-heretic-q8:latest'
+[MODEL_ADD] stage=async index=44 result=44 label='Local models / Ollama / qwen36-reference-local:latest'
+[MODEL_ADD] stage=async index=45 result=45 label='Local models / Ollama / qwen3:8b'
+[MODEL_ADD] stage=async index=46 result=46 label='Local models / Ollama / qwen3next-reap128-1m:latest'
+[MODEL_ADD] stage=async index=47 result=47 label='Local models / Ollama / qwen3next-reap16:latest'
+[MODEL_ADD] stage=async index=48 result=48 label='Local models / Ollama / qwen3next-template:latest'
+[MODEL_ADD] stage=async index=49 result=49 label='Local models / Ollama / qwen4-draft0:latest'
+[MODEL_ADD] stage=async index=50 result=50 label='Local models / Ollama / qwen4-draft12:latest'
+[MODEL_ADD] stage=async index=51 result=51 label='Local models / Ollama / qwen4-draft16:latest'
+[MODEL_ADD] stage=async index=52 result=52 label='Local models / Ollama / qwen4-draft1:latest'
+[MODEL_ADD] stage=async index=53 result=53 label='Local models / Ollama / qwen4-draft2:latest'
+[MODEL_ADD] stage=async index=54 result=54 label='Local models / Ollama / qwen4-draft4:latest'
+[MODEL_ADD] stage=async index=55 result=55 label='Local models / Ollama / qwen4-draft6:latest'
+[MODEL_ADD] stage=async index=56 result=56 label='Local models / Ollama / qwen4-draft8:latest'
+[MODEL_ADD] stage=async index=57 result=57 label='Local models / Ollama / qwen4-mtp8:latest'
+[MODEL_ADD] stage=async index=58 result=58 label='Local models / Ollama / qwen4:latest'
+[MODEL_ADD] stage=async index=59 result=59 label='Local models / Ollama / reap-reduced:latest'
+[MODEL_ADD] stage=async index=60 result=60 label='Local models / Ollama / starcoder2:15b'
+[MODEL_ADD] stage=async index=61 result=61 label='Local models / Ollama / tinyllama:latest'
+[MODEL_SETCURSEL] stage=async row=0 setResult=0 curSel=0 count=62
+[MODEL_SELECT_ENTRY]
+[MODEL_ADD] stage=async index=0 result=0 label='Local models / Ollama / bigdaddyg-productivity-local:latest'
+[MODEL_ADD] stage=async index=1 result=1 label='Local models / Ollama / bigdaddyg-productivity-native:latest'
+[MODEL_ADD] stage=async index=2 result=2 label='Local models / Ollama / bigdaddyglocal:latest'
+[MODEL_ADD] stage=async index=3 result=3 label='Local models / Ollama / bigdaddygnative:latest'
+[MODEL_ADD] stage=async index=4 result=4 label='Local models / Ollama / blackgrg26/WORMGPT-14:latest'
+[MODEL_ADD] stage=async index=5 result=5 label='Local models / Ollama / bluehawana/deepseek-v4-flash:iq2_m'
+[MODEL_ADD] stage=async index=6 result=6 label='Local models / Ollama / bluehawana/deepseek-v4-flash:iq2_m-ctx128k'
+[MODEL_ADD] stage=async index=7 result=7 label='Local models / Ollama / deepseek-coder-v2:16b'
+[MODEL_ADD] stage=async index=8 result=8 label='Local models / Ollama / deepseek-r1:32b'
+[MODEL_ADD] stage=async index=9 result=9 label='Local models / Ollama / deepseek-r1:70b'
+[MODEL_ADD] stage=async index=10 result=10 label='Local models / Ollama / deepseek-v4-flash:0731-cloud'
+[MODEL_ADD] stage=async index=11 result=11 label='Local models / Ollama / deepseek-v4-flash:cloud'
+[MODEL_ADD] stage=async index=12 result=12 label='Local models / Ollama / deepseek-v4.1-flash:cloud'
+[MODEL_ADD] stage=async index=13 result=13 label='Local models / Ollama / embeddinggemma-2:740m'
+[MODEL_ADD] stage=async index=14 result=14 label='Local models / Ollama / flint:latest'
+[MODEL_ADD] stage=async index=15 result=15 label='Local models / Ollama / gemma3:4b'
+[MODEL_ADD] stage=async index=16 result=16 label='Local models / Ollama / gemma3:latest'
+[MODEL_ADD] stage=async index=17 result=17 label='Local models / Ollama / glm-5.2:cloud'
+[MODEL_ADD] stage=async index=18 result=18 label='Local models / Ollama / glm-5.3-flash:cloud'
+[MODEL_ADD] stage=async index=19 result=19 label='Local models / Ollama / glm-5.3:cloud'
+[MODEL_ADD] stage=async index=20 result=20 label='Local models / Ollama / gpt-oss:120b'
+[MODEL_ADD] stage=async index=21 result=21 label='Local models / Ollama / gpt-oss:20b'
+[MODEL_ADD] stage=async index=22 result=22 label='Local models / Ollama / gpt-oss:latest'
+[MODEL_ADD] stage=async index=23 result=23 label='Local models / Ollama / granite3.3:8b'
+[MODEL_ADD] stage=async index=24 result=24 label='Local models / Ollama / hf.co/KookiesXy/Inkling-2-Mini-Uncensored-GGUF:Q4_0-Q8_0'
+[MODEL_ADD] stage=async index=25 result=25 label='Local models / Ollama / kimi-k2.6:cloud'
+[MODEL_ADD] stage=async index=26 result=26 label='Local models / Ollama / kiminoto/T0.0.1:latest'
+[MODEL_ADD] stage=async index=27 result=27 label='Local models / Ollama / laguna-s-2.1:Q4_K_M'
+[MODEL_ADD] stage=async index=28 result=28 label='Local models / Ollama / llama3.1:8b'
+[MODEL_ADD] stage=async index=29 result=29 label='Local models / Ollama / llama3.2:3b'
+[MODEL_ADD] stage=async index=30 result=30 label='Local models / Ollama / llama3.2:latest'
+[MODEL_ADD] stage=async index=31 result=31 label='Local models / Ollama / minimax-m3:cloud'
+[MODEL_ADD] stage=async index=32 result=32 label='Local models / Ollama / n4-tiny-oracle:latest'
+[MODEL_ADD] stage=async index=33 result=33 label='Local models / Ollama / nemotron-3-nano:4b'
+[MODEL_ADD] stage=async index=34 result=34 label='Local models / Ollama / nemotron-3.5-30b:latest'
+[MODEL_ADD] stage=async index=35 result=35 label='Local models / Ollama / nemotron-3.5-bolt:latest'
+[MODEL_ADD] stage=async index=36 result=36 label='Local models / Ollama / nomic-embed-text:latest'
+[MODEL_ADD] stage=async index=37 result=37 label='Local models / Ollama / ornith-1.5:35b'
+[MODEL_ADD] stage=async index=38 result=38 label='Local models / Ollama / pdurugyan/qwen3.5-9b-deepseek-v4-flash-Q4_K_M-v_2:latest'
+[MODEL_ADD] stage=async index=39 result=39 label='Local models / Ollama / qwen2.5-coder:1.5b-base'
+[MODEL_ADD] stage=async index=40 result=40 label='Local models / Ollama / qwen2.5-coder:7b'
+[MODEL_ADD] stage=async index=41 result=41 label='Local models / Ollama / qwen2.5-coder:latest'
+[MODEL_ADD] stage=async index=42 result=42 label='Local models / Ollama / qwen3.8:27b'
+[MODEL_ADD] stage=async index=43 result=43 label='Local models / Ollama / qwen35-40b-heretic-q8:latest'
+[MODEL_ADD] stage=async index=44 result=44 label='Local models / Ollama / qwen36-reference-local:latest'
+[MODEL_ADD] stage=async index=45 result=45 label='Local models / Ollama / qwen3:8b'
+[MODEL_ADD] stage=async index=46 result=46 label='Local models / Ollama / qwen3next-reap128-1m:latest'
+[MODEL_ADD] stage=async index=47 result=47 label='Local models / Ollama / qwen3next-reap16:latest'
+[MODEL_ADD] stage=async index=48 result=48 label='Local models / Ollama / qwen3next-template:latest'
+[MODEL_ADD] stage=async index=49 result=49 label='Local models / Ollama / qwen4-draft0:latest'
+[MODEL_ADD] stage=async index=50 result=50 label='Local models / Ollama / qwen4-draft12:latest'
+[MODEL_ADD] stage=async index=51 result=51 label='Local models / Ollama / qwen4-draft16:latest'
+[MODEL_ADD] stage=async index=52 result=52 label='Local models / Ollama / qwen4-draft1:latest'
+[MODEL_ADD] stage=async index=53 result=53 label='Local models / Ollama / qwen4-draft2:latest'
+[MODEL_ADD] stage=async index=54 result=54 label='Local models / Ollama / qwen4-draft4:latest'
+[MODEL_ADD] stage=async index=55 result=55 label='Local models / Ollama / qwen4-draft6:latest'
+[MODEL_ADD] stage=async index=56 result=56 label='Local models / Ollama / qwen4-draft8:latest'
+[MODEL_ADD] stage=async index=57 result=57 label='Local models / Ollama / qwen4-mtp8:latest'
+[MODEL_ADD] stage=async index=58 result=58 label='Local models / Ollama / qwen4:latest'
+[MODEL_ADD] stage=async index=59 result=59 label='Local models / Ollama / reap-reduced:latest'
+[MODEL_ADD] stage=async index=60 result=60 label='Local models / Ollama / starcoder2:15b'
+[MODEL_ADD] stage=async index=61 result=61 label='Local models / Ollama / tinyllama:latest'
+[MODEL_ADD] stage=async index=62 result=62 label='Local models / GGUF / F:\OllamaModels\_r1_iso\02_phi3_mini\Phi-3-mini-4k-instruct-q8_0.gguf'
+[MODEL_ADD] stage=async index=63 result=63 label='Local models / GGUF / F:\OllamaModels\_r1_iso\03_llama32_3b\llama3.2-3b-Q2_K.gguf'
+[MODEL_ADD] stage=async index=64 result=64 label='Local models / GGUF / F:\OllamaModels\_r1_iso\03_nemotron\NVIDIA-Nemotron-3-Nano-4B-Q8_0.gguf'
+[MODEL_ADD] stage=async index=65 result=65 label='Local models / GGUF / F:\OllamaModels\_r1_iso\03_qwen38_27b\Qwen3.8-27B-AD-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=66 result=66 label='Local models / GGUF / F:\OllamaModels\_r1_iso\04_ds_r1_qwen3\DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=67 result=67 label='Local models / GGUF / F:\OllamaModels\_r1_iso\05_gemma4_e4b\gemma-4-E4B-it-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=68 result=68 label='Local models / GGUF / F:\OllamaModels\_r1_iso\06_phi3_med\Phi-3-medium-128k-instruct-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=69 result=69 label='Local models / GGUF / F:\OllamaModels\_r1_iso\07_codestral\Codestral-22B-v0.1-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=70 result=70 label='Local models / GGUF / F:\OllamaModels\_r1_iso\08_qwen_coder\qwen2.5-coder-14b-instruct-q8_0.gguf'
+[MODEL_ADD] stage=async index=71 result=71 label='Local models / GGUF / F:\OllamaModels\_r1_iso\09_bigdaddy_ultra\BigDaddyG-Q2_K-ULTRA.gguf'
+[MODEL_ADD] stage=async index=72 result=72 label='Local models / GGUF / F:\OllamaModels\_r1_iso\10_glm47\GLM-4.7-Flash-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=73 result=73 label='Local models / GGUF / F:\OllamaModels\_rawrxd_ws6_links\deepseek-r1-70b.gguf'
+[MODEL_ADD] stage=async index=74 result=74 label='Local models / GGUF / F:\OllamaModels\_rawrxd_ws6_links\gpt-oss-120b.gguf'
+[MODEL_ADD] stage=async index=75 result=75 label='Local models / GGUF / F:\OllamaModels\_REAP16\GLM-4_7-Flash-GGUF-REAP59\GLM-4.7-Flash-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=76 result=76 label='Local models / GGUF / F:\OllamaModels\_REAP16\MiniMax-M2_7-Q4_K_M-REAP24\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=77 result=77 label='Local models / GGUF / F:\OllamaModels\_REAP16\Qwen3_6-35B-A3B-GGUF-REAP199\Qwen3.6-35B-A3B-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=78 result=78 label='Local models / GGUF / F:\OllamaModels\BigDaddyG-F32-FROM-Q4.gguf'
+[MODEL_ADD] stage=async index=79 result=79 label='Local models / GGUF / F:\OllamaModels\BigDaddyG-NO-REFUSE-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=80 result=80 label='Local models / GGUF / F:\OllamaModels\BigDaddyG-Q2_K-CHEETAH.gguf'
+[MODEL_ADD] stage=async index=81 result=81 label='Local models / GGUF / F:\OllamaModels\BigDaddyG-Q2_K-PRUNED-16GB.gguf'
+[MODEL_ADD] stage=async index=82 result=82 label='Local models / GGUF / F:\OllamaModels\BigDaddyG-Q2_K-ULTRA.gguf'
+[MODEL_ADD] stage=async index=83 result=83 label='Local models / GGUF / F:\OllamaModels\BigDaddyG-UNLEASHED-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=84 result=84 label='Local models / GGUF / F:\OllamaModels\DeepSeek-R1-0528-Qwen3-8B-GGUF\DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=85 result=85 label='Local models / GGUF / F:\OllamaModels\DeepSeek-R1-Q4_K_M-COMPLETE\DeepSeek-R1-Q4_K_M-00001-of-00011.gguf'
+[MODEL_ADD] stage=async index=86 result=86 label='Local models / GGUF / F:\OllamaModels\DeepSeek-R1-Recovery\DeepSeek-R1-Q4_K_M\DeepSeek-R1-Q4_K_M-00001-of-00011.gguf'
+[MODEL_ADD] stage=async index=87 result=87 label='Local models / GGUF / F:\OllamaModels\gemma-4-31B-it-GGUF\gemma-4-31B-it-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=88 result=88 label='Local models / GGUF / F:\OllamaModels\gemma-4-E4B-it-GGUF\gemma-4-E4B-it-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=89 result=89 label='Local models / GGUF / F:\OllamaModels\GLM-4.7-Flash-GGUF\GLM-4.7-Flash-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=90 result=90 label='Local models / GGUF / F:\OllamaModels\GLM-4.7-Flash-REAP16\GLM-4.7-Flash-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=91 result=91 label='Local models / GGUF / F:\OllamaModels\Kimi-K2-Instruct-0905-GGUF\Q4_K_M\Kimi-K2-Instruct-0905-Q4_K_M-00001-of-00013.gguf'
+[MODEL_ADD] stage=async index=92 result=92 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-Q4_K_M\MiniMax-M2.7-Q4_K_M\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=93 result=93 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP16-CALIB-FREQ27\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=94 result=94 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP16-CALIB-ROUTE27\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=95 result=95 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP16-CALIB\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=96 result=96 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP16\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=97 result=97 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP27-16GB\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=98 result=98 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP29\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=99 result=99 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP32-UNCERT\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=100 result=100 label='Local models / GGUF / F:\OllamaModels\MiniMax-M2.7-REAP32\MiniMax-M2.7-Q4_K_M-00001-of-00003.gguf'
+[MODEL_ADD] stage=async index=101 result=101 label='Local models / GGUF / F:\OllamaModels\n4-tiny-oracle.gguf'
+[MODEL_ADD] stage=async index=102 result=102 label='Local models / GGUF / F:\OllamaModels\nemotron-3.5-lightning-REAP16\nemotron-3.5-lightning-30b-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=103 result=103 label='Local models / GGUF / F:\OllamaModels\NVIDIA-Nemotron-3-Nano-4B-GGUF\NVIDIA-Nemotron-3-Nano-4B-Q8_0.gguf'
+[MODEL_ADD] stage=async index=104 result=104 label='Local models / GGUF / F:\OllamaModels\Phi-3-medium-128k-instruct-14B-Q4_K_M\Phi-3-medium-128k-instruct-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=105 result=105 label='Local models / GGUF / F:\OllamaModels\Phi-3-mini-4k-instruct-q8_0.gguf'
+[MODEL_ADD] stage=async index=106 result=106 label='Local models / GGUF / F:\OllamaModels\Qwen2.5-Coder-14B-Instruct-Q8_0\qwen2.5-coder-14b-instruct-q8_0.gguf'
+[MODEL_ADD] stage=async index=107 result=107 label='Local models / GGUF / F:\OllamaModels\Qwen3.5-40B-Claude-4.6-Opus-Deckard-Heretic-Uncensored-Thinking.Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=108 result=108 label='Local models / GGUF / F:\OllamaModels\Qwen3.5-40B-Claude-4.6-Opus-Deckard-Heretic-Uncensored-Thinking.Q8_0.gguf'
+[MODEL_ADD] stage=async index=109 result=109 label='Local models / GGUF / F:\OllamaModels\Qwen3.6-27B-Fable-Fusion-711-Heretic-MAX-Q4_K_M\Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=110 result=110 label='Local models / GGUF / F:\OllamaModels\Qwen3.6-35B-A3B-GGUF\Qwen3.6-35B-A3B-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=111 result=111 label='Local models / GGUF / F:\OllamaModels\Qwen3.6-35B-A3B-REAP16\Qwen3.6-35B-A3B-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=112 result=112 label='Local models / GGUF / F:\OllamaModels\Qwen3.8-27B-AD-Q4_K_M\Qwen3.8-27B-AD-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=113 result=113 label='Local models / GGUF / F:\OllamaModels\Qwen3.8-Flash-Next-GGUF\Qwen3.8-Flash-Next-AD-IQ1_M-M64\Qwen3.8-Flash-Next-AD-IQ1_M-M64-00001-of-00002.gguf'
+[MODEL_ADD] stage=async index=114 result=114 label='Local models / GGUF / F:\OllamaModels\rawrxd_test_models\Codestral-22B-v0.1-Q4_K_M.gguf'
+[MODEL_ADD] stage=async index=115 result=115 label='Local models / GGUF / F:\OllamaModels\strata-probe\Nemotron-3.5-30B-Q4_K_M.gguf'
+[MODEL_SETCURSEL] stage=async row=0 setResult=0 curSel=0 count=116
+[MODEL_SELECT_ENTRY]
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9404 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9404 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9403 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9403 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=512 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=512 ctl=00000000017B115A
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000005B20A44 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000005B20A44 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=256 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=256 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9408 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9408 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=512 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=512 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000003460C6C capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000003460C6C capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=256 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=256 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9409 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9409 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9403 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9403 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=512 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=512 ctl=00000000017B115A
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001D71070 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001D71070 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=256 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=256 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9412 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9412 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=512 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=512 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9412 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9412 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9412 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9412 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9412 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9412 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9411 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9411 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9414 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9414 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9415 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9415 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9415 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9415 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=256 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=256 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9404 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9404 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9413 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9413 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9410 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9410 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=512 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=512 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001E31070 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001E31070 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=256 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=256 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9409 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9409 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9400 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9400 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9414 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9414 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9403 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9403 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=512 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=512 ctl=00000000017B115A
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=000000000171136E capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=000000000171136E capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9400 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9400 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000001AC0EF8 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9402 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9402 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=256 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=256 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=00000000017B115A capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9400 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9400 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=9401 notify=0 source=0000000000000000
+[GUI_COMMAND] id=9401 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1104 notify=0 source=0000000000000000
+[GUI_COMMAND] id=1104 notify=0 ctl=0000000000000000
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=512 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=512 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1303 notify=1024 source=0000000001640788
+[GUI_COMMAND] id=1303 notify=1024 ctl=0000000001640788
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000003500C6C capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x00f2 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=1 focus=0000000003500C6C capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=1001 notify=1024 source=00000000017B115A
+[GUI_COMMAND] id=1001 notify=1024 ctl=00000000017B115A
+[ROOT_RAW_COMMAND] hwnd=0000000001AC0EF8 id=2005 notify=0 source=0000000000000000
+[GUI_COMMAND] id=2005 notify=0 ctl=0000000000000000
+[G54] save hwndMain=0000000001AC0EF8 isZoomed=0 showCmd=1 normal=(156,156,1436,956)
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x0002 w=0x0 l=0x0 phase=before bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=0 focus=0000000000000000 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x0002 w=0x0 l=0x0 phase=after bm_state=0 style=0x50000000 exstyle=0x0 enabled=1 visible=0 focus=0000000000000000 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=0000000001830804 id=19877 msg=0x0002 w=0x0 l=0x0 phase=before bm_state=0 style=0x40000000 exstyle=0x0 enabled=1 visible=0 focus=0000000000000000 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=0000000001830804 id=19877 msg=0x0002 w=0x0 l=0x0 phase=after bm_state=0 style=0x40000000 exstyle=0x0 enabled=1 visible=0 focus=0000000000000000 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x0082 w=0x0 l=0x0 phase=before bm_state=0 style=0x40000000 exstyle=0x0 enabled=1 visible=0 focus=0000000000000000 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=00000000020D108C id=1204 msg=0x0082 w=0x0 l=0x0 phase=after bm_state=0 style=0x40000000 exstyle=0x0 enabled=1 visible=0 focus=0000000000000000 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=0000000001830804 id=19877 msg=0x0082 w=0x0 l=0x0 phase=before bm_state=0 style=0x40000000 exstyle=0x0 enabled=1 visible=0 focus=0000000000000000 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[SEND_MSG] hwnd=0000000001830804 id=19877 msg=0x0082 w=0x0 l=0x0 phase=after bm_state=0 style=0x40000000 exstyle=0x0 enabled=1 visible=0 focus=0000000000000000 capture=0000000000000000 result=0 parent=0000000000B10898 ga_parent=0000000000B10898 root=0000000001AC0EF8 owner=0000000000000000 pid=16388 tid=31568
+[StreamEngine] Shutdown

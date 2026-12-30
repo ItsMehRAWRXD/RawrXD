@@ -1,0 +1,9 @@
+<testsuite><testcase name="ide_source_debug" status="fail"><failure/><system-out>IDE_DIAG_DIR=E:\gfin\induce\build\ide_tests\runs\20261230-174411-126_source_debug_28368
+OPEN=PASS 
+MENU=PASS 
+NO_SESSION=PASS 
+MISSING_TARGET=PASS 
+FG094_LINE_42=FAIL 
+UNEXPECTED=FAIL &apos;// @crash&apos; is not in the editor
+IDE_EXIT=PASS 
+IDE_SOURCE_DEBUG failures=2</system-out></testcase></testsuite>

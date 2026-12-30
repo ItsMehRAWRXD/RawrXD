@@ -1,0 +1,282 @@
+IDE_TOOL_SSOT_ADAPTERS_BOUND ssot=ToolCallBridge+rawrxd::tools::Registry agent_tool_registry=adapter rawr_core_tool_registry=adapter
+IDE_TOOL_SSOT_BOUND bridge=1 registry=1 workspace=
+AGENT_TOOLS_REGISTRY_BOUND computer_use=1 orphan_static=0 ssot=ToolCallBridge
+SECURITY_GATE_WIRED sandbox=1 consent=1 promote=0
+TOOL_SCHEMA_READY computer_use.find_window=1 computer_use.screenshot=1
+SESSION_OPEN session_id=sid_00004004_000000000672E8EF run_id=run_unset pid=16388
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=0 creating=1 depth=0 session_id=sid_00004004_000000000672E8EF run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=0 creating=0 depth=0 session_id=sid_00004004_000000000672E96C run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000672EC2B run_id=run_unset
+PANEL_LAYOUT phase=complete active=0 body_top=739 body_height=0 dock=0 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000672EC4A run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000672EC89 run_id=run_unset
+PANEL_LAYOUT phase=complete active=0 body_top=739 body_height=0 dock=0 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000672EC98 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000672F88F run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000672F89E run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000672F89E run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000672F89E run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000672F89E run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000672F8AE run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000672FA64 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000672FA73 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000672FA73 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000672FA83 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000672FA83 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000672FA92 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000672FAB2 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000672FAB2 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000672FAB2 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000672FAC1 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000672FAC1 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000672FAD1 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000672FFD2 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000672FFE2 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000672FFE2 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000672FFF1 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000672FFF1 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000672FFF1 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006730001 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006730011 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006730011 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006730011 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006730011 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006730020 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673005F run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673006E run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673006E run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673007E run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673007E run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673007E run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067303CA run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067303D9 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067303D9 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067303E9 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067303E9 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067303F9 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006730570 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673057F run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673057F run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673058F run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673058F run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673059F run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006730F34 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006730F34 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006730F34 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006730F43 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006730F43 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006730F53 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006730F72 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006730F82 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006730F82 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006730F91 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006730F91 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006730FA1 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067311E3 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067311F3 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067311F3 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006731202 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006731202 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006731212 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673127F run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673128F run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673128F run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673128F run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673128F run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673129F run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006731435 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006731445 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006731445 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006731454 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006731454 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006731464 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006731473 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006731473 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006731473 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006731483 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006731483 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006731493 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067319B3 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067319B3 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067319B3 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067319C3 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067319C3 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067319D2 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006731C82 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006731C92 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006731C92 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006731CA1 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006731CA1 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006731CA1 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006731F51 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006731F60 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006731F60 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006731F70 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006731F70 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006731F80 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673222F run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673223F run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673223F run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673223F run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673223F run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673224E run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067322CB run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067322CB run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067322CB run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067322DB run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067322DB run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067322EB run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067322FA run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673230A run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673230A run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732319 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732319 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732329 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673257B run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673258A run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673258A run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673259A run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673259A run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067325AA run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732869 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732869 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732869 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732878 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732878 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732888 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732905 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732915 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732915 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732915 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732915 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732924 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732AAB run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732ABB run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732ABB run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732ACA run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732ACA run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732ACA run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732C51 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732C60 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732C60 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732C70 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732C70 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732C70 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732DF7 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732E06 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732E06 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732E06 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732E06 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732E16 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732F9D run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732FAC run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732FAC run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732FBC run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006732FBC run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006732FCB run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733039 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733048 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733048 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733048 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733048 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733058 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733077 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733087 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733087 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733097 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733097 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067330A6 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673320E run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673321D run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673321D run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673322D run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673322D run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673322D run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067333C3 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067333C3 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067333C3 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067333D3 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067333D3 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067333E2 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067338E4 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067338F3 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067338F3 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733903 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733903 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733912 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733912 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733922 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733922 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733932 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733932 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733932 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733941 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733941 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733941 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733951 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733951 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733961 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733AC8 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733AD8 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733AD8 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733AE7 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733AE7 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733AE7 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733AF7 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733B06 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733B06 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733B16 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733B16 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733B16 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733C00 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733C10 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733C10 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733C20 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733C20 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733C20 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733DA6 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733DB6 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733DB6 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733DC6 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006733DC6 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006733DD5 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006734027 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006734037 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006734037 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006734046 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006734046 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006734046 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067340D3 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067340E2 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067340E2 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067340F2 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067340F2 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067340F2 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006734288 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006734298 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006734298 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067342A8 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067342A8 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067342B7 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067344AB run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067344BB run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067344BB run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067344CA run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_00000000067344CA run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067344DA run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673471C run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673472C run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673472C run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673473B run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673473B run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673473B run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673474B run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673475B run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673477A run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673477A run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673477A run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_000000000673478A run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_000000000673478A run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006734799 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006734799 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_0000000006734799 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00004004_0000000006734799 run_id=run_unset
+PANEL_LAYOUT phase=complete active=1 body_top=489 body_height=226 dock=1 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=9240604 session_id=sid_00004004_00000000067347A9 run_id=run_unset

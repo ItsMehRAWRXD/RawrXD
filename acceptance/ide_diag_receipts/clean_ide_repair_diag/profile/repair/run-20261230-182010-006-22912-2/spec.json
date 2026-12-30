@@ -1,0 +1,38 @@
+{
+  "checks": [
+    {
+      "name": "config",
+      "steps": [
+        {
+          "argv": [
+            "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            "E:\\rawrxd_clone_20261229\\build\\ide_tests\\runs\\20261230-181907-216_repair_33844\\harness\\judge.ps1",
+            "port",
+            "E:\\rawrxd_clone_20261229\\build\\ide_tests\\runs\\20261230-181907-216_repair_33844\\work space\\server.ini",
+            "E:\\rawrxd_clone_20261229\\build\\ide_tests\\runs\\20261230-181907-216_repair_33844\\harness"
+          ],
+          "timeout_ms": 150000
+        }
+      ]
+    }
+  ],
+  "endpoint": "http://127.0.0.1:9",
+  "goal": "Fix the configuration file server.ini so the tests pass. Keep the key=value format.",
+  "max_attempts": 3,
+  "max_turns_per_attempt": 4,
+  "model": "overridden-by-env:0b",
+  "objective": "Fix the wrong port setting in server.ini so that port is 8080, then run the config check.",
+  "readable_files": [
+    "notes.txt"
+  ],
+  "total_timeout_ms": 240000,
+  "workspace": "E:\\rawrxd_clone_20261229\\build\\ide_tests\\runs\\20261230-181907-216_repair_33844\\work space",
+  "writable_files": [
+    "server.ini"
+  ]
+}

@@ -1,0 +1,2 @@
+user_idle_ms=971804 foreground=other(pid=20676,Chrome_WidgetWin_1) active=0x4F010C[RawrXD_IDE_Window#0] focus=0x4F010C[RawrXD_IDE_Window#0] gui_flags=0x0 title="RawrXD IDE  -  source_debuggee.cpp  -  workspace" enabled=True tabs={count=2 active=1 "Untitled  x" *"source_debuggee.cpp  x"} editor={len=2365 sel=0-0 line=1 modified=0} status="Debug: E:\\gfin\\induce\\build\\ide_tests\\runs\\20261230-174411-126_source_debug_28368\\missing.exe was not found."
+

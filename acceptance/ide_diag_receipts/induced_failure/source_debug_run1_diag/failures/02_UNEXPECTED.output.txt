@@ -1,0 +1,3 @@
+Output ready. Build and tool messages appear here.
+[Debug] no debug session is running. Press F5 to start one.
+[Debug] E:\gfin\induce\build\ide_tests\runs\20261230-174411-126_source_debug_28368\missing.exe was not found.

@@ -1,0 +1,25 @@
+{
+  "attempts": [],
+  "backend_failed": false,
+  "baseline": [],
+  "blocker": {
+    "attempts_used": 0,
+    "escalated": false,
+    "files": [],
+    "kind": "",
+    "last_failure": "",
+    "max_attempts": 0,
+    "summary": ""
+  },
+  "completion_tokens": 0,
+  "host": {
+    "backend": "ollama",
+    "cancel_requested": false,
+    "command": "repair",
+    "exit_code": 3,
+    "failure": "rejected",
+    "spec": "E:\\rawrxd_clone_20261229\\build\\ide_tests\\runs\\20261230-181907-216_repair_33844\\profile\\repair\\run-20261230-182237-608-22912-8\\spec.json"
+  },
+  "outcome": "rejected",
+  "reason": "spec.checks must list at least one check"
+}

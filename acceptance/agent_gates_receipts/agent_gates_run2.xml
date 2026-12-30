@@ -5,10 +5,10 @@
 	disabled="0"
 	skipped="0"
 	hostname=""
-	time="115"
-	timestamp="2026-12-30T16:15:31"
+	time="6"
+	timestamp="2026-12-30T18:03:46"
 	>
-	<testcase name="agent_planner_controller" classname="agent_planner_controller" time="0.0883473" status="run">
+	<testcase name="agent_planner_controller" classname="agent_planner_controller" time="0.07866" status="run">
 		<properties/>
 		<system-out>
 == valid plan and prompt ==
@@ -147,7 +147,7 @@ FG111_CHECKS=115
 FG111_FAILURES=0
 </system-out>
 	</testcase>
-	<testcase name="agent_planner_live" classname="agent_planner_live" time="52.8597" status="run">
+	<testcase name="agent_planner_live" classname="agent_planner_live" time="1.79954" status="run">
 		<properties>
 			<property name="cmake_labels" value="external_service"/>
 		</properties>
@@ -157,10 +157,10 @@ FG111_ENDPOINT=http://127.0.0.1:11434
 == live known objective ==
 FG111_FIX_STATUS=planned
 FG111_FIX_TRIES=1
-FG111_FIX_TOKENS=130
+FG111_FIX_TOKENS=131
 {
   "clarification": "",
-  "completion_tokens": 130,
+  "completion_tokens": 131,
   "error": "",
   "objective": "Fix bug in range_sum: the sum leaves out the upper bound hi.",
   "status": "planned",
@@ -172,7 +172,7 @@ FG111_FIX_TOKENS=130
       },
       "depends_on": [],
       "id": "s1",
-      "purpose": "Modify the range_sum function to include the upper bound in the sum.",
+      "purpose": "Modify the range_sum function to include the upper bound hi in the sum.",
       "tool": "edit_file"
     },
     {
@@ -225,7 +225,7 @@ FG111_CHECKS=17
 FG111_FAILURES=0
 </system-out>
 	</testcase>
-	<testcase name="agent_repair_loop_controller" classname="agent_repair_loop_controller" time="0.908423" status="run">
+	<testcase name="agent_repair_loop_controller" classname="agent_repair_loop_controller" time="0.86193" status="run">
 		<properties/>
 		<system-out>
 == unfixable bug stops after 3 attempts ==
@@ -305,7 +305,7 @@ FG116_FAILURES=0
 [StreamEngine] Shutdown
 </system-out>
 	</testcase>
-	<testcase name="agent_repair_loop_live" classname="agent_repair_loop_live" time="61.7326" status="run">
+	<testcase name="agent_repair_loop_live" classname="agent_repair_loop_live" time="4.25449" status="run">
 		<properties>
 			<property name="cmake_labels" value="external_service"/>
 		</properties>

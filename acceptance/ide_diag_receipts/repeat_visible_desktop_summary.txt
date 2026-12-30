@@ -1,0 +1,20 @@
+COMMIT=78621353b387dca38260dcc76aced1f8194861e1
+DIRTY=6
+DESKTOP=interactive
+STARTED=2026-12-30T17:25:42.7319466-05:00
+ide_source_debug run=1 exit=0 seconds=30 result=PASS failed= dir=20261230-172543-239_source_debug_33672
+ide_source_debug run=2 exit=0 seconds=30 result=PASS failed= dir=20261230-172613-517_source_debug_17760
+ide_source_debug run=3 exit=0 seconds=30 result=PASS failed= dir=20261230-172643-930_source_debug_10940
+ide_source_debug run=4 exit=0 seconds=30 result=PASS failed= dir=20261230-172713-603_source_debug_27096
+ide_source_debug run=5 exit=0 seconds=29 result=PASS failed= dir=20261230-172743-111_source_debug_18244
+ide_source_debug run=6 exit=0 seconds=29 result=PASS failed= dir=20261230-172812-654_source_debug_20224
+ide_source_debug run=7 exit=0 seconds=30 result=PASS failed= dir=20261230-172842-175_source_debug_2704
+ide_source_debug run=8 exit=0 seconds=29 result=PASS failed= dir=20261230-172911-826_source_debug_9016
+ide_source_debug run=9 exit=0 seconds=30 result=PASS failed= dir=20261230-172941-319_source_debug_17052
+ide_source_debug run=10 exit=0 seconds=29 result=PASS failed= dir=20261230-173010-872_source_debug_26116
+ide_source_debug passed=10/10
+ide_repair run=1 exit=0 seconds=228 result=PASS failed= dir=20261230-173040-432_repair_33012
+ide_repair run=2 exit=0 seconds=185 result=PASS failed= dir=20261230-173428-669_repair_22852
+ide_repair run=3 exit=0 seconds=184 result=PASS failed= dir=20261230-173733-224_repair_22156
+ide_repair passed=3/3
+FINISHED=2026-12-30T17:40:36.8008543-05:00

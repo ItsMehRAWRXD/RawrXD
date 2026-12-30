@@ -1,0 +1,3 @@
+Output ready. Build and tool messages appear here.
+[Repair] rawrxd_repair.exe was not found.
+  Build the 'rawrxd_repair' target, place rawrxd_repair.exe beside the IDE, or set RAWRXD_REPAIR_EXE.

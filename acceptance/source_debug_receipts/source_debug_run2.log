@@ -26,10 +26,11 @@ test 113
 113: PASS breakpoint removed
 113: PASS removed breakpoint no longer stops
 113: PASS breakpoint survives restart  breakpoint:source_debuggee.cpp:26 middle E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:26
+113: PASS relocated sources map both ways  breakpoint:source_debuggee.cpp:75 main C:\Users\Garrett\AppData\Local\Temp\source_map_2896\source_debuggee.cpp:75
 113: PASS break on entry  entry main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:57
 113: PASS missing executable fails to launch
 113: SOURCE_DEBUG_breakpoints=PASS failures=0
-1/8 Test #113: source_debug_breakpoints .........   Passed    0.24 sec
+1/8 Test #113: source_debug_breakpoints .........   Passed    0.28 sec
 test 114
     Start 114: source_debug_memory
 
@@ -44,7 +45,7 @@ test 114
 114: PASS unmapped memory read fails
 114: PASS register resolves as address
 114: SOURCE_DEBUG_memory=PASS failures=0
-2/8 Test #114: source_debug_memory ..............   Passed    0.05 sec
+2/8 Test #114: source_debug_memory ..............   Passed    0.07 sec
 test 115
     Start 115: source_debug_stepping
 
@@ -64,7 +65,7 @@ test 115
 115: PASS step out of recursion  step main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:76
 115: PASS program completes after stepping
 115: SOURCE_DEBUG_stepping=PASS failures=0
-3/8 Test #115: source_debug_stepping ............   Passed    0.24 sec
+3/8 Test #115: source_debug_stepping ............   Passed    0.22 sec
 test 116
     Start 116: source_debug_stack
 
@@ -105,7 +106,7 @@ test 117
 117: PASS doubled  102
 117: PASS g_total  107
 117: SOURCE_DEBUG_watches=PASS failures=0
-5/8 Test #117: source_debug_watches .............   Passed    0.09 sec
+5/8 Test #117: source_debug_watches .............   Passed    0.11 sec
 test 118
     Start 118: source_debug_exceptions
 
@@ -122,7 +123,7 @@ test 118
 118: PASS exception passed to the program's handler
 118: PASS handled C++ exception does not stop
 118: SOURCE_DEBUG_exceptions=PASS failures=0
-6/8 Test #118: source_debug_exceptions ..........   Passed    1.74 sec
+6/8 Test #118: source_debug_exceptions ..........   Passed    2.13 sec
 test 119
     Start 119: source_debug_terminate
 
@@ -138,15 +139,16 @@ test 119
 119: PASS stop ends a running process
 119: PASS stopped  breakpoint:source_debuggee.cpp:75 main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
 119: PASS detached process runs to completion  42
-119: PASS no handle leak over 5 sessions  96 -> 97
+119: PASS no handle leak over 5 sessions  102 -> 102
 119: SOURCE_DEBUG_terminate=PASS failures=0
-7/8 Test #119: source_debug_terminate ...........   Passed    0.71 sec
+7/8 Test #119: source_debug_terminate ...........   Passed    0.65 sec
 test 189
     Start 189: ide_source_debug
 
 189: Test command: C:\Users\Garrett\AppData\Local\Microsoft\WindowsApps\pwsh.exe "-NoProfile" "-ExecutionPolicy" "Bypass" "-File" "E:/rawrxd_clone_20261229/tests/ide_source_debug.ps1" "-Exe" "E:/rawrxd_clone_20261229/build/bin/Release/RawrXD-Win32IDE-Native.exe" "-WorkDir" "E:/rawrxd_clone_20261229/build/ide_tests" "-Debuggee" "E:/rawrxd_clone_20261229/build/Release/source_debuggee.exe" "-Source" "E:/rawrxd_clone_20261229/tests/debugger/source_debuggee.cpp"
 189: Working Directory: E:/rawrxd_clone_20261229/build
 189: Test timeout computed to be: 300
+189: IDE_DIAG_DIR=E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-180255-373_source_debug_35820
 189: OPEN=PASS 
 189: MENU=PASS 
 189: NO_SESSION=PASS 
@@ -210,12 +212,12 @@ test 189
 189: IDE_EXIT=PASS 
 189: FG100_IDE_EXIT_ENDS_CHILD=PASS 
 189: IDE_SOURCE_DEBUG failures=0
-8/8 Test #189: ide_source_debug .................   Passed   28.27 sec
+8/8 Test #189: ide_source_debug .................   Passed   29.23 sec
 
 100% tests passed out of 8
 
 Label Time Summary:
-ide             =  28.27 sec*proc (1 test)
-source_debug    =  31.40 sec*proc (8 tests)
+ide             =  29.23 sec*proc (1 test)
+source_debug    =  32.74 sec*proc (8 tests)
 
-Total Test time (real) =  31.42 sec
+Total Test time (real) =  32.76 sec

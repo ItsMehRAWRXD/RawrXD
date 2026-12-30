@@ -1,0 +1,74 @@
+{
+  "attempts": [
+    {
+      "actions": [
+        {
+          "allowed": true,
+          "detail": "written",
+          "ok": true,
+          "target": "server.ini",
+          "tool": "edit_file"
+        }
+      ],
+      "checks": [
+        {
+          "exit_code": -1,
+          "failed_step": 0,
+          "launched": true,
+          "name": "config",
+          "output": "\n[cancelled]",
+          "passed": false,
+          "timed_out": false
+        }
+      ],
+      "evaluated": true,
+      "failure": "cancelled",
+      "feedback_given": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 8080, got '80'\n\n",
+      "index": 1,
+      "passed": false,
+      "revision_ids": [
+        "rev-7d533f83e2428dcd71011c7e0c9f54a639adb676143bbc0ef55861bb27f9b43b"
+      ],
+      "writes": 1
+    }
+  ],
+  "backend_failed": false,
+  "baseline": [
+    {
+      "exit_code": 1,
+      "failed_step": 0,
+      "launched": true,
+      "name": "config",
+      "output": "FAIL: port must be 8080, got '80'\r\n",
+      "passed": false,
+      "timed_out": false
+    }
+  ],
+  "blocker": {
+    "attempts_used": 1,
+    "escalated": true,
+    "files": [
+      "server.ini"
+    ],
+    "kind": "cancelled",
+    "last_failure": "Check 'config' FAILED at step 1: exit code -1\n\n[cancelled]\n",
+    "max_attempts": 3,
+    "summary": "Automatic repair was cancelled (1 of 3 attempts used). The original files are in place. Human review is needed. Reason: cancelled"
+  },
+  "completion_tokens": 41,
+  "host": {
+    "backend": "ollama",
+    "cancel_requested": true,
+    "command": "repair",
+    "endpoint": "http://127.0.0.1:11434",
+    "exit_code": 8,
+    "model": "qwen3:8b",
+    "spec": "E:\\rawrxd_clone_20261229\\build\\ide_tests\\runs\\20261230-181907-216_repair_33844\\profile\\repair\\run-20261230-182218-604-22912-7\\spec.json",
+    "workspace": "E:\\rawrxd_clone_20261229\\build\\ide_tests\\runs\\20261230-181907-216_repair_33844\\work space",
+    "writable_files": [
+      "server.ini"
+    ]
+  },
+  "outcome": "rolled_back",
+  "reason": "cancelled"
+}

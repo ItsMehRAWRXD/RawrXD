@@ -1,6 +1,6 @@
 {
   "clarification": "",
-  "completion_tokens": 130,
+  "completion_tokens": 131,
   "error": "",
   "objective": "Fix bug in range_sum: the sum leaves out the upper bound hi.",
   "status": "planned",
@@ -12,7 +12,7 @@
       },
       "depends_on": [],
       "id": "s1",
-      "purpose": "Modify the range_sum function to include the upper bound in the sum.",
+      "purpose": "Modify the range_sum function to include the upper bound hi in the sum.",
       "tool": "edit_file"
     },
     {

@@ -1,0 +1,24 @@
+{
+  "run": "20261230-181907-216_repair_33844",
+  "started": "2026-12-30T18:19:07.3019003-05:00",
+  "commit": "307b41f08ea74afb63e94b99b88885c078f01dce",
+  "arguments": {
+    "Exe": "E:\\rawrxd_clone_20261229\\build\\bin\\Release\\RawrXD-Win32IDE-Native.exe",
+    "WorkDir": "E:/rawrxd_clone_20261229/build/ide_tests",
+    "Endpoint": "http://127.0.0.1:11434",
+    "Model": "qwen3:8b"
+  },
+  "sha256": {
+    "E:\\rawrxd_clone_20261229\\build\\bin\\Release\\RawrXD-Win32IDE-Native.exe": "E95A5AA9846BFAC9A8B7CDE1980E16CCC2304F67EBBBA8BB1F7C578D168414D5",
+    "E:\\rawrxd_clone_20261229\\build\\bin\\Release\\rawrxd_repair.exe": null,
+    "E:\\rawrxd_clone_20261229\\tests\\ide_repair.ps1": "B0634A2CBA518BB3583F00A391BD3641DF4529A139B223E18F0F1BCA043E7DB0",
+    "E:\\rawrxd_clone_20261229\\tests\\ide_diag.ps1": "2DF758B357E92F17E3D3AD0D17116C1E9804AADAA6D9B26A6B20C55744E4B6AC"
+  },
+  "environment": {
+    "RAWRXD_OLLAMA_KEEP_ALIVE": "2m",
+    "RAWRXD_REPAIR_ENDPOINT": "http://127.0.0.1:11434",
+    "RAWRXD_REPAIR_MODEL": "qwen3:8b"
+  },
+  "desktop": null,
+  "ended_leftovers": []
+}

@@ -1,0 +1,24 @@
+2026-12-30 17:44:11.319 [DEBUG] [WinMain] Creating Win32IDE instance
+2026-12-30 17:44:11.320 [INFO ] [Win32IDE::Win32IDE] Win32IDE constructor started
+2026-12-30 17:44:11.320 [INFO ] [Win32IDE::initializeAgenticBridge] Initializing legacy Agentic Bridge (isolated from autonomous loop)
+2026-12-30 17:44:11.320 [INFO ] [AgenticBridge::AgenticBridge] AgenticBridge constructed (Native Mode)
+2026-12-30 17:44:11.321 [INFO ] [Win32IDE::ensureComputerUseReady] ComputerUse bound to session Registry + ToolCallBridge
+2026-12-30 17:44:11.321 [INFO ] [AgenticBridge::Initialize] AgenticBridge::Initialize called [NATIVE STACK]
+2026-12-30 17:44:11.321 [INFO ] [AgenticBridge::Initialize] Creating BackendRouter for IDE agent model turns...
+2026-12-30 17:44:15.382 [INFO ] [AgenticBridge::Initialize] AgenticBridge initialized (BackendRouter + ToolCallBridge SSOT).
+2026-12-30 17:44:15.382 [INFO ] [Win32IDE::initializeAgenticBridge] Agentic Bridge initialized (BackendRouter + ToolCallBridge SSOT/SecurityGate)
+2026-12-30 17:44:15.385 [DEBUG] [WinMain] Win32IDE constructor completed
+2026-12-30 17:44:15.389 [INFO ] [Win32IDE] onCreate: main window ready
+2026-12-30 17:44:15.389 [INFO ] [Win32IDE::createMenuBar] createMenuBar() called
+2026-12-30 17:44:15.389 [DEBUG] [Win32IDE::createMenuBar] Menu bar created, populating menu items...
+2026-12-30 17:44:15.493 [INFO ] [Win32IDE::initSyntaxColorizer] Syntax colorizer initialized. Language: 0 for file: (none)
+2026-12-30 17:44:15.495 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for <untitled>
+2026-12-30 17:44:15.496 [INFO ] [WinMain] Main window created successfully
+2026-12-30 17:44:15.540 [INFO ] [WinMain] Queueing initial document (post-session): E:\gfin\induce\build\ide_tests\runs\20261230-174411-126_source_debug_28368\workspace\source_debuggee.cpp
+2026-12-30 17:44:15.541 [INFO ] [WinMain] Entering message loop
+2026-12-30 17:44:16.308 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\gfin\induce\build\ide_tests\runs\20261230-174411-126_source_debug_28368\workspace\source_debuggee.cpp
+2026-12-30 17:44:19.429 [INFO ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG no debug session is running. Press F5 to start one.
+2026-12-30 17:44:20.062 [WARN ] [Win32IDE::handleSourceDebugCommand::<lambda_1>::operator ()] SOURCE_DEBUG E:\gfin\induce\build\ide_tests\runs\20261230-174411-126_source_debug_28368\missing.exe was not found.
+2026-12-30 17:44:20.138 [INFO ] [WinMain] Message loop exited with code 0
+2026-12-30 17:44:20.208 [INFO ] [AgenticBridge::~AgenticBridge] AgenticBridge destroyed
+2026-12-30 17:44:20.208 [INFO ] [IDELogger] Logging system shutdown

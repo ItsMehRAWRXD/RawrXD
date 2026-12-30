@@ -26,10 +26,11 @@ test 113
 113: PASS breakpoint removed
 113: PASS removed breakpoint no longer stops
 113: PASS breakpoint survives restart  breakpoint:source_debuggee.cpp:26 middle E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:26
+113: PASS relocated sources map both ways  breakpoint:source_debuggee.cpp:75 main C:\Users\Garrett\AppData\Local\Temp\source_map_21324\source_debuggee.cpp:75
 113: PASS break on entry  entry main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:57
 113: PASS missing executable fails to launch
 113: SOURCE_DEBUG_breakpoints=PASS failures=0
-1/8 Test #113: source_debug_breakpoints .........   Passed    0.26 sec
+1/8 Test #113: source_debug_breakpoints .........   Passed    0.31 sec
 test 114
     Start 114: source_debug_memory
 
@@ -64,7 +65,7 @@ test 115
 115: PASS step out of recursion  step main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:76
 115: PASS program completes after stepping
 115: SOURCE_DEBUG_stepping=PASS failures=0
-3/8 Test #115: source_debug_stepping ............   Passed    0.21 sec
+3/8 Test #115: source_debug_stepping ............   Passed    0.22 sec
 test 116
     Start 116: source_debug_stack
 
@@ -105,7 +106,7 @@ test 117
 117: PASS doubled  102
 117: PASS g_total  107
 117: SOURCE_DEBUG_watches=PASS failures=0
-5/8 Test #117: source_debug_watches .............   Passed    0.11 sec
+5/8 Test #117: source_debug_watches .............   Passed    0.09 sec
 test 118
     Start 118: source_debug_exceptions
 
@@ -122,7 +123,7 @@ test 118
 118: PASS exception passed to the program's handler
 118: PASS handled C++ exception does not stop
 118: SOURCE_DEBUG_exceptions=PASS failures=0
-6/8 Test #118: source_debug_exceptions ..........   Passed    1.75 sec
+6/8 Test #118: source_debug_exceptions ..........   Passed    2.15 sec
 test 119
     Start 119: source_debug_terminate
 
@@ -138,7 +139,7 @@ test 119
 119: PASS stop ends a running process
 119: PASS stopped  breakpoint:source_debuggee.cpp:75 main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
 119: PASS detached process runs to completion  42
-119: PASS no handle leak over 5 sessions  96 -> 98
+119: PASS no handle leak over 5 sessions  103 -> 103
 119: SOURCE_DEBUG_terminate=PASS failures=0
 7/8 Test #119: source_debug_terminate ...........   Passed    0.62 sec
 test 189
@@ -147,6 +148,7 @@ test 189
 189: Test command: C:\Users\Garrett\AppData\Local\Microsoft\WindowsApps\pwsh.exe "-NoProfile" "-ExecutionPolicy" "Bypass" "-File" "E:/rawrxd_clone_20261229/tests/ide_source_debug.ps1" "-Exe" "E:/rawrxd_clone_20261229/build/bin/Release/RawrXD-Win32IDE-Native.exe" "-WorkDir" "E:/rawrxd_clone_20261229/build/ide_tests" "-Debuggee" "E:/rawrxd_clone_20261229/build/Release/source_debuggee.exe" "-Source" "E:/rawrxd_clone_20261229/tests/debugger/source_debuggee.cpp"
 189: Working Directory: E:/rawrxd_clone_20261229/build
 189: Test timeout computed to be: 300
+189: IDE_DIAG_DIR=E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-180222-172_source_debug_17412
 189: OPEN=PASS 
 189: MENU=PASS 
 189: NO_SESSION=PASS 
@@ -210,12 +212,12 @@ test 189
 189: IDE_EXIT=PASS 
 189: FG100_IDE_EXIT_ENDS_CHILD=PASS 
 189: IDE_SOURCE_DEBUG failures=0
-8/8 Test #189: ide_source_debug .................   Passed   28.54 sec
+8/8 Test #189: ide_source_debug .................   Passed   29.68 sec
 
 100% tests passed out of 8
 
 Label Time Summary:
-ide             =  28.54 sec*proc (1 test)
-source_debug    =  31.60 sec*proc (8 tests)
+ide             =  29.68 sec*proc (1 test)
+source_debug    =  33.19 sec*proc (8 tests)
 
-Total Test time (real) =  31.62 sec
+Total Test time (real) =  33.21 sec

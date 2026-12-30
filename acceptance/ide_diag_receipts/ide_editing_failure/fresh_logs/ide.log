@@ -1,0 +1,72 @@
+2026-12-30 18:14:03.613 [DEBUG] [WinMain] Creating Win32IDE instance
+2026-12-30 18:14:03.614 [INFO ] [Win32IDE::Win32IDE] Win32IDE constructor started
+2026-12-30 18:14:03.614 [INFO ] [Win32IDE::initializeAgenticBridge] Initializing legacy Agentic Bridge (isolated from autonomous loop)
+2026-12-30 18:14:03.614 [INFO ] [AgenticBridge::AgenticBridge] AgenticBridge constructed (Native Mode)
+2026-12-30 18:14:03.615 [INFO ] [Win32IDE::ensureComputerUseReady] ComputerUse bound to session Registry + ToolCallBridge
+2026-12-30 18:14:03.615 [INFO ] [AgenticBridge::Initialize] AgenticBridge::Initialize called [NATIVE STACK]
+2026-12-30 18:14:03.615 [INFO ] [AgenticBridge::Initialize] Creating BackendRouter for IDE agent model turns...
+2026-12-30 18:14:07.697 [INFO ] [AgenticBridge::Initialize] AgenticBridge initialized (BackendRouter + ToolCallBridge SSOT).
+2026-12-30 18:14:07.697 [INFO ] [Win32IDE::initializeAgenticBridge] Agentic Bridge initialized (BackendRouter + ToolCallBridge SSOT/SecurityGate)
+2026-12-30 18:14:07.699 [DEBUG] [WinMain] Win32IDE constructor completed
+2026-12-30 18:14:07.703 [INFO ] [Win32IDE] onCreate: main window ready
+2026-12-30 18:14:07.703 [INFO ] [Win32IDE::createMenuBar] createMenuBar() called
+2026-12-30 18:14:07.703 [DEBUG] [Win32IDE::createMenuBar] Menu bar created, populating menu items...
+2026-12-30 18:14:07.828 [INFO ] [Win32IDE::initSyntaxColorizer] Syntax colorizer initialized. Language: 0 for file: (none)
+2026-12-30 18:14:07.833 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for <untitled>
+2026-12-30 18:14:07.833 [INFO ] [WinMain] Main window created successfully
+2026-12-30 18:14:07.888 [INFO ] [WinMain] Queueing initial document (post-session): E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\CMakeLists.txt
+2026-12-30 18:14:07.888 [INFO ] [WinMain] Entering message loop
+2026-12-30 18:14:08.533 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\CMakeLists.txt
+2026-12-30 18:14:13.861 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\mixed.cpp
+2026-12-30 18:14:15.437 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\bom.txt
+2026-12-30 18:14:17.034 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\empty.txt
+2026-12-30 18:14:21.556 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:14:24.058 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\unix.txt
+2026-12-30 18:14:24.287 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\unix.txt
+2026-12-30 18:14:24.895 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\windows.txt
+2026-12-30 18:14:25.116 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\windows.txt
+2026-12-30 18:14:25.848 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\classic.txt
+2026-12-30 18:14:26.085 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\classic.txt
+2026-12-30 18:14:26.816 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\mostlylf.txt
+2026-12-30 18:14:27.047 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\mostlylf.txt
+2026-12-30 18:14:27.771 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\mostlycrlf.txt
+2026-12-30 18:14:28.002 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\mostlycrlf.txt
+2026-12-30 18:14:28.737 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\tie.txt
+2026-12-30 18:14:28.966 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\tie.txt
+2026-12-30 18:14:29.700 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\marked.txt
+2026-12-30 18:14:29.927 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\marked.txt
+2026-12-30 18:14:30.658 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\markedwin.txt
+2026-12-30 18:14:30.879 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\markedwin.txt
+2026-12-30 18:14:31.614 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\world.txt
+2026-12-30 18:14:31.844 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\world.txt
+2026-12-30 18:14:32.600 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\worldwin.txt
+2026-12-30 18:14:32.825 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\worldwin.txt
+2026-12-30 18:14:33.554 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\single.txt
+2026-12-30 18:14:33.780 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\single.txt
+2026-12-30 18:14:34.508 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\blank.txt
+2026-12-30 18:14:34.738 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\blank.txt
+2026-12-30 18:14:35.723 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\mostlylf.txt
+2026-12-30 18:14:37.224 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:14:38.730 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:14:40.231 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:14:41.724 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:14:43.244 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:14:44.742 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:14:46.245 [INFO ] [Win32IDE::pollFileSafety] [FILE_SAFETY] unsaved buffers checkpointed for recovery
+2026-12-30 18:14:46.338 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\unix.txt
+2026-12-30 18:14:46.516 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\windows.txt
+2026-12-30 18:14:46.551 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\classic.txt
+2026-12-30 18:14:46.586 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\mostlylf.txt
+2026-12-30 18:14:46.618 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\mostlycrlf.txt
+2026-12-30 18:14:46.644 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\tie.txt
+2026-12-30 18:14:46.667 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\marked.txt
+2026-12-30 18:14:46.692 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\markedwin.txt
+2026-12-30 18:14:46.718 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\world.txt
+2026-12-30 18:14:46.749 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\worldwin.txt
+2026-12-30 18:14:46.774 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\single.txt
+2026-12-30 18:14:46.796 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\blank.txt
+2026-12-30 18:14:47.349 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\unix.txt
+2026-12-30 18:14:47.542 [INFO ] [Win32IDE::armFileSafetyMonitor] [FILE_SAFETY] external-change monitor armed for E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh\fmt\unix.txt
+2026-12-30 18:14:56.325 [INFO ] [WinMain] Message loop exited with code 0
+2026-12-30 18:14:56.407 [INFO ] [AgenticBridge::~AgenticBridge] AgenticBridge destroyed
+2026-12-30 18:14:56.407 [INFO ] [IDELogger] Logging system shutdown

@@ -1,0 +1,24 @@
+{
+  "run": "20261230-174411-126_source_debug_28368",
+  "started": "2026-12-30T17:44:11.2605605-05:00",
+  "commit": "78621353b387dca38260dcc76aced1f8194861e1",
+  "arguments": {
+    "Exe": "f:\\rawrxd\\build\\bin\\Release\\RawrXD-Win32IDE-Native.exe",
+    "WorkDir": "E:\\gfin\\induce\\build\\ide_tests",
+    "Debuggee": "f:\\rawrxd\\build\\Release\\source_debuggee.exe",
+    "Source": "E:\\gfin\\induce\\bad\\source_debuggee.cpp"
+  },
+  "sha256": {
+    "f:\\rawrxd\\build\\bin\\Release\\RawrXD-Win32IDE-Native.exe": "F7B08309279965D839CE989B9F2FB7B6DE8978C2DFCA8565311F231353F24E59",
+    "f:\\rawrxd\\build\\Release\\source_debuggee.exe": "4601F2F5EEEE823550E16A5A86615BFF1601BCB068CB98C0537D58A4F0709466",
+    "f:\\rawrxd\\build\\Release\\source_debuggee.pdb": "FA7F9DFFC67A3F685F4DD8582BB738AB2DF48A4DD966992BB802D21D92EBA83A",
+    "E:\\gfin\\induce\\bad\\source_debuggee.cpp": "7A3499051738EC5403E800506B489E641A0D3BF1959A9165B5F936DA8AA8BC97",
+    "F:\\rawrxd\\tests\\ide_source_debug.ps1": "8693FE82991232B698ADA7EE066C57C78DB1C5095A074E168A9129116193D25A",
+    "F:\\rawrxd\\tests\\ide_diag.ps1": "2DF758B357E92F17E3D3AD0D17116C1E9804AADAA6D9B26A6B20C55744E4B6AC"
+  },
+  "environment": {
+    "RAWRXD_MODEL_DIR": "F:\\models"
+  },
+  "desktop": null,
+  "ended_leftovers": []
+}

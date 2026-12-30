@@ -5,10 +5,10 @@
 	disabled="0"
 	skipped="0"
 	hostname=""
-	time="31"
-	timestamp="2026-12-30T16:41:12"
+	time="32"
+	timestamp="2026-12-30T18:02:51"
 	>
-	<testcase name="source_debug_breakpoints" classname="source_debug_breakpoints" time="0.243264" status="run">
+	<testcase name="source_debug_breakpoints" classname="source_debug_breakpoints" time="0.276629" status="run">
 		<properties>
 			<property name="cmake_labels" value="source_debug"/>
 		</properties>
@@ -26,12 +26,13 @@ PASS hit count recorded
 PASS breakpoint removed
 PASS removed breakpoint no longer stops
 PASS breakpoint survives restart  breakpoint:source_debuggee.cpp:26 middle E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:26
+PASS relocated sources map both ways  breakpoint:source_debuggee.cpp:75 main C:\Users\Garrett\AppData\Local\Temp\source_map_2896\source_debuggee.cpp:75
 PASS break on entry  entry main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:57
 PASS missing executable fails to launch
 SOURCE_DEBUG_breakpoints=PASS failures=0
 </system-out>
 	</testcase>
-	<testcase name="source_debug_memory" classname="source_debug_memory" time="0.052826" status="run">
+	<testcase name="source_debug_memory" classname="source_debug_memory" time="0.0672506" status="run">
 		<properties>
 			<property name="cmake_labels" value="source_debug"/>
 		</properties>
@@ -45,7 +46,7 @@ PASS register resolves as address
 SOURCE_DEBUG_memory=PASS failures=0
 </system-out>
 	</testcase>
-	<testcase name="source_debug_stepping" classname="source_debug_stepping" time="0.239412" status="run">
+	<testcase name="source_debug_stepping" classname="source_debug_stepping" time="0.220659" status="run">
 		<properties>
 			<property name="cmake_labels" value="source_debug"/>
 		</properties>
@@ -64,7 +65,7 @@ PASS program completes after stepping
 SOURCE_DEBUG_stepping=PASS failures=0
 </system-out>
 	</testcase>
-	<testcase name="source_debug_stack" classname="source_debug_stack" time="0.0523088" status="run">
+	<testcase name="source_debug_stack" classname="source_debug_stack" time="0.0525899" status="run">
 		<properties>
 			<property name="cmake_labels" value="source_debug"/>
 		</properties>
@@ -77,7 +78,7 @@ PASS module name  source_debuggee.exe
 SOURCE_DEBUG_stack=PASS failures=0
 </system-out>
 	</testcase>
-	<testcase name="source_debug_watches" classname="source_debug_watches" time="0.0910268" status="run">
+	<testcase name="source_debug_watches" classname="source_debug_watches" time="0.107279" status="run">
 		<properties>
 			<property name="cmake_labels" value="source_debug"/>
 		</properties>
@@ -103,7 +104,7 @@ PASS g_total  107
 SOURCE_DEBUG_watches=PASS failures=0
 </system-out>
 	</testcase>
-	<testcase name="source_debug_exceptions" classname="source_debug_exceptions" time="1.73946" status="run">
+	<testcase name="source_debug_exceptions" classname="source_debug_exceptions" time="2.13243" status="run">
 		<properties>
 			<property name="cmake_labels" value="source_debug"/>
 		</properties>
@@ -119,7 +120,7 @@ PASS handled C++ exception does not stop
 SOURCE_DEBUG_exceptions=PASS failures=0
 </system-out>
 	</testcase>
-	<testcase name="source_debug_terminate" classname="source_debug_terminate" time="0.712898" status="run">
+	<testcase name="source_debug_terminate" classname="source_debug_terminate" time="0.651032" status="run">
 		<properties>
 			<property name="cmake_labels" value="source_debug"/>
 		</properties>
@@ -132,15 +133,16 @@ PASS resumed
 PASS stop ends a running process
 PASS stopped  breakpoint:source_debuggee.cpp:75 main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
 PASS detached process runs to completion  42
-PASS no handle leak over 5 sessions  96 -&gt; 97
+PASS no handle leak over 5 sessions  102 -&gt; 102
 SOURCE_DEBUG_terminate=PASS failures=0
 </system-out>
 	</testcase>
-	<testcase name="ide_source_debug" classname="ide_source_debug" time="28.2709" status="run">
+	<testcase name="ide_source_debug" classname="ide_source_debug" time="29.2306" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide;source_debug"/>
 		</properties>
-		<system-out>OPEN=PASS 
+		<system-out>IDE_DIAG_DIR=E:\rawrxd_clone_20261229\build\ide_tests\runs\20261230-180255-373_source_debug_35820
+OPEN=PASS 
 MENU=PASS 
 NO_SESSION=PASS 
 MISSING_TARGET=PASS 

@@ -1,0 +1,123 @@
+IDE_TOOL_SSOT_ADAPTERS_BOUND ssot=ToolCallBridge+rawrxd::tools::Registry agent_tool_registry=adapter rawr_core_tool_registry=adapter
+IDE_TOOL_SSOT_BOUND bridge=1 registry=1 workspace=
+AGENT_TOOLS_REGISTRY_BOUND computer_use=1 orphan_static=0 ssot=ToolCallBridge
+SECURITY_GATE_WIRED sandbox=1 consent=1 promote=0
+TOOL_SCHEMA_READY computer_use.find_window=1 computer_use.screenshot=1
+SESSION_OPEN session_id=sid_00008A50_00000000067D9C50 run_id=run_unset pid=35408
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=0 creating=1 depth=0 session_id=sid_00008A50_00000000067D9C50 run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=0 creating=0 depth=0 session_id=sid_00008A50_00000000067D9CCD run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00008A50_00000000067D9F9C run_id=run_unset
+PANEL_LAYOUT phase=complete active=0 body_top=739 body_height=0 dock=0 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=26020444 session_id=sid_00008A50_00000000067D9FAB run_id=run_unset
+PANEL_LAYOUT phase=enter width=1260 height=737 ready=1 creating=0 depth=0 session_id=sid_00008A50_00000000067D9FDA run_id=run_unset
+PANEL_LAYOUT phase=complete active=0 body_top=739 body_height=0 dock=0 terminal_panes=1 output_channels=12 active_output=Output debug_hwnd=26020444 session_id=sid_00008A50_00000000067D9FEA run_id=run_unset
+GHOSTTEXT_TRIGGER request_id=1 generation=6 editor_hwnd=82708510 cursor=1 editor_bytes=7
+GHOSTTEXT_REQUEST_SENT request_id=1 generation=6 cursor=1 editor_bytes=7
+GHOSTTEXT_RUNTIME request_started request_id=1 model=qwen2.5-coder:1.5b-base backend=ollama
+GHOSTTEXT_CANCELLED request_id=1 generation_before=6 pending_before=1
+GHOSTTEXT_RUNTIME response request_id=1 model=qwen2.5-coder:1.5b-base success=0 http_status=0 elapsed_ms=1409 response_bytes=0 failure_reason=CANCELLED
+GHOSTTEXT_INVALIDATED request_id=1 generation_after=7 pending_after=0
+GHOSTTEXT_RESPONSE_RECEIVED request_id=1 disposition=CANCELLED success=0 response_bytes=0 failure_reason=CANCELLED http_status=0 elapsed_ms=1409 request_current=1 pending_current=0 generation_current=0 identity_current=1 snapshot_current=1
+GHOSTTEXT_RENDER_DECISION request_id=1 eligible=0 reason=CANCELLED
+GHOSTTEXT_TRIGGER request_id=2 generation=7 editor_hwnd=82708510 cursor=0 editor_bytes=6
+GHOSTTEXT_REQUEST_SENT request_id=2 generation=7 cursor=0 editor_bytes=6
+GHOSTTEXT_RUNTIME request_started request_id=2 model=qwen2.5-coder:1.5b-base backend=ollama
+GHOSTTEXT_RUNTIME response request_id=2 model=qwen2.5-coder:1.5b-base success=1 http_status=200 elapsed_ms=8170 response_bytes=309 failure_reason=NONE
+GHOSTTEXT_RESPONSE_RECEIVED request_id=2 disposition=STALE success=1 response_bytes=309 failure_reason=NONE http_status=200 elapsed_ms=8170 request_current=1 pending_current=1 generation_current=1 identity_current=1 snapshot_current=0
+GHOSTTEXT_RENDER_DECISION request_id=2 eligible=0 reason=STALE
+GHOSTTEXT_TRIGGER request_id=3 generation=9 editor_hwnd=82708510 cursor=0 editor_bytes=27
+GHOSTTEXT_REQUEST_SENT request_id=3 generation=9 cursor=0 editor_bytes=27
+GHOSTTEXT_RUNTIME request_started request_id=3 model=qwen2.5-coder:1.5b-base backend=ollama
+GHOSTTEXT_CANCELLED request_id=3 generation_before=9 pending_before=1
+GHOSTTEXT_INVALIDATED request_id=3 generation_after=10 pending_after=0
+GHOSTTEXT_RUNTIME response request_id=3 model=qwen2.5-coder:1.5b-base success=0 http_status=0 elapsed_ms=578 response_bytes=0 failure_reason=CANCELLED
+GHOSTTEXT_RESPONSE_RECEIVED request_id=3 disposition=CANCELLED success=0 response_bytes=0 failure_reason=CANCELLED http_status=0 elapsed_ms=578 request_current=1 pending_current=0 generation_current=0 identity_current=1 snapshot_current=1
+GHOSTTEXT_RENDER_DECISION request_id=3 eligible=0 reason=CANCELLED
+GHOSTTEXT_TRIGGER request_id=4 generation=10 editor_hwnd=82708510 cursor=4 editor_bytes=22
+GHOSTTEXT_REQUEST_SENT request_id=4 generation=10 cursor=4 editor_bytes=22
+GHOSTTEXT_RUNTIME request_started request_id=4 model=qwen2.5-coder:1.5b-base backend=ollama
+GHOSTTEXT_CHANGE_REDUNDANT bytes=22
+GHOSTTEXT_CANCELLED request_id=4 generation_before=10 pending_before=1
+GHOSTTEXT_INVALIDATED request_id=4 generation_after=11 pending_after=0
+GHOSTTEXT_RUNTIME response request_id=4 model=qwen2.5-coder:1.5b-base success=0 http_status=0 elapsed_ms=1389 response_bytes=0 failure_reason=CANCELLED
+GHOSTTEXT_RESPONSE_RECEIVED request_id=4 disposition=CANCELLED success=0 response_bytes=0 failure_reason=CANCELLED http_status=0 elapsed_ms=1389 request_current=1 pending_current=0 generation_current=0 identity_current=1 snapshot_current=1
+GHOSTTEXT_RENDER_DECISION request_id=4 eligible=0 reason=CANCELLED
+GHOSTTEXT_TRIGGER request_id=5 generation=11 editor_hwnd=82708510 cursor=4 editor_bytes=15
+GHOSTTEXT_REQUEST_SENT request_id=5 generation=11 cursor=4 editor_bytes=15
+GHOSTTEXT_RUNTIME request_started request_id=5 model=qwen2.5-coder:1.5b-base backend=ollama
+GHOSTTEXT_CANCELLED request_id=5 generation_before=11 pending_before=1
+GHOSTTEXT_RUNTIME response request_id=5 model=qwen2.5-coder:1.5b-base success=0 http_status=0 elapsed_ms=563 response_bytes=0 failure_reason=CANCELLED
+GHOSTTEXT_INVALIDATED request_id=5 generation_after=12 pending_after=0
+GHOSTTEXT_RESPONSE_RECEIVED request_id=5 disposition=CANCELLED success=0 response_bytes=0 failure_reason=CANCELLED http_status=0 elapsed_ms=563 request_current=1 pending_current=0 generation_current=0 identity_current=1 snapshot_current=1
+GHOSTTEXT_RENDER_DECISION request_id=5 eligible=0 reason=CANCELLED
+GHOSTTEXT_TRIGGER request_id=6 generation=12 editor_hwnd=82708510 cursor=4 editor_bytes=32
+GHOSTTEXT_REQUEST_SENT request_id=6 generation=12 cursor=4 editor_bytes=32
+GHOSTTEXT_RUNTIME request_started request_id=6 model=qwen2.5-coder:1.5b-base backend=ollama
+GHOSTTEXT_CANCELLED request_id=6 generation_before=12 pending_before=1
+GHOSTTEXT_INVALIDATED request_id=6 generation_after=13 pending_after=0
+GHOSTTEXT_RUNTIME response request_id=6 model=qwen2.5-coder:1.5b-base success=0 http_status=0 elapsed_ms=567 response_bytes=0 failure_reason=CANCELLED
+GHOSTTEXT_RESPONSE_RECEIVED request_id=6 disposition=CANCELLED success=0 response_bytes=0 failure_reason=CANCELLED http_status=0 elapsed_ms=567 request_current=1 pending_current=0 generation_current=0 identity_current=1 snapshot_current=1
+GHOSTTEXT_RENDER_DECISION request_id=6 eligible=0 reason=CANCELLED
+GHOSTTEXT_TRIGGER request_id=7 generation=13 editor_hwnd=82708510 cursor=4 editor_bytes=22
+GHOSTTEXT_REQUEST_SENT request_id=7 generation=13 cursor=4 editor_bytes=22
+GHOSTTEXT_RUNTIME request_started request_id=7 model=qwen2.5-coder:1.5b-base backend=ollama
+GHOSTTEXT_CANCELLED request_id=7 generation_before=13 pending_before=1
+GHOSTTEXT_RUNTIME response request_id=7 model=qwen2.5-coder:1.5b-base success=0 http_status=0 elapsed_ms=552 response_bytes=0 failure_reason=CANCELLED
+GHOSTTEXT_INVALIDATED request_id=7 generation_after=14 pending_after=0
+GHOSTTEXT_RESPONSE_RECEIVED request_id=7 disposition=CANCELLED success=0 response_bytes=0 failure_reason=CANCELLED http_status=0 elapsed_ms=552 request_current=1 pending_current=0 generation_current=0 identity_current=1 snapshot_current=1
+GHOSTTEXT_RENDER_DECISION request_id=7 eligible=0 reason=CANCELLED
+GHOSTTEXT_TRIGGER request_id=8 generation=14 editor_hwnd=82708510 cursor=4 editor_bytes=15
+GHOSTTEXT_REQUEST_SENT request_id=8 generation=14 cursor=4 editor_bytes=15
+GHOSTTEXT_RUNTIME request_started request_id=8 model=qwen2.5-coder:1.5b-base backend=ollama
+GHOSTTEXT_CHANGE_REDUNDANT bytes=15
+GHOSTTEXT_CANCELLED request_id=8 generation_before=14 pending_before=1
+GHOSTTEXT_INVALIDATED request_id=8 generation_after=15 pending_after=0
+GHOSTTEXT_RUNTIME response request_id=8 model=qwen2.5-coder:1.5b-base success=0 http_status=0 elapsed_ms=1373 response_bytes=0 failure_reason=CANCELLED
+GHOSTTEXT_RESPONSE_RECEIVED request_id=8 disposition=CANCELLED success=0 response_bytes=0 failure_reason=CANCELLED http_status=0 elapsed_ms=1373 request_current=1 pending_current=0 generation_current=0 identity_current=1 snapshot_current=1
+GHOSTTEXT_RENDER_DECISION request_id=8 eligible=0 reason=CANCELLED
+GHOSTTEXT_TRIGGER request_id=9 generation=15 editor_hwnd=82708510 cursor=4 editor_bytes=13
+GHOSTTEXT_REQUEST_SENT request_id=9 generation=15 cursor=4 editor_bytes=13
+GHOSTTEXT_RUNTIME request_started request_id=9 model=qwen2.5-coder:1.5b-base backend=ollama
+GHOSTTEXT_CANCELLED request_id=9 generation_before=15 pending_before=1
+GHOSTTEXT_INVALIDATED request_id=9 generation_after=16 pending_after=0
+GHOSTTEXT_RUNTIME response request_id=9 model=qwen2.5-coder:1.5b-base success=0 http_status=0 elapsed_ms=573 response_bytes=0 failure_reason=CANCELLED
+GHOSTTEXT_RESPONSE_RECEIVED request_id=9 disposition=CANCELLED success=0 response_bytes=0 failure_reason=CANCELLED http_status=0 elapsed_ms=573 request_current=1 pending_current=0 generation_current=0 identity_current=1 snapshot_current=1
+GHOSTTEXT_RENDER_DECISION request_id=9 eligible=0 reason=CANCELLED
+GHOSTTEXT_TRIGGER request_id=10 generation=16 editor_hwnd=82708510 cursor=4 editor_bytes=57
+GHOSTTEXT_REQUEST_SENT request_id=10 generation=16 cursor=4 editor_bytes=57
+GHOSTTEXT_RUNTIME request_started request_id=10 model=qwen2.5-coder:1.5b-base backend=ollama
+GHOSTTEXT_CANCELLED request_id=10 generation_before=16 pending_before=1
+GHOSTTEXT_INVALIDATED request_id=10 generation_after=17 pending_after=0
+GHOSTTEXT_RUNTIME response request_id=10 model=qwen2.5-coder:1.5b-base success=0 http_status=0 elapsed_ms=539 response_bytes=0 failure_reason=CANCELLED
+GHOSTTEXT_RESPONSE_RECEIVED request_id=10 disposition=CANCELLED success=0 response_bytes=0 failure_reason=CANCELLED http_status=0 elapsed_ms=539 request_current=1 pending_current=0 generation_current=0 identity_current=1 snapshot_current=1
+GHOSTTEXT_RENDER_DECISION request_id=10 eligible=0 reason=CANCELLED
+GHOSTTEXT_TRIGGER request_id=11 generation=17 editor_hwnd=82708510 cursor=4 editor_bytes=59
+GHOSTTEXT_REQUEST_SENT request_id=11 generation=17 cursor=4 editor_bytes=59
+GHOSTTEXT_RUNTIME request_started request_id=11 model=qwen2.5-coder:1.5b-base backend=ollama
+GHOSTTEXT_CANCELLED request_id=11 generation_before=17 pending_before=1
+GHOSTTEXT_INVALIDATED request_id=11 generation_after=18 pending_after=0
+GHOSTTEXT_RUNTIME response request_id=11 model=qwen2.5-coder:1.5b-base success=0 http_status=0 elapsed_ms=559 response_bytes=0 failure_reason=CANCELLED
+GHOSTTEXT_RESPONSE_RECEIVED request_id=11 disposition=CANCELLED success=0 response_bytes=0 failure_reason=CANCELLED http_status=0 elapsed_ms=559 request_current=1 pending_current=0 generation_current=0 identity_current=1 snapshot_current=1
+GHOSTTEXT_RENDER_DECISION request_id=11 eligible=0 reason=CANCELLED
+GHOSTTEXT_TRIGGER request_id=12 generation=18 editor_hwnd=82708510 cursor=4 editor_bytes=10
+GHOSTTEXT_REQUEST_SENT request_id=12 generation=18 cursor=4 editor_bytes=10
+GHOSTTEXT_RUNTIME request_started request_id=12 model=qwen2.5-coder:1.5b-base backend=ollama
+GHOSTTEXT_CANCELLED request_id=12 generation_before=18 pending_before=1
+GHOSTTEXT_INVALIDATED request_id=12 generation_after=19 pending_after=0
+GHOSTTEXT_RUNTIME response request_id=12 model=qwen2.5-coder:1.5b-base success=0 http_status=0 elapsed_ms=542 response_bytes=0 failure_reason=CANCELLED
+GHOSTTEXT_RESPONSE_RECEIVED request_id=12 disposition=CANCELLED success=0 response_bytes=0 failure_reason=CANCELLED http_status=0 elapsed_ms=542 request_current=1 pending_current=0 generation_current=0 identity_current=1 snapshot_current=1
+GHOSTTEXT_RENDER_DECISION request_id=12 eligible=0 reason=CANCELLED
+GHOSTTEXT_TRIGGER request_id=13 generation=19 editor_hwnd=82708510 cursor=4 editor_bytes=5
+GHOSTTEXT_REQUEST_SENT request_id=13 generation=19 cursor=4 editor_bytes=5
+GHOSTTEXT_RUNTIME request_started request_id=13 model=qwen2.5-coder:1.5b-base backend=ollama
+GHOSTTEXT_CANCELLED request_id=13 generation_before=19 pending_before=1
+GHOSTTEXT_INVALIDATED request_id=13 generation_after=20 pending_after=0
+GHOSTTEXT_RUNTIME response request_id=13 model=qwen2.5-coder:1.5b-base success=0 http_status=0 elapsed_ms=1542 response_bytes=0 failure_reason=CANCELLED
+GHOSTTEXT_RESPONSE_RECEIVED request_id=13 disposition=CANCELLED success=0 response_bytes=0 failure_reason=CANCELLED http_status=0 elapsed_ms=1542 request_current=1 pending_current=0 generation_current=0 identity_current=1 snapshot_current=1
+GHOSTTEXT_RENDER_DECISION request_id=13 eligible=0 reason=CANCELLED
+GHOSTTEXT_TRIGGER request_id=14 generation=21 editor_hwnd=82708510 cursor=6 editor_bytes=11
+GHOSTTEXT_REQUEST_SENT request_id=14 generation=21 cursor=6 editor_bytes=11
+GHOSTTEXT_RUNTIME request_started request_id=14 model=qwen2.5-coder:1.5b-base backend=ollama
+GHOSTTEXT_RUNTIME response request_id=14 model=qwen2.5-coder:1.5b-base success=1 http_status=200 elapsed_ms=7934 response_bytes=248 failure_reason=NONE
+GHOSTTEXT_RESPONSE_RECEIVED request_id=14 disposition=ELIGIBLE success=1 response_bytes=248 failure_reason=NONE http_status=200 elapsed_ms=7934 request_current=1 pending_current=1 generation_current=1 identity_current=1 snapshot_current=1
+GHOSTTEXT_SUGGESTION_VALIDATED request_id=14 response_bytes=248
+GHOSTTEXT_RENDERED request_id=14 response_bytes=248

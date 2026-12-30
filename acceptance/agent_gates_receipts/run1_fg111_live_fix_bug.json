@@ -1,6 +1,6 @@
 {
   "clarification": "",
-  "completion_tokens": 130,
+  "completion_tokens": 126,
   "error": "",
   "objective": "Fix bug in range_sum: the sum leaves out the upper bound hi.",
   "status": "planned",

@@ -1,0 +1,85 @@
+[2026-12-30 18:14:07] [SYSTEM] === RawrXD IDE Logging Initialized ===
+[2026-12-30 18:14:07] [SYSTEM] Log file: E:\rawrxd_clone_20261229\build\ide_tests\editing\fresh_logs\RawrXD_IDE_20261230_181407.log
+[2026-12-30 18:14:07] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=-1
+[2026-12-30 18:14:08] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=1
+[2026-12-30 18:14:13] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=2
+[2026-12-30 18:14:15] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=3
+[2026-12-30 18:14:17] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=4
+[2026-12-30 18:14:18] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=3
+[2026-12-30 18:14:20] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=3
+[2026-12-30 18:14:20] [INFO] GhostText inference route: qwen2.5-coder:1.5b-base backend=ollama timeout_s=120 debounce_ms=250
+[2026-12-30 18:14:22] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=3
+[2026-12-30 18:14:22] [INFO] GhostText inference route: qwen2.5-coder:1.5b-base backend=ollama timeout_s=120 debounce_ms=250
+[2026-12-30 18:14:22] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=3
+[2026-12-30 18:14:24] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=4
+[2026-12-30 18:14:24] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=5
+[2026-12-30 18:14:25] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=6
+[2026-12-30 18:14:26] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=7
+[2026-12-30 18:14:27] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=8
+[2026-12-30 18:14:28] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=9
+[2026-12-30 18:14:29] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=10
+[2026-12-30 18:14:30] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=11
+[2026-12-30 18:14:31] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=12
+[2026-12-30 18:14:31] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=12
+[2026-12-30 18:14:32] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=13
+[2026-12-30 18:14:32] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=13
+[2026-12-30 18:14:33] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=14
+[2026-12-30 18:14:34] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=15
+[2026-12-30 18:14:35] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=7
+[2026-12-30 18:14:35] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=7
+[2026-12-30 18:14:35] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=7
+[2026-12-30 18:14:35] [INFO] GhostText inference route: qwen2.5-coder:1.5b-base backend=ollama timeout_s=120 debounce_ms=250
+[2026-12-30 18:14:36] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=4
+[2026-12-30 18:14:36] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=4
+[2026-12-30 18:14:36] [INFO] GhostText inference route: qwen2.5-coder:1.5b-base backend=ollama timeout_s=120 debounce_ms=250
+[2026-12-30 18:14:37] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=5
+[2026-12-30 18:14:37] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=5
+[2026-12-30 18:14:37] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=6
+[2026-12-30 18:14:38] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=6
+[2026-12-30 18:14:38] [INFO] GhostText inference route: qwen2.5-coder:1.5b-base backend=ollama timeout_s=120 debounce_ms=250
+[2026-12-30 18:14:38] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=7
+[2026-12-30 18:14:38] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=7
+[2026-12-30 18:14:39] [INFO] GhostText inference route: qwen2.5-coder:1.5b-base backend=ollama timeout_s=120 debounce_ms=250
+[2026-12-30 18:14:39] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=8
+[2026-12-30 18:14:39] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=8
+[2026-12-30 18:14:40] [INFO] GhostText inference route: qwen2.5-coder:1.5b-base backend=ollama timeout_s=120 debounce_ms=250
+[2026-12-30 18:14:40] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=9
+[2026-12-30 18:14:40] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=9
+[2026-12-30 18:14:40] [INFO] GhostText inference route: qwen2.5-coder:1.5b-base backend=ollama timeout_s=120 debounce_ms=250
+[2026-12-30 18:14:41] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=10
+[2026-12-30 18:14:41] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=10
+[2026-12-30 18:14:42] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=11
+[2026-12-30 18:14:42] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=11
+[2026-12-30 18:14:42] [INFO] GhostText inference route: qwen2.5-coder:1.5b-base backend=ollama timeout_s=120 debounce_ms=250
+[2026-12-30 18:14:42] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=12
+[2026-12-30 18:14:42] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=12
+[2026-12-30 18:14:43] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=12
+[2026-12-30 18:14:43] [INFO] GhostText inference route: qwen2.5-coder:1.5b-base backend=ollama timeout_s=120 debounce_ms=250
+[2026-12-30 18:14:43] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=13
+[2026-12-30 18:14:43] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=13
+[2026-12-30 18:14:43] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=13
+[2026-12-30 18:14:44] [INFO] GhostText inference route: qwen2.5-coder:1.5b-base backend=ollama timeout_s=120 debounce_ms=250
+[2026-12-30 18:14:44] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=14
+[2026-12-30 18:14:44] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=14
+[2026-12-30 18:14:44] [INFO] GhostText inference route: qwen2.5-coder:1.5b-base backend=ollama timeout_s=120 debounce_ms=250
+[2026-12-30 18:14:45] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=15
+[2026-12-30 18:14:45] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=15
+[2026-12-30 18:14:45] [INFO] GhostText inference route: qwen2.5-coder:1.5b-base backend=ollama timeout_s=120 debounce_ms=250
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=4
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=5
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=6
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=7
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=8
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=9
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=10
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=11
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=12
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=12
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=13
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=13
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=14
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=15
+[2026-12-30 18:14:46] [INFO] [EDITOR_CHANGE] code=768 suppressed=1 active=4
+[2026-12-30 18:14:47] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=4
+[2026-12-30 18:14:47] [INFO] [EDITOR_CHANGE] code=768 suppressed=0 active=4
+[2026-12-30 18:14:47] [INFO] GhostText inference route: qwen2.5-coder:1.5b-base backend=ollama timeout_s=120 debounce_ms=250

@@ -1,0 +1,105 @@
+{
+  "attempts": [
+    {
+      "actions": [
+        {
+          "allowed": true,
+          "detail": "written",
+          "ok": true,
+          "target": "server.ini",
+          "tool": "edit_file"
+        }
+      ],
+      "checks": [
+        {
+          "exit_code": 1,
+          "failed_step": 0,
+          "launched": true,
+          "name": "config",
+          "output": "FAIL: port must be 2080, got '1080'\r\n",
+          "passed": false,
+          "timed_out": false
+        }
+      ],
+      "evaluated": true,
+      "failure": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 2080, got '1080'\n\n",
+      "feedback_given": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 1080, got '80'\n\n",
+      "index": 1,
+      "passed": false,
+      "revision_ids": [
+        "rev-eaa49ab7e1cb29a63928208ff5a17cafd3501b6e4c6914ff63485e56685fdab5"
+      ],
+      "writes": 1
+    },
+    {
+      "actions": [
+        {
+          "allowed": true,
+          "detail": "written",
+          "ok": true,
+          "target": "server.ini",
+          "tool": "edit_file"
+        }
+      ],
+      "checks": [
+        {
+          "exit_code": 1,
+          "failed_step": 0,
+          "launched": true,
+          "name": "config",
+          "output": "FAIL: port must be 3080, got '2080'\r\n",
+          "passed": false,
+          "timed_out": false
+        }
+      ],
+      "evaluated": true,
+      "failure": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 3080, got '2080'\n\n",
+      "feedback_given": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 2080, got '1080'\n\n",
+      "index": 2,
+      "passed": false,
+      "revision_ids": [
+        "rev-1ac77cd8ee93c4d7c5d8fb03edd6de0e62942c09aa6af96166d78ca3fea3d3a6"
+      ],
+      "writes": 1
+    }
+  ],
+  "backend_failed": false,
+  "baseline": [
+    {
+      "exit_code": 1,
+      "failed_step": 0,
+      "launched": true,
+      "name": "config",
+      "output": "FAIL: port must be 1080, got '80'\r\n",
+      "passed": false,
+      "timed_out": false
+    }
+  ],
+  "blocker": {
+    "attempts_used": 2,
+    "escalated": true,
+    "files": [
+      "server.ini"
+    ],
+    "kind": "attempts_exhausted",
+    "last_failure": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 3080, got '2080'\n\n",
+    "max_attempts": 2,
+    "summary": "Automatic repair failed after 2 of 2 attempts. The original files are in place. Human review is needed. Reason: repair attempt limit reached (2)"
+  },
+  "completion_tokens": 84,
+  "host": {
+    "backend": "ollama",
+    "cancel_requested": false,
+    "command": "repair",
+    "endpoint": "http://127.0.0.1:11434",
+    "exit_code": 5,
+    "model": "qwen3:8b",
+    "spec": "E:\\rawrxd_clone_20261229\\build\\ide_tests\\runs\\20261230-181907-216_repair_33844\\profile\\repair\\run-20261230-182145-822-22912-6\\spec.json",
+    "workspace": "E:\\rawrxd_clone_20261229\\build\\ide_tests\\runs\\20261230-181907-216_repair_33844\\work space",
+    "writable_files": [
+      "server.ini"
+    ]
+  },
+  "outcome": "rolled_back",
+  "reason": "repair attempt limit reached (2)"
+}

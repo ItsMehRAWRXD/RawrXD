@@ -1,0 +1,22 @@
+{
+  "run": "20261230-180255-373_source_debug_35820",
+  "started": "2026-12-30T18:02:55.4637567-05:00",
+  "commit": "307b41f08ea74afb63e94b99b88885c078f01dce",
+  "arguments": {
+    "Exe": "E:\\rawrxd_clone_20261229\\build\\bin\\Release\\RawrXD-Win32IDE-Native.exe",
+    "WorkDir": "E:/rawrxd_clone_20261229/build/ide_tests",
+    "Debuggee": "E:\\rawrxd_clone_20261229\\build\\Release\\source_debuggee.exe",
+    "Source": "E:\\rawrxd_clone_20261229\\tests\\debugger\\source_debuggee.cpp"
+  },
+  "sha256": {
+    "E:\\rawrxd_clone_20261229\\build\\bin\\Release\\RawrXD-Win32IDE-Native.exe": "E95A5AA9846BFAC9A8B7CDE1980E16CCC2304F67EBBBA8BB1F7C578D168414D5",
+    "E:\\rawrxd_clone_20261229\\build\\Release\\source_debuggee.exe": "DFB6F0CE6E16D5C337906AAABBB399A6D1C41319A13755B33D980B9EE632F10C",
+    "E:\\rawrxd_clone_20261229\\build\\Release\\source_debuggee.pdb": "3A21FDD0558E2F913EDC4DECB9B87C42EDD32BE7F67F61A5F333768A394373F7",
+    "E:\\rawrxd_clone_20261229\\tests\\debugger\\source_debuggee.cpp": "2A7263D4622614BE4CF27D31E6F3A1ABDBE510E907C10D33662D1CB2E531C6E4",
+    "E:\\rawrxd_clone_20261229\\tests\\ide_source_debug.ps1": "8693FE82991232B698ADA7EE066C57C78DB1C5095A074E168A9129116193D25A",
+    "E:\\rawrxd_clone_20261229\\tests\\ide_diag.ps1": "2DF758B357E92F17E3D3AD0D17116C1E9804AADAA6D9B26A6B20C55744E4B6AC"
+  },
+  "environment": {},
+  "desktop": null,
+  "ended_leftovers": []
+}
