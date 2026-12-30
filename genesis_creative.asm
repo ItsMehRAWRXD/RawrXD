@@ -296,14 +296,14 @@ Genesis_CreativeNormalizePrompt PROC FRAME
     .PUSHREG rsi
     push    rdi
     .PUSHREG rdi
-    sub     rsp, 28h
-    .ALLOCSTACK 28h
+    sub     rsp, 30h
+    .ALLOCSTACK 30h
     .ENDPROLOG
 
     mov     rbx, rcx
     mov     rsi, rdx
-    mov     edi, r8d
     mov     QWORD PTR [rsp + 20h], r9
+    mov     DWORD PTR [rsp + 28h], r8d
 
     mov     rcx, CR_MAX_PROMPT_BYTES
     mov     edx, PAGE_READWRITE
@@ -316,7 +316,9 @@ Genesis_CreativeNormalizePrompt PROC FRAME
 
     xor     ecx, ecx
 np_loop:
-    cmp     ecx, edi
+    cmp     ecx, DWORD PTR [rsp + 28h]
+    jae     np_done
+    cmp     ecx, CR_MAX_PROMPT_BYTES - 1
     jae     np_done
     movzx   eax, WORD PTR [rsi + rcx*2]
     add     rcx, 1
