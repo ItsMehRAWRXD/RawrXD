@@ -888,7 +888,7 @@ mainCRTStartup PROC FRAME
 @@step_ask:
     ; Step 7: --ask <query> (multi-hop reasoning + synthesis)
     test    [rbx].GENESIS_CTX.mode_flags, MODE_ASK
-    jz      @@step_certify
+    jz      @@step_draw
     cmp     [rbx].GENESIS_CTX.csr_dirty, 0
     je      @@do_ask
     mov     rcx, rbx
