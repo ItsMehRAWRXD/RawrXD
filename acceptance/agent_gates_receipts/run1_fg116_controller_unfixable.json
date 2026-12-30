@@ -1,0 +1,123 @@
+{
+  "attempts": [
+    {
+      "actions": [
+        {
+          "allowed": true,
+          "detail": "written",
+          "ok": true,
+          "target": "config/server.ini",
+          "tool": "write_file"
+        }
+      ],
+      "checks": [
+        {
+          "exit_code": 1,
+          "failed_step": 0,
+          "launched": true,
+          "name": "config",
+          "output": "FAIL: port must be 1100, got '100'\r\n",
+          "passed": false,
+          "timed_out": false
+        }
+      ],
+      "evaluated": true,
+      "failure": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 1100, got '100'\n\n",
+      "feedback_given": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 1080, got '80'\n\n",
+      "index": 1,
+      "passed": false,
+      "revision_ids": [
+        "rev-22557377a6899d8389ede5e290cf6b8cb6e4d2b63d0dfdb48e0c7b462e8c6012"
+      ],
+      "writes": 1
+    },
+    {
+      "actions": [
+        {
+          "allowed": true,
+          "detail": "written",
+          "ok": true,
+          "target": "config/server.ini",
+          "tool": "write_file"
+        }
+      ],
+      "checks": [
+        {
+          "exit_code": 1,
+          "failed_step": 0,
+          "launched": true,
+          "name": "config",
+          "output": "FAIL: port must be 1101, got '101'\r\n",
+          "passed": false,
+          "timed_out": false
+        }
+      ],
+      "evaluated": true,
+      "failure": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 1101, got '101'\n\n",
+      "feedback_given": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 1100, got '100'\n\n",
+      "index": 2,
+      "passed": false,
+      "revision_ids": [
+        "rev-875a352a83ae8e36dcc9568f8be79f14e29ffe9013f0123ed6fc56ee6a9c9e9a"
+      ],
+      "writes": 1
+    },
+    {
+      "actions": [
+        {
+          "allowed": true,
+          "detail": "written",
+          "ok": true,
+          "target": "config/server.ini",
+          "tool": "write_file"
+        }
+      ],
+      "checks": [
+        {
+          "exit_code": 1,
+          "failed_step": 0,
+          "launched": true,
+          "name": "config",
+          "output": "FAIL: port must be 1102, got '102'\r\n",
+          "passed": false,
+          "timed_out": false
+        }
+      ],
+      "evaluated": true,
+      "failure": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 1102, got '102'\n\n",
+      "feedback_given": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 1101, got '101'\n\n",
+      "index": 3,
+      "passed": false,
+      "revision_ids": [
+        "rev-d183679a8eb9b30557098a73cde43c1dd7700fff9885ad71324de9a53159e5a1"
+      ],
+      "writes": 1
+    }
+  ],
+  "backend_failed": false,
+  "baseline": [
+    {
+      "exit_code": 1,
+      "failed_step": 0,
+      "launched": true,
+      "name": "config",
+      "output": "FAIL: port must be 1080, got '80'\r\n",
+      "passed": false,
+      "timed_out": false
+    }
+  ],
+  "blocker": {
+    "attempts_used": 3,
+    "escalated": true,
+    "files": [
+      "config/server.ini"
+    ],
+    "kind": "attempts_exhausted",
+    "last_failure": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 1102, got '102'\n\n",
+    "max_attempts": 3,
+    "summary": "Automatic repair failed after 3 of 3 attempts. The original files are in place. Human review is needed. Reason: repair attempt limit reached (3)"
+  },
+  "completion_tokens": 30,
+  "outcome": "rolled_back",
+  "reason": "repair attempt limit reached (3)"
+}

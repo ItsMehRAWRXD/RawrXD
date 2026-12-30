@@ -1,0 +1,353 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="(empty)"
+	tests="4"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname=""
+	time="114"
+	timestamp="2026-12-30T11:50:46"
+	>
+	<testcase name="agent_planner_controller" classname="agent_planner_controller" time="0.08068" status="run">
+		<properties/>
+		<system-out>
+== valid plan and prompt ==
+  ok:   default tools
+  ok:   valid plan accepted on the first try
+  ok:   objective kept, no error
+  ok:   steps preserved in order
+  ok:   validatePlan accepts the plan
+  ok:   prompt lists tools
+  ok:   prompt shows files and excerpts
+  ok:   prompt shows checks and objective
+  ok:   unlisted files are not shown
+  ok:   excerpts are bounded and invalid UTF-8 is tolerated
+  ok:   single read step accepted
+  ok:   path spelling is normalized
+
+== response formats ==
+  ok:   &lt;think&gt; block stripped
+  ok:   orphan &lt;/think&gt; stripped
+  ok:   json fence
+  ok:   bare fence
+  ok:   think, prose and fence
+  ok:   object embedded in prose
+  ok:   fences and tags inside strings are kept
+  ok:   unterminated think rejected
+  ok:   empty response rejected
+  ok:   prose rejected
+  ok:   malformed JSON rejected
+  ok:   truncated JSON rejected
+  ok:   top-level array rejected
+  ok:   object without steps rejected
+  ok:   deep nesting rejected
+  ok:   non-array steps rejected
+  ok:   non-object step rejected
+
+== validation rules ==
+  ok:   unknown tool
+  ok:   missing argument
+  ok:   non-string argument
+  ok:   unknown argument
+  ok:   non-object args
+  ok:   empty change
+  ok:   unknown step field
+  ok:   non-string id
+  ok:   parent traversal
+  ok:   inner traversal
+  ok:   backslash traversal
+  ok:   absolute path inside workspace
+  ok:   absolute path outside workspace
+  ok:   rooted path
+  ok:   UNC path
+  ok:   drive-relative path
+  ok:   alternate data stream
+  ok:   device name
+  ok:   empty path
+  ok:   unlisted file
+  ok:   write to read-only file
+  ok:   write to unlisted file
+  ok:   unknown check
+  ok:   duplicate id
+  ok:   empty id
+  ok:   forward reference
+  ok:   cycle
+  ok:   self dependency
+  ok:   unknown dependency
+  ok:   zero steps
+  ok:   too many steps
+  ok:   exactly maxSteps accepted
+  ok:   edit without test
+  ok:   test only before edit
+  ok:   second edit unverified
+  ok:   one test after several edits accepted
+  ok:   edit alone accepted without checks
+  ok:   custom tools accepted
+  ok:   custom tools replace defaults
+  ok:   custom tool paths confined
+  ok:   validatePlan applies the same rules
+  ok:   validatePlan rejects an empty plan
+
+== links ==
+  ok:   junction fixture created
+  ok:   step through an escaping junction rejected
+  ok:   new file through an escaping junction rejected
+  ok:   allowed file through an escaping junction rejected before any model call
+  ok:   dangling junction rejected
+  note: file symlink not permitted here (A required privilege is not held by the client.); junction case covers links
+  ok:   read of a missing file rejected
+
+== retry, exhaustion, backend failure ==
+  ok:   third try succeeds
+  ok:   feedback carries the error and the rejected plan
+  ok:   feedback reflects the latest error
+  ok:   exhaustion fails without a fallback plan
+  ok:   backend failure stops planning
+  ok:   backend failure on retry
+
+== clarification ==
+  ok:   blank objective asks for clarification without a model call
+  ok:   empty request asks for clarification
+  ok:   model clarification accepted
+  ok:   empty clarification rejected
+  ok:   non-string clarification rejected
+  ok:   clarification mixed with steps rejected
+
+== invalid requests ==
+  ok:   missing backend
+  ok:   zero tries
+  ok:   zero max steps
+  ok:   missing root
+  ok:   nonexistent root
+  ok:   allowed file outside
+  ok:   directory as allowed file
+  ok:   absolute allowed file outside
+  ok:   host-supplied paths inside the workspace are made relative
+  ok:   writing tool without path
+  ok:   duplicate tool
+
+== JSON round trip ==
+  ok:   controller_planned has the contract keys
+  ok:   controller_planned round trips
+  ok:   controller_retried has the contract keys
+  ok:   controller_retried round trips
+  ok:   controller_failed has the contract keys
+  ok:   controller_failed round trips
+  ok:   controller_clarification has the contract keys
+  ok:   controller_clarification round trips
+  ok:   step has the contract keys
+  ok:   reloaded plan validates
+  ok:   status names
+  ok:   unknown status rejected
+  ok:   negative tries rejected
+  ok:   planToJson output is always serializable
+  ok:   planning changed no files
+
+FG111_CHECKS=115
+FG111_FAILURES=0
+</system-out>
+	</testcase>
+	<testcase name="agent_planner_live" classname="agent_planner_live" time="52.1893" status="run">
+		<properties>
+			<property name="cmake_labels" value="external_service"/>
+		</properties>
+		<system-out>FG111_MODEL=qwen3:8b
+FG111_ENDPOINT=http://127.0.0.1:11434
+
+== live known objective ==
+FG111_FIX_STATUS=planned
+FG111_FIX_TRIES=1
+FG111_FIX_TOKENS=130
+{
+  "clarification": "",
+  "completion_tokens": 130,
+  "error": "",
+  "objective": "Fix bug in range_sum: the sum leaves out the upper bound hi.",
+  "status": "planned",
+  "steps": [
+    {
+      "args": {
+        "change": "Fix the loop condition to include the upper bound hi.",
+        "path": "src/range_sum.cpp"
+      },
+      "depends_on": [],
+      "id": "s1",
+      "purpose": "Modify the range_sum function to include the upper bound in the sum.",
+      "tool": "edit_file"
+    },
+    {
+      "args": {
+        "name": "range_sum_tests"
+      },
+      "depends_on": [
+        "s1"
+      ],
+      "id": "s2",
+      "purpose": "Verify that the range_sum function now correctly includes the upper bound hi.",
+      "tool": "run_tests"
+    }
+  ],
+  "tries": 1
+}
+  ok:   plan generated
+  ok:   model generated tokens
+  ok:   plan validates
+  ok:   fix step s1 (edit_file): known tool with the expected arguments
+  ok:   fix step s1 (edit_file): unique id and earlier dependencies
+  ok:   fix step s1 (edit_file): src/range_sum.cpp exists and is readable
+  ok:   fix step s1 (edit_file): src/range_sum.cpp is writable
+  ok:   fix step s2 (run_tests): known tool with the expected arguments
+  ok:   fix step s2 (run_tests): unique id and earlier dependencies
+  ok:   fix step s2 (run_tests): check exists and runs
+  ok:   plan edits the buggy file
+  ok:   plan leaves the unrelated file alone
+  ok:   plan runs tests after the edit
+  ok:   saved evidence reloads
+
+== live ambiguous objective ==
+FG111_AMBIGUOUS_STATUS=needs_clarification
+FG111_AMBIGUOUS_TRIES=1
+FG111_AMBIGUOUS_TOKENS=22
+{
+  "clarification": "What specific change or action should be taken regarding the files or the library?",
+  "completion_tokens": 22,
+  "error": "",
+  "objective": "Do something about that thing.",
+  "status": "needs_clarification",
+  "steps": [],
+  "tries": 1
+}
+  ok:   valid plan or clarification request
+  ok:   model was consulted
+  ok:   planning changed no files
+
+FG111_CHECKS=17
+FG111_FAILURES=0
+</system-out>
+	</testcase>
+	<testcase name="agent_repair_loop_controller" classname="agent_repair_loop_controller" time="0.817916" status="run">
+		<properties/>
+		<system-out>
+== unfixable bug stops after 3 attempts ==
+  ok:   exactly 3 attempts
+  ok:   no model call after the third attempt
+  ok:   baseline plus three evaluations ran out of process
+  ok:   existing reason string kept
+  ok:   escalated attempts_exhausted blocker
+  ok:   blocker carries the last failure and a handoff summary
+  ok:   file rolled back
+  ok:   attempt log on disk matches the result
+  ok:   attempt log has the agreed keys
+
+== fixable bug resolves on attempt 2 ==
+  ok:   repaired on attempt 2
+  ok:   no escalation
+  ok:   fix kept
+  ok:   stale log replaced
+  ok:   no temporary report files left
+  ok:   not_needed outcome is logged
+
+== limits ==
+  ok:   limit 1 honored
+  ok:   limit 5 honored
+  ok:   invalid limit 0 rejected and logged
+  ok:   invalid limit 11 rejected and logged
+  ok:   invalid limit 100000 rejected and logged
+
+== other failures ==
+  ok:   backend failure escalates
+  ok:   backend failure rolls back and is logged
+  ok:   timeout escalates
+  ok:   exception escalates
+  ok:   failed rollback escalates
+
+== cancellation ==
+  ok:   cancel before start is honored
+  ok:   nothing ran and the outcome is logged
+  ok:   running check stops promptly
+  ok:   check process and its child are killed
+  ok:   cancellation escalates as cancelled
+  ok:   cancelled check does not pass
+  ok:   later steps do not run
+  ok:   file rolled back and outcome logged
+  ok:   cancel during baseline stops the check
+  ok:   cancel between steps prevents the next check
+  ok:   cancel during inference discards the reply
+
+== progress ==
+  ok:   repair progress order
+  ok:   every event has detail
+  ok:   rollback progress order
+  ok:   rejected request ends with done
+  ok:   throwing observer does not break rollback
+  ok:   throwing observer does not break repair
+
+== report path ==
+  ok:   relative report path rejected
+  ok:   report path equal to a writable file rejected
+  ok:   '..' alias rejected
+  ok:   case alias rejected
+  ok:   hard link alias rejected
+  ok:   alternate data stream rejected
+  ok:   staging alias rejected
+  ok:   alias is not written when the request is otherwise invalid
+  ok:   directory rejected
+  ok:   report is optional
+
+== serialization ==
+  ok:   outcome names
+  ok:   checker emitted invalid UTF-8
+  ok:   log written despite invalid UTF-8
+  ok:   plain dump() succeeds
+
+FG116_CHECKS=56
+FG116_FAILURES=0
+[StreamEngine] Shutdown
+</system-out>
+	</testcase>
+	<testcase name="agent_repair_loop_live" classname="agent_repair_loop_live" time="60.997" status="run">
+		<properties>
+			<property name="cmake_labels" value="external_service"/>
+		</properties>
+		<system-out>FG116_MODEL=qwen3:8b
+FG116_ENDPOINT=http://127.0.0.1:11434
+
+== live fixable case ==
+FG116_FIXABLE_OUTCOME=repaired
+FG116_FIXABLE_ATTEMPTS=1
+FG116_FIXABLE_TOKENS=42
+  reason: all checks passed on attempt 1
+  attempt 1 writes=1 passed=1
+    edit_file config/server.ini -&gt; written
+  ok:   model repaired the configuration
+  ok:   within the attempt limit
+  ok:   no escalation
+  ok:   model generated tokens
+  ok:   repaired file passes an independent rerun
+  ok:   attempt log on disk
+
+== live unfixable case ==
+FG116_UNFIXABLE_OUTCOME=rolled_back
+FG116_UNFIXABLE_ATTEMPTS=3
+FG116_UNFIXABLE_TOKENS=130
+  reason: repair attempt limit reached (3)
+  attempt 1 writes=1 passed=0
+    edit_file config/server.ini -&gt; written
+  attempt 2 writes=1 passed=0
+    edit_file config/server.ini -&gt; written
+  attempt 3 writes=1 passed=0
+    edit_file config/server.ini -&gt; written
+  blocker: attempts_exhausted: Automatic repair failed after 3 of 3 attempts. The original files are in place. Human review is needed. Reason: repair attempt limit reached (3)
+  ok:   stopped after exactly 3 attempts
+  ok:   escalated attempts_exhausted blocker
+  ok:   model changed the file before rollback
+  ok:   model generated tokens
+  ok:   original bytes restored
+  ok:   attempt log on disk
+
+FG116_CHECKS=12
+FG116_FAILURES=0
+[StreamEngine] Shutdown
+</system-out>
+	</testcase>
+</testsuite>

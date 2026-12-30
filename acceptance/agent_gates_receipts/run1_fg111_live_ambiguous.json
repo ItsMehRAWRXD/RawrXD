@@ -1,0 +1,9 @@
+{
+  "clarification": "What specific change or action should be taken regarding the files or the library?",
+  "completion_tokens": 22,
+  "error": "",
+  "objective": "Do something about that thing.",
+  "status": "needs_clarification",
+  "steps": [],
+  "tries": 1
+}

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <testsuite name="(empty)"
-	tests="147"
-	failures="0"
+	tests="149"
+	failures="1"
 	disabled="0"
 	skipped="5"
 	hostname=""
-	time="772"
-	timestamp="2026-12-30T10:46:24"
+	time="1105"
+	timestamp="2026-12-30T11:52:41"
 	>
-	<testcase name="deep2_gpu_code31_pnp_probe" classname="deep2_gpu_code31_pnp_probe" time="0.0408619" status="run">
+	<testcase name="deep2_gpu_code31_pnp_probe" classname="deep2_gpu_code31_pnp_probe" time="0.0355804" status="run">
 		<properties/>
 		<system-out>[Deep2Engine] Auto dual-GPU: GPU0=AMD Radeon AI PRO R9700 (32479 MB) GPU1=AMD Radeon RX 7800 XT (16176 MB)
 DEEP2_DEVICE_COUNT_DETECTED=3
@@ -41,7 +41,7 @@ DEEP2_DEVICE_0_INSTANCE_ID=PCI\VEN_1002&amp;DEV_7551&amp;SUBSYS_E4991DA2&amp;REV
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="fabric_core_test" classname="fabric_core_test" time="0.0184265" status="run">
+	<testcase name="fabric_core_test" classname="fabric_core_test" time="0.0209111" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -77,7 +77,7 @@ Test 3: FabricOpenShard / FabricReadAt / FabricCloseShard
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="fabric_f1_lifecycle_test" classname="fabric_f1_lifecycle_test" time="0.0181752" status="run">
+	<testcase name="fabric_f1_lifecycle_test" classname="fabric_f1_lifecycle_test" time="0.0231381" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -87,25 +87,25 @@ CREATE_12345: PASS
 F1_D0_FABRIC_INIT
 F1_D0_FABRIC_OPEN
 SLOT0_BEFORE state=0
-DIRECT_CREATE handle=00000000000000B8 error=0
+DIRECT_CREATE handle=00000000000000B0 error=0
 DIRECT_SIZE ok=1 size=12345 error=0
-FABRIC_OPEN_DIAGNOSTIC path_valid=1 table_base=00007ff60a7c6000 table_count=64 slot=0 create_error=0 attrs=32
+FABRIC_OPEN_DIAGNOSTIC path_valid=1 table_base=00007ff716586000 table_count=64 slot=0 create_error=0 attrs=32
 OPEN_STAGE=8
 OPEN: PASS
 F1_D0_SIZE_QUERY
 SIZE_12345: PASS
 F1_D0_READ_FIRST
-  DUMP slot=0 handle=b8 size=12345 gen=1 state=1
+  DUMP slot=0 handle=b0 size=12345 gen=1 state=1
 READ_FIRST: PASS
-  READ_FIRST: rc=1? got=1 first=11 expected=11 fabric_last_ctx=ee2c3bfd68 fabric_last_rax=1 fabric_last_bytes_read=1
+  READ_FIRST: rc=1? got=1 first=11 expected=11 fabric_last_ctx=79f22ffd58 fabric_last_rax=1 fabric_last_bytes_read=1
 F1_D0_READ_LAST
-  DUMP slot=0 handle=b8 size=12345 gen=1 state=1
+  DUMP slot=0 handle=b0 size=12345 gen=1 state=1
 READ_LAST: PASS
-  READ_LAST: rc=1? got=1 last=35 expected=35 fabric_last_ctx=ee2c3bfd68 fabric_last_rax=1 fabric_last_bytes_read=1
+  READ_LAST: rc=1? got=1 last=35 expected=35 fabric_last_ctx=79f22ffd58 fabric_last_rax=1 fabric_last_bytes_read=1
 F1_D0_READ_BOUNDARY
-  DUMP slot=0 handle=b8 size=12345 gen=1 state=1
+  DUMP slot=0 handle=b0 size=12345 gen=1 state=1
 READ_BOUNDARY: PASS
-  READ_BOUNDARY: rc=1? got=64 expected=64 fabric_last_ctx=ee2c3bfd68 fabric_last_rax=64 fabric_last_bytes_read=64
+  READ_BOUNDARY: rc=1? got=64 expected=64 fabric_last_ctx=79f22ffd58 fabric_last_rax=64 fabric_last_bytes_read=64
 REJECT_EOF: PASS
 F1_D0_CLOSE
 CLOSE: PASS
@@ -114,7 +114,7 @@ SHUTDOWN:...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="fabric_phys_accept_test" classname="fabric_phys_accept_test" time="0.0210004" status="run">
+	<testcase name="fabric_phys_accept_test" classname="fabric_phys_accept_test" time="0.0267756" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -149,14 +149,14 @@ Test 3: Physical read/write
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="fabric_residency_test" classname="fabric_residency_test" time="0.237784" status="run">
+	<testcase name="fabric_residency_test" classname="fabric_residency_test" time="0.260169" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
 		<system-out>fabric_residency_test PASSED
 </system-out>
 	</testcase>
-	<testcase name="fabric_e2e_demo" classname="fabric_e2e_demo" time="0.022777" status="run">
+	<testcase name="fabric_e2e_demo" classname="fabric_e2e_demo" time="0.0231653" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -191,21 +191,21 @@ Step 4: Shard table open and physical read
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="fabric_nu3200_layout" classname="fabric_nu3200_layout" time="0.134155" status="run">
+	<testcase name="fabric_nu3200_layout" classname="fabric_nu3200_layout" time="0.153343" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
 		<system-out>NU3200_LAYOUT=PASS
 </system-out>
 	</testcase>
-	<testcase name="fabric_nu_combiner" classname="fabric_nu_combiner" time="0.15881" status="run">
+	<testcase name="fabric_nu_combiner" classname="fabric_nu_combiner" time="0.18359" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
 		<system-out>NU_COMBINER=PASS
 </system-out>
 	</testcase>
-	<testcase name="x1111_kernel_test" classname="x1111_kernel_test" time="0.022383" status="run">
+	<testcase name="x1111_kernel_test" classname="x1111_kernel_test" time="0.0269256" status="run">
 		<properties>
 			<property name="cmake_labels" value="x1111"/>
 		</properties>
@@ -220,20 +220,20 @@ X1111_KERNEL_CHECKS=2600
 X1111_KERNEL_FAILURES=0
 </system-out>
 	</testcase>
-	<testcase name="x1111_hotpatch_test" classname="x1111_hotpatch_test" time="0.0643838" status="run">
+	<testcase name="x1111_hotpatch_test" classname="x1111_hotpatch_test" time="0.0688832" status="run">
 		<properties>
 			<property name="cmake_labels" value="x1111"/>
 		</properties>
-		<system-out>X1111_AUTOTUNE=q6k.planes/scalar=295.9us q6k.planes/word-parallel=22.7us active=word-parallel
+		<system-out>X1111_AUTOTUNE=q6k.planes/scalar=350.6us q6k.planes/word-parallel=30.1us active=word-parallel
 X1111_HOTPATCH_CHECKS=62
 X1111_HOTPATCH_FAILURES=0
 </system-out>
 	</testcase>
-	<testcase name="x1111_real_model_test" classname="x1111_real_model_test" time="4.79995" status="run">
+	<testcase name="x1111_real_model_test" classname="x1111_real_model_test" time="5.93459" status="run">
 		<properties>
 			<property name="cmake_labels" value="x1111"/>
 		</properties>
-		<system-out>X1111_AUTOTUNE=q6k.planes/scalar=293.5us q6k.planes/word-parallel=22.8us active=word-parallel
+		<system-out>X1111_AUTOTUNE=q6k.planes/scalar=287.6us q6k.planes/word-parallel=22.0us active=word-parallel
 X1111_REAL_F32=45
 X1111_REAL_Q4K=135
 X1111_REAL_Q6K=21
@@ -242,7 +242,7 @@ X1111_HOTPATCH_CHECKS=265
 X1111_HOTPATCH_FAILURES=0
 </system-out>
 	</testcase>
-	<testcase name="fabric_quant_test" classname="fabric_quant_test" time="0.0175703" status="run">
+	<testcase name="fabric_quant_test" classname="fabric_quant_test" time="0.0187368" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -256,7 +256,7 @@ PASS BF16 dequant=1 dot=1 axpy=1
 PASS RMSNorm
 </system-out>
 	</testcase>
-	<testcase name="fabric_ops_test" classname="fabric_ops_test" time="0.0190634" status="run">
+	<testcase name="fabric_ops_test" classname="fabric_ops_test" time="0.0207012" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -294,7 +294,7 @@ PASS: ...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="fabric_model_test" classname="fabric_model_test" time="0.0566355" status="run">
+	<testcase name="fabric_model_test" classname="fabric_model_test" time="0.0560577" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -303,7 +303,7 @@ C:\Users\Garrett\AppData\Local\Temp\fabric_model_test\kimi-k2-00001-of-00002.ggu
 FABRIC_MODEL=PASS
 </system-out>
 	</testcase>
-	<testcase name="fabric_runtime_test" classname="fabric_runtime_test" time="0.209607" status="run">
+	<testcase name="fabric_runtime_test" classname="fabric_runtime_test" time="0.220845" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -317,7 +317,7 @@ layer 0
 layer 1
 layer 2
 C:\Users\Garrett\AppData\Local\Temp\fabric_runtime_test\m0.gguf bindings=52 freqs=2 max_ulp=0
-C:\Users\Garrett\AppData\Local\Temp\fabric_runtime_test\m0.gguf forward layers=3 tokens=8 traces=11 leases=144 worker_chunks=33 cpp_s=0.00 masm_s=0.00 next=7 then=12
+C:\Users\Garrett\AppData\Local\Temp\fabric_runtime_test\m0.gguf forward layers=3 tokens=8 traces=11 leases=144 worker_chunks=32 cpp_s=0.00 masm_s=0.00 next=7 then=12
 layer 0
 layer 1
 layer 0
@@ -335,31 +335,31 @@ layer 0
 layer 1
 layer 2
 C:\Users\Garrett\AppData\Local\Temp\fabric_runtime_test\m1.gguf bindings=49 freqs=2 max_ulp=0
-C:\Users\Garrett\AppData\Local\Temp\fabric_runtime_test\m1.gguf forward layers=3 tokens=8 traces=11 leases=138 worker_chunks=25 cpp_s=0.00 masm_s=0.00 next=0 then=0
+C:\Users\Garrett\AppData\Local\Temp\fabric_runtime_test\m1.gguf forward layers=3 tokens=8 traces=11 leases=138 worker_chunks=55 cpp_s=0.00 masm_s=0.00 next=0 then=0
 C:\Users\Garrett\AppData\Local\Temp\fabric_runtime_test\m2.gguf bindings=49 freqs=2 max_ulp=0
 C:\Users\Garrett\AppData\Local\Temp\fabric_runtime_test\m3.gguf binding...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="fabric_pool_test" classname="fabric_pool_test" time="0.146506" status="run">
+	<testcase name="fabric_pool_test" classname="fabric_pool_test" time="0.147758" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
-		<system-out>repeated runs=5000 chunks=165000 worker_chunks=91998 peak=8
+		<system-out>repeated runs=5000 chunks=165000 worker_chunks=81476 peak=8
 FABRIC_POOL=PASS
 </system-out>
 	</testcase>
-	<testcase name="rawrxd_native_action_executor_test" classname="rawrxd_native_action_executor_test" time="0.0443126" status="run">
+	<testcase name="rawrxd_native_action_executor_test" classname="rawrxd_native_action_executor_test" time="0.0363204" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="compression_roundtrip_test" classname="compression_roundtrip_test" time="0.017415" status="run">
+	<testcase name="compression_roundtrip_test" classname="compression_roundtrip_test" time="0.0254062" status="run">
 		<properties/>
 		<system-out>compress=Unsupported decompress=Unsupported
 RESULT=UNSUPPORTED_BACKEND
 </system-out>
 	</testcase>
-	<testcase name="deep2_argmax_fixtures" classname="deep2_argmax_fixtures" time="0.920829" status="run">
+	<testcase name="deep2_argmax_fixtures" classname="deep2_argmax_fixtures" time="0.981859" status="run">
 		<properties/>
 		<system-out>Found device 0: AMD Radeon AI PRO R9700 (Vendor: 0x1002, Score: 100)
 Found device 1: Microsoft Direct3D12 (AMD Radeon AI PRO R9700) (Vendor: 0x1002, Score: 100)
@@ -381,7 +381,7 @@ Quant-dot pipeline and permanent descriptor system initialized successfully
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="deep2_gdn_reference_contract" classname="deep2_gdn_reference_contract" time="0.0181333" status="run">
+	<testcase name="deep2_gdn_reference_contract" classname="deep2_gdn_reference_contract" time="0.0092058" status="run">
 		<properties/>
 		<system-out>GDN_GEOMETRY=PASS
 GDN_REFERENCE_FINITE=PASS
@@ -390,7 +390,7 @@ GDN_GPU_DISPATCHES=0
 GDN_CERTIFICATION=NOT_CERTIFIED
 </system-out>
 	</testcase>
-	<testcase name="deep2_qwen4exp_operator_contract" classname="deep2_qwen4exp_operator_contract" time="0.0339035" status="run">
+	<testcase name="deep2_qwen4exp_operator_contract" classname="deep2_qwen4exp_operator_contract" time="0.0290504" status="run">
 		<properties/>
 		<system-out>PLE_GEOMETRY=PASS state_length=9 state_elements=72
 HC_GEOMETRY=PASS width=32 gate_mix=PASS combine_norm=PASS
@@ -401,7 +401,7 @@ QWEN4EXP_OPERATOR_HARNESS=PASS
 QWEN4EXP_FULL_MODEL=NOT_CERTIFIED
 </system-out>
 	</testcase>
-	<testcase name="deep2_vulkan_gdn_dispatch" classname="deep2_vulkan_gdn_dispatch" time="0.981565" status="run">
+	<testcase name="deep2_vulkan_gdn_dispatch" classname="deep2_vulkan_gdn_dispatch" time="0.970962" status="run">
 		<properties/>
 		<system-out>[SHADER_PATH] ops=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_ops.spv q=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv.spv qb=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_batch.spv q4r=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_batch4row.spv qt4=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_tiled4x.spv q8r=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_batch8row.spv qn=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_nvfp4.spv am=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_argmax.spv so=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_spec_ops.spv sa=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_spec_attn.spv ac=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_spec_accept.spv gd=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qwen4exp_gdn.spv
 [SHADER_ID] path=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_ops.spv bytes=22596
@@ -410,7 +410,7 @@ QWEN4EXP_FULL_MODEL=NOT_CERTIFIED
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="fabric_deep2_bridge" classname="fabric_deep2_bridge" time="0.0270779" status="run">
+	<testcase name="fabric_deep2_bridge" classname="fabric_deep2_bridge" time="0.0283142" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -444,7 +444,7 @@ PASS: oversized payload lea...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="fabric_boundary" classname="fabric_boundary" time="0.0994139" status="run">
+	<testcase name="fabric_boundary" classname="fabric_boundary" time="0.105397" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -478,7 +478,7 @@ PASS: reads past the shar...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="deep2_h11_prefill_parity" classname="deep2_h11_prefill_parity" time="0.0430885" status="notrun">
+	<testcase name="deep2_h11_prefill_parity" classname="deep2_h11_prefill_parity" time="0.0313777" status="notrun">
 		<skipped message="SKIP_RETURN_CODE=77"/>
 		<properties/>
 		<system-out>usage: E:/rawrxd_clone_20261229/build/Release/deep2_h11_prefill_parity.exe &lt;model.gguf&gt; [prompt-text] [--kv-only]
@@ -488,12 +488,12 @@ Exit 0 only when every gate PASSes.
 [StreamEngine] Shutdown
 </system-out>
 	</testcase>
-	<testcase name="x1111_bridge_test" classname="x1111_bridge_test" time="132.961" status="run">
+	<testcase name="x1111_bridge_test" classname="x1111_bridge_test" time="164.363" status="run">
 		<properties>
 			<property name="cmake_labels" value="x1111"/>
 		</properties>
-		<system-out>X1111_CHECK_SCRATCH_COPY=PASS E:/x1111_clean\x1111_model_11076.gguf
-[GUI_LOAD] stage=entry path=E:/x1111_clean\x1111_model_11076.gguf
+		<system-out>X1111_CHECK_SCRATCH_COPY=PASS E:/x1111_clean\x1111_model_7956.gguf
+[GUI_LOAD] stage=entry path=E:/x1111_clean\x1111_model_7956.gguf
 [GUI_LOAD] stage=initialize_required elapsed_ms=0
 [Deep2Engine] Initializing production inference engine...
   Hidden Dim: 4096
@@ -511,18 +511,18 @@ Exit 0 only when every gate PASSes.
 [REAP_BACKEND_BIND] model= direct=0 env_package=&lt;unset&gt; env_manifest=&lt;unset&gt;
 [HotPatcher] Initialized - The Bottle is ready (with safety systems)
 [Deep2Engine] HotPatcher initialized - The Bottle is ready
-[QuantKernelRegistry] Q4_K GEMV=00007FF6EC81DD90 dequant=00007FF6EC820CD0 GetGEMV(12)=00007FF6EC81DD90 match=1
+[QuantKernelRegistry] Q4_K GEMV=00007FF79505DD90 dequant=00007FF795060CD0 GetGEMV(12)=00007FF79505DD90 match=1
 [QuantKernelRegistry] CPU features: AVX512F=1 AVX512BW=1 AVX512DQ=1 AVX512VNNI=1 AVX2=1 FMA=1 F16C=1
-[QuantKernelRegistry] Registered 20 GEMV kernels, ...
+[QuantKernelRegistry] Registered 20 GEMV kernels, 20...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="x1111_bridge_cpu_test" classname="x1111_bridge_cpu_test" time="20.9606" status="run">
+	<testcase name="x1111_bridge_cpu_test" classname="x1111_bridge_cpu_test" time="23.0716" status="run">
 		<properties>
 			<property name="cmake_labels" value="x1111"/>
 		</properties>
-		<system-out>X1111_CHECK_SCRATCH_COPY=PASS E:/x1111_clean\x1111_model_34108.gguf
-[GUI_LOAD] stage=entry path=E:/x1111_clean\x1111_model_34108.gguf
+		<system-out>X1111_CHECK_SCRATCH_COPY=PASS E:/x1111_clean\x1111_model_37796.gguf
+[GUI_LOAD] stage=entry path=E:/x1111_clean\x1111_model_37796.gguf
 [GUI_LOAD] stage=initialize_required elapsed_ms=0
 [Deep2Engine] Initializing production inference engine...
   Hidden Dim: 4096
@@ -540,18 +540,18 @@ Exit 0 only when every gate PASSes.
 [REAP_BACKEND_BIND] model= direct=0 env_package=&lt;unset&gt; env_manifest=&lt;unset&gt;
 [HotPatcher] Initialized - The Bottle is ready (with safety systems)
 [Deep2Engine] HotPatcher initialized - The Bottle is ready
-[QuantKernelRegistry] Q4_K GEMV=00007FF6EC81DD90 dequant=00007FF6EC820CD0 GetGEMV(12)=00007FF6EC81DD90 match=1
+[QuantKernelRegistry] Q4_K GEMV=00007FF79505DD90 dequant=00007FF795060CD0 GetGEMV(12)=00007FF79505DD90 match=1
 [QuantKernelRegistry] CPU features: AVX512F=1 AVX512BW=1 AVX512DQ=1 AVX512VNNI=1 AVX2=1 FMA=1 F16C=1
 [QuantKernelRegistry] Registered 20 GEMV kernels, ...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="backend_modifiers_smoke" classname="backend_modifiers_smoke" time="0.0182282" status="run">
+	<testcase name="backend_modifiers_smoke" classname="backend_modifiers_smoke" time="0.0099133" status="run">
 		<properties/>
 		<system-out>backend_modifiers_smoke: PASS
 </system-out>
 	</testcase>
-	<testcase name="workspace_path_policy_smoke" classname="workspace_path_policy_smoke" time="0.0263579" status="run">
+	<testcase name="workspace_path_policy_smoke" classname="workspace_path_policy_smoke" time="0.0136607" status="run">
 		<properties/>
 		<system-out>PASS sibling_prefix_denied
 PASS workspace_child_allowed
@@ -560,7 +560,7 @@ FAIL_COUNT=0
 PROMOTE=0
 </system-out>
 	</testcase>
-	<testcase name="agent_acceptance_propagation_smoke" classname="agent_acceptance_propagation_smoke" time="3.92112" status="run">
+	<testcase name="agent_acceptance_propagation_smoke" classname="agent_acceptance_propagation_smoke" time="3.96025" status="run">
 		<properties/>
 		<system-out>[TOOL_ACCEPTANCE] accepted=1 firstFailure=
 [TOOL_ACCEPTANCE] accepted=0 firstFailure=missing_stderr_marker=BRIDGE_GEN_MARKER
@@ -589,7 +589,7 @@ PASS run...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="rawrxd_dual_agent_acceptance" classname="rawrxd_dual_agent_acceptance" time="4.08811" status="notrun">
+	<testcase name="rawrxd_dual_agent_acceptance" classname="rawrxd_dual_agent_acceptance" time="4.06559" status="notrun">
 		<skipped message="SKIP_RETURN_CODE=77"/>
 		<properties>
 			<property name="cmake_labels" value="external_service"/>
@@ -598,7 +598,36 @@ PASS run...
 [StreamEngine] Shutdown
 </system-out>
 	</testcase>
-	<testcase name="deep2_lostseq_failure_injection" classname="deep2_lostseq_failure_injection" time="0.0176951" status="run">
+	<testcase name="repair_host_cli" classname="repair_host_cli" time="2.51709" status="run">
+		<properties/>
+		<system-out>ok   help
+ok   no arguments
+ok   unknown command
+ok   unknown option
+ok   missing option value
+ok   bad pid
+ok   missing spec
+ok   malformed json
+ok   unknown key
+ok   other backend
+ok   no model
+ok   bad endpoint
+ok   no goal
+ok   no objective
+ok   too many attempts
+ok   escape
+ok   spec writable
+ok   protected
+ok   no checks
+ok   string command
+ok   missing event
+ok   cancelled early
+ok   plan cancelled early
+ok   backend down
+REPAIR_HOST_CLI checks=25 failures=0
+</system-out>
+	</testcase>
+	<testcase name="deep2_lostseq_failure_injection" classname="deep2_lostseq_failure_injection" time="0.0118733" status="run">
 		<properties/>
 		<system-out>DEEP2_GPU_DEVICE_LOST mark=1 code=-4 phase=device_lost
 DEEP2_GPU_DEVICE_LOST mark=1 code=10 phase=power_failure
@@ -627,7 +656,7 @@ DEEP2_GPU_DEVI...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="reap_activation_score_regression" classname="reap_activation_score_regression" time="0.18894" status="run">
+	<testcase name="reap_activation_score_regression" classname="reap_activation_score_regression" time="0.193844" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -646,7 +675,7 @@ DEEP2_GPU_DEVI...
 -- PASS duplicate_route_id
 </system-out>
 	</testcase>
-	<testcase name="reap_selection_plan_regression" classname="reap_selection_plan_regression" time="0.176426" status="run">
+	<testcase name="reap_selection_plan_regression" classname="reap_selection_plan_regression" time="0.186631" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -670,7 +699,7 @@ DEEP2_GPU_DEVI...
 -- PASS overflow
 </system-out>
 	</testcase>
-	<testcase name="reap_selection_pipeline_regression" classname="reap_selection_pipeline_regression" time="0.0597631" status="run">
+	<testcase name="reap_selection_pipeline_regression" classname="reap_selection_pipeline_regression" time="0.0609615" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -678,7 +707,7 @@ DEEP2_GPU_DEVI...
 -- PASS mismatched source-layer receipt rejected
 </system-out>
 	</testcase>
-	<testcase name="reap_budget_selection_regression" classname="reap_budget_selection_regression" time="0.159203" status="run">
+	<testcase name="reap_budget_selection_regression" classname="reap_budget_selection_regression" time="0.196614" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -701,7 +730,7 @@ DEEP2_GPU_DEVI...
 -- PASS unmeasured_four_group
 </system-out>
 	</testcase>
-	<testcase name="reap_tensor_bounds_test" classname="reap_tensor_bounds_test" time="0.0175754" status="run">
+	<testcase name="reap_tensor_bounds_test" classname="reap_tensor_bounds_test" time="0.0083665" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -732,14 +761,14 @@ PASS invalid alignment and empty payload rejected
 PASS_COUNT=24 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="quant_scalar_smoke" classname="quant_scalar_smoke" time="0.015727" status="run">
+	<testcase name="quant_scalar_smoke" classname="quant_scalar_smoke" time="0.0081471" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
 		<system-out>quant_scalar_smoke: PASS (Q5/Q6, 132 short-tail cases)
 </system-out>
 	</testcase>
-	<testcase name="CompactPostingTest" classname="CompactPostingTest" time="27.4419" status="run">
+	<testcase name="CompactPostingTest" classname="CompactPostingTest" time="31.7814" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -747,7 +776,7 @@ PASS_COUNT=24 FAIL_COUNT=0
 ALL CompactPostingIndex TESTS PASSED
 </system-out>
 	</testcase>
-	<testcase name="RidxPostingStoreTest" classname="RidxPostingStoreTest" time="0.0653623" status="run">
+	<testcase name="RidxPostingStoreTest" classname="RidxPostingStoreTest" time="0.0828764" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -759,7 +788,7 @@ ALL CompactPostingIndex TESTS PASSED
 === ALL FG065 TESTS PASSED ===
 </system-out>
 	</testcase>
-	<testcase name="RwalJournalTest" classname="RwalJournalTest" time="0.0473136" status="run">
+	<testcase name="RwalJournalTest" classname="RwalJournalTest" time="0.0532502" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -771,7 +800,7 @@ ALL CompactPostingIndex TESTS PASSED
 === ALL FG069 TESTS PASSED ===
 </system-out>
 	</testcase>
-	<testcase name="RampReconTest" classname="RampReconTest" time="0.589727" status="run">
+	<testcase name="RampReconTest" classname="RampReconTest" time="0.673406" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -791,14 +820,14 @@ ALL CompactPostingIndex TESTS PASSED
 === ALL FG066 TESTS PASSED ===
 </system-out>
 	</testcase>
-	<testcase name="reap_production_contracts" classname="reap_production_contracts" time="0.0163481" status="run">
+	<testcase name="reap_production_contracts" classname="reap_production_contracts" time="0.0088227" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
 		<system-out>REAP_PRODUCTION_CONTRACTS_PASS
 </system-out>
 	</testcase>
-	<testcase name="reap_q4k_to_q2k_test" classname="reap_q4k_to_q2k_test" time="0.0145446" status="run">
+	<testcase name="reap_q4k_to_q2k_test" classname="reap_q4k_to_q2k_test" time="0.0073258" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -826,7 +855,7 @@ PASS partial blocks and rows rejected
 PASS_COUNT=21 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="reap_quant_range_test" classname="reap_quant_range_test" time="0.0158485" status="run">
+	<testcase name="reap_quant_range_test" classname="reap_quant_range_test" time="0.0152972" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -842,7 +871,7 @@ PASS zero signal zero error
 PASS_COUNT=9 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="reap_general_encoder" classname="reap_general_encoder" time="0.0214268" status="run">
+	<testcase name="reap_general_encoder" classname="reap_general_encoder" time="0.0216315" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -854,7 +883,7 @@ PASS unsupported target rejected
 GENERAL_ENCODER pass=4 fail=0
 </system-out>
 	</testcase>
-	<testcase name="reap_writer_general_convert" classname="reap_writer_general_convert" time="0.0482687" status="run">
+	<testcase name="reap_writer_general_convert" classname="reap_writer_general_convert" time="0.0474022" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -865,7 +894,7 @@ PASS PRESERVE byte-exact (0 transformed)
 WRITER_GENERAL_CONVERT pass=4 fail=0
 </system-out>
 	</testcase>
-	<testcase name="reap_q3k_codec_test" classname="reap_q3k_codec_test" time="0.0173969" status="run">
+	<testcase name="reap_q3k_codec_test" classname="reap_q3k_codec_test" time="0.0189623" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -880,7 +909,7 @@ PASS nonfinite Q3_K input rejected without publishing
 PASS_COUNT=8 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="reap_mixed_precision_plan_test" classname="reap_mixed_precision_plan_test" time="0.0198664" status="run">
+	<testcase name="reap_mixed_precision_plan_test" classname="reap_mixed_precision_plan_test" time="0.0125699" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -898,7 +927,7 @@ PASS empty importance input rejected
 PASS_COUNT=11 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="reap_activation_optimizer_test" classname="reap_activation_optimizer_test" time="0.0205148" status="run">
+	<testcase name="reap_activation_optimizer_test" classname="reap_activation_optimizer_test" time="0.0107054" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -914,7 +943,7 @@ PASS nonfinite reconstruction metric rejected
 PASS_COUNT=9 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="reap_quant_profile_regression" classname="reap_quant_profile_regression" time="0.0960347" status="run">
+	<testcase name="reap_quant_profile_regression" classname="reap_quant_profile_regression" time="0.0942748" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -928,7 +957,7 @@ PASS_COUNT=9 FAIL_COUNT=0
 -- PASS calibration_caps_alternative
 </system-out>
 	</testcase>
-	<testcase name="reap_export_budget_test" classname="reap_export_budget_test" time="0.0148583" status="run">
+	<testcase name="reap_export_budget_test" classname="reap_export_budget_test" time="0.0081295" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -963,7 +992,7 @@ PASS empty payload rejected
 PASS_COUNT=28 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="reap_saliency_accumulator_test" classname="reap_saliency_accumulator_test" time="0.019126" status="run">
+	<testcase name="reap_saliency_accumulator_test" classname="reap_saliency_accumulator_test" time="0.0096029" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -986,7 +1015,7 @@ PASS duplicate output rejected
 PASS_COUNT=16 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="reap_calibration_state_test" classname="reap_calibration_state_test" time="0.0250256" status="run">
+	<testcase name="reap_calibration_state_test" classname="reap_calibration_state_test" time="0.0166412" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1013,7 +1042,7 @@ PASS invalid update preserves prior checkpoint
 PASS_COUNT=20 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="reap_resume_integration_test" classname="reap_resume_integration_test" time="0.018898" status="run">
+	<testcase name="reap_resume_integration_test" classname="reap_resume_integration_test" time="0.0090786" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1030,7 +1059,7 @@ PASS resumed equals uninterrupted exact metrics
 PASS_COUNT=10 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="reap_capture_policy_test" classname="reap_capture_policy_test" time="0.0160832" status="run">
+	<testcase name="reap_capture_policy_test" classname="reap_capture_policy_test" time="0.0071655" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1062,7 +1091,7 @@ PASS mismatched topology rejected
 PASS_COUNT=25 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="reap_bank_contract_test" classname="reap_bank_contract_test" time="0.0149009" status="run">
+	<testcase name="reap_bank_contract_test" classname="reap_bank_contract_test" time="0.0072754" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1088,7 +1117,7 @@ PASS unqualified field rejected
 PASS_COUNT=19 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="reap_transfer_failure_injection_test" classname="reap_transfer_failure_injection_test" time="0.0160327" status="run">
+	<testcase name="reap_transfer_failure_injection_test" classname="reap_transfer_failure_injection_test" time="0.0094703" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1119,7 +1148,7 @@ PASS: partial: record-fail discards exactly o...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="reap_moe_routing_core_test" classname="reap_moe_routing_core_test" time="0.0174471" status="run">
+	<testcase name="reap_moe_routing_core_test" classname="reap_moe_routing_core_test" time="0.0091841" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1150,7 +1179,7 @@ PASS: stability...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="reap_moerouter_link_test" classname="reap_moerouter_link_test" time="0.0160843" status="run">
+	<testcase name="reap_moerouter_link_test" classname="reap_moerouter_link_test" time="0.0094071" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1167,7 +1196,7 @@ PASS: B: expert 0 weight &lt; 0.5 (bias 5.0 did not leak)
 === MoERouter link test: PASS ===
 </system-out>
 	</testcase>
-	<testcase name="deep2_mla_geometry_test" classname="deep2_mla_geometry_test" time="0.0146238" status="run">
+	<testcase name="deep2_mla_geometry_test" classname="deep2_mla_geometry_test" time="0.0073878" status="run">
 		<properties/>
 		<system-out>PASS asymmetric MLA geometry
 PASS key and value float counts
@@ -1191,7 +1220,7 @@ PASS failure clears output
 PASS_COUNT=19 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="deep2_download_ownership_test" classname="deep2_download_ownership_test" time="0.0169224" status="run">
+	<testcase name="deep2_download_ownership_test" classname="deep2_download_ownership_test" time="0.0095599" status="run">
 		<properties/>
 		<system-out>PASS initial empty
 PASS unique stable owners
@@ -1215,7 +1244,7 @@ PASS empty drain idempotent
 PASS_COUNT=19 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="deep2_ring_ownership_test" classname="deep2_ring_ownership_test" time="0.014983" status="run">
+	<testcase name="deep2_ring_ownership_test" classname="deep2_ring_ownership_test" time="0.0071166" status="run">
 		<properties/>
 		<system-out>PASS empty reset
 PASS initial slot
@@ -1236,7 +1265,7 @@ PASS command teardown permitted
 PASS_COUNT=16 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="deep2_oneshot_ownership_test" classname="deep2_oneshot_ownership_test" time="0.0172049" status="run">
+	<testcase name="deep2_oneshot_ownership_test" classname="deep2_oneshot_ownership_test" time="0.01008" status="run">
 		<properties/>
 		<system-out>PASS initial empty
 PASS empty completion rejected
@@ -1271,7 +1300,7 @@ PASS drain_submitted...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="deep2_transfer_preflight_test" classname="deep2_transfer_preflight_test" time="0.0170265" status="run">
+	<testcase name="deep2_transfer_preflight_test" classname="deep2_transfer_preflight_test" time="0.0092302" status="run">
 		<properties/>
 		<system-out>PASS queue_idle
 PASS i
@@ -1297,7 +1326,7 @@ PASS submit diagnostic
 PASS_COUNT=21 FAIL_COUNT=0
 </system-out>
 	</testcase>
-	<testcase name="deep2_submission_completion_test" classname="deep2_submission_completion_test" time="0.0165927" status="run">
+	<testcase name="deep2_submission_completion_test" classname="deep2_submission_completion_test" time="0.0091967" status="run">
 		<properties/>
 		<system-out>PASS completed
 PASS not_ready
@@ -1337,7 +1366,7 @@ PASS_COUNT=34 FAIL_COUNT=0
 PROMOTE=0
 </system-out>
 	</testcase>
-	<testcase name="deep2_submission_lifecycle" classname="deep2_submission_lifecycle" time="0.196044" status="run">
+	<testcase name="deep2_submission_lifecycle" classname="deep2_submission_lifecycle" time="0.23621" status="run">
 		<properties/>
 		<system-out>PASS initial admission closed
 PASS first initialized generation opened
@@ -1370,9 +1399,9 @@ PASS same-generation stale complete r...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="native_debug_session" classname="native_debug_session" time="0.0368249" status="run">
+	<testcase name="native_debug_session" classname="native_debug_session" time="0.0173363" status="run">
 		<properties/>
-		<system-out>DEBUGGEE_READY pid=21448
+		<system-out>DEBUGGEE_READY pid=35836
 DEBUGGEE_VALUE=42
 DEBUGGEE_EXIT=42
 DEBUG_CONSOLE=RAWRXD_DEBUG_CONSOLE_READY
@@ -1386,7 +1415,7 @@ DEBUG_API_FAILURE=0
 DEBUG_SESSION=PASS
 </system-out>
 	</testcase>
-	<testcase name="quarantine_registry_test" classname="quarantine_registry_test" time="0.0175965" status="run">
+	<testcase name="quarantine_registry_test" classname="quarantine_registry_test" time="0.0083468" status="run">
 		<properties/>
 		<system-out>PASS retain_monotonic_tickets
 PASS retain_tracks_entries
@@ -1421,7 +1450,7 @@ PASS stale_confirm_no_de...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="reap_logit_quality_regression" classname="reap_logit_quality_regression" time="0.132986" status="run">
+	<testcase name="reap_logit_quality_regression" classname="reap_logit_quality_regression" time="0.135323" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1439,7 +1468,7 @@ PASS stale_confirm_no_de...
 -- PASS missing_file
 </system-out>
 	</testcase>
-	<testcase name="reap_cpu_capture_test" classname="reap_cpu_capture_test" time="0.0208116" status="run">
+	<testcase name="reap_cpu_capture_test" classname="reap_cpu_capture_test" time="0.0121618" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1462,7 +1491,7 @@ PASS append after finish
 16 passed, 0 failed
 </system-out>
 	</testcase>
-	<testcase name="reap_visit_schedule_test" classname="reap_visit_schedule_test" time="0.0155324" status="run">
+	<testcase name="reap_visit_schedule_test" classname="reap_visit_schedule_test" time="0.0085572" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1487,7 +1516,7 @@ PASS unmapped layer
 18 passed, 0 failed
 </system-out>
 	</testcase>
-	<testcase name="reap_partial_loop_graph_test" classname="reap_partial_loop_graph_test" time="0.0210276" status="run">
+	<testcase name="reap_partial_loop_graph_test" classname="reap_partial_loop_graph_test" time="0.0100326" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1505,7 +1534,7 @@ PASS logical sum overflow
 11 passed, 0 failed
 </system-out>
 	</testcase>
-	<testcase name="reap_canonical_ir_test" classname="reap_canonical_ir_test" time="0.0215232" status="run">
+	<testcase name="reap_canonical_ir_test" classname="reap_canonical_ir_test" time="0.0082736" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1523,7 +1552,7 @@ FAIL_COUNT=0
 PROMOTE=0
 </system-out>
 	</testcase>
-	<testcase name="reap_graph_compile_test" classname="reap_graph_compile_test" time="0.0304293" status="run">
+	<testcase name="reap_graph_compile_test" classname="reap_graph_compile_test" time="0.0077032" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1542,7 +1571,7 @@ FAIL_COUNT=0
 PROMOTE=0
 </system-out>
 	</testcase>
-	<testcase name="g52_problems_acceptance" classname="g52_problems_acceptance" time="0.054167" status="run">
+	<testcase name="g52_problems_acceptance" classname="g52_problems_acceptance" time="0.0254044" status="run">
 		<properties/>
 		<system-out>PASS problems_listview_created
 PASS item_severity_error
@@ -1561,7 +1590,7 @@ FAIL_COUNT=0
 PROMOTE=0
 </system-out>
 	</testcase>
-	<testcase name="g51_inline_completion_acceptance" classname="g51_inline_completion_acceptance" time="0.0848744" status="run">
+	<testcase name="g51_inline_completion_acceptance" classname="g51_inline_completion_acceptance" time="0.0274386" status="run">
 		<properties/>
 		<system-out>PASS editor_created
 PASS engine_initialize
@@ -1581,7 +1610,7 @@ FAIL_COUNT=0
 PROMOTE=0
 </system-out>
 	</testcase>
-	<testcase name="agent_ledger_undo_smoke" classname="agent_ledger_undo_smoke" time="0.0442107" status="run">
+	<testcase name="agent_ledger_undo_smoke" classname="agent_ledger_undo_smoke" time="0.0365057" status="run">
 		<properties/>
 		<system-out>PASS write_prior
 PASS write_after
@@ -1606,7 +1635,7 @@ CERTIFIED=0
 PROMOTE=0
 </system-out>
 	</testcase>
-	<testcase name="native_tool_protocol_smoke" classname="native_tool_protocol_smoke" time="0.0197277" status="run">
+	<testcase name="native_tool_protocol_smoke" classname="native_tool_protocol_smoke" time="0.0107886" status="run">
 		<properties/>
 		<system-out>PASS read_command_and_end_marker
 PASS write_payload_is_exact
@@ -1618,7 +1647,7 @@ FAIL_COUNT=0
 PROMOTE=0
 </system-out>
 	</testcase>
-	<testcase name="cursor_parity_registry_smoke" classname="cursor_parity_registry_smoke" time="0.0564564" status="run">
+	<testcase name="cursor_parity_registry_smoke" classname="cursor_parity_registry_smoke" time="0.0470643" status="run">
 		<properties/>
 		<system-out>PASS readFile
 PASS Read
@@ -1649,7 +1678,7 @@ FAIL_COUNT=0
 PROMOTE=0
 </system-out>
 	</testcase>
-	<testcase name="q8k_edge_tests" classname="q8k_edge_tests" time="0.0177172" status="run">
+	<testcase name="q8k_edge_tests" classname="q8k_edge_tests" time="0.0092463" status="run">
 		<properties/>
 		<system-out>=== Q8_K edge-case suite (production vs ggml reference) ===
 
@@ -1665,7 +1694,7 @@ PROMOTE=0
 ALL Q8_K EDGE CASES PASS
 </system-out>
 	</testcase>
-	<testcase name="q8k_byte_parity" classname="q8k_byte_parity" time="0.0202803" status="run">
+	<testcase name="q8k_byte_parity" classname="q8k_byte_parity" time="0.0085871" status="run">
 		<properties/>
 		<system-out>=== BEFORE the fix (Deep2's previous quantiser) ===
 blocks_compared      : 8
@@ -1706,7 +1735,7 @@ Q8_K packing parity: PASS
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="quant_parity_cert" classname="quant_parity_cert" time="0.0218559" status="run">
+	<testcase name="quant_parity_cert" classname="quant_parity_cert" time="0.0267225" status="run">
 		<properties/>
 		<system-out>=== Model Genie capability admission + parity certification ===
 kernel bindings registered from QuantTypeTable geometry
@@ -1725,7 +1754,7 @@ ResidualAd...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="kquant_dot_parity" classname="kquant_dot_parity" time="0.0188436" status="run">
+	<testcase name="kquant_dot_parity" classname="kquant_dot_parity" time="0.0089289" status="run">
 		<properties/>
 		<system-out>=== RawrXD K-quant parity gate (Deep2 vs vendored ggml reference) ===
   [PASS] Q8_K_packing     blocks_tested=32  d_mismatch=0  qs_block_diff=0  qs_value_diff=0  bsum_block_diff=0  bsum_value_diff=0  identical=32
@@ -1736,7 +1765,7 @@ ResidualAd...
 PARITY_STATUS=PASS
 </system-out>
 	</testcase>
-	<testcase name="ltt_q4k_gemv_proof" classname="ltt_q4k_gemv_proof" time="0.0052492" status="run">
+	<testcase name="ltt_q4k_gemv_proof" classname="ltt_q4k_gemv_proof" time="0.0057436" status="run">
 		<properties/>
 		<system-out>=== RawrXD K-quant parity gate (Deep2 vs vendored ggml reference) ===
   [PASS] Q8_K_packing     blocks_tested=32  d_mismatch=0  qs_block_diff=0  qs_value_diff=0  bsum_block_diff=0  bsum_value_diff=0  identical=32
@@ -1747,13 +1776,13 @@ PARITY_STATUS=PASS
 PARITY_STATUS=PASS
 </system-out>
 	</testcase>
-	<testcase name="gate2_manifest_consistency" classname="gate2_manifest_consistency" time="30.3372" status="run">
+	<testcase name="gate2_manifest_consistency" classname="gate2_manifest_consistency" time="27.6471" status="run">
 		<properties/>
-		<system-out>=== Gate 2: manifest consistency (2026-12-30T10:49:45.8145162-05:00) ===
+		<system-out>=== Gate 2: manifest consistency (2026-12-30T11:56:43.8017727-05:00) ===
 C1 quant_parity_cert           PASS (exit 0, RESULT: RESULT: PASS)
 [StreamEngine] Shutdown
-C2 rawr capabilities           PASS (exit 0, tools=11, revision=edd9f0843af41e7dce0b11bb7b66fafff14d824f)
-C3 manifest revision == HEAD   PASS (edd9f0843af41e7dce0b11bb7b66fafff14d824f)
+C2 rawr capabilities           PASS (exit 0, tools=11, revision=0f4195c58c1b7368fade17a887981cd1a769d61a)
+C3 manifest revision == HEAD   PASS (0f4195c58c1b7368fade17a887981cd1a769d61a)
 C4 primitive sets agree        PASS (10 primitives)
 C5 binding statuses agree      PASS (no contradictions)
 C6 verified quants backed     PASS (verified=[Q8_K,Q4_K,Q6_K], kquant_dot_parity exit 0)
@@ -1762,21 +1791,21 @@ C7 cited parity evidence      PASS (3 artifacts exist and record PASS)
 GATE2_RESULT: PASS
 </system-out>
 	</testcase>
-	<testcase name="rawr_reap_cli_contract" classname="rawr_reap_cli_contract" time="0.0197553" status="run">
+	<testcase name="rawr_reap_cli_contract" classname="rawr_reap_cli_contract" time="0.014992" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
 		<system-out>REAP_CLI_CONTRACT_PASS
 </system-out>
 	</testcase>
-	<testcase name="rawr_reap_expert_layout" classname="rawr_reap_expert_layout" time="0.0180836" status="run">
+	<testcase name="rawr_reap_expert_layout" classname="rawr_reap_expert_layout" time="0.014068" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
 		<system-out>REAP_EXPERT_LAYOUT_TEST_PASS
 </system-out>
 	</testcase>
-	<testcase name="rawr_reap_execution_seal" classname="rawr_reap_execution_seal" time="0.0172657" status="run">
+	<testcase name="rawr_reap_execution_seal" classname="rawr_reap_execution_seal" time="0.0130847" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1797,48 +1826,48 @@ PASS: MLA arch not certified by generic witness alone
 REAP_EXECUTION_SEAL_TEST failures=0
 </system-out>
 	</testcase>
-	<testcase name="rawr_reap_runtime_plan" classname="rawr_reap_runtime_plan" time="0.018726" status="run">
+	<testcase name="rawr_reap_runtime_plan" classname="rawr_reap_runtime_plan" time="0.0240376" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
 		<system-out>REAP_RUNTIME_PLAN_TEST_PASS
 </system-out>
 	</testcase>
-	<testcase name="rawr_reap_autofit_policy" classname="rawr_reap_autofit_policy" time="0.0188662" status="run">
+	<testcase name="rawr_reap_autofit_policy" classname="rawr_reap_autofit_policy" time="0.0129016" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
 		<system-out>reap_autofit_policy: PASS
 </system-out>
 	</testcase>
-	<testcase name="rawr_reap_autofit_ir" classname="rawr_reap_autofit_ir" time="0.0143898" status="run">
+	<testcase name="rawr_reap_autofit_ir" classname="rawr_reap_autofit_ir" time="0.0124481" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
 		<system-out>reap_autofit_ir: PASS
 </system-out>
 	</testcase>
-	<testcase name="rawr_provider_acceptance_contract" classname="rawr_provider_acceptance_contract" time="0.0171789" status="run">
+	<testcase name="rawr_provider_acceptance_contract" classname="rawr_provider_acceptance_contract" time="0.0131144" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
 		<system-out>provider_acceptance_contract: PASS
 </system-out>
 	</testcase>
-	<testcase name="rawr_tensor_residency_budget" classname="rawr_tensor_residency_budget" time="0.0246867" status="run">
+	<testcase name="rawr_tensor_residency_budget" classname="rawr_tensor_residency_budget" time="0.0202215" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
 		<system-out>TENSOR_RESIDENCY_BUDGET_TEST_PASS
 </system-out>
 	</testcase>
-	<testcase name="hexmag_reap_live_fail_closed" classname="hexmag_reap_live_fail_closed" time="0.0178182" status="run">
+	<testcase name="hexmag_reap_live_fail_closed" classname="hexmag_reap_live_fail_closed" time="0.0269332" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="reap_moe_transform" classname="reap_moe_transform" time="0.351438" status="run">
+	<testcase name="reap_moe_transform" classname="reap_moe_transform" time="0.392297" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1859,12 +1888,12 @@ TARGET_ENFORCEMENT_PASS=1
 PARTIAL_OUTPUT_ROLLBACK_PASS=1
 </system-out>
 	</testcase>
-	<testcase name="deep2_mla_lifecycle_test" classname="deep2_mla_lifecycle_test" time="0.0171659" status="run">
+	<testcase name="deep2_mla_lifecycle_test" classname="deep2_mla_lifecycle_test" time="0.0093724" status="run">
 		<properties/>
 		<system-out>MLA_LIFECYCLE_TEST PASS
 </system-out>
 	</testcase>
-	<testcase name="reap_gguf_independent_reader_test" classname="reap_gguf_independent_reader_test" time="0.0204897" status="run">
+	<testcase name="reap_gguf_independent_reader_test" classname="reap_gguf_independent_reader_test" time="0.011335" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1875,7 +1904,7 @@ truncated_rejected                       PASS got=0 exp=0
 GGUF_READER_SELFTEST PASS (fail=0)
 </system-out>
 	</testcase>
-	<testcase name="reap-floor-audit-smoke" classname="reap-floor-audit-smoke" time="0.0210088" status="run">
+	<testcase name="reap-floor-audit-smoke" classname="reap-floor-audit-smoke" time="0.0090025" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -1908,7 +1937,7 @@ GGUF_READER_SELFTEST PASS (fail=0)
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="deep2_attention_geometry_nan_regression" classname="deep2_attention_geometry_nan_regression" time="0.0235737" status="run">
+	<testcase name="deep2_attention_geometry_nan_regression" classname="deep2_attention_geometry_nan_regression" time="0.0219679" status="run">
 		<properties/>
 		<system-out>[ATTN_DIAG] layer=0 head=0: NON-FINITE VALUE VECTOR pos=0
 [KVCache] Lazy pages: layers=2 page=8 virtualMax=8 heads=2 dim=4
@@ -1918,14 +1947,14 @@ ATTN_GEOMETRY layers=2 positions=8 kvHeads=2 headDim=4
 ATTN_FINITE_VALID=1 ATTN_NAN_REJECTED=1
 </system-out>
 	</testcase>
-	<testcase name="deep2_persistent_kv_smoke" classname="deep2_persistent_kv_smoke" time="0.0323249" status="notrun">
+	<testcase name="deep2_persistent_kv_smoke" classname="deep2_persistent_kv_smoke" time="0.0337252" status="notrun">
 		<skipped message="SKIP_RETURN_CODE=77"/>
 		<properties/>
 		<system-out>[StreamEngine] Shutdown
 SKIP: explicit persistent KV model required
 </system-out>
 	</testcase>
-	<testcase name="deep2_multitoken_decode_parity" classname="deep2_multitoken_decode_parity" time="141.896" status="run">
+	<testcase name="deep2_multitoken_decode_parity" classname="deep2_multitoken_decode_parity" time="194.083" status="run">
 		<properties/>
 		<system-out>[Deep2Engine] Initializing production inference engine...
   Hidden Dim: 4096
@@ -1942,7 +1971,7 @@ SKIP: explicit persistent KV model required
 [REAP_BACKEND_BIND] model= direct=0 env_package=&lt;unset&gt; env_manifest=&lt;unset&gt;
 [HotPatcher] Initialized - The Bottle is ready (with safety systems)
 [Deep2Engine] HotPatcher initialized - The Bottle is ready
-[QuantKernelRegistry] Q4_K GEMV=00007FF7A777A5A0 dequant=00007FF7A777D4E0 GetGEMV(12)=00007FF7A777A5A0 match=1
+[QuantKernelRegistry] Q4_K GEMV=00007FF6A461A5A0 dequant=00007FF6A461D4E0 GetGEMV(12)=00007FF6A461A5A0 match=1
 [QuantKernelRegistry] CPU features: AVX512F=1 AVX512BW=1 AVX512DQ=1 AVX512VNNI=1 AVX2=1 FMA=1 F16C=1
 [QuantKernelRegistry] Registered 20 GEMV kernels, 20 dequant kernels
 [Deep2Engine] Telemetry controller initialized (PCIe stall + bandwidth + residency)
@@ -1951,7 +1980,7 @@ SKIP: explicit persistent KV model required
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="q4_0_gpu_parity_test" classname="q4_0_gpu_parity_test" time="1.00657" status="run">
+	<testcase name="q4_0_gpu_parity_test" classname="q4_0_gpu_parity_test" time="1.09679" status="run">
 		<properties/>
 		<system-out>[SHADER_PATH] ops=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_ops.spv q=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv.spv qb=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_batch.spv q4r=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_batch4row.spv qt4=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_tiled4x.spv q8r=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_batch8row.spv qn=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_nvfp4.spv am=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_argmax.spv so=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_spec_ops.spv sa=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_spec_attn.spv ac=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_spec_accept.spv gd=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qwen4exp_gdn.spv
 [SHADER_ID] path=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_ops.spv bytes=22596
@@ -1960,7 +1989,7 @@ SKIP: explicit persistent KV model required
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="deep2_q5k_gpu_stress" classname="deep2_q5k_gpu_stress" time="0.857395" status="run">
+	<testcase name="deep2_q5k_gpu_stress" classname="deep2_q5k_gpu_stress" time="1.00019" status="run">
 		<properties/>
 		<system-out>[SHADER_PATH] ops=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_ops.spv q=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv.spv qb=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_batch.spv q4r=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_batch4row.spv qt4=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_tiled4x.spv q8r=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_batch8row.spv qn=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_nvfp4.spv am=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_argmax.spv so=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_spec_ops.spv sa=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_spec_attn.spv ac=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_spec_accept.spv gd=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qwen4exp_gdn.spv
 [SHADER_ID] path=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_ops.spv bytes=22596
@@ -1969,7 +1998,7 @@ SKIP: explicit persistent KV model required
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="agent_acceptance_smoke_negative" classname="agent_acceptance_smoke_negative" time="0.0449641" status="run">
+	<testcase name="agent_acceptance_smoke_negative" classname="agent_acceptance_smoke_negative" time="0.0345766" status="run">
 		<properties/>
 		<system-out>MODE=negative
 EXIT=0
@@ -1979,7 +2008,7 @@ FIRST_FAILURE=missing_stderr_marker=BRIDGE_GEN_MARKER
 PASS: gate rejected no-evidence success (firstFailure=missing_stderr_marker=BRIDGE_GEN_MARKER)
 </system-out>
 	</testcase>
-	<testcase name="agent_acceptance_smoke_positive" classname="agent_acceptance_smoke_positive" time="0.0269037" status="run">
+	<testcase name="agent_acceptance_smoke_positive" classname="agent_acceptance_smoke_positive" time="0.0284192" status="run">
 		<properties/>
 		<system-out>MODE=positive
 EXIT=0
@@ -1989,7 +2018,7 @@ FIRST_FAILURE=
 PASS: gate accepted genuine pass
 </system-out>
 	</testcase>
-	<testcase name="logical_arena_100x" classname="logical_arena_100x" time="0.240186" status="run">
+	<testcase name="logical_arena_100x" classname="logical_arena_100x" time="0.247844" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -2023,7 +2052,7 @@ ok:   all_zero
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="fg071_integration" classname="fg071_integration" time="0.0235244" status="run">
+	<testcase name="fg071_integration" classname="fg071_integration" time="0.0147193" status="run">
 		<properties>
 			<property name="cmake_labels" value="reap"/>
 		</properties>
@@ -2059,7 +2088,7 @@ ok:   all_zero
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="agent_tool_exec_smoke" classname="agent_tool_exec_smoke" time="11.5539" status="run">
+	<testcase name="agent_tool_exec_smoke" classname="agent_tool_exec_smoke" time="13.0407" status="run">
 		<properties>
 			<property name="cmake_labels" value="agentic;ollama"/>
 		</properties>
@@ -2075,12 +2104,12 @@ MODELS_LISTED=62
   MODEL[3]=qwen4-draft16:latest
   MODEL[4]=qwen4-draft12:latest
 CHAT_OK=true
-PROMPT_TOKENS=196 COMPLETION_TOKENS=19 TPS=44.87
+PROMPT_TOKENS=196 COMPLETION_TOKENS=19 TPS=45.33
 RESPONSE_TEXT=
 HAS_TOOL_CALLS=true
 TOOL_CALL[0]=listDirectory ARGS={"path":"."}
 TOOL_RESULT[0].ok=true acceptance=3
-TOOL_OUTPUT[0]=DIRECTORY=. ENTRIES=1066 RETURN_LIMIT=128 TRUNCATED=true
+TOOL_OUTPUT[0]=DIRECTORY=. ENTRIES=1081 RETURN_LIMIT=128 TRUNCATED=true
 D .rawrxd_dual_agent_test_ws
 D 3rdparty
 D ALL_BUILD.dir
@@ -2102,16 +2131,16 @@ D Testing
 D ZERO_CHECK.dir
 D agent_acceptance_propagation_smoke.dir
 D agent_acceptance_smoke.dir
-D agent_ledger_u...
+D agent_gate_tes...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="native_logit_parity_test" classname="native_logit_parity_test" time="0.0284696" status="run">
+	<testcase name="native_logit_parity_test" classname="native_logit_parity_test" time="0.0169488" status="run">
 		<properties/>
 		<system-out>NATIVE_LOGIT_PARITY_TEST=PASS
 </system-out>
 	</testcase>
-	<testcase name="DapService_test" classname="DapService_test" time="0.0191635" status="run">
+	<testcase name="DapService_test" classname="DapService_test" time="0.0090085" status="run">
 		<properties/>
 		<system-out>========================================
 Phase 24: DapService Validation Test
@@ -2150,7 +2179,7 @@ Phase 24 Status: Interface validated
 Ready for UI integration
 </system-out>
 	</testcase>
-	<testcase name="CallStackIntegration_test" classname="CallStackIntegration_test" time="0.0264112" status="run">
+	<testcase name="CallStackIntegration_test" classname="CallStackIntegration_test" time="0.0153062" status="run">
 		<properties/>
 		<system-out>========================================
 Phase 24: CallStack Integration Test
@@ -2184,18 +2213,18 @@ Phase 24 Status: UI Bridge validated
 Ready for Win32IDE integration
 </system-out>
 	</testcase>
-	<testcase name="markdown_rtf_test" classname="markdown_rtf_test" time="0.0223444" status="run">
+	<testcase name="markdown_rtf_test" classname="markdown_rtf_test" time="0.0086141" status="run">
 		<properties/>
 		<system-out>MARKDOWN_RTF=PASS bytes=101
 </system-out>
 	</testcase>
-	<testcase name="strata_chat_smoke" classname="strata_chat_smoke" time="0.0285149" status="notrun">
+	<testcase name="strata_chat_smoke" classname="strata_chat_smoke" time="0.0255889" status="notrun">
 		<skipped message="SKIP_RETURN_CODE=77"/>
 		<properties/>
 		<system-out>SKIP: usage strata_chat_smoke &lt;model.gguf&gt;
 </system-out>
 	</testcase>
-	<testcase name="q8k_dispatch_smoke" classname="q8k_dispatch_smoke" time="1.62819" status="run">
+	<testcase name="q8k_dispatch_smoke" classname="q8k_dispatch_smoke" time="1.81502" status="run">
 		<properties/>
 		<system-out>[SHADER_PATH] ops=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_ops.spv q=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv.spv qb=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_batch.spv q4r=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_batch4row.spv qt4=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_tiled4x.spv q8r=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_batch8row.spv qn=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qgemv_nvfp4.spv am=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_argmax.spv so=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_spec_ops.spv sa=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_spec_attn.spv ac=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_spec_accept.spv gd=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_qwen4exp_gdn.spv
 [SHADER_ID] path=E:/rawrxd_clone_20261229/src/deep2/shaders\deep2_ops.spv bytes=22596
@@ -2204,28 +2233,28 @@ Ready for Win32IDE integration
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="config_core_test" classname="config_core_test" time="0.0454125" status="run">
+	<testcase name="config_core_test" classname="config_core_test" time="0.0297562" status="run">
 		<properties/>
 		<system-out>config_core_test: PASS
 </system-out>
 	</testcase>
-	<testcase name="tts_engine_test" classname="tts_engine_test" time="0.25076" status="run">
+	<testcase name="tts_engine_test" classname="tts_engine_test" time="0.132758" status="run">
 		<properties/>
 		<system-out>TTS_OK speaking=0
 </system-out>
 	</testcase>
-	<testcase name="stt_engine_test" classname="stt_engine_test" time="0.828833" status="run">
+	<testcase name="stt_engine_test" classname="stt_engine_test" time="0.769802" status="run">
 		<properties/>
 		<system-out>STT_OK heard=0
 </system-out>
 	</testcase>
-	<testcase name="modelgenie_provider_parity" classname="modelgenie_provider_parity" time="0.0232581" status="notrun">
+	<testcase name="modelgenie_provider_parity" classname="modelgenie_provider_parity" time="0.0237123" status="notrun">
 		<skipped message="SKIP_RETURN_CODE=77"/>
 		<properties/>
 		<system-out>MODELGENIE_PROVIDER_PARITY=SKIP (set RAWRXD_MODELGENIE_PARITY_MODEL or pass a first shard)
 </system-out>
 	</testcase>
-	<testcase name="physical_backend_tensor_provider" classname="physical_backend_tensor_provider" time="0.0229191" status="run">
+	<testcase name="physical_backend_tensor_provider" classname="physical_backend_tensor_provider" time="0.0243349" status="run">
 		<properties/>
 		<system-out>PHYSICAL_PROVIDER_RUNTIME=PASS
 RANGE_PARITY=EXACT
@@ -2233,18 +2262,18 @@ OVERFLOW_OOB_REJECTION=PASS
 ROM_BACKEND_RUNTIME=SKIP (set RAWRXD_PHYSICAL_BACKEND_MANIFEST)
 </system-out>
 	</testcase>
-	<testcase name="ide_lifecycle" classname="ide_lifecycle" time="13.6633" status="run">
+	<testcase name="ide_lifecycle" classname="ide_lifecycle" time="13.5295" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
 		<system-out>HEALTH=PASS exit=0 ready=True
 TERMINAL=PASS exit=0
-STARTUP=PASS hwnd=2687980
+STARTUP=PASS hwnd=146147152
 SHUTDOWN=PASS exit=0
 SESSION_SAVED=PASS 
 </system-out>
 	</testcase>
-	<testcase name="ide_editing" classname="ide_editing" time="107.929" status="run">
+	<testcase name="ide_editing" classname="ide_editing" time="106.524" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
@@ -2302,7 +2331,8 @@ SY...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="ide_genesis" classname="ide_genesis" time="46.3659" status="run">
+	<testcase name="ide_genesis" classname="ide_genesis" time="48.2761" status="fail">
+		<failure message="Failed"/>
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
@@ -2320,36 +2350,19 @@ DEFINITION=PASS
 LOOKUP_MISSING=PASS 
 REINDEX=PASS 
 REINDEX_FINDS_NEW=PASS 
-EVAL_FROM_PALETTE=PASS 
-EVAL_ERROR=PASS 
-LEARN=PASS 
-PROVE=PASS 
-CHAT=PASS 
-LEARN_UNSAVED=PASS 
-PROVE_ACCUMULATES=PASS 
-HISTORY=PASS Version 2    2026-12-30T15:55:18.236Z    facts.txt    (current) | Version 1    2026-12-30T15:55:16.300Z    facts.txt
-ROLLBACK=PASS 
-ROLLBACK_EFFECT=PASS 
-RUN=PASS 
-RUN_CLEAN_OUTPUT=PASS 
-RUN_ERROR=PASS 
-BUSY_RESPONSIVE=PASS 
-CANCEL=PASS 
-CANCEL_KILLS=PASS 
+UNEXPECTED=FAIL window 'RawrXD.InputDialog' did not open
 FIRST_EXIT=PASS 
 SECOND_OPEN=PASS 
-KNOWLEDGE_PERSISTS=PASS 
-CHILD_RUNNING=PASS 
+SECOND_UNEXPECTED=FAIL window 'RawrXD.InputDialog' did not open
 SECOND_EXIT=PASS 
-EXIT_STOPS_CHILD=PASS 
 THIRD_OPEN=PASS 
 MISSING_ENGINE=PASS 
 THIRD_EXIT=PASS 
 WORKSPACE_CLEAN=PASS 
-IDE_GENESIS failures=0
+IDE_GENESIS failures=2
 </system-out>
 	</testcase>
-	<testcase name="ide_ollama" classname="ide_ollama" time="23.5165" status="run">
+	<testcase name="ide_ollama" classname="ide_ollama" time="24.3959" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
@@ -2359,21 +2372,21 @@ MODEL_SELECT=PASS
 MODEL_ID=tinyllama:latest
 BACKEND=ollama
 PHASE=5
-ELAPSED_MS=18656
+ELAPSED_MS=19547
 TOKENS_1=PASS
 CANCEL=PASS
 TOKENS_2=PASS
 EDITOR_SAVE=PASS
 LAST_OUTCOME=1
-PEAK_WORKING_SET=45768704
-PRIVATE_BYTES=15175680
+PEAK_WORKING_SET=46841856
+PRIVATE_BYTES=15507456
 FABRIC=fabric=off
 BRIDGE_ERROR=
 OVERALL=PASS
 
 </system-out>
 	</testcase>
-	<testcase name="ide_deep2" classname="ide_deep2" time="19.9917" status="run">
+	<testcase name="ide_deep2" classname="ide_deep2" time="20.2659" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
@@ -2383,21 +2396,21 @@ MODEL_SELECT=PASS
 MODEL_ID=F:/rawrxd/models/tinyllama.gguf
 BACKEND=deep2
 PHASE=5
-ELAPSED_MS=15094
+ELAPSED_MS=15297
 TOKENS_1=PASS
 CANCEL=PASS
 TOKENS_2=PASS
 EDITOR_SAVE=PASS
 LAST_OUTCOME=1
-PEAK_WORKING_SET=1796292608
-PRIVATE_BYTES=2244714496
+PEAK_WORKING_SET=1795698688
+PRIVATE_BYTES=2246299648
 FABRIC=fabric=off
 BRIDGE_ERROR=
 OVERALL=PASS
 
 </system-out>
 	</testcase>
-	<testcase name="ide_fabric" classname="ide_fabric" time="19.454" status="run">
+	<testcase name="ide_fabric" classname="ide_fabric" time="20.1038" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
@@ -2407,21 +2420,21 @@ MODEL_SELECT=PASS
 MODEL_ID=F:/rawrxd/models/tinyllama.gguf
 BACKEND=fabric
 PHASE=5
-ELAPSED_MS=14594
+ELAPSED_MS=15297
 TOKENS_1=PASS
 CANCEL=PASS
 TOKENS_2=PASS
 EDITOR_SAVE=PASS
 LAST_OUTCOME=1
-PEAK_WORKING_SET=1821126656
-PRIVATE_BYTES=2349723648
+PEAK_WORKING_SET=1821982720
+PRIVATE_BYTES=2350522368
 FABRIC=fabric=on shards=1 budget=2147483648 peak_view=669181312 view=669181312 pins=1 acquires=32 evictions=0 read=31457280 lease_rejects=0 whole_shard_views=0
 BRIDGE_ERROR=
 OVERALL=PASS
 
 </system-out>
 	</testcase>
-	<testcase name="ide_features" classname="ide_features" time="27.8283" status="run">
+	<testcase name="ide_features" classname="ide_features" time="28.7702" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
@@ -2431,18 +2444,18 @@ MODEL_SELECT=PASS
 MODEL_ID=F:/rawrxd/models/tinyllama.gguf
 BACKEND=fabric
 PHASE=14
-ELAPSED_MS=23000
+ELAPSED_MS=24000
 TOKENS_1=PASS
 CANCEL=PASS
 TOKENS_2=PASS
 EDITOR_SAVE=PASS
 LAST_OUTCOME=1
-PEAK_WORKING_SET=1824645120
-PRIVATE_BYTES=2346024960
+PEAK_WORKING_SET=1818120192
+PRIVATE_BYTES=2346205184
 FABRIC=fabric=on shards=1 budget=2147483648 peak_view=669181312 view=0 pins=0 acquires=32 evictions=0 read=31457280 lease_rejects=0 whole_shard_views=0
 BRIDGE_ERROR=cancelled
 FEATURE_EXTERNAL_CHANGE=PASS
-FEATURE_LARGE_FILE=PASS bytes=4194304 ms=453
+FEATURE_LARGE_FILE=PASS bytes=4194304 ms=485
 FEATURE_FILE_TREE=PASS
 FEATURE_DIAGNOSTICS=PASS
 FEATURE_SETTINGS=PASS
@@ -2458,7 +2471,7 @@ FEATURE_AI_APPLY...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="ide_unavailable_backend" classname="ide_unavailable_backend" time="12.9238" status="run">
+	<testcase name="ide_unavailable_backend" classname="ide_unavailable_backend" time="12.9499" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
@@ -2468,14 +2481,14 @@ MODEL_SELECT=PASS
 MODEL_ID=tinyllama:latest
 BACKEND=ollama
 PHASE=1
-ELAPSED_MS=6281
+ELAPSED_MS=6375
 TOKENS_1=FAIL
 CANCEL=FAIL
 TOKENS_2=FAIL
 EDITOR_SAVE=FAIL
 LAST_OUTCOME=-1
-PEAK_WORKING_SET=44814336
-PRIVATE_BYTES=15015936
+PEAK_WORKING_SET=43167744
+PRIVATE_BYTES=14749696
 FABRIC=fabric=off
 BRIDGE_ERROR=
 CHAT_TRANSCRIPT=Welcome to RawrXD AI Chat!    Select a model and type a message to begin.    AI: [Ollama request failed before a response was received. WinHTTP error=12029 at http://127.0.0.1:1. Start Ollama or correct the Ollama URL in Settings.]    
@@ -2483,7 +2496,7 @@ OVERALL=FAIL
 
 </system-out>
 	</testcase>
-	<testcase name="ide_invalid_model" classname="ide_invalid_model" time="6.90679" status="run">
+	<testcase name="ide_invalid_model" classname="ide_invalid_model" time="6.83324" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
@@ -2493,14 +2506,14 @@ MODEL_SELECT=PASS
 MODEL_ID=E:/rawrxd_clone_20261229/build/ide_tests/missing.gguf
 BACKEND=deep2
 PHASE=1
-ELAPSED_MS=2250
+ELAPSED_MS=2281
 TOKENS_1=FAIL
 CANCEL=FAIL
 TOKENS_2=FAIL
 EDITOR_SAVE=FAIL
 LAST_OUTCOME=-1
-PEAK_WORKING_SET=45375488
-PRIVATE_BYTES=15048704
+PEAK_WORKING_SET=43786240
+PRIVATE_BYTES=14692352
 FABRIC=fabric=off
 BRIDGE_ERROR=
 CHAT_TRANSCRIPT=Welcome to RawrXD AI Chat!    Select a model and type a message to begin.    AI: The selected GGUF is not an inference model (it may contain vocabulary metadata only): E:/rawrxd_clone_20261229/build/ide_tests/missing.gguf    
@@ -2508,7 +2521,7 @@ OVERALL=FAIL
 
 </system-out>
 	</testcase>
-	<testcase name="ide_invalid_budget" classname="ide_invalid_budget" time="6.88945" status="run">
+	<testcase name="ide_invalid_budget" classname="ide_invalid_budget" time="6.80598" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
@@ -2518,14 +2531,14 @@ MODEL_SELECT=PASS
 MODEL_ID=F:/rawrxd/models/tinyllama.gguf
 BACKEND=fabric
 PHASE=1
-ELAPSED_MS=2266
+ELAPSED_MS=2297
 TOKENS_1=FAIL
 CANCEL=FAIL
 TOKENS_2=FAIL
 EDITOR_SAVE=FAIL
 LAST_OUTCOME=-1
-PEAK_WORKING_SET=45645824
-PRIVATE_BYTES=15273984
+PEAK_WORKING_SET=43970560
+PRIVATE_BYTES=15073280
 FABRIC=fabric=requested_inactive
 BRIDGE_ERROR=Invalid Fabric budget (RAWRXD_FABRIC_BUDGET_MB)
 CHAT_TRANSCRIPT=Welcome to RawrXD AI Chat!    Select a model and type a message to begin.    [Deep2 could not load the selected GGUF: F:/rawrxd/models/tinyllama.gguf (Invalid Fabric budget (RAWRXD_FABRIC_BUDGET_MB))]    
@@ -2533,7 +2546,7 @@ OVERALL=FAIL
 
 </system-out>
 	</testcase>
-	<testcase name="ide_under_budget" classname="ide_under_budget" time="8.68201" status="run">
+	<testcase name="ide_under_budget" classname="ide_under_budget" time="8.61614" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
@@ -2543,14 +2556,14 @@ MODEL_SELECT=PASS
 MODEL_ID=F:/rawrxd/models/tinyllama.gguf
 BACKEND=fabric
 PHASE=1
-ELAPSED_MS=4015
+ELAPSED_MS=4078
 TOKENS_1=FAIL
 CANCEL=FAIL
 TOKENS_2=FAIL
 EDITOR_SAVE=FAIL
 LAST_OUTCOME=-1
-PEAK_WORKING_SET=763805696
-PRIVATE_BYTES=63754240
+PEAK_WORKING_SET=762085376
+PRIVATE_BYTES=66650112
 FABRIC=fabric=on shards=1 budget=67108864 peak_view=2097152 view=0 pins=0 acquires=9 evictions=0 read=8388608 lease_rejects=1 whole_shard_views=0
 BRIDGE_ERROR=Deep2 could not load model: F:/rawrxd/models/tinyllama.gguf
 CHAT_TRANSCRIPT=Welcome to RawrXD AI Chat!    Select a model and type a message to begin.    [Deep2 could not load model: F:/rawrxd/models/tinyllama.gguf]    
@@ -2558,7 +2571,7 @@ OVERALL=FAIL
 
 </system-out>
 	</testcase>
-	<testcase name="ide_unknown_backend" classname="ide_unknown_backend" time="6.90375" status="run">
+	<testcase name="ide_unknown_backend" classname="ide_unknown_backend" time="6.85279" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
@@ -2568,14 +2581,14 @@ MODEL_SELECT=PASS
 MODEL_ID=tinyllama:latest
 BACKEND=bogus
 PHASE=1
-ELAPSED_MS=2250
+ELAPSED_MS=2282
 TOKENS_1=FAIL
 CANCEL=FAIL
 TOKENS_2=FAIL
 EDITOR_SAVE=FAIL
 LAST_OUTCOME=-1
-PEAK_WORKING_SET=45416448
-PRIVATE_BYTES=14929920
+PEAK_WORKING_SET=44044288
+PRIVATE_BYTES=14991360
 FABRIC=fabric=off
 BRIDGE_ERROR=
 CHAT_TRANSCRIPT=Welcome to RawrXD AI Chat!    Select a model and type a message to begin.    AI: Unknown chat backend: bogus    
@@ -2583,7 +2596,7 @@ OVERALL=FAIL
 
 </system-out>
 	</testcase>
-	<testcase name="ide_timeout" classname="ide_timeout" time="10.5377" status="run">
+	<testcase name="ide_timeout" classname="ide_timeout" time="10.7631" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
@@ -2593,14 +2606,14 @@ MODEL_SELECT=PASS
 MODEL_ID=F:/rawrxd/models/tinyllama.gguf
 BACKEND=deep2
 PHASE=1
-ELAPSED_MS=3281
+ELAPSED_MS=3344
 TOKENS_1=FAIL
 CANCEL=FAIL
 TOKENS_2=FAIL
 EDITOR_SAVE=FAIL
 LAST_OUTCOME=-1
-PEAK_WORKING_SET=891777024
-PRIVATE_BYTES=1162014720
+PEAK_WORKING_SET=889667584
+PRIVATE_BYTES=1136250880
 FABRIC=fabric=off
 BRIDGE_ERROR=
 CHAT_TRANSCRIPT=Welcome to RawrXD AI Chat!    Select a model and type a message to begin.    [Inference completion timeout: no output within 1s while loading the model or reading the prompt]    
@@ -2608,7 +2621,7 @@ OVERALL=FAIL
 
 </system-out>
 	</testcase>
-	<testcase name="ide_bridge_concurrent" classname="ide_bridge_concurrent" time="27.7337" status="run">
+	<testcase name="ide_bridge_concurrent" classname="ide_bridge_concurrent" time="23.7195" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
@@ -2630,7 +2643,7 @@ LIFECYCLE_PHASE=initialize_begin
 [REAP_BACKEND_BIND] model= direct=0 env_package=&lt;unset&gt; env_manifest=&lt;unset&gt;
 [HotPatcher] Initialized - The Bottle is ready (with safety systems)
 [Deep2Engine] HotPatcher initialized - The Bottle is ready
-[QuantKernelRegistry] Q4_K GEMV=00007FF62A02F630 dequant=00007FF62A032570 GetGEMV(12)=00007FF62A02F630 match=1
+[QuantKernelRegistry] Q4_K GEMV=00007FF725D2F630 dequant=00007FF725D32570 GetGEMV(12)=00007FF725D2F630 match=1
 [QuantKernelRegistry] CPU features: AVX512F=1 AVX512BW=1 AVX512DQ=1 AVX512VNNI=1 AVX2=1 FMA=1 F16C=1
 [QuantKernelRegistry] Registered 20 GEMV kernels, 20 dequant kernels
 [Deep2Engine] Telemetry controller initialized (PCIe stall + bandwidth + residency)
@@ -2638,7 +2651,7 @@ LIFECYCLE_PHASE=initialize_begin
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="ide_bridge_chat" classname="ide_bridge_chat" time="21.1436" status="run">
+	<testcase name="ide_bridge_chat" classname="ide_bridge_chat" time="21.5435" status="run">
 		<properties>
 			<property name="cmake_labels" value="ide"/>
 		</properties>
@@ -2660,7 +2673,7 @@ LIFECYCLE_PHASE=initialize_begin
 [REAP_BACKEND_BIND] model= direct=0 env_package=&lt;unset&gt; env_manifest=&lt;unset&gt;
 [HotPatcher] Initialized - The Bottle is ready (with safety systems)
 [Deep2Engine] HotPatcher initialized - The Bottle is ready
-[QuantKernelRegistry] Q4_K GEMV=00007FF62A02F630 dequant=00007FF62A032570 GetGEMV(12)=00007FF62A02F630 match=1
+[QuantKernelRegistry] Q4_K GEMV=00007FF725D2F630 dequant=00007FF725D32570 GetGEMV(12)=00007FF725D2F630 match=1
 [QuantKernelRegistry] CPU features: AVX512F=1 AVX512BW=1 AVX512DQ=1 AVX512VNNI=1 AVX2=1 FMA=1 F16C=1
 [QuantKernelRegistry] Registered 20 GEMV kernels, 20 dequant kernels
 [Deep2Engine] Telemetry controller initialized (PCIe stall + bandwidth + residency)
@@ -2668,7 +2681,63 @@ LIFECYCLE_PHASE=initialize_begin
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="fg067_model_integrity" classname="fg067_model_integrity" time="13.0657" status="run">
+	<testcase name="ide_repair" classname="ide_repair" time="240.04" status="run">
+		<properties>
+			<property name="cmake_labels" value="ide"/>
+		</properties>
+		<system-out>FIRST_OPEN=PASS 
+MENU=PASS 
+CANCEL_IDLE=PASS 
+NO_SPEC_HELP=PASS 
+TEMPLATE_OPENED=PASS 
+TEMPLATE_VALID=PASS 
+PLAN_PROMPTED=PASS 
+PLAN_PROMPTED_REPORT=PASS 
+PLAN=PASS 
+PLAN_REPORT=PASS 
+PLAN_SHOWN=PASS 
+PLAN_READ_ONLY=PASS 
+UNSAVED_REFUSED=PASS 
+UNSAVED_BACKGROUND_REFUSED=PASS 
+UNSAVED_NO_HOST=PASS 
+CONFIRM_SHOWS_COMMAND=PASS 
+DECLINED=PASS 
+REPAIR=PASS 
+REPAIR_REPORT=PASS 
+REPAIR_PROGRESS=PASS 
+CHECK_PROCESS_RAN=PASS 
+REPAIR_ON_DISK=PASS 
+EDITOR_REFRESHED=PASS 
+NO_EXTERNAL_PROMPT=PASS 
+REFRESH_CLEAN=PASS 
+NOT_NEEDED=PASS 
+REPAIR_BACKGROUND=PASS 
+BACKGROUND_REFRESHED=PASS 
+UNFIXABLE=PASS 
+BLOCKER_SHOWN=PASS 
+UNFIXABLE_REPORT=PASS 
+UNFIXABLE_ROLLED_BACK=PASS 
+CANCEL_EDIT_PENDING=PASS 
+BUSY_RESPONSIVE=PASS 
+NO_PROMPT_MID_REPAIR=PASS 
+CANCEL=PASS 
+CANCEL_REPORT=PASS 
+CANCEL_ROLLED_BACK=PASS 
+CANCEL_STOPS_CHECK=PASS 
+REJECTED=PASS 
+CLOSE_EDIT_PENDING=PASS 
+FIRST_EXIT=PASS 
+CLOSE_ROLLED_BACK=PASS 
+CLOSE_STOPS_CHILDREN=PASS 
+SECOND_OPEN=PASS 
+MISSING_HOST=PASS 
+SECOND_EXIT=PASS 
+WORKSPACE_CLEAN=PASS 
+IDE_REPAIR check...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="fg067_model_integrity" classname="fg067_model_integrity" time="14.3592" status="run">
 		<properties>
 			<property name="cmake_labels" value="model_gates"/>
 		</properties>
@@ -2691,14 +2760,14 @@ PASS: tampered file reports hash mismatch
 [REAP_BACKEND_BIND] model= direct=0 env_package=&lt;unset&gt; env_manifest=&lt;unset&gt;
 [HotPatcher] Initialized - The Bottle is ready (with safety systems)
 [Deep2Engine] HotPatcher initialized - The Bottle is ready
-[QuantKernelRegistry] Q4_K GEMV=00007FF6173446C0 dequant=00007FF617347600 GetGEMV(12)=00007FF6173446C0 match=1
+[QuantKernelRegistry] Q4_K GEMV=00007FF6847E46C0 dequant=00007FF6847E7600 GetGEMV(12)=00007FF6847E46C0 match=1
 [QuantKernelRegistry] CPU features: AVX512F=1 AVX512BW=1 AVX512DQ=1 AVX512VNNI=1 AVX2=1 FMA=1 F16C=1
 [QuantKernelRegistry] Registered 20 GEMV kernels, 20 dequant kernels
 [Deep2Engine] Telemetry controller initialized (PCIe...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="fg068_model_metadata" classname="fg068_model_metadata" time="5.68594" status="run">
+	<testcase name="fg068_model_metadata" classname="fg068_model_metadata" time="6.04656" status="run">
 		<properties>
 			<property name="cmake_labels" value="model_gates"/>
 		</properties>
@@ -2718,7 +2787,7 @@ PASS: tampered file reports hash mismatch
 [REAP_BACKEND_BIND] model= direct=0 env_package=&lt;unset&gt; env_manifest=&lt;unset&gt;
 [HotPatcher] Initialized - The Bottle is ready (with safety systems)
 [Deep2Engine] HotPatcher initialized - The Bottle is ready
-[QuantKernelRegistry] Q4_K GEMV=00007FF6173446C0 dequant=00007FF617347600 GetGEMV(12)=00007FF6173446C0 match=1
+[QuantKernelRegistry] Q4_K GEMV=00007FF6847E46C0 dequant=00007FF6847E7600 GetGEMV(12)=00007FF6847E46C0 match=1
 [QuantKernelRegistry] CPU features: AVX512F=1 AVX512BW=1 AVX512DQ=1 AVX512VNNI=1 AVX2=1 FMA=1 F16C=1
 [QuantKernelRegistry] Registered 20 GEMV kernels, 20 dequant kernels
 [Deep2Engine] Telemetry controller initialized (PCIe stall + bandwidth + residency)
@@ -2727,12 +2796,12 @@ PASS: tampered file reports hash mismatch
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="deep2_snap_test" classname="deep2_snap_test" time="0.0198377" status="run">
+	<testcase name="deep2_snap_test" classname="deep2_snap_test" time="0.0094957" status="run">
 		<properties/>
 		<system-out>SNAP_TESTS_PASS
 </system-out>
 	</testcase>
-	<testcase name="snap_process_guard_test" classname="snap_process_guard_test" time="1.18767" status="run">
+	<testcase name="snap_process_guard_test" classname="snap_process_guard_test" time="1.0268" status="run">
 		<properties/>
 		<system-out>[DEBUG] run_cli entered, argc=2
 [DEBUG] parsing args
@@ -2774,12 +2843,12 @@ PASS: tampered file reports hash mismatch
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="flight_recorder_smoke_test" classname="flight_recorder_smoke_test" time="0.195595" status="run">
+	<testcase name="flight_recorder_smoke_test" classname="flight_recorder_smoke_test" time="0.196896" status="run">
 		<properties/>
 		<system-out>FLIGHT_RECORDER_SMOKE_PASS
 </system-out>
 	</testcase>
-	<testcase name="adaptive_throughput_lock_smoke_test" classname="adaptive_throughput_lock_smoke_test" time="0.0233892" status="run">
+	<testcase name="adaptive_throughput_lock_smoke_test" classname="adaptive_throughput_lock_smoke_test" time="0.0135365" status="run">
 		<properties/>
 		<system-out>[KVCache] Lazy pages: layers=1 page=8 virtualMax=16 heads=1 dim=4
 [KVCache] HOT_BYTES=256 (not layers*maxSeq*heads)
@@ -2789,12 +2858,12 @@ PASS: tampered file reports hash mismatch
 [KVCache] Initialization complete
 </system-out>
 	</testcase>
-	<testcase name="rawr_run_self_test" classname="rawr_run_self_test" time="0.0330646" status="run">
+	<testcase name="rawr_run_self_test" classname="rawr_run_self_test" time="0.0198301" status="run">
 		<properties/>
 		<system-out>SELF_TEST PASS: JSON_UTF8, JSON_TOOL, SNAP_FRAME, INVALID_GASH, NO_EXTRA_BYTES, WRITE, READ, EDIT, PATH_GUARD, PROTECTED_MUTATION
 </system-out>
 	</testcase>
-	<testcase name="rawr_fuzz_parsers" classname="rawr_fuzz_parsers" time="0.238501" status="run">
+	<testcase name="rawr_fuzz_parsers" classname="rawr_fuzz_parsers" time="0.172323" status="run">
 		<properties/>
 		<system-out>FUZZ JSON  inputs=40000 accepted=254 rejected=39746
 FUZZ FRAME inputs=80000 framed_calls=80000 non_framed=0
@@ -2803,7 +2872,7 @@ FUZZ PATH  escapes=32 blocked_or_resolved_inside=32
 FUZZ_RESULT=PASS (no crash, no OOB, no traversal escape, no tool bypass)
 </system-out>
 	</testcase>
-	<testcase name="rawrxd_production_hardening" classname="rawrxd_production_hardening" time="0.0961898" status="run">
+	<testcase name="rawrxd_production_hardening" classname="rawrxd_production_hardening" time="0.0750702" status="run">
 		<properties/>
 		<system-out>RawrXD production hardening verification
 
@@ -2841,7 +2910,7 @@ FUZZ_RESULT=PASS (no crash, no OOB, no traversal escape, no tool bypass)
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="computer_use_policy_smoke" classname="computer_use_policy_smoke" time="0.242191" status="run">
+	<testcase name="computer_use_policy_smoke" classname="computer_use_policy_smoke" time="0.219167" status="run">
 		<properties/>
 		<system-out>PASS mouse_policy_denied
 PASS launch_policy_denied
@@ -2861,7 +2930,7 @@ PASS discovery_restarts_after_cancel
 POLICY TESTS PASS
 </system-out>
 	</testcase>
-	<testcase name="computer_use_ide_verify" classname="computer_use_ide_verify" time="0.18376" status="run">
+	<testcase name="computer_use_ide_verify" classname="computer_use_ide_verify" time="0.177625" status="run">
 		<properties/>
 		<system-out>PASS policy_mouse_deny
 PASS policy_launch_deny
@@ -2881,7 +2950,7 @@ PASS bridge_restart_after_cancel
 VERIFY PASS
 </system-out>
 	</testcase>
-	<testcase name="agent_esp_test" classname="agent_esp_test" time="0.0184774" status="run">
+	<testcase name="agent_esp_test" classname="agent_esp_test" time="0.0085004" status="run">
 		<properties/>
 		<system-out>ESP_METRICS_TESTS_PASS
 </system-out>

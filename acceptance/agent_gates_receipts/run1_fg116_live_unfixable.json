@@ -1,0 +1,123 @@
+{
+  "attempts": [
+    {
+      "actions": [
+        {
+          "allowed": true,
+          "detail": "written",
+          "ok": true,
+          "target": "config/server.ini",
+          "tool": "edit_file"
+        }
+      ],
+      "checks": [
+        {
+          "exit_code": 1,
+          "failed_step": 0,
+          "launched": true,
+          "name": "config",
+          "output": "FAIL: port must be 2080, got '1080'\r\n",
+          "passed": false,
+          "timed_out": false
+        }
+      ],
+      "evaluated": true,
+      "failure": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 2080, got '1080'\n\n",
+      "feedback_given": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 1080, got '80'\n\n",
+      "index": 1,
+      "passed": false,
+      "revision_ids": [
+        "rev-79fad8d6d9421552c44b7ec420cb47f19e6561786d01e10d6b047fc6ffb478f5"
+      ],
+      "writes": 1
+    },
+    {
+      "actions": [
+        {
+          "allowed": true,
+          "detail": "written",
+          "ok": true,
+          "target": "config/server.ini",
+          "tool": "edit_file"
+        }
+      ],
+      "checks": [
+        {
+          "exit_code": 1,
+          "failed_step": 0,
+          "launched": true,
+          "name": "config",
+          "output": "FAIL: port must be 3080, got '2080'\r\n",
+          "passed": false,
+          "timed_out": false
+        }
+      ],
+      "evaluated": true,
+      "failure": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 3080, got '2080'\n\n",
+      "feedback_given": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 2080, got '1080'\n\n",
+      "index": 2,
+      "passed": false,
+      "revision_ids": [
+        "rev-ea66e5a5810726eb924441de5335bd7abd6a9dc784b915fece73ecba12a1c128"
+      ],
+      "writes": 1
+    },
+    {
+      "actions": [
+        {
+          "allowed": true,
+          "detail": "written",
+          "ok": true,
+          "target": "config/server.ini",
+          "tool": "edit_file"
+        }
+      ],
+      "checks": [
+        {
+          "exit_code": 1,
+          "failed_step": 0,
+          "launched": true,
+          "name": "config",
+          "output": "FAIL: port must be 4080, got '3080'\r\n",
+          "passed": false,
+          "timed_out": false
+        }
+      ],
+      "evaluated": true,
+      "failure": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 4080, got '3080'\n\n",
+      "feedback_given": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 3080, got '2080'\n\n",
+      "index": 3,
+      "passed": false,
+      "revision_ids": [
+        "rev-147aa91f91d2ee9ce754185d6e1d3dfcb28be4fbe55c6b6508354f253be37f3f"
+      ],
+      "writes": 1
+    }
+  ],
+  "backend_failed": false,
+  "baseline": [
+    {
+      "exit_code": 1,
+      "failed_step": 0,
+      "launched": true,
+      "name": "config",
+      "output": "FAIL: port must be 1080, got '80'\r\n",
+      "passed": false,
+      "timed_out": false
+    }
+  ],
+  "blocker": {
+    "attempts_used": 3,
+    "escalated": true,
+    "files": [
+      "config/server.ini"
+    ],
+    "kind": "attempts_exhausted",
+    "last_failure": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 4080, got '3080'\n\n",
+    "max_attempts": 3,
+    "summary": "Automatic repair failed after 3 of 3 attempts. The original files are in place. Human review is needed. Reason: repair attempt limit reached (3)"
+  },
+  "completion_tokens": 130,
+  "outcome": "rolled_back",
+  "reason": "repair attempt limit reached (3)"
+}

@@ -1,0 +1,59 @@
+{
+  "attempts": [
+    {
+      "actions": [
+        {
+          "allowed": true,
+          "detail": "written",
+          "ok": true,
+          "target": "config/server.ini",
+          "tool": "edit_file"
+        }
+      ],
+      "checks": [
+        {
+          "exit_code": 0,
+          "failed_step": 0,
+          "launched": true,
+          "name": "config",
+          "output": "PASS\r\n",
+          "passed": true,
+          "timed_out": false
+        }
+      ],
+      "evaluated": true,
+      "failure": "",
+      "feedback_given": "Check 'config' FAILED at step 1: exit code 1\nFAIL: port must be 8080, got '80'\n\n",
+      "index": 1,
+      "passed": true,
+      "revision_ids": [
+        "rev-0bcb244e577589c26f50fac187915f2b7b08e4edcfb28b0151287180be284de2"
+      ],
+      "writes": 1
+    }
+  ],
+  "backend_failed": false,
+  "baseline": [
+    {
+      "exit_code": 1,
+      "failed_step": 0,
+      "launched": true,
+      "name": "config",
+      "output": "FAIL: port must be 8080, got '80'\r\n",
+      "passed": false,
+      "timed_out": false
+    }
+  ],
+  "blocker": {
+    "attempts_used": 0,
+    "escalated": false,
+    "files": [],
+    "kind": "",
+    "last_failure": "",
+    "max_attempts": 0,
+    "summary": ""
+  },
+  "completion_tokens": 42,
+  "outcome": "repaired",
+  "reason": "all checks passed on attempt 1"
+}
