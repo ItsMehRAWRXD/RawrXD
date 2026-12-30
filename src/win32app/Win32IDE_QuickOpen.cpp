@@ -253,6 +253,7 @@ struct Picker {
     bool truncated = false;
     bool moved = false;
     std::function<void(const std::wstring&)> open;
+    std::function<void(size_t)> pick;  // set when showing a fixed list of locations
 } g_picker;
 
 std::wstring query() {
@@ -276,11 +277,11 @@ void refilter(bool keepSelection) {
     const std::wstring q = query();
     std::vector<std::pair<int, size_t>> hits;
     for (size_t i = 0; i < p.entries.size(); ++i) {
-        const int score = q.empty() ? 0 : scoreEntry(p.entries[i], q);
+        const int score = q.empty() ? 0 : p.pick ? (p.entries[i].key.find(q) != std::wstring::npos ? 0 : -1) : scoreEntry(p.entries[i], q);
         if (score >= 0) hits.emplace_back(score, i);
     }
     const size_t count = (std::min)(hits.size(), kMaxShown);
-    std::partial_sort(hits.begin(), hits.begin() + count, hits.end(), [&](const auto& x, const auto& y) {
+    if (!p.pick) std::partial_sort(hits.begin(), hits.begin() + count, hits.end(), [&](const auto& x, const auto& y) {
         if (x.first != y.first) return x.first > y.first;
         const Entry& a = p.entries[x.second];
         const Entry& b = p.entries[y.second];
@@ -302,6 +303,11 @@ void refilter(bool keepSelection) {
     SendMessageW(p.list, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(p.list, nullptr, TRUE);
 
+    if (p.pick) {
+        const std::wstring status = (hits.empty() ? std::wstring(L"No matches") : std::to_wstring(hits.size()) + L" of " + std::to_wstring(p.entries.size())) + L"   " + p.root;
+        SetWindowTextW(p.label, status.c_str());
+        return;
+    }
     std::wstring status = hits.empty() && !p.scanning ? L"No matching files" : std::to_wstring(hits.size()) + L" of " + std::to_wstring(p.entries.size()) + L" files";
     if (p.scanning) status += L" (scanning...)";
     else if (p.truncated) status += L" (partial scan)";
@@ -329,6 +335,13 @@ void commit() {
     Picker& p = g_picker;
     const int sel = static_cast<int>(SendMessageW(p.list, LB_GETCURSEL, 0, 0));
     if (sel < 0 || sel >= static_cast<int>(p.shown.size())) return;
+    if (p.pick) {
+        auto pick = p.pick;
+        const size_t chosen = p.shown[sel];
+        p.ide->hideQuickOpenPicker();
+        pick(chosen);
+        return;
+    }
     const std::wstring path = p.entries[p.shown[sel]].path;
     auto open = p.open;
     p.ide->hideQuickOpenPicker();
@@ -383,6 +396,7 @@ void releaseState() {
     p.pinned.clear();
     p.shown.clear();
     p.open = nullptr;
+    p.pick = nullptr;
     p.scanning = p.truncated = p.moved = false;
     if (p.font) DeleteObject(p.font);
     if (p.back) DeleteObject(p.back);
@@ -441,30 +455,8 @@ LRESULT CALLBACK pickerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 } // namespace
 
-void Win32IDE::showQuickOpenPicker()
+std::wstring Win32IDE::quickOpenRoot()
 {
-    Picker& p = g_picker;
-    if (p.window && IsWindow(p.window)) {
-        SetActiveWindow(p.window);
-        SetFocus(p.edit);
-        SendMessageW(p.edit, EM_SETSEL, 0, -1);
-        return;
-    }
-    if (!m_hwndMain) return;
-    if (m_commandPaletteVisible) hideCommandPalette();
-
-    const HINSTANCE instance = GetModuleHandleW(nullptr);
-    WNDCLASSEXW wc{sizeof(wc)};
-    if (!GetClassInfoExW(instance, kClassName, &wc)) {
-        wc = WNDCLASSEXW{sizeof(wc)};
-        wc.style = CS_DROPSHADOW;
-        wc.lpfnWndProc = pickerProc;
-        wc.hInstance = instance;
-        wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
-        wc.lpszClassName = kClassName;
-        if (!RegisterClassExW(&wc)) return;
-    }
-
     // Same preference as the file explorer, except that an implicit working
     // directory unrelated to the open file gives way to that file's folder.
     std::wstring root = fullPath(widen(m_currentExplorerPath));
@@ -485,41 +477,40 @@ void Win32IDE::showQuickOpenPicker()
             if (slash != std::wstring::npos) root = file.substr(0, slash == 2 ? 3 : slash);
         }
     }
+    return root;
+}
 
-    releaseState();
-    p.ide = this;
-    p.owner = m_hwndMain;
-    p.root = root;
-    p.open = [this](const std::wstring& path) {
-        const std::wstring wanted = lower(path);
-        for (size_t i = 0; i < m_openDocuments.size(); ++i) {
-            if (!m_openDocuments[i].empty() && lower(fullPath(widen(m_openDocuments[i]))) == wanted) {
-                switchDocumentTab(static_cast<int>(i));
-                SetFocus(m_hwndEditor);
-                return;
-            }
+bool Win32IDE::openQuickOpenPath(const std::wstring& path)
+{
+    const std::wstring wanted = lower(path);
+    for (size_t i = 0; i < m_openDocuments.size(); ++i) {
+        if (!m_openDocuments[i].empty() && lower(fullPath(widen(m_openDocuments[i]))) == wanted) {
+            switchDocumentTab(static_cast<int>(i));
+            SetFocus(m_hwndEditor);
+            return true;
         }
-        std::string target;
-        if (!narrow(path, target) || !openDocumentPath(target)) {
-            SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>("Could not open the selected file."));
-        }
-        SetFocus(m_hwndEditor);
-    };
+    }
+    std::string target;
+    const bool opened = narrow(path, target) && openDocumentPath(target);
+    if (!opened) SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>("Could not open the selected file."));
+    SetFocus(m_hwndEditor);
+    return opened;
+}
 
-    auto pin = [&](const std::string& raw) {
-        if (raw.empty()) return;
-        const std::wstring path = fullPath(widen(raw));
-        const DWORD attr = GetFileAttributesW(path.c_str());
-        if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY)) return;
-        if (!p.pinned.insert(lower(path)).second) return;
-        std::wstring label = relativeTo(root, path);
-        Entry e = makeEntry(label.empty() ? path : label, path);
-        e.pinned = static_cast<int>(p.entries.size());
-        p.entries.push_back(std::move(e));
-    };
-    for (const auto& doc : m_recentFiles) if (doc != m_currentFile) pin(doc);
-    for (const auto& doc : m_openDocuments) if (doc != m_currentFile) pin(doc);
-    pin(m_currentFile);
+void Win32IDE::createQuickOpenWindow(const wchar_t* title, const wchar_t* cue)
+{
+    Picker& p = g_picker;
+    const HINSTANCE instance = GetModuleHandleW(nullptr);
+    WNDCLASSEXW wc{sizeof(wc)};
+    if (!GetClassInfoExW(instance, kClassName, &wc)) {
+        wc = WNDCLASSEXW{sizeof(wc)};
+        wc.style = CS_DROPSHADOW;
+        wc.lpfnWndProc = pickerProc;
+        wc.hInstance = instance;
+        wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
+        wc.lpszClassName = kClassName;
+        if (!RegisterClassExW(&wc)) { releaseState(); return; }
+    }
 
     HDC screen = GetDC(m_hwndMain);
     const int dpi = screen ? GetDeviceCaps(screen, LOGPIXELSY) : 96;
@@ -536,7 +527,7 @@ void Win32IDE::showQuickOpenPicker()
     const int height = px(380);
     POINT origin{(client.right - width) / 2, px(40)};
     ClientToScreen(m_hwndMain, &origin);
-    p.window = CreateWindowExW(WS_EX_TOOLWINDOW, kClassName, L"Quick Open", WS_POPUP | WS_BORDER | WS_CLIPCHILDREN,
+    p.window = CreateWindowExW(WS_EX_TOOLWINDOW, kClassName, title, WS_POPUP | WS_BORDER | WS_CLIPCHILDREN,
                                origin.x, origin.y, width, height, m_hwndMain, nullptr, instance, nullptr);
     if (!p.window) { releaseState(); return; }
     m_hwndQuickOpen = p.window;
@@ -556,21 +547,79 @@ void Win32IDE::showQuickOpenPicker()
     p.label = child(L"STATIC", SS_LEFTNOWORDWRAP | SS_PATHELLIPSIS | SS_NOPREFIX | SS_CENTERIMAGE,
                     inner.bottom - row - pad / 2, row, kLabelId);
     m_hwndQuickOpenInput = p.edit;
-    SendMessageW(p.edit, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Search files by name"));
+    SendMessageW(p.edit, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(cue));
     SendMessageW(p.edit, EM_LIMITTEXT, 255, 0);
     SetWindowSubclass(p.edit, childProc, 1, 0);
     SetWindowSubclass(p.list, childProc, 1, 0);
 
-    p.scan = std::make_shared<Scan>();
-    p.scanning = true;
-    std::thread(scanWorkspace, p.scan, root).detach();
-    SetTimer(p.window, kPollTimer, 150, nullptr);
     refilter(false);
 
     m_quickOpenVisible = true;
     ShowWindow(p.window, SW_SHOW);
     SetActiveWindow(p.window);
     SetFocus(p.edit);
+}
+
+// Shows a fixed, filterable list in the Quick Open popup.
+void Win32IDE::showLocationPicker(const std::wstring& title, const std::vector<std::wstring>& labels, std::function<void(size_t)> pick)
+{
+    if (!m_hwndMain || labels.empty()) return;
+    if (isQuickOpenPickerVisible()) hideQuickOpenPicker();
+    if (m_commandPaletteVisible) hideCommandPalette();
+    Picker& p = g_picker;
+    releaseState();
+    p.ide = this;
+    p.owner = m_hwndMain;
+    p.root = title;
+    p.pick = std::move(pick);
+    for (const auto& l : labels) p.entries.push_back(makeEntry(l, L""));
+    createQuickOpenWindow(title.c_str(), L"Filter results");
+}
+
+void Win32IDE::showQuickOpenPicker()
+{
+    Picker& p = g_picker;
+    if (p.window && IsWindow(p.window)) {
+        SetActiveWindow(p.window);
+        SetFocus(p.edit);
+        SendMessageW(p.edit, EM_SETSEL, 0, -1);
+        return;
+    }
+    if (!m_hwndMain) return;
+    if (m_commandPaletteVisible) hideCommandPalette();
+
+    const std::wstring root = quickOpenRoot();
+
+    releaseState();
+    p.ide = this;
+    p.owner = m_hwndMain;
+    p.root = root;
+    p.open = [this](const std::wstring& path) { openQuickOpenPath(path); };
+
+    auto pin = [&](const std::string& raw) {
+        if (raw.empty()) return;
+        const std::wstring path = fullPath(widen(raw));
+        const DWORD attr = GetFileAttributesW(path.c_str());
+        if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY)) return;
+        if (!p.pinned.insert(lower(path)).second) return;
+        std::wstring label = relativeTo(root, path);
+        Entry e = makeEntry(label.empty() ? path : label, path);
+        e.pinned = static_cast<int>(p.entries.size());
+        p.entries.push_back(std::move(e));
+    };
+    for (const auto& doc : m_recentFiles) if (doc != m_currentFile) pin(doc);
+    for (const auto& doc : m_openDocuments) if (doc != m_currentFile) pin(doc);
+    pin(m_currentFile);
+
+    createQuickOpenWindow(L"Quick Open", L"Search files by name");
+    if (!p.window) return;
+    p.scan = std::make_shared<Scan>();
+    p.scanning = true;
+    std::thread(scanWorkspace, p.scan, root).detach();
+    SetTimer(p.window, kPollTimer, 150, nullptr);
+    refilter(false);
+
+    refilter(false);
 }
 
 void Win32IDE::hideQuickOpenPicker()

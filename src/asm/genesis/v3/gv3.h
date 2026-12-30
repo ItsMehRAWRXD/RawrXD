@@ -78,4 +78,43 @@ int gv3_ingest(const wchar_t *root, const wchar_t *index);
 int gv3_lookup(const wchar_t *index, const char *symbol, void *ctx);
 int gv3_chat(const wchar_t *corpus, const char *question);
 int gv3_solve(const char *request);
+
+typedef struct { u32 h[8]; u64 total; u8 b[64]; } GvSha;
+void gv_sha_init(GvSha *s);
+void gv_sha_add(GvSha *s, const void *data, u64 n);
+void gv_sha_end(GvSha *s, u8 *out);
+void gv_sha(const void *data, u64 n, u8 *out);
+int gv_same(const void *a, const void *b, u64 n);
+void gv_puthex(const u8 *p, u32 n);
+wchar_t *gv_wide(const char *s);
+int gv_split(char *s, char **t, int max, const char *extra);
+char *gv_line(char **cur);
+int gv_u32(const char *s, u32 *out);
+void gv_ks(const char *k, const char *v);
+
+/* Versioned, audited RAMF store (gv3_ramf.c). */
+typedef struct RamfStore RamfStore;
+/* Persistent fields of the HexMag HX_EXPERT descriptor plus a name. */
+typedef struct { u64 id, generation, caps; u32 kind, flags; u64 provenance, budget; char name[32]; } RamfExpert;
+RamfStore *RAMF_Open(const wchar_t *path, u32 maxVersions, u32 maxBytes, int *err);
+void RAMF_Close(RamfStore *s);
+int RAMF_SetActor(RamfStore *s, const char *actor, const char *provenance);
+int RAMF_Begin(RamfStore *s);
+int RAMF_Commit(RamfStore *s, u64 *version);
+int RAMF_Abort(RamfStore *s);
+int RAMF_Write(RamfStore *s, const char *key, const void *data, u32 len);
+int RAMF_Delete(RamfStore *s, const char *key);
+int RAMF_Read(RamfStore *s, u64 version, const char *key, void *out, u32 cap, u32 *len);
+int RAMF_Increment(RamfStore *s, const char *key, u64 *value);
+int RAMF_Rollback(RamfStore *s, u64 version, u64 *created);
+u64 RAMF_Head(RamfStore *s);
+int RAMF_ExpertRegister(RamfStore *s, const RamfExpert *e);
+int RAMF_ExpertLookup(RamfStore *s, u64 caps, RamfExpert *out, u32 max, u32 *found);
+int RAMF_ExpertRemove(RamfStore *s, u64 id);
+/* Knowledge graph access supplied by genesis.exe, so the store links without it. */
+typedef struct { void *ctx; int (*save)(void *, const wchar_t *); int (*load)(void *, const wchar_t *); int (*compact)(void *); } GvGraph;
+int gv3_ramf(const wchar_t *path, const char *cmd, const GvGraph *graph, GvReg *reg);
+int gv3_ramf_close(void);
+
+int gv3_engine(const wchar_t *script, GvReg *reg);
 #endif

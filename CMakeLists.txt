@@ -405,7 +405,7 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         endif()
         list(APPEND _gv3_sources ${_gv3_dir}/${_g}.asm)
     endforeach()
-    set(_gv3_c ${_gv3_dir}/gv3_util.c ${_gv3_dir}/gv3_eval.c ${_gv3_dir}/gv3_ingest.c ${_gv3_dir}/gv3_cli.c)
+    set(_gv3_c ${_gv3_dir}/gv3_util.c ${_gv3_dir}/gv3_eval.c ${_gv3_dir}/gv3_ingest.c ${_gv3_dir}/gv3_cli.c ${_gv3_dir}/gv3_sha.c ${_gv3_dir}/gv3_ramf.c ${_gv3_dir}/gv3_engine.c)
     add_library(rawrxd_genesis_v3 STATIC ${_gv3_sources} ${_gv3_c})
     set_source_files_properties(${_gv3_sources} PROPERTIES LANGUAGE ASM_MASM)
     target_include_directories(rawrxd_genesis_v3 PRIVATE ${_gv3_dir} ${_genesis_dir})
@@ -489,7 +489,7 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     if(NOT RAWRXD_GENESIS_KERNEL32)
         message(FATAL_ERROR "kernel32.lib is required for the Genesis synthesis tests")
     endif()
-    foreach(_s expr synth snapshot ingest repo e2e)
+    foreach(_s expr synth snapshot ingest repo e2e ramf engine)
         add_test(NAME genesis_v3_${_s} COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/genesis_v3_test.py
             ${_s} $<TARGET_FILE:genesis> ${_genesis_run} ${CMAKE_SOURCE_DIR}
             ${_gv3_tools}/ml64.exe ${_gv3_tools}/link.exe ${RAWRXD_GENESIS_KERNEL32})
@@ -5131,6 +5131,7 @@ src/win32app/Win32IDE_Commands.cpp
         # Batch 1: Core Editor Features (15 features)
         src/win32app/Win32IDE_SyntaxHighlight.cpp
         src/win32app/Win32IDE_EditKeys.cpp
+        src/win32app/Win32IDE_Genesis.cpp
         src/win32app/Win32IDE_MultiCursor.cpp
         src/win32app/Win32IDE_Minimap.cpp
         src/win32app/Win32IDE_Breadcrumbs.cpp
@@ -5390,6 +5391,9 @@ src/win32app/Win32IDE_Commands.cpp
             ${CMAKE_SOURCE_DIR}/include
         )
         add_dependencies(RawrXD-Win32IDE-Native rawrxd_chat_route_menu)
+        if(TARGET genesis)
+            add_dependencies(RawrXD-Win32IDE-Native genesis)
+        endif()
         # Production-hardening runtime: configuration, structured logging,
         # metrics, security (AES-GCM + hash-chained audit) and readiness gates.
         # main_win32.cpp calls ProductionRuntime::init()/shutdown() and
@@ -8827,6 +8831,11 @@ if(TARGET RawrXD-Win32IDE-Native AND TARGET deep2_bridge_lifecycle_test)
     add_test(NAME ide_editing COMMAND ${_ide_ps} ${CMAKE_SOURCE_DIR}/tests/ide_editing.ps1
         -Exe $<TARGET_FILE:RawrXD-Win32IDE-Native> -WorkDir ${_ide_work})
     set_tests_properties(ide_editing PROPERTIES LABELS ide TIMEOUT 300 RESOURCE_LOCK ide_gui)
+    if(TARGET genesis)
+        add_test(NAME ide_genesis COMMAND ${_ide_ps} ${CMAKE_SOURCE_DIR}/tests/ide_genesis.ps1
+            -Exe $<TARGET_FILE:RawrXD-Win32IDE-Native> -WorkDir ${_ide_work})
+        set_tests_properties(ide_genesis PROPERTIES LABELS ide TIMEOUT 300 RESOURCE_LOCK ide_gui)
+    endif()
     _ide_case(ollama -Backend ollama -Model tinyllama:latest -RequireOllama)
     _ide_case(deep2 -Backend deep2 -Model ${RAWRXD_IDE_TEST_MODEL})
     _ide_case(fabric -Backend fabric -Model ${RAWRXD_IDE_TEST_MODEL} -FabricBudgetMb 2048)

@@ -7,6 +7,9 @@ EXTERN CloseHandle:PROC
 EXTERN GetLastError:PROC
 EXTERN ReadFile:PROC
 EXTERN GetFileSizeEx:PROC
+EXTERN Gv3_EpiClear:PROC
+EXTERN Gv3_EpiSeal:PROC
+EXTERN Gv3_EpiCheck:PROC
 EPI_OK EQU 0
 EPI_ERR_ARGS EQU 1
 EPI_ERR_CAPACITY EQU 2
@@ -24,6 +27,8 @@ GenesisEpistemicBuild PROC FRAME
     .PUSHREG rdi
     push r12
     .PUSHREG r12
+    sub rsp,38h
+    .ALLOCSTACK 38h
     .ENDPROLOG
     test rcx,rcx
     jz build_bad
@@ -34,6 +39,8 @@ GenesisEpistemicBuild PROC FRAME
     mov DWORD PTR [r9],0
     mov rbx,rcx
     mov rdi,rdx
+    mov [rsp+20h],rdx
+    mov [rsp+28h],r9
     xor r12d,r12d
     add r12d,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_hypotheses
     add r12d,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_checks
@@ -41,8 +48,12 @@ GenesisEpistemicBuild PROC FRAME
     add r12d,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_strategies
     imul r12,64
     add r12,GEPI_PAYLOAD_OFFSET
-    cmp r12d,r8d
+    mov r8d,r8d
+    cmp r12,r8
     ja build_capacity
+    mov rcx,rdi
+    call Gv3_EpiClear
+    mov rdx,[rsp+20h]
     mov DWORD PTR [rdi].GEPI_HDR.magic,GEPI_MAGIC
     mov WORD PTR [rdi].GEPI_HDR.version,GEPI_VERSION
     mov WORD PTR [rdi].GEPI_HDR.header_size,GEPI_HEADER_SIZE
@@ -111,6 +122,9 @@ GenesisEpistemicBuild PROC FRAME
     imul eax,64
     mov DWORD PTR [rdi+110h].GEPI_SEC_DESC.byte_length,eax
     mov DWORD PTR [rdi+110h].GEPI_SEC_DESC.record_stride,64
+    mov rcx,[rsp+20h]
+    call Gv3_EpiSeal
+    mov r9,[rsp+28h]
     mov DWORD PTR [r9],r12d
     xor eax,eax
     jmp build_done
@@ -118,6 +132,7 @@ build_bad: mov eax,EPI_ERR_ARGS
     jmp build_done
 build_capacity: mov eax,EPI_ERR_CAPACITY
 build_done:
+    add rsp,38h
     pop r12
     pop rdi
     pop rsi
@@ -125,10 +140,13 @@ build_done:
     ret
 GenesisEpistemicBuild ENDP
 
-; RCX=container, EDX=available bytes. Structural validation only.
+; RCX=container, EDX=available bytes. Checks structure and both SHA-256 digests.
 PUBLIC GenesisEpistemicValidate
 GenesisEpistemicValidate PROC FRAME
+    sub rsp,28h
+    .ALLOCSTACK 28h
     .ENDPROLOG
+    mov edx,edx
     test rcx,rcx
     jz validate_bad
     cmp edx,GEPI_PAYLOAD_OFFSET
@@ -148,10 +166,12 @@ GenesisEpistemicValidate PROC FRAME
     jne validate_bad
     cmp QWORD PTR [rcx].GEPI_HDR.first_payload_off,GEPI_PAYLOAD_OFFSET
     jne validate_bad
-    xor eax,eax
+    call Gv3_EpiCheck
+    add rsp,28h
     ret
 validate_bad:
     mov eax,EPI_ERR_FORMAT
+    add rsp,28h
     ret
 GenesisEpistemicValidate ENDP
 
@@ -299,6 +319,9 @@ GenesisEpistemicReopenValidate PROC FRAME
     call GenesisEpistemicValidate
     test eax,eax
     jnz reopen_close_bad
+    mov eax,DWORD PTR [rsp+48h]
+    cmp QWORD PTR [rdi].GEPI_HDR.total_file_size,rax
+    jne reopen_close_bad
     mov rcx,rbx
     call CloseHandle
     xor eax,eax

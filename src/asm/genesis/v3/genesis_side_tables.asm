@@ -288,7 +288,8 @@ GenesisReasoningStoreSerialize PROC FRAME
     jc ser_capacity
     imul r12,64
     add r12,32
-    cmp r12d,r8d
+    mov r8d,r8d
+    cmp r12,r8
     ja ser_capacity
     mov DWORD PTR [rdi].GENESIS_REASONING_SNAPSHOT.magic,STORE_MAGIC
     mov DWORD PTR [rdi].GENESIS_REASONING_SNAPSHOT.version,STORE_VERSION
@@ -305,19 +306,19 @@ GenesisReasoningStoreSerialize PROC FRAME
     lea rdi,[rdi+32]
     mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pHypotheses
     mov ecx,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_hypotheses
-    imul ecx,16
+    imul ecx,8
     rep movsq
     mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pChecks
     mov ecx,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_checks
-    imul ecx,16
+    imul ecx,8
     rep movsq
     mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pEvidence
     mov ecx,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_evidence
-    imul ecx,16
+    imul ecx,8
     rep movsq
     mov rsi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pStrategies
     mov ecx,DWORD PTR [rbx].GENESIS_REASONING_STORE.count_strategies
-    imul ecx,16
+    imul ecx,8
     rep movsq
     mov DWORD PTR [r9],r12d
     xor eax,eax
@@ -376,24 +377,25 @@ GenesisReasoningStoreDeserialize PROC FRAME
     add r12d,eax
     imul r12,64
     add r12,32
-    cmp r12d,r8d
+    mov r8d,r8d
+    cmp r12,r8
     ja deser_format
     lea rsi,[rdx+32]
     mov rdi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pHypotheses
     mov ecx,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_hypotheses
-    imul ecx,16
+    imul ecx,8
     rep movsq
     mov rdi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pChecks
     mov ecx,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_checks
-    imul ecx,16
+    imul ecx,8
     rep movsq
     mov rdi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pEvidence
     mov ecx,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_evidence
-    imul ecx,16
+    imul ecx,8
     rep movsq
     mov rdi,QWORD PTR [rbx].GENESIS_REASONING_STORE.pStrategies
     mov ecx,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_strategies
-    imul ecx,16
+    imul ecx,8
     rep movsq
     mov eax,DWORD PTR [rdx].GENESIS_REASONING_SNAPSHOT.count_hypotheses
     mov DWORD PTR [rbx].GENESIS_REASONING_STORE.count_hypotheses,eax

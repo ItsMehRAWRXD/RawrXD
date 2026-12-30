@@ -678,6 +678,15 @@ void CommandProvider::BuildIndex() {
     addCmd(IDM_HOTPATCH_X1111_REVERSE, "hotpatch.x1111Reverse", L"Hotpatch");
     addCmd(IDM_HOTPATCH_X1111_VERIFY, "hotpatch.x1111Verify", L"Hotpatch");
     addCmd(IDM_HOTPATCH_X1111_SAVE, "hotpatch.x1111Save", L"Hotpatch");
+    addCmd(IDM_GENESIS_FIND_SYMBOL, "genesis.findSymbol", L"Genesis");
+    addCmd(IDM_GENESIS_DEFINITION, "genesis.goToDefinition", L"Genesis");
+    addCmd(IDM_GENESIS_INDEX, "genesis.rebuildIndex", L"Genesis");
+    addCmd(IDM_GENESIS_EVAL, "genesis.evaluate", L"Genesis");
+    addCmd(IDM_GENESIS_LEARN, "genesis.learn", L"Genesis");
+    addCmd(IDM_GENESIS_ASK, "genesis.ask", L"Genesis");
+    addCmd(IDM_GENESIS_HISTORY, "genesis.history", L"Genesis");
+    addCmd(IDM_GENESIS_RUN, "genesis.run", L"Genesis");
+    addCmd(IDM_GENESIS_CANCEL, "genesis.cancel", L"Genesis");
 }
 
 std::wstring CommandProvider::CanonicalToDisplay(const std::string& canonical) {

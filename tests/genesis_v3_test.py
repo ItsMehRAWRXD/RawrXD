@@ -1,7 +1,7 @@
 """Acceptance tests for the Genesis V3 command line.
 
 usage: genesis_v3_test.py <suite> <genesis.exe> <work_dir> <repo> <ml64> <link> <kernel32.lib>
-suite: expr | synth | snapshot | ingest | repo | e2e
+suite: expr | synth | snapshot | ingest | repo | e2e | ramf | engine
 """
 import concurrent.futures as cf
 import ctypes, os, random, re, shutil, struct, subprocess, sys
@@ -419,6 +419,217 @@ def t_e2e():
     print('e2e ok')
 
 
-{'expr': t_expr, 'synth': t_synth, 'snapshot': t_snapshot, 'ingest': t_ingest, 'repo': t_repo, 'e2e': t_e2e}[suite]()
+# ---------------------------------------------------------------- RAMF store
+def ramf(store, *cmds, pre=(), post=()):
+    return run(*pre, *[a for c in cmds for a in ('--ramf', store, c)], *post)
+
+
+def t_ramf():
+    import hashlib
+    s = path('store.ramf')
+    ok = lambda *c, **k: (lambda r: r[1] if check(r[0] == 0, f'{c}: {r[1][-300:]}') else r[1])(ramf(s, *c, **k))
+    ok('init 6 100000', 'as alice suite', 'put k one', 'put k two')
+    out = ok('begin', 'put a 1', 'put b 2', 'get a', 'commit')
+    check(kv(out, 'VALUE') == ['1'] and num(out, 'RAMF_VERSION') == 3, 'transaction')
+    ok('begin', 'put k lost', 'abort')
+    check(ramf(s, 'begin', 'put k lost')[0] == 9, 'open transaction accepted')
+    check(ramf(s, 'begin', 'put k lost', 'del missing', 'commit')[0] == 9, 'failed transaction accepted')
+    out = ok('get k', 'get k 1', 'rollback 1', 'get k', 'keys')
+    check(kv(out, 'VALUE') == ['two', 'one', 'one'] and num(out, 'RAMF_VERSION') == 4, f'rollback: {out}')
+    check('KEY a ' not in out and 'KEY k bytes=3' in out, 'rollback kept later keys')
+    check('VERSION 4 parent=3 restored=1' in ok('versions'), 'rollback lineage')
+    check(ramf(s, 'rollback 99')[0] == 9 and ramf(s, 'get nope')[0] == 9 and ramf(s, 'bogus')[0] == 1, 'error codes')
+
+    # audit trail
+    au = re.findall(r'^AUDIT (.*)$', ok('audit'), re.M)
+    rows = [dict(f.split('=', 1) for f in a.split()) for a in au]
+    check([r['op'] for r in rows] == ['write', 'write', 'write', 'write', 'commit', 'rollback'], f'audit ops {rows}')
+    if len(rows) == 6:
+        check(rows[0]['actor'] == 'alice' and rows[0]['provenance'] == 'suite' and rows[0]['key'] == 'k', 'audit actor')
+        check(rows[0]['sha256'] == hashlib.sha256(b'one').hexdigest(), 'audit digest')
+        check(re.fullmatch(r'20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z', rows[0]['time']), 'audit time')
+        check(rows[5]['arg'] == '1' and rows[5]['version'] == '4', 'audit rollback')
+    check(len(re.findall('^AUDIT ', ok('audit 2'), re.M)) == 2, 'audit limit')
+
+    # retention
+    ok('incr n', 'incr n', 'incr n')
+    out = ok('versions', 'audit 1')
+    check(num(out, 'RAMF_VERSIONS') == 6 and num(out, 'RAMF_HEAD') == 7 and 'op=evict' in out, 'eviction')
+    check(ramf(s, 'get k 1')[0] == 9, 'evicted version readable')
+    check(ramf(s, 'init 3 5000')[0] == 1, 'conflicting init accepted')
+
+    # files
+    blob = bytes(random.Random(1).randrange(256) for _ in range(5000))
+    write('in.bin', blob)
+    ok('putfile blob in.bin', 'getfile blob out.bin')
+    check(read(path('out.bin')) == blob, 'file round trip')
+
+    # experts
+    ok('expert add 1 neural language,neural net 500 77', 'expert add 2 cognitive reason,arith mind')
+    out = ok('expert find language', 'expert find plan', 'expert find reason')
+    check(kv(out, 'EXPERTS_FOUND') == ['1', '0', '1'], f'expert lookup {out}')
+    check('EXPERT 1 name=net kind=neural caps=40' in out and 'budget=500 provenance=77' in out, 'expert fields')
+    check(ramf(s, 'expert add 3 bogus arith x')[0] == 1 and ramf(s, 'expert add 3 neural warp x')[0] == 1, 'bad expert')
+    out = ok('expert remove 1', 'expert find language')
+    check(num(out, 'EXPERTS_FOUND') == 0, 'expert removal')
+    out = ok('expert skills', 'expert find arith', pre=('--train', write('train.txt', corpus(['fadd', 'fmul']))))
+    check(num(out, 'EXPERTS_REGISTERED') == 2 and 'name=fmul' in out, f'skill experts {out}')
+
+    # real graph snapshots
+    g = path('graph.ramf')
+    f1 = write('f1.txt', 'A sparrow is a bird.\nA bird is an animal.\n')
+    f2 = write('f2.txt', 'A trout is a fish.\nA fish is an animal.\n')
+    check(ramf(g, 'savegraph g', pre=('--learn', f1))[0] == 0, 'savegraph 1')
+    check(ramf(g, 'savegraph g', pre=('--learn', f2))[0] == 0, 'savegraph 2')
+    prove = lambda q: num(ramf(g, 'loadgraph g', post=('--verify', '--prove', q))[1], 'RESULT_CLASS')
+    check(prove('is-a trout animal') == 2 and prove('is-a sparrow animal') != 2, 'head graph')
+    check(ramf(g, 'rollback 1')[0] == 0, 'graph rollback')
+    check(prove('is-a sparrow animal') == 2 and prove('is-a trout animal') != 2, 'rolled back graph')
+    rc, out = ramf(g, 'loadgraph g 2', post=('--save', path('plain.ramf')))
+    check(rc == 0 and num(run('--load', path('plain.ramf'), '--prove', 'is-a trout animal')[1], 'RESULT_CLASS') == 2, 'export')
+
+    # concurrent processes
+    c = path('conc.ramf')
+    with cf.ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(lambda i: ramf(c, *(['incr n'] * 10 + ['begin', f'put w{i} x', f'put v{i} y', 'commit'])), range(8)))
+    check(all(r[0] == 0 for r in res), f'concurrent failure {[r[1][-200:] for r in res if r[0]]}')
+    vals = sorted(int(v) for r in res for v in kv(r[1], 'VALUE'))
+    check(vals == list(range(1, 81)), 'lost update')
+    out = ramf(c, 'get n', 'keys', 'audit')[1]
+    check(kv(out, 'VALUE') == ['80'] and num(out, 'RAMF_HEAD') == 88 and num(out, 'AUDIT_ENTRIES') == 104 + 88 - 16, 'concurrent totals')
+    check(len(set(re.findall(r'pid=(\d+)', out))) >= 2, 'audit pids')
+
+    # tampering
+    data = read(s)
+    for off in (40, 200, len(data) // 2, len(data) - 1):
+        b = bytearray(data); b[off] ^= 1
+        check(ramf(write('bad.ramf', bytes(b)), 'versions')[0] == 8, f'tamper at {off}')
+    b = bytearray(data); i = b.index(b'alice'); b[i] = ord('m')
+    b[88:120] = bytes(32); b[88:120] = hashlib.sha256(b).digest()
+    check(ramf(write('bad.ramf', bytes(b)), 'audit')[0] == 8, 'broken audit chain accepted')
+    print('ramf ok')
+
+
+# ---------------------------------------------------------------- engine scripts
+def eng(text, *pre):
+    return run(*pre, '--engine', write('script.txt', text))
+
+
+def t_engine():
+    import hashlib
+    def ok(text, *pre):
+        rc, out = eng(text, *pre)
+        check(rc == 0, f'engine failed: {out[-300:]}')
+        return out
+
+    out = ok('''# semantics and truth
+teach assert likes ann bob : ann likes bob
+teach assert likes cid dan : cid likes dan
+parse eve likes fay
+parse eve hates fay
+fact a left b
+fact b right c
+fact d left e
+fact e right f
+fact a out c
+fact d out f
+hypothesis out left right notout 2 50
+recheck
+forget d out f
+fact d notout f
+recheck
+drop out left right
+recheck
+''')
+    check(kv(out, 'PARSED') == ['assert likes eve fay', 'unknown'], f'parse {out}')
+    h = re.findall(r'^HYPOTHESIS (.*)$', out, re.M)
+    check(len(h) == 2 and 'active predicted=2 support=2 refute=0' in h[0] and 'suspended predicted=2 support=1 refute=1' in h[1], f'truth {h}')
+    check(kv(out, 'HYPOTHESES') == ['1', '1', '0'], 'drop')
+
+    tr = ('--train', write('train.txt', corpus(['fadd', 'fmul', 'fmax'])))
+    out = ok('candidate fadd fmul fmax\nprobe 0,0 3,5 6,2\nask\npredict 6,2\nobserve 3,5 15\npredict 6,2\nask\n', *tr)
+    check(kv(out, 'ASK') == ['3,5 outcomes=3', 'none'] and kv(out, 'PREDICT') == ['undecided', '12'] and kv(out, 'SURVIVORS') == ['fmul'], f'inquiry {out}')
+    check(eng('candidate fadd fmul\nprobe 3,5\nobserve 3,5 999\n', *tr)[0] == 9, 'contradiction accepted')
+
+    out = ok('example 1,0.5 0.8,0.4\nmap 1,0.5\nroute 3 5\nfeedback 3 1 10 20\nfeedback 3 6 19 20\nroute 3 5\nroute 3 5 2\n'
+             'learn xyzxyzxyzxyzxyzxyz 200\nnext xyzxy\nhypothesis out left right - 2 50\nsave ck.bin\n')
+    m = [float(x) for x in (kv(out, 'MAP') or ['0,0'])[0].split(',')]
+    check(abs(m[0] - 0.8) < 0.01 and abs(m[1] - 0.4) < 0.01, f'map {m}')
+    check(kv(out, 'ROUTE') == ['none', '6', 'none'] and kv(out, 'NEXT') == ['z'], f'route/next {out}')
+    out = ok('load ck.bin\nnext xyzxy\nroute 3 5\nrecheck\n')
+    check(kv(out, 'NEXT') == ['z'] and kv(out, 'ROUTE') == ['6'] and 'HYPOTHESIS out left right' in out, f'checkpoint {out}')
+    b = bytearray(read(path('ck.bin'))); b[5000] ^= 0xFF
+    write('ck.bin', bytes(b))
+    check(eng('load ck.bin')[0] == 8, 'corrupt checkpoint accepted')
+    ok('save empty.bin\nload empty.bin')
+
+    out = ok('var - 0.25\nvar 0 0.2,0.8\ninfer 1=1 - -\ninfer 0=1 1=1 -\ninfer 1=1 - 0=1\n'
+             'cause 0.5 - 01\ncause 0.2 0 0111\nwhatif 1=1 1=1 0=0\n')
+    py = 0.25 * 0.8 + 0.75 * 0.2
+    p = [float(x) for x in kv(out, 'P')]
+    check(len(p) == 3 and all(abs(a - b) < 1e-4 for a, b in zip(p, (py, 0.2 / py, 0.8))), f'causal {p}')
+    w = kv(out, 'WHATIF')
+    check(w and abs(float(w[0]) - 0.2 / 0.6) < 1e-4, f'counterfactual {w}')
+
+    out = ok('''know ann parent bob
+know bob parent cid
+holds ann grand cid
+derive parent parent grand
+holds ann grand cid
+claim a r1 b
+claim b r2 c
+rule r1 r2 r3
+query a r3 c
+query c r3 a
+claim a !r1 b 800 other
+query a r1 b
+claim a !r1 b
+query a r1 b
+entity ada lovelace
+entity engine
+relation builds
+read lovelace builds engine
+read does it not builds engine
+read ada builds castle
+belief x r y
+believe x r y src1 700
+belief x r y
+believe x !r y src2 600
+belief x r y
+world 1 1000
+action open 1 0 2 0 5
+action walk 2 0 4 0 5
+action jump 1 0 4 0 40
+goal 500 0x80 0 10
+goal 501 4 0 90
+plan
+plan
+''')
+    check(kv(out, 'HOLDS') == ['unknown', 'yes'], f'depth {out}')
+    q = kv(out, 'QUERY')
+    check(len(q) == 4 and q[3].startswith('refuted') and q[0].startswith('supported for=700') and q[1].startswith('unknown') and q[2].startswith('contradicted'), f'query {q}')
+    check(kv(out, 'READ') == ['assertion ada builds engine', 'question ada not builds engine', 'unknown-word'], f'read {kv(out, "READ")}')
+    check(kv(out, 'BELIEF') == ['unknown for=0 against=0', 'supported for=700 against=0', 'contradicted for=700 against=600'], f'belief {out}')
+    check(kv(out, 'PLAN') == ['open,walk'] * 2 and kv(out, 'PLAN_COST') == ['10'] * 2, f'plan {out}')
+
+    write('ev.txt', 'evidence body')
+    out = ok('propose 1 2 3 4 30000\ncheck 7 1 10 11\nevidence 9 ev.txt\nstrategy 5 8 2\nseal epi.bin\nstore st.bin\nrecords\n')
+    recs = re.findall(r'^RECORD .*$', out, re.M)
+    check(len(recs) == 4 and 'result=fail' in recs[1] and hashlib.sha256(b'evidence body').hexdigest() in recs[2], f'records {recs}')
+    img = read(path('epi.bin'))
+    digest = hashlib.sha256(img[:0x50] + bytes(32) + img[0x70:]).hexdigest()
+    check(kv(out, 'CONTAINER_SHA256') == [digest], 'container digest')
+    for cmd in ('unseal epi.bin', 'restore st.bin'):
+        check(re.findall(r'^RECORD .*$', ok(cmd + '\nrecords\n'), re.M) == recs, cmd)
+    b = bytearray(img); b[-1] ^= 1
+    write('epi2.bin', bytes(b))
+    check(eng('unseal epi2.bin')[0] == 8, 'tampered container accepted')
+    rc, out = eng('records\nnonsense\n')
+    check(rc == 1 and num(out, 'ENGINE_LINE') == 2, 'unknown command')
+    check(run('--engine', path('missing'))[0] == 2, 'missing script')
+    print('engine ok')
+
+
+{'expr': t_expr, 'synth': t_synth, 'snapshot': t_snapshot, 'ingest': t_ingest, 'repo': t_repo, 'e2e': t_e2e, 'ramf': t_ramf, 'engine': t_engine}[suite]()
 print(f'{suite}: failures={len(failures)}')
 sys.exit(1 if failures else 0)

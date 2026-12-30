@@ -28,6 +28,8 @@ SOURCES = {
     'genesis_v3_snapshot': [T, V + 'genesis_skill_ramf.asm', V + 'genesis_skill_registry.asm', V + 'genesis_skill_dispatch.asm'],
     'genesis_v3_ingest': [T, V + 'gv3_ingest.c'],
     'genesis_v3_repo': [T, V + 'gv3_ingest.c'],
+    'genesis_v3_ramf': [T, V + 'gv3_ramf.c', V + 'gv3_sha.c', G + 'genesis_main.asm'],
+    'genesis_v3_engine': [T, V + 'gv3_engine.c', V + 'gv3_sha.c', V + 'genesis_epistemic_persist.asm', V + 'genesis_side_tables.asm'],
     'genesis_v3_e2e': [T, V + 'gv3_cli.c', G + 'genesis_main.asm'],
     **{h: [V + h + '.asm'] for h in ('genesis_closure_test', 'genesis_frontier_b01_test', 'genesis_frontier_b02_test',
                                      'genesis_frontier_b03_test', 'genesis_frontier_b04_test',
@@ -47,6 +49,8 @@ GATES = {
     'genesis_v3_expr': ['FG139', 'FG147'], 'genesis_v3_synth': ['FG145', 'FG146'],
     'genesis_v3_snapshot': ['FG149', 'FG150', 'FG155'],
     'genesis_v3_ingest': ['FG140', 'FG148'], 'genesis_v3_repo': ['FG140', 'FG148'],
+    'genesis_v3_ramf': ['FG154', 'FG156', 'FG158', 'FG160'],
+    'genesis_v3_engines': ['FG154', 'FG156', 'FG158'],
     'genesis_v3_e2e': ['FG145', 'FG150'], 'test_revision': ['FG145'],
 }
 

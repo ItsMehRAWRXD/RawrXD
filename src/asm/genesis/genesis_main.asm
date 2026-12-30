@@ -29,6 +29,7 @@ EXTERNDEF Genesis_CreativeGenerate:PROC
 EXTERNDEF Genesis_QueryProof:PROC
 EXTERNDEF Gv3_Parse:PROC
 EXTERNDEF Gv3_Run:PROC
+EXTERNDEF Gv3_RunEarly:PROC
 EXTERNDEF Gv3_Usage:PROC
 MODE_V3             EQU 00002000h
 szGhbStage          BYTE "GHB_MatcherStage=",0
@@ -728,10 +729,20 @@ mainCRTStartup PROC FRAME
 @@step_learn_src:
     ; Step 3: --learn-source <file_or_dir> (recursive source digestion)
     test    [rbx].GENESIS_CTX.mode_flags, MODE_LEARN_SOURCE
-    jz      @@step_save_v4
+    jz      @@step_v3_early
     mov     rcx, rbx
     mov     rdx, [rbx].GENESIS_CTX.pLearnSourcePathW
     call    Genesis_LearnSource
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+
+@@step_v3_early:
+    ; Restore a graph from the versioned RAMF store before later steps read it.
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_V3
+    jz      @@step_save_v4
+    mov     rcx, rbx
+    call    Gv3_RunEarly
     mov     r12d, eax
     test    eax, eax
     jnz     @@fail_step

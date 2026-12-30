@@ -6641,6 +6641,19 @@ void Win32IDE::createMenuBar(HWND hwnd)
     AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_SWAP_MODEL, "Hot-&swap Model...");
     AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_RELOAD, "&Reload Current Model");
     AppendMenuA(m_hMenu, MF_POPUP, (UINT_PTR)hHotpatchMenu, "Hot&patch");
+    HMENU hGenesisMenu = CreatePopupMenu();
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_FIND_SYMBOL, "&Find Symbol...");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_DEFINITION, "Go to &Definition");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_INDEX, "Rebuild Symbol &Index");
+    AppendMenuA(hGenesisMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_EVAL, "&Evaluate Expression...");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_LEARN, "&Learn from Document");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_ASK, "&Ask...");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_HISTORY, "Knowledge &History...");
+    AppendMenuA(hGenesisMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_RUN, "&Run Command...");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_CANCEL, "&Cancel");
+    AppendMenuA(m_hMenu, MF_POPUP, (UINT_PTR)hGenesisMenu, "&Genesis");
 
 
 

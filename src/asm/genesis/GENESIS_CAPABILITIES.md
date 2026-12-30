@@ -55,7 +55,7 @@ command line. `v3/PROVENANCE.tsv` records each module's origin, hashes and chang
 They build into `rawrxd_genesis_v3` with the same zero-CRT, Kernel32-only rules.
 
 `genesis.exe` runs up to 64 of these options in the order given, after `--creative`
-and before `--certify`. Any failure exits with a nonzero code.
+and before `--certify`, except for graph restores noted below. Any failure exits with a nonzero code.
 
 | Option | Behavior |
 |---|---|
@@ -68,6 +68,8 @@ and before `--certify`. Any failure exits with a nonzero code.
 | `--lookup <index> <symbol>` | Lists where a symbol is defined, called and referenced. |
 | `--chat <corpus> <question>` | Answers from a corpus through the V3 executive. |
 | `--solve <request>` | Runs a synthesis, skill, planning or prediction request. |
+| `--ramf <store> <command>` | Reads or changes a versioned, audited store. |
+| `--engine <script>` | Runs a script against the recovered V3 engines. |
 
 **Expressions.** Input is limited to 4,096 bytes and 64 nesting levels. Overflow,
 division by zero and malformed input are errors. Legacy forms such as `min 20 9`
@@ -122,14 +124,86 @@ passage, 3 result of a postfix `calc 6 7 *`, or 4 unverified continuation for
 - `raw <op> <infile> <outbytes> <outfile>` for a binary `genesis_solve` request
   of up to 70,000 bytes, such as the causal and counterfactual operations.
 
+**Versioned RAMF store.** `--ramf <store> "<command>"` works on a single-file
+store (`v3/gv3_ramf.c`, C interface `RAMF_*` in `v3/gv3.h`).
+
+- `init <versions> <bytes>` sets retention for a new store (default 16 versions
+  and 16 MiB, at most 256 and 64 MiB). Give it in the same run as the first write.
+- `put k v`, `putfile k file`, `get k [v]`, `getfile k file [v]`, `del k`,
+  `incr k`, `keys [v]`, `versions`.
+- `begin`, `commit`, `abort` group up to 255 changes. A transaction left open is
+  discarded and the run fails.
+- `rollback v` publishes the content of version `v` as a new head.
+- `as actor provenance` labels later writes. `audit [n]` lists them with UTC
+  time, actor, provenance, process id and the SHA-256 of the data.
+- `expert add id kind caps name [budget [provenance]]`, `expert find caps`,
+  `expert remove id`, and `expert skills`, which registers the loaded skills.
+  Kinds are `neural cognitive constructive hybrid`. Capabilities are `arith
+  reason synth language plan neural` or a numeric mask. The record keeps the
+  persistent fields of the HexMag `HX_EXPERT` descriptor.
+- `savegraph k` and `loadgraph k [v]` store and restore the knowledge graph.
+  Leading `--ramf` options up to the last `loadgraph` run before `--save`,
+  `--verify` and `--prove`.
+
+Every change writes a new version and its audit entries in one atomic file
+replacement. A named mutex serializes threads and processes. Old versions are
+evicted by count and size, and the newest 4,096 audit entries are kept in a
+SHA-256 chain. The checksums detect corruption; anyone who can write the file
+can recompute them. Keys, values and paths on the command line contain no spaces.
+
+**Engine scripts.** `--engine <script>` runs one command per line against the
+recovered engines. `#` starts a comment. The first rejected command stops the
+script and reports `ENGINE_LINE`. Words are interned as symbols.
+
+| Engine | Commands |
+|---|---|
+| Semantics | `teach query\|assert\|retract pred s o : words`, `parse words` |
+| Truth | `fact s r o`, `forget s r o`, `hypothesis out left right neg\|- min threshold`, `drop out left right`, `recheck` |
+| Inquiry | `candidate skill...`, `probe x,y...`, `ask`, `observe x,y v`, `predict x,y` |
+| Mapping | `example xs ys`, `map xs` (comma-separated values from 0 to 1) |
+| Routing | `feedback family route correct total`, `route family min [mask]` |
+| Neural | `learn text [epochs]`, `next prefix` |
+| Checkpoint | `save file`, `load file` (model, semantics, hypotheses, routing) |
+| Causal | `var parents\|- p,p...`, `infer q evidence\|- do\|-` |
+| Counterfactual | `cause noise parents\|- bits`, `whatif q evidence\|- do\|-` |
+| Depth | `know s r o`, `derive left right out`, `holds s r o` |
+| Frontier 1 | `claim s [!]r o [score [source]]`, `rule left right out [penalty]`, `query s r o` |
+| Frontier 2 | `entity word [alias...]`, `relation word [alias...]`, `read sentence` |
+| Frontier 3 | `believe s [!]r o source score`, `belief s r o` |
+| Frontier 4 | `world state budget`, `action name need forbid set clear cost`, `goal id need forbid priority`, `plan` |
+| Side tables | `propose id s r o conf`, `check id hyp expected observed`, `evidence prov file`, `strategy id ok fail`, `records`, `clear` |
+| Persistence | `seal file`, `unseal file` (SHA-256 container), `store file`, `restore file` |
+
+Causal variables are numbered in order and assignments look like `0=1,2=0`.
+Tables list one entry per parent assignment, lowest variable first. A
+counterfactual table adds the variable's own noise bit as the highest bit.
+`tests/genesis_v3_test.py` (`t_engine`) has a working example of each engine.
+
+**Epistemic containers.** `GenesisEpistemicBuild` fills the SHA-256 of the
+payload and of the whole image. Validation checks both digests and the section
+directory, and reopening requires the exact file size. Containers written before
+these digests existed are rejected.
+
 **Other engines.** `genesis_closure_test` runs the 13 V3 self-test groups. The
 Frontier, epistemic and side-table engines have their own hosts, and
 `tests/genesis_v3_engines.py` checks every engine against independent expectations
-through `rawrxd_genesis_v3_api.dll`. The Frontier, semantic, truth, inquiry,
-routing, checkpoint, epistemic and side-table engines are available through that
-library interface only, as is mapping, whose 67,592-byte model can be trained
-only there. Epistemic containers get structural validation; their
-SHA-256 fields are not computed.
+through `rawrxd_genesis_v3_api.dll`.
+
+## IDE integration
+
+The Win32 IDE's Genesis menu and command palette run `genesis.exe` in the
+background (`src/win32app/Win32IDE_Genesis.cpp`). It is found through
+`RAWRXD_GENESIS_EXE`, beside the IDE, or in the same build tree.
+
+- Find Symbol and Go to Definition index the workspace on first use and open the
+  chosen location. Rebuild Symbol Index picks up later changes.
+- Evaluate Expression computes an integer expression.
+- Learn from Document adds the selection or the whole document to the
+  workspace's knowledge. Ask answers questions, or proves `is-a x y`. Knowledge
+  History restores an earlier version.
+- Run Command passes any arguments to `genesis.exe`. Cancel stops the running task.
+
+State lives under `genesis\<workspace hash>` in the IDE user profile.
 
 ## Input and output contracts
 

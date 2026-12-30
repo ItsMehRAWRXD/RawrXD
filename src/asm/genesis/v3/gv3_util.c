@@ -95,3 +95,46 @@ int gv_write(const wchar_t *path, const void *data, u32 len) {
     ok = WriteFile(h, data, len, &w, 0) && w == len;
     return CloseHandle(h) && ok;
 }
+
+wchar_t *gv_wide(const char *s) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, 0, 0); wchar_t *w;
+    if (n <= 0) return 0;
+    w = (wchar_t *)gv_alloc((u64)n * 2 + 2);
+    if (w) MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n);
+    return w;
+}
+
+/* Splits on whitespace and the extra separators, in place. -1 if too many. */
+int gv_split(char *s, char **t, int max, const char *extra) {
+    int n = 0;
+    for (;;) {
+        const char *e;
+        while (*s) {
+            if (!gv_isspace(*s)) { for (e = extra; *e && *e != *s; e++) {} if (!*e) break; }
+            s++;
+        }
+        if (!*s) return n;
+        if (n == max) return -1;
+        t[n++] = s;
+        while (*s) {
+            if (!gv_isspace(*s)) { for (e = extra; *e && *e != *s; e++) {} if (!*e) { s++; continue; } }
+            break;
+        }
+        if (*s) *s++ = 0;
+    }
+}
+
+char *gv_line(char **cur) {
+    char *s = *cur, *e;
+    if (!*s) return 0;
+    for (e = s; *e && *e != '\n'; e++) {}
+    if (*e) *e++ = 0;
+    *cur = e;
+    e = s + gv_len(s);
+    while (e > s && gv_isspace(e[-1])) *--e = 0;
+    while (gv_isspace(*s)) s++;
+    return s;
+}
+
+int gv_u32(const char *s, u32 *out) { u64 v; if (!gv_u64(s, &v) || v > 0xFFFFFFFFu) return 0; *out = (u32)v; return 1; }
+void gv_ks(const char *k, const char *v) { gv_puts(k); gv_puts("="); gv_puts(v); gv_puts("\r\n"); }

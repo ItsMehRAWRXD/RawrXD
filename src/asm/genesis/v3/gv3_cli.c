@@ -318,8 +318,9 @@ int gv3_solve(const char *request) {
 /* ---- command table ---- */
 static const struct { const char *name; int argc; } opts[] = {
     { "--eval", 1 }, { "--train", 1 }, { "--emit", 2 }, { "--snapshot", 1 }, { "--replay", 1 },
-    { "--ingest", 2 }, { "--lookup", 2 }, { "--chat", 2 }, { "--solve", 1 } };
-#define NOPTS 9
+    { "--ingest", 2 }, { "--lookup", 2 }, { "--chat", 2 }, { "--solve", 1 },
+    { "--ramf", 2 }, { "--engine", 1 } };
+#define NOPTS 11
 static struct { int op; wchar_t **arg; } cmds[64];
 static int ncmds;
 
@@ -342,12 +343,17 @@ int Gv3_Parse(int argc, wchar_t **argv, int i) {
 
 void Gv3_Usage(void) {
     gv_puts("       genesis.exe [--eval <expr>] [--train <file>] [--emit <skill> <asm>] [--snapshot <file>] [--replay <file>]\r\n"
-            "                   [--ingest <dir> <index>] [--lookup <index> <symbol>] [--chat <corpus> <question>] [--solve <request>]\r\n");
+            "                   [--ingest <dir> <index>] [--lookup <index> <symbol>] [--chat <corpus> <question>] [--solve <request>]\r\n"
+            "                   [--ramf <store> <command>] [--engine <script>]\r\n");
     gv_flush();
 }
 
+int Genesis_Save(void *ctx, const wchar_t *path);
+int Genesis_Load(void *ctx, const wchar_t *path);
+int Genesis_CompactCsr(void *ctx);
+
 static int runone(int op, wchar_t **w, void *ctx) {
-    char *s = gv_utf8(w[op == 6 || op == 7 ? 1 : 0]); int r = 0; i64 v; GvSkill *k; u64 n;
+    char *s = gv_utf8(w[op == 6 || op == 7 || op == 9 ? 1 : 0]); int r = 0; i64 v; GvSkill *k; u64 n;
     if (!s) return gv_error(GV3_ARGS, "invalid argument");
     switch (op) {
     case 0:
@@ -378,13 +384,37 @@ static int runone(int op, wchar_t **w, void *ctx) {
     case 6: r = gv3_lookup(w[0], s, ctx); break;
     case 7: r = gv3_chat(w[0], s); break;
     case 8: r = gv3_solve(s); break;
+    case 9: {
+        GvGraph g; g.ctx = ctx; g.save = Genesis_Save; g.load = Genesis_Load; g.compact = Genesis_CompactCsr;
+        r = gv3_ramf(w[0], s, &g, &reg); break;
+    }
+    case 10: r = gv3_engine(w[0], &reg); break;
     }
     gv_free(s);
     return r;
 }
 
+static int done;
+
+/* Leading --ramf commands up to the last loadgraph run before --save, --verify
+   and --prove, so those steps see the restored graph. */
+int Gv3_RunEarly(void *ctx) {
+    int i, end = 0, r = 0;
+    for (i = 0; i < ncmds && cmds[i].op == 9; i++) {
+        char *s = gv_utf8(cmds[i].arg[1]), *c = s;
+        if (!s) break;
+        while (gv_isspace(*c)) c++;
+        if (gv_starts(c, "loadgraph")) end = i + 1;
+        gv_free(s);
+    }
+    while (done < end && !r) { r = runone(cmds[done].op, cmds[done].arg, ctx); done++; gv_flush(); }
+    if (r) gv3_ramf_close();
+    return r;
+}
+
 int Gv3_Run(void *ctx) {
     int i, r = 0;
-    for (i = 0; i < ncmds && !r; i++) { r = runone(cmds[i].op, cmds[i].arg, ctx); gv_flush(); }
-    return r;
+    for (i = done; i < ncmds && !r; i++) { r = runone(cmds[i].op, cmds[i].arg, ctx); gv_flush(); }
+    i = gv3_ramf_close();
+    return r ? r : i;
 }

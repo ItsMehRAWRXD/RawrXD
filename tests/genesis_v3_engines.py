@@ -5,7 +5,7 @@ Each case supplies its own inputs and compares the engine's answer with an
 expectation computed here, independently of the engines' built-in self-tests.
 """
 import ctypes as C
-import math, os, random, struct, sys, traceback
+import hashlib, math, os, random, struct, sys, threading, traceback
 
 lib = C.CDLL(os.path.abspath(sys.argv[1]))
 work = os.path.abspath(sys.argv[2])
@@ -405,7 +405,10 @@ def side_tables():
     for k, r in enumerate(recs):
         assert call('GenesisReasoningStoreAppend', s, buf(64, r), k) == 0
     blob, n, o = buf(1024), C.c_uint32(), buf(64)
-    assert call('GenesisReasoningStoreSerialize', s, blob, 1024, C.byref(n)) == 0 and blob.raw[:4] == b'GSR1'
+    blob = buf(1024, b'\xAA' * 1024)
+    assert call('GenesisReasoningStoreSerialize', s, blob, 288, C.byref(n)) == 0 and blob.raw[:4] == b'GSR1'
+    assert n.value == 288 and blob.raw[32:288] == b''.join(recs) and blob.raw[288:1024] == b'\xAA' * 736
+    for t in tabs: C.memset(A(t), 0, 128)
     assert call('GenesisReasoningStoreReset', s) == 0 and get(s, 4, 48) == (0, 0, 0, 0)
     assert call('GenesisReasoningStoreDeserialize', s, blob, n.value) == 0
     for k, r in enumerate(recs):
@@ -427,11 +430,115 @@ def epistemic():
     assert call('GenesisEpistemicReopenValidate', C.c_wchar_p(path), back, 1024) == 0
     assert call('GenesisEpistemicRestore', s2, back, len(img)) == 0 and tabs2[2].raw[:64] == rec
     assert call('GenesisEpistemicValidate', back, len(img) - 1) != 0
+    assert img[0x30:0x50] == hashlib.sha256(rec).digest()
+    assert img[0x50:0x70] == hashlib.sha256(img[:0x50] + bytes(32) + img[0x70:]).digest()
+    for off in (0x10, 0x30, 0x50, 0x84, 0x140, len(img) - 1):
+        bad = bytearray(img); bad[off] ^= 1
+        assert call('GenesisEpistemicValidate', buf(len(bad), bytes(bad)), len(bad)) == 3, off
+        assert call('GenesisEpistemicRestore', s2, buf(len(bad), bytes(bad)), len(bad)) == 3
+    # A resealed container with an out-of-range section is still refused.
+    bad = bytearray(img); struct.pack_into('<Q', bad, 0xE8, 1 << 40)
+    bad[0x50:0x70] = bytes(32); bad[0x50:0x70] = hashlib.sha256(bad).digest()
+    assert call('GenesisEpistemicValidate', buf(len(bad), bytes(bad)), len(bad)) == 3
+    dirty = buf(1024, b'\xAA' * 1024); n = C.c_uint32()
+    assert call('GenesisEpistemicBuild', s, dirty, 1024, C.byref(n)) == 0 and dirty.raw[:n.value] == img
+
+
+# ------------------------------------------------------------ RAMF store
+def sha256():
+    o = buf(32)
+    for n in (0, 3, 55, 56, 63, 64, 65, 1000):
+        d = bytes(rng.randrange(256) for _ in range(n))
+        call('gv_sha', buf(n, d), n, o)
+        assert o.raw[:32] == hashlib.sha256(d).digest()
+
+
+def ramf(name, versions=0, size=0, fresh=True):
+    p = os.path.join(work, name)
+    if fresh and os.path.exists(p): os.remove(p)
+    err = C.c_int()
+    h = call('RAMF_Open', C.c_wchar_p(p), versions, size, C.byref(err), rt=C.c_uint64)
+    assert h and not err.value, err.value
+    return h
+
+
+def rget(h, key, ver=0):
+    o, n = buf(4096), C.c_uint32()
+    r = call('RAMF_Read', h, ver, key, o, 4096, C.byref(n))
+    return o.raw[:n.value] if r == 0 else None
+
+
+def rput(h, key, val):
+    return call('RAMF_Write', h, key, val, len(val))
+
+
+def ramf_versions():
+    h = ramf('v.ramf', 4)
+    v = C.c_uint64()
+    assert rput(h, b'k', b'one') == 0 and rput(h, b'k', b'two') == 0
+    assert call('RAMF_Begin', h) == 0 and rput(h, b'k', b'x') == 0 and rget(h, b'k') == b'x'
+    assert call('RAMF_Abort', h) == 0 and rget(h, b'k') == b'two'
+    assert call('RAMF_Begin', h) == 0 and rput(h, b'a', b'1') == 0 and rput(h, b'b', b'2') == 0
+    assert call('RAMF_Commit', h, C.byref(v)) == 0 and v.value == 3
+    assert call('RAMF_Rollback', h, 1, C.byref(v)) == 0 and v.value == 4
+    assert rget(h, b'k') == b'one' and rget(h, b'a') is None and rget(h, b'k', 2) == b'two'
+    assert rput(h, b'k', b'five') == 0 and rget(h, b'k', 1) is None and rget(h, b'k', 2) == b'two'
+    assert call('RAMF_Rollback', h, 1, C.byref(v)) == 9
+    call('RAMF_Close', h)
+    h = ramf('v.ramf', fresh=False)
+    assert call('RAMF_Head', h, rt=C.c_uint64) == 5 and rget(h, b'k') == b'five'
+    call('RAMF_Close', h)
+    h = ramf('cap.ramf', 100, 1000)
+    for i in range(20): assert rput(h, b'k', b'z' * 300) == 0
+    assert rget(h, b'k', 17) is None and rget(h, b'k', 18) == b'z' * 300
+    assert rput(h, b'k', b'z' * 2000) == 7
+    call('RAMF_Close', h)
+
+
+def ramf_experts():
+    h = ramf('e.ramf')
+    ex = lambda i, caps, kind, name: buf(80, struct.pack('<3Q2I2Q32s', i, 1, caps, kind, 0, 7, 100, name))
+    assert call('RAMF_ExpertRegister', h, ex(1, 0b101, 0, b'net')) == 0
+    assert call('RAMF_ExpertRegister', h, ex(2, 0b001, 1, b'mind')) == 0
+    assert call('RAMF_ExpertRegister', h, ex(3, 0, 1, b'none')) == 1 and call('RAMF_ExpertRegister', h, ex(3, 1, 9, b'x')) == 1
+    call('RAMF_Close', h)
+    h = ramf('e.ramf', fresh=False)
+    o, n = buf(800), C.c_uint32()
+    find = lambda c: (call('RAMF_ExpertLookup', h, c, o, 10, C.byref(n)), [get(o, 1, i * 80, 'Q')[0] for i in range(n.value)])[1]
+    assert find(0b100) == [1] and find(1) == [1, 2] and find(0b10) == []
+    assert call('RAMF_ExpertRemove', h, 1) == 0 and find(1) == [2] and call('RAMF_ExpertRemove', h, 1) == 9
+    call('RAMF_Close', h)
+
+
+def ramf_threads():
+    call('RAMF_Close', ramf('t.ramf', 256))
+    errors, seen = [], []
+
+    def worker(i):
+        h = ramf('t.ramf', fresh=False)
+        v = C.c_uint64()
+        for j in range(15):
+            if call('RAMF_Increment', h, b'count', C.byref(v)): errors.append('incr')
+            seen.append(v.value)
+            body = bytes([i, j]) * 200
+            if call('RAMF_Begin', h) or rput(h, b'a', body) or rput(h, b'b', body) or call('RAMF_Commit', h, 0): errors.append('tx')
+            ver = call('RAMF_Head', h, rt=C.c_uint64)
+            a, b = rget(h, b'a', ver), rget(h, b'b', ver)
+            if a is None or a != b: errors.append('torn')
+        call('RAMF_Close', h)
+    ts = [threading.Thread(target=worker, args=(i,)) for i in range(8)]
+    for t in ts: t.start()
+    for t in ts: t.join()
+    h = ramf('t.ramf', fresh=False)
+    assert not errors, errors[:5]
+    assert sorted(seen) == list(range(1, 121)) and rget(h, b'count') == b'120'
+    assert call('RAMF_Head', h, rt=C.c_uint64) == 240 and rget(h, b'a') == rget(h, b'b')
+    call('RAMF_Close', h)
 
 
 cases = [expressions, synthesis, skills, abstraction, neural, crc64, semantics, truth, checkpoint, inquiry, world,
          causal, counterfactual, mapping, routing, depth, language, ngram, executive, frontier1, frontier2,
-         frontier3, frontier4, side_tables, epistemic]
+         frontier3, frontier4, side_tables, epistemic, sha256, ramf_versions, ramf_experts, ramf_threads]
 failed = 0
 for c in cases:
     try:

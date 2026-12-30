@@ -343,6 +343,8 @@ bool Win32IDE::routeCommand(int commandId) {
     case IDM_HOTPATCH_X1111_APPLY: case IDM_HOTPATCH_X1111_REVERSE:
     case IDM_HOTPATCH_X1111_VERIFY: case IDM_HOTPATCH_X1111_SAVE:
         handleHotpatchCommand(commandId); return true;
+    case IDM_GENESIS_FIND_SYMBOL: case IDM_GENESIS_DEFINITION: case IDM_GENESIS_INDEX: case IDM_GENESIS_EVAL: case IDM_GENESIS_LEARN: case IDM_GENESIS_ASK: case IDM_GENESIS_HISTORY: case IDM_GENESIS_RUN: case IDM_GENESIS_CANCEL:
+        handleGenesisCommand(commandId); return true;
     case IDM_AGENTIC_LOOP_RUN: onAgenticLoopRunTask(); return true;
     case IDM_AGENTIC_LOOP_CANCEL: onAgenticLoopCancel(); return true;
     case IDM_AGENTIC_LOOP_STATUS: onAgenticLoopStatus(); return true;
@@ -1421,6 +1423,16 @@ void Win32IDE::buildCommandRegistry()
     m_commandRegistry.push_back({IDM_GIT_PUSH, "Git: Push", "", "Git"});
     m_commandRegistry.push_back({IDM_GIT_PULL, "Git: Pull", "", "Git"});
     m_commandRegistry.push_back({IDM_GIT_STAGE_ALL, "Git: Stage All", "", "Git"});
+
+    m_commandRegistry.push_back({IDM_GENESIS_FIND_SYMBOL, "Genesis: Find Symbol", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_DEFINITION, "Genesis: Go to Definition", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_INDEX, "Genesis: Rebuild Symbol Index", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_EVAL, "Genesis: Evaluate Expression", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_LEARN, "Genesis: Learn from Document", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_ASK, "Genesis: Ask", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_HISTORY, "Genesis: Knowledge History", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_RUN, "Genesis: Run Command", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_CANCEL, "Genesis: Cancel", "", "Genesis"});
 
     // Audit / security
     m_commandRegistry.push_back({IDM_AUDIT_SHOW_DASHBOARD, "Audit: Show Dashboard", "", "Audit"});
