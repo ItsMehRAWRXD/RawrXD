@@ -12,8 +12,6 @@ OPTION CASEMAP:NONE
 
 EXTERNDEF VirtualAlloc:PROC
 EXTERNDEF VirtualFree:PROC
-EXTERNDEF Genesis_CreativeInit:PROC
-EXTERNDEF Genesis_CreativeDestroy:PROC
 
 INCLUDE genesis_g19.inc
 INCLUDE genesis_creative.inc
@@ -199,13 +197,52 @@ Genesis_Create PROC FRAME
     jz      gc_oom
 
     ; Creative arenas: scene, relations, geometry, paths, HTML.
-    mov     rcx, rbx
-    mov     rdx, [rbx].GENESIS_CTX.hStdOut
-    mov     r8d, CR_DEFAULT_CANVAS_W
-    mov     r9d, CR_DEFAULT_CANVAS_H
-    call    Genesis_CreativeInit
-    test    eax, eax
-    jnz      gc_oom
+    ; These are allocated here rather than through a second lifecycle entry so
+    ; conversation-only hosts can link the Genesis runtime without the renderer.
+    mov     DWORD PTR [rbx + CR_off_scene_count], 0
+    mov     DWORD PTR [rbx + CR_off_scene_cap], CR_MAX_SCENE_OBJECTS
+    mov     DWORD PTR [rbx + CR_off_rel_count], 0
+    mov     DWORD PTR [rbx + CR_off_rel_cap], CR_MAX_SCENE_OBJECTS
+    mov     DWORD PTR [rbx + CR_off_parts_count], 0
+    mov     DWORD PTR [rbx + CR_off_parts_cap], CR_MAX_PARTS
+    mov     DWORD PTR [rbx + CR_off_path_off], 0
+    mov     DWORD PTR [rbx + CR_off_path_cap], CR_MAX_PATH_BYTES
+    mov     DWORD PTR [rbx + CR_off_html_len], 0
+    mov     DWORD PTR [rbx + CR_off_html_cap], CR_MAX_HTML_BYTES
+    mov     DWORD PTR [rbx + CR_off_canvas_w], CR_DEFAULT_CANVAS_W
+    mov     DWORD PTR [rbx + CR_off_canvas_h], CR_DEFAULT_CANVAS_H
+    mov     DWORD PTR [rbx + CR_off_draw_flags], DRAW_ANIMATE or DRAW_SCENE_BG
+    mov     QWORD PTR [rbx + CR_off_generation], 1
+
+    mov     rcx, CR_MAX_SCENE_OBJECTS * SCENE_OBJECT_STRIDE
+    call    AllocateArena
+    mov     [rbx + CR_off_pScene], rax
+    test    rax, rax
+    jz      gc_oom
+
+    mov     rcx, CR_MAX_SCENE_OBJECTS * SCENE_REL_STRIDE
+    call    AllocateArena
+    mov     [rbx + CR_off_pRels], rax
+    test    rax, rax
+    jz      gc_oom
+
+    mov     rcx, CR_MAX_PARTS * GEOM_PART_STRIDE
+    call    AllocateArena
+    mov     [rbx + CR_off_pParts], rax
+    test    rax, rax
+    jz      gc_oom
+
+    mov     rcx, CR_MAX_PATH_BYTES
+    call    AllocateArena
+    mov     [rbx + CR_off_pPathStr], rax
+    test    rax, rax
+    jz      gc_oom
+
+    mov     rcx, CR_MAX_HTML_BYTES
+    call    AllocateArena
+    mov     [rbx + CR_off_pHtmlBuf], rax
+    test    rax, rax
+    jz      gc_oom
 
     xor     eax, eax
     jmp     gc_done
@@ -242,9 +279,30 @@ Genesis_Destroy PROC FRAME
     test    rbx, rbx
     jz      gd_done
 
-    ; CreativeDestroy owns pScene, pRels, pParts, pPathStr, pHtmlBuf and pPromptA.
-    mov     rcx, rbx
-    call    Genesis_CreativeDestroy
+    ; Release creative arenas and the normalized prompt.
+    mov     rcx, [rbx + CR_off_pPromptA]
+    call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pPromptA], 0
+
+    mov     rcx, [rbx + CR_off_pHtmlBuf]
+    call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pHtmlBuf], 0
+
+    mov     rcx, [rbx + CR_off_pPathStr]
+    call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pPathStr], 0
+
+    mov     rcx, [rbx + CR_off_pParts]
+    call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pParts], 0
+
+    mov     rcx, [rbx + CR_off_pRels]
+    call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pRels], 0
+
+    mov     rcx, [rbx + CR_off_pScene]
+    call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pScene], 0
 
     mov     rcx, [rbx].GENESIS_CTX.pEdgeBuildNext
     call    FreeArena
