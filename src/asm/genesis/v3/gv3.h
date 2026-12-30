@@ -123,4 +123,7 @@ int gv3_ramf_close(void);
 
 int gv3_engine(const wchar_t *script, GvReg *reg);
 int gv3_session(const wchar_t *journal, const wchar_t *script, GvReg *reg);
+
+/* Decision engine for bounded autonomy hosted by src/agentic (gv3_decide.c). */
+int gv3_decide(const char *request, char *reply, u32 cap);
 #endif

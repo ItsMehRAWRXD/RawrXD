@@ -10,6 +10,9 @@
 //   --parent-pid PID      cancel when this process exits
 //   --protect PATH        file that may never be writable (repeatable)
 //
+// A spec with "backend": "genesis" runs the Genesis-native autonomy loop
+// described in GenesisAutonomy.cpp. It never contacts a model server.
+//
 // The spec is written by the user. It alone decides which files may be
 // written and which commands run; the model only proposes edits.
 //
@@ -41,6 +44,7 @@
 // Exit codes: see enum ExitCode.
 
 #include "agentic/AgentOrchestrator.h"
+#include "agentic/GenesisAutonomy.h"
 #include "agentic/OllamaBackend.h"
 #include "agentic/TaskPlanner.h"
 
@@ -728,6 +732,53 @@ int runRepair(Run& run, const Spec& s, InferenceBackend& backend) {
     return run.finish(repairResultToJson(r), code, outcome, r.reason);
 }
 
+// Returns the spec when it selects Genesis; anything else takes the usual path.
+json genesisSpec(const fs::path& spec) {
+    try {
+        std::string text = readAll(spec, 1024 * 1024);
+        if (text.compare(0, 3, "\xEF\xBB\xBF") == 0) text.erase(0, 3);
+        json j = json::parse(text, nullptr, false);
+        return isAutonomySpec(j) ? j : json();
+    } catch (const std::exception&) {
+        return json();
+    }
+}
+
+int runGenesis(Run& run, const json& spec) {
+    const Options& o = run.opt;
+    run.meta["backend"] = "genesis";
+    run.meta["model"] = "genesis-native";
+    if (!o.endpoint.empty() || !o.model.empty())
+        return run.early(EXIT_REJECTED, "the Genesis backend does not accept --endpoint or --model");
+    std::unique_ptr<CancelWatcher> watcher;
+    try { watcher = std::make_unique<CancelWatcher>(o); }
+    catch (const SpecError& e) { return run.early(EXIT_REJECTED, e.what()); }
+    if (samePath(o.outDir / L"receipt.json", o.spec)) return run.early(EXIT_REJECTED, "the spec file would be overwritten");
+    std::error_code ec;
+    fs::remove(o.outDir / L"receipt.json", ec);
+    divertLibraryOutput(o.outDir / L"host.log");
+    SetConsoleCtrlHandler(onConsoleCtrl, TRUE);
+    AutonomyRequest rq;
+    rq.planOnly = o.plan;
+    rq.spec = spec;
+    rq.specFile = o.spec;
+    rq.outDir = o.outDir;
+    rq.protectedFiles = o.protect;
+    rq.protectedFiles.insert(rq.protectedFiles.end(), {o.cancelFile, run.report, o.outDir / L"host.log", o.outDir / L"receipt.json"});
+    rq.cancel = &g_cancel;
+    rq.onProgress = progress;
+    progress("connect", "genesis-native");
+    AutonomyResult r = runAutonomy(rq);
+    const int code = static_cast<int>(r.code);
+    if (code == EXIT_REJECTED || code == EXIT_BACKEND || code == EXIT_INTERNAL) emit("ERROR", r.reason);
+    const json& info = r.report["genesis"];
+    if (info.is_object() && info.contains("receipt") && info["receipt"].contains("plan"))
+        for (const json& st : info["receipt"]["plan"]["steps"])
+            emit("STEP", st.value("id", "") + ": " + st.value("tool", "") + " " + st["args"].dump());
+    if (info.is_object() && info.contains("receipt_path")) emit("RECEIPT", info["receipt_path"].get<std::string>());
+    return run.finish(std::move(r.report), code, r.outcome, r.reason);
+}
+
 int usage(const std::string& why) {
     if (!why.empty()) emit("ERROR", why);
     writeRaw(kUsage);
@@ -770,6 +821,9 @@ int hostMain(const std::vector<std::wstring>& a) {
     }
     fs::remove(run.report, ec);  // a stale report must never describe this run
     run.meta = {{"command", o.plan ? "plan" : "repair"}, {"spec", utf8(o.spec)}, {"backend", "ollama"}};
+
+    const json genesis = genesisSpec(o.spec);
+    if (!genesis.is_null()) return runGenesis(run, genesis);
 
     Spec s;
     std::unique_ptr<CancelWatcher> watcher;
@@ -915,6 +969,8 @@ int wmain(int argc, wchar_t** argv) {
             wchar_t self[4096] = {};
             GetModuleFileNameW(nullptr, self, 4096);
             code = selfTest(self, args[1]);
+        } else if (args.size() == 3 && args[0] == L"--genesis-check") {
+            code = runAutonomyCheck(utf8(args[1]), args[2]);
         } else {
             code = hostMain(args);
         }

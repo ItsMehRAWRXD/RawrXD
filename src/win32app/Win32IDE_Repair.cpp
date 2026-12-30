@@ -12,7 +12,8 @@
 // Cancelling, or closing the IDE, asks the host to stop and roll back.
 //
 // Environment: RAWRXD_REPAIR_EXE, RAWRXD_REPAIR_SPEC, RAWRXD_REPAIR_ENDPOINT,
-// RAWRXD_REPAIR_MODEL.
+// RAWRXD_REPAIR_MODEL. A spec with "backend": "genesis" runs on the native
+// Genesis engine and ignores the endpoint and model settings.
 // ============================================================================
 
 #include "Win32IDE.h"
@@ -476,7 +477,7 @@ std::string progressLine(const std::string& stage, const std::string& detail) {
     static const Label labels[] = {
         {"connect", "Connecting to"}, {"baseline", "Checking the current code:"}, {"check", "Running check"},
         {"attempt_start", "Starting"}, {"model", "Model:"}, {"action", "Action:"}, {"attempt_end", "Finished"},
-        {"rollback", "Restoring the original files:"}, {"cancel", "Stopping:"}, {"planning", "Planning:"}};
+        {"rollback", "Restoring the original files:"}, {"cancel", "Stopping:"}, {"planning", "Planning:"}, {"genesis", "Genesis:"}};
     for (const auto& l : labels) if (stage == l.stage) return std::string("  ") + l.label + " " + detail + "\r\n";
     return "  " + stage + ": " + detail + "\r\n";
 }
@@ -530,6 +531,24 @@ std::string blockerBody(const Json& r) {
     out += "  Files:    " + join(strings(b, "files")) + "\r\n";
     out += "  Last failure:\r\n" + block(text(b, "last_failure"), "    ", 20);
     return out + rule;
+}
+
+std::string genesisBody(const Json& r) {
+    const Json& g = field(r, "genesis");
+    if (!g.is_object()) return {};
+    const Json& rc = field(g, "receipt");
+    std::string out;
+    const Json& in = field(rc, "interpretation");
+    if (in.is_object()) out += "  Skill: " + text(in, "skill") + " (" + text(in, "intent") + " in " + text(in, "target") + ")\r\n";
+    for (const Json& e : list(rc, "events")) {
+        const std::string kind = text(e, "event");
+        if (kind == "candidate") out += "  Candidate " + text(e, "attempt") + ": " + text(e, "program") + " (" + text(e, "method") + ")\r\n";
+        else if (kind == "resumed") out += "  Resumed interrupted session " + text(e, "session") + "\r\n";
+    }
+    const Json& k = field(rc, "knowledge");
+    if (k.is_object()) out += "  Knowledge " + text(k, "change") + ": " + text(k, "before") + " -> " + text(k, "after") + "\r\n";
+    if (!text(g, "receipt_path").empty()) out += "  Receipt: " + text(g, "receipt_path") + "\r\n";
+    return out;
 }
 
 const char* const kHelp =
@@ -784,14 +803,15 @@ void Win32IDE::handleRepairCommand(int commandId)
     for (const auto& f : strings(j, "readable_files")) involved.push_back(resolved(workspace / widen(trim(f))));
     if (refuseUnsaved(involved)) return;
 
-    std::wstring endpoint = env(L"RAWRXD_REPAIR_ENDPOINT");
-    std::wstring model = env(L"RAWRXD_REPAIR_MODEL");
-    if (model.empty() && trim(text(j, "model")).empty()) {
+    const bool genesis = text(j, "backend") == "genesis";
+    std::wstring endpoint = genesis ? std::wstring() : env(L"RAWRXD_REPAIR_ENDPOINT");
+    std::wstring model = genesis ? std::wstring() : env(L"RAWRXD_REPAIR_MODEL");
+    if (!genesis && model.empty() && trim(text(j, "model")).empty()) {
         model = h.lastModel;
         if (!prompt(m_hwndMain, plan ? L"Plan Task" : L"Run Bounded Repair", L"Ollama model to use, for example qwen3:8b", model)) return;
         h.lastModel = model;
     }
-    const std::string shownModel = model.empty() ? text(j, "model") : narrow(model);
+    const std::string shownModel = genesis ? std::string("Genesis") : model.empty() ? text(j, "model") : narrow(model);
     std::string shownEndpoint = endpoint.empty() ? text(j, "endpoint") : narrow(endpoint);
     if (shownEndpoint.empty()) shownEndpoint = "http://127.0.0.1:11434";
 
@@ -836,16 +856,20 @@ void Win32IDE::handleRepairCommand(int commandId)
             }
             if (!out.empty()) { write(out, false); status(tag + ": " + last); }
         };
-        hh.onDone = [publish, refresh, tag, plan](Job& done) {
+        hh.onDone = [publish, refresh, tag, plan, genesis](Job& done) {
             std::string raw2;
             const Json r = readFile(done.report, raw2) ? Json::parse(raw2, nullptr, false) : Json();
-            const std::string where = r.is_object() ? "  Report: " + show(done.report) + "\r\n" : std::string();
+            const std::string where = r.is_object() ? genesisBody(r) + "  Report: " + show(done.report) + "\r\n" : std::string();
             const std::string why = !done.error.empty() ? done.error : !done.reason.empty() ? done.reason
                                   : !done.lastError.empty() ? done.lastError : "rawrxd_repair.exe exited with code " + std::to_string(done.code);
             const std::string reloaded = plan ? std::string() : refresh(done);
             if (!r.is_object() || done.result.empty()) {
                 publish(tag, "stopped unexpectedly: " + why,
                         (plan ? std::string() : "  The files may hold partial edits. Review them before continuing.\r\n") + reloaded, true);
+                return;
+            }
+            if (genesis && done.code == RC_CLARIFY) {
+                publish(tag, "Genesis abstained: " + why, "  No files were changed.\r\n" + reloaded + where, false);
                 return;
             }
             if (plan) {
@@ -897,8 +921,13 @@ void Win32IDE::handleRepairCommand(int commandId)
     if (goal.empty()) goal = trim(text(j, "objective"));
     const auto files = strings(j, "writable_files");
     std::string summary = "  Spec:       " + show(spec) + "\r\n  Workspace:  " + show(workspace) + "\r\n  Goal:       " + goal +
-                          "\r\n  Model:      " + shownModel + " at " + shownEndpoint + "\r\n  May edit:   " + join(files) +
+                          "\r\n  Model:      " + shownModel + (genesis ? std::string(" (native engine)") : " at " + shownEndpoint) + "\r\n  May edit:   " + join(files) +
                           "\r\n  Attempts:   " + (text(j, "max_attempts").empty() ? std::string("3") : text(j, "max_attempts")) + "\r\n";
+    if (genesis) {
+        const Json& g = field(j, "genesis");
+        summary += "  Tests:      " + text(g, "tests") + "\r\n  State:      " + text(g, "state") +
+                   "\r\n  Checks:     build, test and verify the code Genesis generates\r\n";
+    }
     for (const Json& c : list(j, "checks")) {
         summary += "  Check " + text(c, "name") + ":\r\n";
         for (const Json& s : list(c, "steps")) {
@@ -909,7 +938,7 @@ void Win32IDE::handleRepairCommand(int commandId)
     }
     publish(tag, "review this repair before it runs.", summary, false);
     showLocationPicker(L"Run bounded repair?",
-                       {L"Run repair: may edit " + widen(join(files)) + L" and run " + std::to_wstring(list(j, "checks").size()) + L" check(s)",
+                       {L"Run repair: may edit " + widen(join(files)) + L" and run " + std::to_wstring(list(j, "checks").size() + (genesis ? 3 : 0)) + L" check(s)",
                         L"Open the spec to review it", L"Cancel"},
                        [this, launch, spec, status](size_t i) {
         if (i == 0) launch();

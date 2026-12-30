@@ -76,6 +76,7 @@ gu_choose
 gu_feedback
 gu_routes_reset
 gv3_eval
+gv3_decide
 gw_observe
 gw_reset
 gx_export
