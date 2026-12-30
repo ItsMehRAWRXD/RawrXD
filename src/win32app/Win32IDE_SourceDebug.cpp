@@ -7,6 +7,7 @@
 //
 // The executable comes from Debug > Choose Executable, RAWRXD_DEBUG_TARGET
 // (with RAWRXD_DEBUG_ARGS), or an executable named after the open source file.
+// RAWRXD_DEBUG_SOURCE_MAP=<recorded folder>|<actual folder> relocates sources.
 // ============================================================================
 
 #include "Win32IDE.h"

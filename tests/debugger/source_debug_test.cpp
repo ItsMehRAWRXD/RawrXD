@@ -90,6 +90,26 @@ static void breakpoints() {
     check(t.d.restart() && t.next() && t.at("middle_call"), "breakpoint survives restart", t.where());
     t.d.stop();
 
+    {
+        // Sources that moved after the build.
+        char tmp[MAX_PATH];
+        GetTempPathA(MAX_PATH, tmp);
+        const std::string dir = std::string(tmp) + "source_map_" + std::to_string(GetCurrentProcessId());
+        const size_t cut = src.find_last_of('\\');
+        const std::string moved = dir + src.substr(cut);
+        CreateDirectoryA(dir.c_str(), nullptr);
+        CopyFileA(src.c_str(), moved.c_str(), FALSE);
+        SetEnvironmentVariableA("RAWRXD_DEBUG_SOURCE_MAP", (src.substr(0, cut) + "|" + dir).c_str());
+        Session m;
+        m.d.addSourceBreakpoint(moved, L("main_call"));
+        check(m.d.launch(exe) && m.next() && !m.s.stack.empty() && _stricmp(m.s.stack[0].file.c_str(), moved.c_str()) == 0,
+              "relocated sources map both ways", m.where());
+        m.d.stop();
+        SetEnvironmentVariableA("RAWRXD_DEBUG_SOURCE_MAP", nullptr);
+        DeleteFileA(moved.c_str());
+        RemoveDirectoryA(dir.c_str());
+    }
+
     Session e;
     e.d.setBreakOnEntry(true);
     check(e.d.launch(exe) && e.next() && e.at("main_first") && e.s.stopReason == "entry", "break on entry", e.where());

@@ -126,8 +126,33 @@ struct NativeDebugSymbols {
     std::vector<Module> modules;
     CONTEXT ctx{};
     std::map<std::string, bool> exists;
+    std::string mapFrom, mapTo;  // RAWRXD_DEBUG_SOURCE_MAP=<recorded folder>|<actual folder>
+
+    // Moves a source path recorded in the PDB to where the sources now live.
+    std::string mapped(const std::string& file) const {
+        if (mapFrom.empty() || file.size() <= mapFrom.size()) return file;
+        const std::string n = normPath(file);
+        if (n.compare(0, mapFrom.size(), mapFrom) != 0 || n[mapFrom.size()] != '\\') return file;
+        char full[MAX_PATH * 4]{};
+        const DWORD len = GetFullPathNameA(file.c_str(), sizeof full, full, nullptr);
+        const std::string rest = len && len < sizeof full ? std::string(full, len) : n;
+        return mapTo + rest.substr(mapFrom.size());
+    }
 
     explicit NativeDebugSymbols(HANDLE p, const std::string& exe) : proc(p) {
+        char map[4096]{};
+        const DWORD len = GetEnvironmentVariableA("RAWRXD_DEBUG_SOURCE_MAP", map, sizeof map);
+        if (len && len < sizeof map) {
+            const std::string m(map, len);
+            const size_t bar = m.find('|');
+            if (bar != std::string::npos && bar > 0 && bar + 1 < m.size()) {
+                mapFrom = normPath(m.substr(0, bar));
+                mapTo = m.substr(bar + 1);
+                std::replace(mapTo.begin(), mapTo.end(), '/', '\\');
+                while (!mapFrom.empty() && mapFrom.back() == '\\') mapFrom.pop_back();
+                while (!mapTo.empty() && mapTo.back() == '\\') mapTo.pop_back();
+            }
+        }
         std::lock_guard<std::recursive_mutex> g(dbghelpLock());
         SymSetOptions(SYMOPT_UNDNAME | SYMOPT_LOAD_LINES | SYMOPT_DEFERRED_LOADS | SYMOPT_FAIL_CRITICAL_ERRORS |
                       SYMOPT_NO_PROMPTS | SYMOPT_OMAP_FIND_NEAREST);
@@ -178,7 +203,7 @@ struct NativeDebugSymbols {
         DWORD disp = 0;
         if (!SymGetLineFromAddr64(proc, a, &disp, &li) || !li.FileName) return false;
         if (li.LineNumber == 0 || li.LineNumber == 0xF00F00 || li.LineNumber == 0xFEEFEE) return false;
-        file = li.FileName;
+        file = mapped(li.FileName);
         line = li.LineNumber;
         if (start) *start = li.Address;
         return true;
@@ -217,12 +242,12 @@ struct NativeDebugSymbols {
         if (!proc) return false;
         std::lock_guard<std::recursive_mutex> g(dbghelpLock());
         const std::string want = normPath(file);
-        struct Find { std::string want; uint32_t line; uint32_t best = 0; uint64_t addr = 0; } f{want, line};
+        struct Find { std::string want; uint32_t line; const NativeDebugSymbols* s; uint32_t best = 0; uint64_t addr = 0; } f{want, line, this};
         auto cb = [](PSRCCODEINFO info, PVOID user) -> BOOL {
             auto* f = static_cast<Find*>(user);
             if (info->LineNumber < f->line || info->LineNumber > f->line + kMaxLineSlide) return TRUE;
             if (f->best && info->LineNumber > f->best) return TRUE;
-            if (normPath(info->FileName) != f->want) return TRUE;
+            if (normPath(f->s->mapped(info->FileName)) != f->want) return TRUE;
             if (!f->best || info->LineNumber < f->best || info->Address < f->addr) {
                 f->best = info->LineNumber;
                 f->addr = info->Address;

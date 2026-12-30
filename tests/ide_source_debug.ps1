@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory)][string]$Source
 )
 # Drives the source-level debugger in the real IDE window (FG094-FG100).
-Add-Type @"
+. "$PSScriptRoot\ide_diag.ps1"
+Add-DiagType @"
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
 public static class GIde {
   delegate bool EP(IntPtr h, IntPtr l);
@@ -29,8 +30,8 @@ public static class GIde {
   [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r);
   public static string Cls(IntPtr h){ var s=new StringBuilder(128); GetClassName(h,s,128); return s.ToString(); }
   public static long Msg(IntPtr h,uint m,long w,long l){ IntPtr r; SendMessageTimeoutW(h,m,(IntPtr)w,(IntPtr)l,2,5000,out r); return (long)r; }
-  public static void Str(IntPtr h,uint m,long w,string s){ IntPtr r; SendMessageTimeoutW(h,m,(IntPtr)w,s,2,5000,out r); }
-  public static void Post(IntPtr h,uint m,int w){ PostMessageW(h,m,(IntPtr)w,IntPtr.Zero); }
+  public static void Str(IntPtr h,uint m,long w,string s){ IdeDiag.Input(h,"TEXT msg=0x"+m.ToString("X")+" w="+w+" "+IdeDiag.Quote(s)); IntPtr r; IdeDiag.Sent(h,SendMessageTimeoutW(h,m,(IntPtr)w,s,2,5000,out r)!=IntPtr.Zero); }
+  public static void Post(IntPtr h,uint m,int w){ IdeDiag.Input(h,"POST msg=0x"+m.ToString("X")+" w="+w); IdeDiag.Sent(h,PostMessageW(h,m,(IntPtr)w,IntPtr.Zero)); }
   public static string Text(IntPtr h){ int n=(int)Msg(h,0xE,0,0); var s=new StringBuilder(n+2); IntPtr r; SendMessageTimeoutW(h,0xD,(IntPtr)(n+1),s,2,5000,out r); return s.ToString(); }
   public static string Item(IntPtr h,int i){ var s=new StringBuilder(1024); IntPtr r; SendMessageTimeoutW(h,0x189,(IntPtr)i,s,2,5000,out r); return s.ToString(); }
   public static void Set(IntPtr h,string t){ Str(h,0xC,0,t); }
@@ -40,39 +41,51 @@ public static class GIde {
   public static IntPtr KidCls(IntPtr p,string c){ foreach(var h in Kids(p)) if(Cls(h)==c && IsWindowVisible(h)) return h; return IntPtr.Zero; }
   public static int SelStart(IntPtr h){ return (int)(Msg(h,0xB0,0,0)&0xFFFF); }
   public static int SelEnd(IntPtr h){ return (int)((Msg(h,0xB0,0,0)>>16)&0xFFFF); }
-  public static void Sel(IntPtr h,int a,int b){ Msg(h,0xB1,a,b); }
+  public static void Sel(IntPtr h,int a,int b){ IdeDiag.Input(h,"SELECT "+a+"-"+b); Msg(h,0xB1,a,b); }
   public static void Key(IntPtr h,int vk,bool ctrl,bool shift){
+    IdeDiag.Input(h,"KEY "+(ctrl?"Ctrl+":"")+(shift?"Shift+":"")+"0x"+vk.ToString("X2"));
     uint t=Attach(h); var old=new byte[256]; GetKeyboardState(old); var s=new byte[256];
     if(ctrl){s[0x11]=0x80;s[0xA2]=0x80;} if(shift){s[0x10]=0x80;s[0xA0]=0x80;}
-    SetKeyboardState(s); PostMessageW(h,0x100,(IntPtr)vk,(IntPtr)1); System.Threading.Thread.Sleep(300);
+    SetKeyboardState(s); IdeDiag.Sent(h,PostMessageW(h,0x100,(IntPtr)vk,(IntPtr)1)); System.Threading.Thread.Sleep(300);
     PostMessageW(h,0x101,(IntPtr)vk,(IntPtr)unchecked((int)0xC0000001)); System.Threading.Thread.Sleep(100);
     SetKeyboardState(old); Detach(t); }
   static uint Attach(IntPtr h){ uint p; uint t=GetWindowThreadProcessId(h,out p); AttachThreadInput(GetCurrentThreadId(),t,true); return t; }
   static void Detach(uint t){ AttachThreadInput(GetCurrentThreadId(),t,false); }
   public static IntPtr Focus(IntPtr h){ uint t=Attach(h); IntPtr f=GetFocus(); Detach(t); return f; }
-  public static void FocusOn(IntPtr h){ uint t=Attach(h); SetFocus(h); Detach(t); }
+  public static void FocusOn(IntPtr h){ IdeDiag.Input(h,"FOCUS"); uint t=Attach(h); SetFocus(h); Detach(t); }
   [DllImport("user32.dll")] static extern IntPtr GetMenu(IntPtr h);
   [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr h);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetMenuStringW(IntPtr m, uint i, StringBuilder s, int n, uint f);
   public static bool HasMenu(IntPtr h,string t){ IntPtr m=GetMenu(h); for(int i=0;i<GetMenuItemCount(m);i++){ var s=new StringBuilder(128); GetMenuStringW(m,(uint)i,s,128,0x400); if(s.ToString()==t) return true; } return false; }
-  public static void Type(IntPtr h,string s){ foreach(char c in s){ PostMessageW(h,0x102,(IntPtr)c,(IntPtr)1); System.Threading.Thread.Sleep(15);} System.Threading.Thread.Sleep(300); }
+  public static void Type(IntPtr h,string s){ IdeDiag.Input(h,"TYPE "+IdeDiag.Quote(s)); foreach(char c in s){ PostMessageW(h,0x102,(IntPtr)c,(IntPtr)1); System.Threading.Thread.Sleep(15);} System.Threading.Thread.Sleep(300); }
 }
 "@
 
 $Source = [IO.Path]::GetFullPath($Source)
 $Debuggee = [IO.Path]::GetFullPath($Debuggee)
-$dir = [IO.Path]::GetFullPath((Join-Path $WorkDir 'source_debug'))
-if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
-$logs = "$dir\logs"; $profileDir = "$dir\profile"
-New-Item -ItemType Directory -Force $logs, $profileDir | Out-Null
+$Exe = [IO.Path]::GetFullPath($Exe)
+foreach ($v in 'RAWRXD_FABRIC_BUDGET_MB', 'RAWRXD_CHAT_BACKEND', 'RAWRXD_MODEL_PATH', 'RAWRXD_WORKSPACE', 'RAWRXD_SMOKE_DISCARD_UNSAVED', 'RAWRXD_DEBUGGEE', 'RAWRXD_DEBUG_TARGET', 'RAWRXD_DEBUG_ARGS', 'RAWRXD_DEBUG_SOURCE_MAP') {
+    Remove-Item "env:$v" -ErrorAction SilentlyContinue
+}
+$pdb = [IO.Path]::ChangeExtension($Debuggee, '.pdb')
+$dir = New-DiagRun $WorkDir 'source_debug' ([ordered]@{ Exe = $Exe; WorkDir = $WorkDir; Debuggee = $Debuggee; Source = $Source }) @($Exe, $Debuggee, $pdb, $Source, $PSCommandPath, "$PSScriptRoot\ide_diag.ps1")
+$logs = "$dir\logs"; $profileDir = "$dir\profile"; $ws = "$dir\workspace"; $bin = "$dir\bin"
+New-Item -ItemType Directory -Force $logs, $profileDir, $ws, $bin | Out-Null
 $env:RAWRXD_LOG_DIR = $logs
 $env:RAWRXD_USER_DATA_DIR = $profileDir
 $env:RAWRXD_IDE_LOG = "$logs\ide.log"
-foreach ($v in 'RAWRXD_FABRIC_BUDGET_MB', 'RAWRXD_CHAT_BACKEND', 'RAWRXD_MODEL_PATH', 'RAWRXD_WORKSPACE', 'RAWRXD_SMOKE_DISCARD_UNSAVED', 'RAWRXD_DEBUGGEE', 'RAWRXD_DEBUG_TARGET', 'RAWRXD_DEBUG_ARGS') {
-    Remove-Item "env:$v" -ErrorAction SilentlyContinue
-}
 $leaf = Split-Path $Source -Leaf
 $exeName = Split-Path $Debuggee -Leaf
+# The run works on private copies of the source and the program.
+Save-DiagInput $dir $Source $leaf
+$env:RAWRXD_DEBUG_SOURCE_MAP = "$(Split-Path $Source)|$ws"
+$env:RAWRXD_WORKSPACE = $ws
+Copy-Item -LiteralPath $Source "$ws\$leaf"
+$Source = "$ws\$leaf"
+Copy-Item -LiteralPath $Debuggee "$bin\$exeName"
+if (Test-Path -LiteralPath $pdb) { Copy-Item -LiteralPath $pdb $bin }
+$Debuggee = "$bin\$exeName"
+[IdeDiag]::Log("ENV RAWRXD_WORKSPACE=$ws RAWRXD_DEBUG_SOURCE_MAP=$env:RAWRXD_DEBUG_SOURCE_MAP RAWRXD_USER_DATA_DIR=$profileDir")
 $mark = @{}
 $n = 0
 foreach ($l in [IO.File]::ReadAllLines($Source)) { $n++; if ($l -match '// @(\w+)') { $mark[$Matches[1]] = $n } }
@@ -81,12 +94,15 @@ function At($m) { "${leaf}:$($mark[$m])" }
 $script:failed = 0
 function Check($name, $ok, $detail = '') {
     if (-not $ok) { $script:failed++ }
+    [IdeDiag]::Check($name, [bool]$ok, "$detail")
     "$name=$(if ($ok) { 'PASS' } else { 'FAIL' }) $detail" | Tee-Object -Append "$dir\result.txt"
 }
 function Wait-For([scriptblock]$cond, $sec = 8) {
     $end = (Get-Date).AddSeconds($sec)
     do { if (& $cond) { return $true }; Start-Sleep -Milliseconds 150 } while ((Get-Date) -lt $end)
-    return [bool](& $cond)
+    $met = [bool](& $cond)
+    if (-not $met) { [IdeDiag]::Log("WAIT TIMEOUT ${sec}s: $($cond.ToString().Trim()) | $([IdeDiag]::State())") }
+    return $met
 }
 function Ed { [GIde]::Kid($main, 1001) }
 function EdText { [GIde]::Text((Ed)) -replace "`r`n", "`r" }
@@ -126,14 +142,11 @@ $START = 9400; $STOP = 9401; $PAUSE = 9402; $TARGET = 9403; $OVER = 9404; $INTO 
 $TOGGLE = 9407; $LIST = 9408; $CLEAR = 9409; $STACK = 9410; $LOCALS = 9411; $WATCH = 9412; $UNWATCH = 9413; $REGS = 9414; $MEMORY = 9415
 $F5 = 0x74; $F9 = 0x78; $F10 = 0x79; $F11 = 0x7A
 
-$p = Start-Process -FilePath $Exe -ArgumentList "`"$Source`"" -WorkingDirectory (Split-Path $Source) -PassThru `
-    -RedirectStandardOutput "$dir\ide.out" -RedirectStandardError "$dir\ide.err"
-$null = $p.Handle
+$p = Start-DiagIde $dir $Exe $Source $ws 'ide'
 $main = [IntPtr]::Zero
 $last = $null
 try {
-    $null = Wait-For { $p.Refresh(); $p.MainWindowHandle -ne [IntPtr]::Zero } 60
-    $main = $p.MainWindowHandle
+    $main = Find-DiagMain $p
     if ($main -eq [IntPtr]::Zero) { throw 'IDE window did not open' }
     Check 'OPEN' (Wait-For { [GIde]::Text($main) -like "*$leaf*" })
     Start-Sleep -Seconds 3
@@ -232,11 +245,15 @@ try {
     $last = Child
     Check 'CHILD_RUNNING' ([bool]$last)
 } catch {
+    [IdeDiag]::Log("EXCEPTION $($_.ScriptStackTrace)")
     Check 'UNEXPECTED' $false $_.Exception.Message
 } finally {
-    if ($main -ne [IntPtr]::Zero) { Cmd 2005 }
-    $exited = $p.WaitForExit(20000)
-    if (-not $exited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+    $early = $p.HasExited
+    if ($main -ne [IntPtr]::Zero) {
+        try { [IO.File]::WriteAllText("$dir\output.txt", (Out)) } catch {}
+        Cmd 2005
+    }
+    $exited = Wait-DiagExit $dir $p 'ide' 20 $early
     Check 'IDE_EXIT' ($exited -and $p.ExitCode -eq 0)
 }
 if ($last) {
@@ -245,4 +262,5 @@ if ($last) {
     if (-not $gone) { Stop-Process -Id $last.ProcessId -Force -ErrorAction SilentlyContinue }
 }
 "IDE_SOURCE_DEBUG failures=$script:failed"
+Complete-DiagRun $dir $script:failed
 if ($script:failed) { exit 1 } else { exit 0 }

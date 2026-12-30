@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory)][string]$Model
 )
 # Drives planning and bounded repair in the real IDE window with a real model.
-Add-Type @"
+. "$PSScriptRoot\ide_diag.ps1"
+Add-DiagType @"
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
 public static class RIde {
   delegate bool EP(IntPtr h, IntPtr l);
@@ -29,8 +30,8 @@ public static class RIde {
   [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r);
   public static string Cls(IntPtr h){ var s=new StringBuilder(128); GetClassName(h,s,128); return s.ToString(); }
   public static long Msg(IntPtr h,uint m,long w,long l){ IntPtr r; SendMessageTimeoutW(h,m,(IntPtr)w,(IntPtr)l,2,5000,out r); return (long)r; }
-  public static void Str(IntPtr h,uint m,long w,string s){ IntPtr r; SendMessageTimeoutW(h,m,(IntPtr)w,s,2,5000,out r); }
-  public static void Post(IntPtr h,uint m,int w){ PostMessageW(h,m,(IntPtr)w,IntPtr.Zero); }
+  public static void Str(IntPtr h,uint m,long w,string s){ IdeDiag.Input(h,"TEXT msg=0x"+m.ToString("X")+" w="+w+" "+IdeDiag.Quote(s)); IntPtr r; IdeDiag.Sent(h,SendMessageTimeoutW(h,m,(IntPtr)w,s,2,5000,out r)!=IntPtr.Zero); }
+  public static void Post(IntPtr h,uint m,int w){ IdeDiag.Input(h,"POST msg=0x"+m.ToString("X")+" w="+w); IdeDiag.Sent(h,PostMessageW(h,m,(IntPtr)w,IntPtr.Zero)); }
   public static string Text(IntPtr h){ int n=(int)Msg(h,0xE,0,0); var s=new StringBuilder(n+2); IntPtr r; SendMessageTimeoutW(h,0xD,(IntPtr)(n+1),s,2,5000,out r); return s.ToString(); }
   public static string Item(IntPtr h,int i){ var s=new StringBuilder(1024); IntPtr r; SendMessageTimeoutW(h,0x189,(IntPtr)i,s,2,5000,out r); return s.ToString(); }
   public static void Set(IntPtr h,string t){ Str(h,0xC,0,t); }
@@ -40,24 +41,25 @@ public static class RIde {
   public static IntPtr KidCls(IntPtr p,string c){ foreach(var h in Kids(p)) if(Cls(h)==c && IsWindowVisible(h)) return h; return IntPtr.Zero; }
   public static int SelStart(IntPtr h){ return (int)(Msg(h,0xB0,0,0)&0xFFFF); }
   public static int SelEnd(IntPtr h){ return (int)((Msg(h,0xB0,0,0)>>16)&0xFFFF); }
-  public static void Sel(IntPtr h,int a,int b){ Msg(h,0xB1,a,b); }
+  public static void Sel(IntPtr h,int a,int b){ IdeDiag.Input(h,"SELECT "+a+"-"+b); Msg(h,0xB1,a,b); }
   public static void Key(IntPtr h,int vk,bool ctrl,bool shift){
+    IdeDiag.Input(h,"KEY "+(ctrl?"Ctrl+":"")+(shift?"Shift+":"")+"0x"+vk.ToString("X2"));
     uint t=Attach(h); var old=new byte[256]; GetKeyboardState(old); var s=new byte[256];
     if(ctrl){s[0x11]=0x80;s[0xA2]=0x80;} if(shift){s[0x10]=0x80;s[0xA0]=0x80;}
-    SetKeyboardState(s); PostMessageW(h,0x100,(IntPtr)vk,(IntPtr)1); System.Threading.Thread.Sleep(300);
+    SetKeyboardState(s); IdeDiag.Sent(h,PostMessageW(h,0x100,(IntPtr)vk,(IntPtr)1)); System.Threading.Thread.Sleep(300);
     PostMessageW(h,0x101,(IntPtr)vk,(IntPtr)unchecked((int)0xC0000001)); System.Threading.Thread.Sleep(100);
     SetKeyboardState(old); Detach(t); }
   static uint Attach(IntPtr h){ uint p; uint t=GetWindowThreadProcessId(h,out p); AttachThreadInput(GetCurrentThreadId(),t,true); return t; }
   static void Detach(uint t){ AttachThreadInput(GetCurrentThreadId(),t,false); }
   public static IntPtr Focus(IntPtr h){ uint t=Attach(h); IntPtr f=GetFocus(); Detach(t); return f; }
-  public static void FocusOn(IntPtr h){ uint t=Attach(h); SetFocus(h); Detach(t); }
+  public static void FocusOn(IntPtr h){ IdeDiag.Input(h,"FOCUS"); uint t=Attach(h); SetFocus(h); Detach(t); }
   [DllImport("user32.dll")] static extern IntPtr GetMenu(IntPtr h);
   [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr h);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetMenuStringW(IntPtr m, uint i, StringBuilder s, int n, uint f);
   public static bool HasMenu(IntPtr h,string t){ IntPtr m=GetMenu(h); for(int i=0;i<GetMenuItemCount(m);i++){ var s=new StringBuilder(128); GetMenuStringW(m,(uint)i,s,128,0x400); if(s.ToString()==t) return true; } return false; }
   [DllImport("user32.dll")] static extern uint GetMenuState(IntPtr m, uint i, uint f);
   public static bool MenuHas(IntPtr h,int id){ IntPtr m=GetMenu(h); return m!=IntPtr.Zero && GetMenuState(m,(uint)id,0)!=0xFFFFFFFF; }
-  public static void Type(IntPtr h,string s){ foreach(char c in s){ PostMessageW(h,0x102,(IntPtr)c,(IntPtr)1); System.Threading.Thread.Sleep(15);} System.Threading.Thread.Sleep(300); }
+  public static void Type(IntPtr h,string s){ IdeDiag.Input(h,"TYPE "+IdeDiag.Quote(s)); foreach(char c in s){ PostMessageW(h,0x102,(IntPtr)c,(IntPtr)1); System.Threading.Thread.Sleep(15);} System.Threading.Thread.Sleep(300); }
 }
 "@
 
@@ -68,18 +70,19 @@ try {
 if ($names -notcontains $Model -and $names -notcontains "${Model}:latest") { "IDE_REPAIR SKIPPED: model $Model is not installed at $Endpoint"; exit 77 }
 if (-not $env:RAWRXD_OLLAMA_KEEP_ALIVE) { $env:RAWRXD_OLLAMA_KEEP_ALIVE = '2m' }
 
-$dir = [IO.Path]::GetFullPath((Join-Path $WorkDir 'repair'))
-if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
-$ws = "$dir\work space"; $logs = "$dir\logs"; $profileDir = "$dir\profile"; $harness = "$dir\harness"
-New-Item -ItemType Directory -Force $ws, $logs, $profileDir, $harness | Out-Null
-$env:RAWRXD_LOG_DIR = $logs
-$env:RAWRXD_USER_DATA_DIR = $profileDir
-$env:RAWRXD_IDE_LOG = "$logs\ide.log"
+$Exe = [IO.Path]::GetFullPath($Exe)
 foreach ($v in 'RAWRXD_FABRIC_BUDGET_MB', 'RAWRXD_CHAT_BACKEND', 'RAWRXD_MODEL_PATH', 'RAWRXD_WORKSPACE', 'RAWRXD_SMOKE_DISCARD_UNSAVED', 'RAWRXD_REPAIR_EXE', 'RAWRXD_REPAIR_SPEC') {
     Remove-Item "env:$v" -ErrorAction SilentlyContinue
 }
 $env:RAWRXD_REPAIR_ENDPOINT = $Endpoint
 $env:RAWRXD_REPAIR_MODEL = $Model
+$dir = New-DiagRun $WorkDir 'repair' ([ordered]@{ Exe = $Exe; WorkDir = $WorkDir; Endpoint = $Endpoint; Model = $Model }) @($Exe, "$(Split-Path $Exe)\rawrxd_repair.exe", $PSCommandPath, "$PSScriptRoot\ide_diag.ps1")
+$ws = "$dir\work space"; $logs = "$dir\logs"; $profileDir = "$dir\profile"; $harness = "$dir\harness"
+New-Item -ItemType Directory -Force $ws, $logs, $profileDir, $harness | Out-Null
+$env:RAWRXD_LOG_DIR = $logs
+$env:RAWRXD_USER_DATA_DIR = $profileDir
+$env:RAWRXD_IDE_LOG = "$logs\ide.log"
+[IdeDiag]::Log("ENV RAWRXD_USER_DATA_DIR=$profileDir")
 
 $target = "$ws\server.ini"; $notes = "$ws\notes.txt"; $spec = "$ws\rawrxd-repair.json"
 $buggy = "# Server settings`r`nhost=localhost`r`nport=80`r`n"
@@ -122,6 +125,10 @@ exit 90
 '@)
 $ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 function JudgeArgs($mode) { @($ps, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $judge, $mode, $target, $harness) }
+Save-DiagInput $dir $target 'server.ini'
+Save-DiagInput $dir $notes 'notes.txt'
+Save-DiagInput $dir $judge 'judge.ps1'
+$script:specs = 0
 function Set-Spec($mode, $attempts = 3, $file = $spec) {
     $o = [ordered]@{
         workspace = '.'
@@ -138,18 +145,22 @@ function Set-Spec($mode, $attempts = 3, $file = $spec) {
         model = 'overridden-by-env:0b'
     }
     [IO.File]::WriteAllText($file, ($o | ConvertTo-Json -Depth 8))
+    Save-DiagInput $dir $file "spec$(++$script:specs)_$mode.json"
 }
 
 $script:failed = 0; $script:count = 0
 function Check($name, $ok, $detail = '') {
     $script:count++
     if (-not $ok) { $script:failed++ }
+    [IdeDiag]::Check($name, [bool]$ok, "$detail")
     "$name=$(if ($ok) { 'PASS' } else { 'FAIL' }) $detail" | Tee-Object -Append "$dir\result.txt"
 }
 function Wait-For([scriptblock]$cond, $sec = 8) {
     $end = (Get-Date).AddSeconds($sec)
     do { if (& $cond) { return $true }; Start-Sleep -Milliseconds 150 } while ((Get-Date) -lt $end)
-    return [bool](& $cond)
+    $met = [bool](& $cond)
+    if (-not $met) { [IdeDiag]::Log("WAIT TIMEOUT ${sec}s: $($cond.ToString().Trim()) | $([IdeDiag]::State())") }
+    return $met
 }
 function Ed { [RIde]::Kid($main, 1001) }
 function EdText { [RIde]::Text((Ed)) -replace "`r`n", "`r" }
@@ -203,21 +214,18 @@ function Hosts { @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.I
 function NoPrompt { (Find-Top 'External File Change') -eq [IntPtr]::Zero }
 
 function Start-Ide($file, $tag) {
-    $script:p = Start-Process -FilePath $Exe -ArgumentList "`"$file`"" -WorkingDirectory $ws -PassThru `
-        -RedirectStandardOutput "$dir\$tag.out" -RedirectStandardError "$dir\$tag.err"
-    $null = $script:p.Handle
     $script:main = [IntPtr]::Zero
-    $null = Wait-For { $p.Refresh(); $p.MainWindowHandle -ne [IntPtr]::Zero } 60
-    $script:main = $p.MainWindowHandle
+    $script:p = Start-DiagIde $dir $Exe $file $ws $tag
+    $script:main = Find-DiagMain $p
     if ($main -eq [IntPtr]::Zero) { throw 'IDE window did not open' }
     Check "${tag}_OPEN" (Title (Split-Path $file -Leaf))
     Start-Sleep -Seconds 3
 }
 function Stop-Ide($tag, $sec = 20) {
     if (-not $p) { return }
+    $early = $p.HasExited
     if ($main -ne [IntPtr]::Zero) { Cmd 2005 }
-    $exited = $p.WaitForExit($sec * 1000)
-    if (-not $exited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+    $exited = Wait-DiagExit $dir $p $tag $sec $early
     Check "${tag}_EXIT" ($exited -and $p.ExitCode -eq 0)
     $script:p = $null
 }
@@ -230,6 +238,7 @@ function OpenFile($name) {
     Start-Sleep -Milliseconds 400
 }
 function Reset-Target {
+    [IdeDiag]::Log("FILE reset $target to $([IdeDiag]::Quote($buggy))")
     [IO.File]::WriteAllText($target, $buggy)
     if ((Find-Top 'External File Change') -ne [IntPtr]::Zero -or (Wait-For { -not (NoPrompt) } 4)) {
         [RIde]::Post((Find-Top 'External File Change'), 0x111, 6)
@@ -258,6 +267,8 @@ try {
     Check 'TEMPLATE_VALID' ($t -and $t.writable_files[0] -eq 'server.ini' -and $t.checks[0].steps[0].argv.Count -gt 0)
     Key (Ed) 'W' $true
     $null = Wait-For { [RIde]::Text($main) -notlike '*rawrxd-repair.json*' }
+    Save-DiagInput $dir $spec 'spec0_template.json'
+    [IdeDiag]::Log("FILE remove $spec")
     Remove-Item $spec
     if (-not (Title 'server.ini')) { OpenFile 'server.ini' }
 
@@ -352,6 +363,7 @@ try {
 
     # An invalid spec is reported by the host.
     [IO.File]::WriteAllText($spec, '{"goal":"x","writable_files":["server.ini"],"checks":[]}')
+    Save-DiagInput $dir $spec "spec$(++$script:specs)_invalid.json"
     Confirm-Run
     Finish 'REJECTED' 'repair was rejected' 30
 
@@ -362,6 +374,7 @@ try {
     $script:child = (Hosts)[0]
     Check 'CLOSE_EDIT_PENDING' ((Disk) -cne $buggy -and [bool]$script:child)
 } catch {
+    [IdeDiag]::Log("EXCEPTION $($_.ScriptStackTrace)")
     Check 'UNEXPECTED' $false $_.Exception.Message
 } finally {
     try { [IO.File]::WriteAllText("$dir\output.txt", (Out)) } catch {}
@@ -374,14 +387,20 @@ if ($script:child) {
 }
 
 $env:RAWRXD_REPAIR_EXE = "$dir\missing.exe"
+[IdeDiag]::Log("ENV RAWRXD_REPAIR_EXE=$env:RAWRXD_REPAIR_EXE")
 try {
     Start-Ide $target 'SECOND'
     Send $RUN; Expect 'MISSING_HOST' 'rawrxd_repair.exe was not found'
 } catch {
+    [IdeDiag]::Log("EXCEPTION $($_.ScriptStackTrace)")
     Check 'SECOND_UNEXPECTED' $false $_.Exception.Message
-} finally { Stop-Ide 'SECOND' }
+} finally {
+    try { [IO.File]::WriteAllText("$dir\output_second.txt", (Out)) } catch {}
+    Stop-Ide 'SECOND'
+}
 
 $stray = @(Get-ChildItem -Recurse -Force $ws | Where-Object { $_.Name -notin 'server.ini', 'notes.txt', 'rawrxd-repair.json' } | ForEach-Object Name)
 Check 'WORKSPACE_CLEAN' ($stray.Count -eq 0 -and [IO.File]::ReadAllText($notes) -ceq "Project notes.`r`n") ($stray -join ',')
 "IDE_REPAIR checks=$script:count failures=$script:failed"
+Complete-DiagRun $dir $script:failed
 if ($script:failed) { exit 1 } else { exit 0 }
