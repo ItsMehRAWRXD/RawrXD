@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "Win32IDE_CommandIDs.h"
+#include "Win32IDE_SourceDebugCommands.h"
 #include "DialogBoxWithInput.h"
 #pragma comment(lib, "winhttp.lib")
 
@@ -244,6 +245,10 @@ bool Win32IDE::routeCommand(int commandId) {
     }
     if (commandId >= IDM_FILE_RECENT_BASE && commandId < IDM_FILE_RECENT_CLEAR) {
         handleFileCommand(commandId);
+        return true;
+    }
+    if (rawrxd::sourcedebug::isCommand(commandId)) {
+        handleSourceDebugCommand(commandId);
         return true;
     }
     if (rawrxd::editkeys::isCommand(commandId)) {
@@ -1445,6 +1450,7 @@ void Win32IDE::buildCommandRegistry()
     m_commandRegistry.push_back({IDM_REPAIR_PLAN, "Agent: Plan Task", "", "Agent"});
     m_commandRegistry.push_back({IDM_REPAIR_RUN, "Agent: Run Bounded Repair", "", "Agent"});
     m_commandRegistry.push_back({IDM_REPAIR_CANCEL, "Agent: Cancel Repair", "", "Agent"});
+    for (const auto& c : rawrxd::sourcedebug::kCommands) m_commandRegistry.push_back({c.id, c.name, c.shortcut, "Debug"});
 
     // Audit / security
     m_commandRegistry.push_back({IDM_AUDIT_SHOW_DASHBOARD, "Audit: Show Dashboard", "", "Audit"});

@@ -79,7 +79,13 @@ GATE_TESTS = {
     'FG091': ['ide_lifecycle'],
     'FG092': ['ide_lifecycle'],
     'FG093': ['native_debug_session', 'DapService_test'],
-    'FG097': ['CallStackIntegration_test'],
+    'FG094': ['source_debug_breakpoints', 'ide_source_debug'],
+    'FG095': ['source_debug_memory', 'ide_source_debug'],
+    'FG096': ['source_debug_stepping', 'ide_source_debug'],
+    'FG097': ['source_debug_stack', 'ide_source_debug', 'CallStackIntegration_test'],
+    'FG098': ['source_debug_watches', 'ide_source_debug'],
+    'FG099': ['source_debug_exceptions', 'ide_source_debug'],
+    'FG100': ['source_debug_terminate', 'ide_source_debug'],
     'FG111': ['agent_planner_controller', 'agent_planner_live'],
     'FG112': ['ide_features'],
     'FG113': ['agent_tool_exec_smoke'],
@@ -124,6 +130,13 @@ GATE_TESTS = {
 
 # Sources that now own a gate on this branch, replacing stale citations.
 OWNERS = {
+    'FG094': ['src/win32app/Win32NativeDebugBackend.cpp', 'src/win32app/Win32IDE_SourceDebug.cpp', 'tests/debugger/source_debug_test.cpp'],
+    'FG095': ['src/win32app/Win32NativeDebugBackend.cpp', 'src/win32app/Win32IDE_SourceDebug.cpp', 'tests/debugger/source_debug_test.cpp'],
+    'FG096': ['src/win32app/Win32NativeDebugBackend.cpp', 'src/win32app/Win32IDE_SourceDebug.cpp', 'tests/debugger/source_debug_test.cpp'],
+    'FG097': ['src/win32app/Win32NativeDebugBackend.cpp', 'src/win32app/Win32IDE_SourceDebug.cpp', 'tests/debugger/source_debug_test.cpp'],
+    'FG098': ['src/win32app/Win32NativeDebugBackend.cpp', 'src/win32app/Win32IDE_SourceDebug.cpp', 'tests/debugger/source_debug_test.cpp'],
+    'FG099': ['src/win32app/Win32NativeDebugBackend.cpp', 'src/win32app/Win32IDE_SourceDebug.cpp', 'tests/debugger/source_debug_test.cpp'],
+    'FG100': ['src/win32app/Win32NativeDebugBackend.cpp', 'src/win32app/Win32IDE_SourceDebug.cpp', 'tests/debugger/source_debug_test.cpp'],
     'FG111': ['src/agentic/TaskPlanner.cpp', 'tests/agentic/test_agent_planner.cpp'],
     'FG116': ['src/agentic/AgentOrchestrator.cpp', 'tests/agentic/test_agent_repair_loop.cpp'],
     'FG178': ['src/agentic/AgentOrchestrator.cpp', 'tests/agentic/test_agentic_bugfix.cpp'],
@@ -164,7 +177,7 @@ UNSUPPORTED = {
     'FG150': 'synthesis snapshot replay is outside the Genesis capability boundary',
 }
 # Gates that need every mapped test to pass.
-ALL_REQUIRED = {'FG111', 'FG116', 'FG178'}
+ALL_REQUIRED = {'FG111', 'FG116', 'FG178', 'FG094', 'FG095', 'FG096', 'FG097', 'FG098', 'FG099', 'FG100'}
 for g in list(UNSUPPORTED):
     r = [tests.get(t, {}).get('result') for t in GATE_TESTS[g]]
     if all(x == 'PASSED' for x in r) or 'FAILED' in r:

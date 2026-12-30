@@ -19,6 +19,7 @@
 #include <atomic>
 #include "IDELogger.h"
 #include "Win32IDE_CommandIDs.h"
+#include "Win32IDE_SourceDebugCommands.h"
 #include "Win32IDE_EditKeys.h"
 #include "Win32IDE_LayoutManifest.h"
 #include "Win32IDE_LayoutTheme.h"
@@ -708,7 +709,11 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
                     if (view == Win32IDE::SidebarView::SourceControl) {
                         if (first) ide->showGitStatus(); else ide->showCommitDialog();
                     } else if (view == Win32IDE::SidebarView::RunDebug) {
-                        if (first) ide->startDebugging(); else ide->stopDebugging();
+                        if (GetEnvironmentVariableA("RAWRXD_DEBUGGEE", nullptr, 0) || (ide->m_nativeDebug && ide->m_nativeDebug->isActive())) {
+                            if (first) ide->startDebugging(); else ide->stopDebugging();
+                        } else {
+                            ide->handleSourceDebugCommand(first ? IDM_SRCDBG_START : IDM_SRCDBG_STOP);
+                        }
                     } else if (view == Win32IDE::SidebarView::Extensions && !first) {
                         HWND list = GetDlgItem(ide->m_hwndSidebar, rawrxd::layout::kViewListId);
                         const LRESULT sel = SendMessageA(list, LB_GETCURSEL, 0, 0);
@@ -1363,6 +1368,7 @@ void Win32IDE::onCreate(HWND hwnd)
 
 void Win32IDE::onDestroy()
 {
+    rawrxd::sourcedebug::shutdown();
     if (m_modelDiscoveryCancel) m_modelDiscoveryCancel->store(true);
     ++m_currentModelGenID;
     m_deferredModelDiscovery.reset();
@@ -2934,6 +2940,10 @@ int Win32IDE::runMessageLoop()
                 }
             }
         }
+        if (const int debugCommand = rawrxd::sourcedebug::shortcut(m_hwndMain, msg)) {
+            handleSourceDebugCommand(debugCommand);
+            continue;
+        }
         if (rawrxd::editkeys::preTranslate(m_hwndEditor, msg)) continue;
         if (fileAcceleratorTable &&
             TranslateAcceleratorA(m_hwndMain, fileAcceleratorTable, &msg)) {

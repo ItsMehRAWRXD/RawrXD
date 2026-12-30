@@ -23,6 +23,7 @@
 #include "Win32NativeDebugBackend.h"
 
 #include "Win32IDE_CommandIDs.h"
+#include "Win32IDE_SourceDebugCommands.h"
 #include "Win32IDE_EditKeys.h"
 void rawrxdSetEditorTextColor(HWND editor, COLORREF color); // Win32IDE_SyntaxHighlight.cpp
 
@@ -6569,6 +6570,7 @@ void Win32IDE::createMenuBar(HWND hwnd)
     AppendMenuA(hGitMenu, MF_STRING, IDM_GIT_PANEL, "&Git Panel\tCtrl+Shift+G");
 
     AppendMenuA(m_hMenu, MF_POPUP, (UINT_PTR)hGitMenu, "&Git");
+    rawrxd::sourcedebug::appendMenu(m_hMenu);
 
 
 

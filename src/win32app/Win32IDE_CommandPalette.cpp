@@ -5,6 +5,7 @@
 #include "Win32IDE_CommandPalette.hpp"
 #include "Win32IDE.h"
 #include "Win32IDE_CommandIDs.h"
+#include "Win32IDE_SourceDebugCommands.h"
 #include <commctrl.h>
 #include <windowsx.h>
 #include <algorithm>
@@ -695,6 +696,7 @@ void CommandProvider::BuildIndex() {
     addCmd(IDM_REPAIR_PLAN, "agent.planTask", L"Agent");
     addCmd(IDM_REPAIR_RUN, "agent.runBoundedRepair", L"Agent");
     addCmd(IDM_REPAIR_CANCEL, "agent.cancelRepair", L"Agent");
+    for (const auto& c : rawrxd::sourcedebug::kCommands) addCmd(c.id, c.canonical, L"Debug");
 }
 
 std::wstring CommandProvider::CanonicalToDisplay(const std::string& canonical) {

@@ -179,6 +179,24 @@
 #define IDM_REPAIR_RUN 9252
 #define IDM_REPAIR_CANCEL 9253
 
+// Source-level debugger (Win32IDE_SourceDebugCommands.h).
+#define IDM_SRCDBG_START 9400
+#define IDM_SRCDBG_STOP 9401
+#define IDM_SRCDBG_PAUSE 9402
+#define IDM_SRCDBG_TARGET 9403
+#define IDM_SRCDBG_OVER 9404
+#define IDM_SRCDBG_INTO 9405
+#define IDM_SRCDBG_OUT 9406
+#define IDM_SRCDBG_TOGGLE 9407
+#define IDM_SRCDBG_LIST 9408
+#define IDM_SRCDBG_CLEAR 9409
+#define IDM_SRCDBG_STACK 9410
+#define IDM_SRCDBG_LOCALS 9411
+#define IDM_SRCDBG_WATCH 9412
+#define IDM_SRCDBG_UNWATCH 9413
+#define IDM_SRCDBG_REGS 9414
+#define IDM_SRCDBG_MEMORY 9415
+
 // Audit / security dashboards (must match vscode_extension_api command map)
 #define IDM_AUDIT_SHOW_DASHBOARD 9500
 #define IDM_AUDIT_RUN_FULL 9501

@@ -5133,6 +5133,7 @@ src/win32app/Win32IDE_Commands.cpp
         src/win32app/Win32IDE_EditKeys.cpp
         src/win32app/Win32IDE_Genesis.cpp
         src/win32app/Win32IDE_Repair.cpp
+        src/win32app/Win32IDE_SourceDebug.cpp
         src/win32app/Win32IDE_MultiCursor.cpp
         src/win32app/Win32IDE_Minimap.cpp
         src/win32app/Win32IDE_Breadcrumbs.cpp
@@ -7044,6 +7045,22 @@ if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/tests/debugger/native_debuggee.cpp")
         target_link_options(rawr_native_debuggee PRIVATE /DEBUG:FULL)
     endif()
 endif()
+# FG094-FG100: source-level debugging through Win32NativeDebugBackend.
+if(MSVC AND EXISTS "${CMAKE_SOURCE_DIR}/tests/debugger/source_debug_test.cpp")
+    add_executable(source_debuggee tests/debugger/source_debuggee.cpp)
+    target_compile_options(source_debuggee PRIVATE /Od /Zi /EHsc)
+    target_link_options(source_debuggee PRIVATE /DEBUG:FULL /INCREMENTAL:NO)
+    add_executable(source_debug_test tests/debugger/source_debug_test.cpp src/win32app/Win32NativeDebugBackend.cpp)
+    target_include_directories(source_debug_test PRIVATE ${CMAKE_SOURCE_DIR}/src/win32app)
+    target_compile_options(source_debug_test PRIVATE /EHsc /std:c++20 /utf-8)
+    target_link_libraries(source_debug_test PRIVATE dbghelp)
+    add_dependencies(source_debug_test source_debuggee)
+    foreach(_case breakpoints memory stepping stack watches exceptions terminate)
+        add_test(NAME source_debug_${_case} COMMAND source_debug_test ${_case}
+                 $<TARGET_FILE:source_debuggee> ${CMAKE_SOURCE_DIR}/tests/debugger/source_debuggee.cpp)
+        set_tests_properties(source_debug_${_case} PROPERTIES LABELS source_debug TIMEOUT 120)
+    endforeach()
+endif()
 if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/tests/debugger/native_debug_session_test.cpp")
     add_executable(native_debug_session_test tests/debugger/native_debug_session_test.cpp)
     target_compile_features(native_debug_session_test PRIVATE cxx_std_17)
@@ -8925,6 +8942,13 @@ if(TARGET RawrXD-Win32IDE-Native AND TARGET deep2_bridge_lifecycle_test)
             -Exe $<TARGET_FILE:RawrXD-Win32IDE-Native> -WorkDir ${_ide_work}
             -Endpoint ${RAWRXD_FG178_ENDPOINT} -Model ${RAWRXD_FG178_MODEL})
         set_tests_properties(ide_repair PROPERTIES LABELS ide TIMEOUT 900 SKIP_RETURN_CODE 77 RESOURCE_LOCK ide_gui)
+    endif()
+    if(TARGET source_debug_test)
+        add_dependencies(ide_tests source_debug_test)
+        add_test(NAME ide_source_debug COMMAND ${_ide_ps} ${CMAKE_SOURCE_DIR}/tests/ide_source_debug.ps1
+            -Exe $<TARGET_FILE:RawrXD-Win32IDE-Native> -WorkDir ${_ide_work}
+            -Debuggee $<TARGET_FILE:source_debuggee> -Source ${CMAKE_SOURCE_DIR}/tests/debugger/source_debuggee.cpp)
+        set_tests_properties(ide_source_debug PROPERTIES LABELS "ide;source_debug" TIMEOUT 300 RESOURCE_LOCK ide_gui)
     endif()
     if(TARGET RawrXD-CLI-V2 AND TARGET quant_parity_cert)
         add_custom_target(gate2_manifest_deps DEPENDS RawrXD-CLI-V2 quant_parity_cert)
