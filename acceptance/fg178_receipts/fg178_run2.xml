@@ -5,10 +5,10 @@
 	disabled="0"
 	skipped="0"
 	hostname=""
-	time="116"
-	timestamp="2026-12-30T12:14:11"
+	time="119"
+	timestamp="2026-12-30T15:04:13"
 	>
-	<testcase name="agentic_bugfix_controller" classname="agentic_bugfix_controller" time="5.54199" status="run">
+	<testcase name="agentic_bugfix_controller" classname="agentic_bugfix_controller" time="6.75977" status="run">
 		<properties/>
 		<system-out>
 == fixture ==
@@ -76,7 +76,7 @@ FG178_FAILURES=0
 [StreamEngine] Shutdown
 </system-out>
 	</testcase>
-	<testcase name="agentic_bugfix_live" classname="agentic_bugfix_live" time="110.875" status="run">
+	<testcase name="agentic_bugfix_live" classname="agentic_bugfix_live" time="112.589" status="run">
 		<properties>
 			<property name="cmake_labels" value="external_service"/>
 		</properties>

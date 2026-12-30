@@ -1,11 +1,11 @@
 # FG180 register
 
 - Branch: `codex/genesis-native-push`
-- Commit: `0f4195c58c1b7368fade17a887981cd1a769d61a`
+- Commit: `9ca7c4e9b4ab537a2158559c7e846b031b10cc70`
 - Uncommitted changes: 0 tracked files, diff SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
 - Untracked dependencies: 0 files (SHA-256 in FG_180_LEDGER.json)
 - Gate definitions: `acceptance/FG_180_ACCEPTANCE_GATES.md` SHA-256 `8a28b738c0f94d599e6ab819e0b0cbeed2d8642cfba55ac0a7b73c0e9dea967c`
-- CTest: 186 passed, 0 failed, 5 skipped of 191
+- CTest: 188 passed, 0 failed, 5 skipped of 193
 - Release: PROMOTE=0 CERTIFIED=0 RELEASE=HELD
 
 No gate is certified. `PARTIAL_RUNTIME_EVIDENCE` means at least one mapped test or runtime run exercised part of the gate; it does not mean the full acceptance criterion was met.
@@ -166,18 +166,18 @@ No gate is certified. `PARTIAL_RUNTIME_EVIDENCE` means at least one mapped test 
 | FG145 | Genesis native code synthesis | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_synth=PASSED, test_revision=PASSED, genesis_v3_e2e=PASSED |  |
 | FG146 | Genesis generated-code correctness | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_synth=PASSED |  |
 | FG147 | Genesis general expression execution (blocker) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_expr=PASSED |  |
-| FG148 | Genesis repository-scale ingestion (blocker) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_ingest=PASSED, genesis_v3_repo=PASSED |  |
+| FG148 | Genesis repository-scale ingestion (blocker) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_ingest=PASSED, genesis_v3_repo=PASSED, genesis_v3_session=PASSED |  |
 | FG149 | Genesis synthesis snapshot export (blocker) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_snapshot=PASSED |  |
 | FG150 | Genesis synthesis snapshot replay (blocker) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_snapshot=PASSED, genesis_v3_e2e=PASSED |  |
-| FG151 | RAMF transactional write | PARTIAL_RUNTIME_EVIDENCE | fg071_integration=PASSED, RwalJournalTest=PASSED, genesis_projection_transaction_acceptance=PASSED | src/rawrxd_state_mmf.cpp, src/shared_memory_manager.cpp |
-| FG152 | RAMF read consistency | PARTIAL_RUNTIME_EVIDENCE | fg071_integration=PASSED, RampReconTest=PASSED, genesis_projection_acceptance=PASSED | src/genesis_csr_ramf.asm, src/rawrxd_state_mmf.cpp |
-| FG153 | RAMF persistence across restart | PARTIAL_RUNTIME_EVIDENCE | RidxPostingStoreTest=PASSED, genesis_restart_reader=PASSED | src/rawrxd_state_mmf.cpp |
+| FG151 | RAMF transactional write | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_durable=PASSED, fg071_integration=PASSED, RwalJournalTest=PASSED, genesis_projection_transaction_acceptance=PASSED |  |
+| FG152 | RAMF read consistency | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_durable=PASSED, fg071_integration=PASSED, RampReconTest=PASSED, genesis_projection_acceptance=PASSED |  |
+| FG153 | RAMF persistence across restart | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_durable=PASSED, RidxPostingStoreTest=PASSED, genesis_restart_reader=PASSED |  |
 | FG154 | RAMF expert registry (for HexMag/Genesis) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_ramf=PASSED, genesis_v3_engines=PASSED |  |
-| FG155 | RAMF skill persistence (Genesis learned skills) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_snapshot=PASSED |  |
+| FG155 | RAMF skill persistence (Genesis learned skills) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_durable=PASSED, genesis_v3_session=PASSED, genesis_v3_snapshot=PASSED |  |
 | FG156 | RAMF rollback / versioning | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_ramf=PASSED, genesis_v3_engines=PASSED |  |
-| FG157 | RAMF size bound / eviction | PARTIAL_RUNTIME_EVIDENCE | logical_arena_100x=PASSED | src/genesis_csr_ramf.asm, src/rawrxd_state_mmf.cpp |
+| FG157 | RAMF size bound / eviction | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_durable=PASSED, logical_arena_100x=PASSED |  |
 | FG158 | RAMF concurrent access safety | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_ramf=PASSED, genesis_v3_engines=PASSED |  |
-| FG159 | RAMF corruption recovery | PARTIAL_RUNTIME_EVIDENCE | fg071_integration=PASSED, genesis_sg002_acceptance=PASSED | src/rawrxd_state_mmf.cpp, src/system_integrity_audit_trail.cpp |
+| FG159 | RAMF corruption recovery | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_durable=PASSED, genesis_v3_session=PASSED, fg071_integration=PASSED, genesis_sg002_acceptance=PASSED |  |
 | FG160 | RAMF audit trail | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_ramf=PASSED |  |
 | FG161 | Image input loading | NO_SOURCE_FOUND |  | src/vision_encoder.cpp, src/vision_token_gate.cpp |
 | FG162 | Vision encoder forward | NO_SOURCE_FOUND |  | src/vision_encoder.cpp, src/vision_quantized_encoder.cpp |
