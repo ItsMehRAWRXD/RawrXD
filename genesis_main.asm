@@ -20,7 +20,7 @@ g_Heap              DQ 0
 szBanner            BYTE "Genesis B19 Native Engine (x64 MASM64 Zero-CRT)", 13, 10, 0
 szBannerL           EQU $ - szBanner
 
-szUsage             BYTE "Usage: genesis.exe [--learn <txt>] [--learn-source <path>] [--save <ramf>] [--load <ramf>] [--ask <q>] [--verify] [--inspect] [--certify]", 13, 10, 0
+szUsage             BYTE "Usage: genesis.exe [--learn <txt>] [--learn-source <path>] [--save <ramf>] [--load <ramf>] [--ask <q>] [--draw <prompt> --out <html>] [--verify] [--inspect] [--certify]", 13, 10, 0
 szUsageL            EQU $ - szUsage
 
 szErrInit           BYTE "[FAIL] Context arena initialization failed.", 13, 10, 0
