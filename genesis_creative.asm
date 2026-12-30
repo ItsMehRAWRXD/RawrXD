@@ -151,16 +151,24 @@ Genesis_CreativeDestroy PROC FRAME
     test    rbx, rbx
     jz      cd_ret
 
+    mov     rcx, [rbx + CR_off_pPromptA]
+    call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pPromptA], 0
     mov     rcx, [rbx + CR_off_pHtmlBuf]
     call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pHtmlBuf], 0
     mov     rcx, [rbx + CR_off_pPathStr]
     call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pPathStr], 0
     mov     rcx, [rbx + CR_off_pParts]
     call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pParts], 0
     mov     rcx, [rbx + CR_off_pRels]
     call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pRels], 0
     mov     rcx, [rbx + CR_off_pScene]
     call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pScene], 0
 
 cd_ret:
     pop     rbx
@@ -288,13 +296,14 @@ Genesis_CreativeNormalizePrompt PROC FRAME
     .PUSHREG rsi
     push    rdi
     .PUSHREG rdi
-    sub     rsp, 28h
-    .ALLOCSTACK 28h
+    sub     rsp, 30h
+    .ALLOCSTACK 30h
     .ENDPROLOG
 
     mov     rbx, rcx
     mov     rsi, rdx
-    mov     edi, r8d
+    mov     QWORD PTR [rsp + 20h], r9
+    mov     DWORD PTR [rsp + 28h], r8d
 
     mov     rcx, CR_MAX_PROMPT_BYTES
     mov     edx, PAGE_READWRITE
@@ -307,7 +316,9 @@ Genesis_CreativeNormalizePrompt PROC FRAME
 
     xor     ecx, ecx
 np_loop:
-    cmp     ecx, edi
+    cmp     ecx, DWORD PTR [rsp + 28h]
+    jae     np_done
+    cmp     ecx, CR_MAX_PROMPT_BYTES - 1
     jae     np_done
     movzx   eax, WORD PTR [rsi + rcx*2]
     add     rcx, 1
