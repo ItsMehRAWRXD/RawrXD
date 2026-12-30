@@ -2,7 +2,7 @@
 // Win32IDE_SyntaxHighlight.cpp — Incremental Syntax Coloring Engine
 // ============================================================================
 // Provides real-time syntax coloring for the RichEdit editor control.
-// Uses debounced EN_CHANGE → tokenize → EM_SETCHARFORMAT pipeline.
+// Uses debounced EN_CHANGE → tokenize → Text Object Model coloring.
 //
 // Supported languages: C/C++, Python, JavaScript, PowerShell, JSON, Assembly
 // Design: All coloring is UI-thread, debounced via WM_TIMER to avoid latency.
@@ -18,56 +18,119 @@
 // ============================================================================
 
 #include "Win32IDE.h"
+#include "Win32IDE_CommandIDs.h"
 #include "IDELogger.h"
 #include <richedit.h>
+#include <richole.h>
+#include <tom.h>
+#include <wrl/client.h>
 #include <algorithm>
 #include <cctype>
 #include <unordered_set>
 
 // Syntax highlighting by language — Phase 33 implementation complete
 
+namespace {
 
-// ============================================================================
-// RAII guard for EM_HIDESELECTION — guarantees selection visibility is restored
-// even if the coloring path exits early (e.g. tokenization failure, OOM).
-// Also manages WM_SETREDRAW and event mask as a single transaction.
-// ============================================================================
-class ScopedEditorFormatLock {
+constexpr int kFullColorLimit = 20000;     // smaller documents are colored whole
+constexpr int kMaxColorLimit = 2000000;    // larger documents stay plain
+constexpr int kMaxLineLength = 10000;
+constexpr int kMarginLines = 40;
+constexpr UINT kScrollWatchMs = 200;
+
+// State of the single editor surface.
+struct ColorState {
+    HWND editor = nullptr;
+    bool colored = false;
+    bool partial = false;
+    bool pending = false;
+    int coveredFirst = 0;
+    int coveredLast = 0;
+};
+ColorState g_color;
+
+// One byte per UTF-16 unit, so tokenizer offsets equal RichEdit positions.
+// Non-ASCII units become a marker the tokenizer treats as an identifier byte.
+std::string ReadEditorForTokens(HWND editor) {
+    GETTEXTLENGTHEX lengthInfo{};
+    lengthInfo.flags = GTL_DEFAULT | GTL_NUMCHARS;
+    lengthInfo.codepage = 1200;
+    const LRESULT length = SendMessageW(editor, EM_GETTEXTLENGTHEX, reinterpret_cast<WPARAM>(&lengthInfo), 0);
+    if (length <= 0) return {};
+    std::wstring wide(static_cast<size_t>(length) + 1, L'\0');
+    GETTEXTEX request{};
+    request.cb = static_cast<DWORD>(wide.size() * sizeof(wchar_t));
+    request.flags = GT_DEFAULT;
+    request.codepage = 1200;
+    const LRESULT got = SendMessageW(editor, EM_GETTEXTEX, reinterpret_cast<WPARAM>(&request),
+                                     reinterpret_cast<LPARAM>(wide.data()));
+    std::string text(static_cast<size_t>(got > 0 ? got : 0), ' ');
+    for (size_t i = 0; i < text.size(); ++i) {
+        const wchar_t c = wide[i];
+        if (c == L'\r' || c == L'\v') text[i] = '\n';
+        else if (c < 0x80) text[i] = static_cast<char>(c);
+        else text[i] = IsCharAlphaNumericW(c) || IS_HIGH_SURROGATE(c) || IS_LOW_SURROGATE(c) ? '\x7F' : ' ';
+    }
+    return text;
+}
+
+int EditorLength(HWND editor) {
+    GETTEXTLENGTHEX lengthInfo{};
+    lengthInfo.flags = GTL_DEFAULT | GTL_NUMCHARS;
+    lengthInfo.codepage = 1200;
+    return static_cast<int>(SendMessageW(editor, EM_GETTEXTLENGTHEX, reinterpret_cast<WPARAM>(&lengthInfo), 0));
+}
+
+// Colors ranges through the Text Object Model. The selection, scroll
+// position, undo history and modified flag are left untouched.
+class EditorPainter {
 public:
-    ScopedEditorFormatLock(HWND hwndEditor)
-        : m_hwnd(hwndEditor), m_locked(false) {
-        if (!m_hwnd || !IsWindow(m_hwnd)) return;
-        SendMessage(m_hwnd, EM_EXGETSEL, 0, (LPARAM)&m_oldSel);
-        SendMessage(m_hwnd, EM_GETSCROLLPOS, 0, (LPARAM)&m_scrollPos);
-        SendMessage(m_hwnd, EM_HIDESELECTION, TRUE, 0);
-        SendMessage(m_hwnd, WM_SETREDRAW, FALSE, 0);
-        m_eventMask = (DWORD)SendMessage(m_hwnd, EM_SETEVENTMASK, 0, 0);
-        m_locked = true;
+    explicit EditorPainter(HWND editor) : m_editor(editor) {
+        Microsoft::WRL::ComPtr<IUnknown> ole;
+        SendMessageW(editor, EM_GETOLEINTERFACE, 0, reinterpret_cast<LPARAM>(ole.GetAddressOf()));
+        if (!ole || FAILED(ole.As(&m_doc))) { m_doc.Reset(); return; }
+        if (FAILED(m_doc->Range(0, 0, &m_range)) || FAILED(m_range->GetFont(&m_font))) { m_doc.Reset(); return; }
+        m_modified = SendMessageW(editor, EM_GETMODIFY, 0, 0);
+        m_mask = SendMessageW(editor, EM_SETEVENTMASK, 0, 0);
+        long count = 0;
+        m_doc->Undo(tomSuspend, &count);
+        m_doc->Freeze(&count);
     }
-    ~ScopedEditorFormatLock() { Unlock(); }
-
-    void Unlock() {
-        if (!m_locked) return;
-        m_locked = false;
-        SendMessage(m_hwnd, EM_SETEVENTMASK, 0, m_eventMask);
-        SendMessage(m_hwnd, EM_EXSETSEL, 0, (LPARAM)&m_oldSel);
-        SendMessage(m_hwnd, EM_SETSCROLLPOS, 0, (LPARAM)&m_scrollPos);
-        SendMessage(m_hwnd, EM_HIDESELECTION, FALSE, 0);
-        SendMessage(m_hwnd, WM_SETREDRAW, TRUE, 0);
-        InvalidateRect(m_hwnd, nullptr, FALSE);
+    ~EditorPainter() {
+        if (!m_doc) return;
+        long count = 0;
+        m_doc->Unfreeze(&count);
+        m_doc->Undo(tomResume, &count);
+        SendMessageW(m_editor, EM_SETMODIFY, m_modified ? TRUE : FALSE, 0);
+        SendMessageW(m_editor, EM_SETEVENTMASK, 0, m_mask);
     }
+    EditorPainter(const EditorPainter&) = delete;
+    EditorPainter& operator=(const EditorPainter&) = delete;
 
-    // Non-copyable
-    ScopedEditorFormatLock(const ScopedEditorFormatLock&) = delete;
-    ScopedEditorFormatLock& operator=(const ScopedEditorFormatLock&) = delete;
+    bool ok() const { return m_doc != nullptr; }
+    void paint(int start, int end, COLORREF color) {
+        if (end <= start) return;
+        m_range->SetRange(start, end);
+        m_font->SetForeColor(static_cast<long>(color));
+    }
 
 private:
-    HWND m_hwnd;
-    bool m_locked;
-    CHARRANGE m_oldSel{};
-    POINT m_scrollPos{};
-    DWORD m_eventMask = 0;
+    HWND m_editor;
+    Microsoft::WRL::ComPtr<ITextDocument> m_doc;
+    Microsoft::WRL::ComPtr<ITextRange> m_range;
+    Microsoft::WRL::ComPtr<ITextFont> m_font;
+    LRESULT m_modified = 0;
+    LRESULT m_mask = 0;
 };
+
+bool IsIdentStart(char c) {
+    return std::isalpha(static_cast<unsigned char>(c)) || c == '_' || c == '\x7F';
+}
+bool IsIdentChar(char c) {
+    return IsIdentStart(c) || std::isdigit(static_cast<unsigned char>(c));
+}
+
+} // namespace
 
 // ============================================================================
 // KEYWORD TABLES — per language
@@ -282,6 +345,8 @@ Win32IDE::SyntaxLanguage Win32IDE::detectLanguageFromExtension(const std::string
 COLORREF Win32IDE::getTokenColor(TokenType type) const {
     // Theme-global palette with hardcoded Dark+ fallback for zero/uninitialized fields
     switch (type) {
+        case TokenType::Bracket:
+            return getTokenColor(TokenType::Operator);
         case TokenType::Keyword:
             return m_currentTheme.keywordColor     ? m_currentTheme.keywordColor     : RGB(86, 156, 214);
         case TokenType::BuiltinType:
@@ -298,11 +363,11 @@ COLORREF Win32IDE::getTokenColor(TokenType type) const {
             return m_currentTheme.operatorColor     ? m_currentTheme.operatorColor     : RGB(212, 212, 212);
         case TokenType::Function:
             return m_currentTheme.functionColor     ? m_currentTheme.functionColor     : RGB(220, 220, 170);
-        case TokenType::Bracket:
-            return m_currentTheme.accentColor       ? m_currentTheme.accentColor       : RGB(255, 215, 0);
         case TokenType::Default:
         default:
-            return m_currentTheme.textColor         ? m_currentTheme.textColor         : RGB(212, 212, 212);
+            // Black is a valid text color on a light background.
+            return m_currentTheme.textColor != m_currentTheme.backgroundColor
+                ? m_currentTheme.textColor : RGB(212, 212, 212);
     }
 }
 
@@ -468,11 +533,11 @@ std::vector<Win32IDE::SyntaxToken> Win32IDE::tokenizeLine(
         // ---- JSON keys (strings before colon) — handled by string parser above ----
 
         // ---- Identifiers / Keywords ----
-        if (std::isalpha((unsigned char)ch) || ch == '_' ||
+        if (IsIdentStart(ch) ||
             (lang == SyntaxLanguage::PowerShell && ch == '$')) {
             int start = i;
             i++;
-            while (i < len && (std::isalnum((unsigned char)line[i]) || line[i] == '_' ||
+            while (i < len && (IsIdentChar(line[i]) ||
                                (lang == SyntaxLanguage::PowerShell &&
                                 (line[i] == '-' || line[i] == ':')))) {
                 i++;
@@ -584,124 +649,67 @@ std::vector<Win32IDE::SyntaxToken> Win32IDE::tokenizeDocument(
 // ============================================================================
 void Win32IDE::initSyntaxColorizer() {
     m_syntaxColoringEnabled = true;
-    m_syntaxDirty = false;
     m_inBlockComment = false;
-
-    // Detect language from current file extension
     m_syntaxLanguage = detectLanguageFromExtension(m_currentFile);
-
     LOG_INFO("Syntax colorizer initialized. Language: " +
              std::to_string((int)m_syntaxLanguage) +
              " for file: " + (m_currentFile.empty() ? "(none)" : m_currentFile));
-
-    // Trigger initial full coloring if we have content and a supported language
-    if (m_syntaxLanguage != SyntaxLanguage::None && m_hwndEditor) {
-        m_syntaxDirty = true;
-        applySyntaxColoring();
-    }
+    scheduleSyntaxColoring();
 }
 
-// ============================================================================
-// TOGGLE SYNTAX HIGHLIGHTING — enables/disables syntax coloring
-//
-// Toggles the m_syntaxColoringEnabled flag and reapplies coloring to the
-// entire document. When disabled, all text formatting is reset to default.
-// ============================================================================
+// Debounced entry point for loads, edits, tab switches and theme changes.
+// The language is resolved when the timer fires, after m_currentFile is set.
+void Win32IDE::scheduleSyntaxColoring() {
+    if (!m_hwndMain || !m_hwndEditor) return;
+    if (!m_syntaxColoringEnabled && !g_color.colored) return;
+    m_syntaxDirty = true;
+    g_color.pending = true;
+    SetTimer(m_hwndMain, SYNTAX_COLOR_TIMER_ID, SYNTAX_COLOR_DELAY_MS, SyntaxColorTimerProc);
+}
+
 void Win32IDE::toggleSyntaxHighlighting() {
     m_syntaxColoringEnabled = !m_syntaxColoringEnabled;
-    
-    if (m_hwndEditor) {
-        if (m_syntaxColoringEnabled) {
-            // Re-enable syntax highlighting
-            m_syntaxDirty = true;
-            applySyntaxColoring();
-            LOG_INFO("Syntax highlighting enabled");
-        } else {
-            // Disable syntax highlighting - reset all formatting
-            CHARFORMAT2A cf = {};
-            cf.cbSize = sizeof(cf);
-            cf.dwMask = CFM_COLOR | CFM_BACKCOLOR;
-            cf.crTextColor = RGB(255, 255, 255);  // Default text color
-            cf.crBackColor = RGB(30, 30, 30);     // Default background color
-            
-            SendMessage(m_hwndEditor, EM_SETCHARFORMAT, SCF_ALL, (LPARAM)&cf);
-            LOG_INFO("Syntax highlighting disabled");
-        }
+    m_syntaxDirty = true;
+    applySyntaxColoring();
+    if (m_hMenu) {
+        CheckMenuItem(m_hMenu, IDM_VIEW_SYNTAX, MF_BYCOMMAND | (m_syntaxColoringEnabled ? MF_CHECKED : MF_UNCHECKED));
     }
+    LOG_INFO(m_syntaxColoringEnabled ? "Syntax highlighting enabled" : "Syntax highlighting disabled");
 }
 
 // ============================================================================
 // GET VISIBLE EDITOR LINES — returns the range currently shown in the editor
-//
-// Computes the first and last visible line (0-based) using EM_GETFIRSTVISIBLELINE,
-// the editor client rect, and font metrics.  Adds a ±8-line margin for
-// smooth scrolling so the coloring is ready just before lines scroll into view.
 // ============================================================================
 Win32IDE::VisibleLineRange Win32IDE::getVisibleEditorLines() const {
     VisibleLineRange range = {0, 0, 0, 16};
-
     if (!m_hwndEditor) return range;
 
-    int firstVisibleLine = (int)SendMessage(m_hwndEditor, EM_GETFIRSTVISIBLELINE, 0, 0);
-    int lineCount = (int)SendMessage(m_hwndEditor, EM_GETLINECOUNT, 0, 0);
+    const int first = (int)SendMessageW(m_hwndEditor, EM_GETFIRSTVISIBLELINE, 0, 0);
+    const int lineCount = (int)SendMessageW(m_hwndEditor, EM_GETLINECOUNT, 0, 0);
+    RECT client{};
+    GetClientRect(m_hwndEditor, &client);
+    POINTL bottom{client.left + 4, client.bottom};
+    const LRESULT bottomChar = SendMessageW(m_hwndEditor, EM_CHARFROMPOS, 0, (LPARAM)&bottom);
+    int last = (int)SendMessageW(m_hwndEditor, EM_EXLINEFROMCHAR, 0, bottomChar);
+    if (last <= first) last = first + (std::max)(40, (int)(client.bottom / 12));
 
-    // Get line height via font metrics
-    RECT editorRect;
-    GetClientRect(m_hwndEditor, &editorRect);
-    int editorHeight = editorRect.bottom - editorRect.top;
-
-    HDC hdc = GetDC(m_hwndEditor);
-    HFONT hFont = m_editorFont ? m_editorFont : (HFONT)GetStockObject(ANSI_FIXED_FONT);
-    HFONT hOldFont = (HFONT)SelectObject(hdc, hFont);
-    TEXTMETRICA tm;
-    GetTextMetricsA(hdc, &tm);
-    SelectObject(hdc, hOldFont);
-    ReleaseDC(m_hwndEditor, hdc);
-
-    int lineHeight = tm.tmHeight + tm.tmExternalLeading;
-    if (lineHeight <= 0) lineHeight = 16;
-    int visibleLineCount = editorHeight / lineHeight;
-
-    const int VISIBLE_MARGIN = 8;
-    int rangeStart = firstVisibleLine - VISIBLE_MARGIN;
-    int rangeEnd   = firstVisibleLine + visibleLineCount + VISIBLE_MARGIN;
-    if (rangeStart < 0) rangeStart = 0;
-    if (rangeEnd >= lineCount) rangeEnd = lineCount - 1;
-
-    range.firstLine  = rangeStart;
-    range.lastLine   = rangeEnd;
-    range.lineCount  = rangeEnd - rangeStart + 1;
-    range.lineHeight = lineHeight;
-
+    range.firstLine = first;
+    range.lastLine = (std::min)(last, (std::max)(0, lineCount - 1));
+    range.lineCount = range.lastLine - range.firstLine + 1;
     return range;
 }
 
-// ============================================================================
-// GET CURRENT SYNTAX LANGUAGE — accessor for the detected language enum
-// ============================================================================
 Win32IDE::SyntaxLanguage Win32IDE::getCurrentSyntaxLanguage() const {
     return m_syntaxLanguage;
 }
 
-// ============================================================================
-// APPLY SYNTAX COLORING FOR VISIBLE RANGE — named wrapper
-//
-// Forces the visible-range coloring path regardless of file size.  This is
-// the entry point used by resize/scroll triggers that know only the visible
-// portion changed.  Sets the dirty flag and delegates to applySyntaxColoring().
-// ============================================================================
 void Win32IDE::applySyntaxColoringForVisibleRange() {
-    if (!m_syntaxColoringEnabled || !m_hwndEditor) return;
-    if (m_syntaxLanguage == SyntaxLanguage::None) return;
-
     m_syntaxDirty = true;
     applySyntaxColoring();
 }
 
 // ============================================================================
 // DEBOUNCED CONTENT CHANGE HANDLER
-// Called from WM_NOTIFY EN_CHANGE / WM_COMMAND EN_CHANGE / WM_VSCROLL
-// Sets a timer; when it fires, actual coloring runs.
 // ============================================================================
 void Win32IDE::onEditorContentChanged() {
     // Mark current tab as modified
@@ -718,328 +726,130 @@ void Win32IDE::onEditorContentChanged() {
         triggerGhostTextCompletion();
     }
 
-    if (!m_syntaxColoringEnabled) return;
-    if (m_syntaxLanguage == SyntaxLanguage::None) return;
-
-    m_syntaxDirty = true;
-
-    // Reset the debounce timer — each keystroke re-arms it
-    if (m_hwndMain) {
-        SetTimer(m_hwndMain, SYNTAX_COLOR_TIMER_ID, SYNTAX_COLOR_DELAY_MS, nullptr);
-    }
+    scheduleSyntaxColoring();
 }
 
 // ============================================================================
-// TIMER CALLBACK — static callback version (unused if fallback WM_TIMER used)
+// TIMER CALLBACK — runs a pending pass, and for large documents watches for
+// scrolling outside the colored window.
 // ============================================================================
 void CALLBACK Win32IDE::SyntaxColorTimerProc(HWND hwnd, UINT /*uMsg*/,
                                               UINT_PTR idEvent, DWORD /*dwTime*/)
 {
+    Win32IDE* ide = reinterpret_cast<Win32IDE*>(GetWindowLongPtrA(hwnd, GWLP_USERDATA));
+    if (!ide || !ide->m_hwndEditor || !IsWindow(ide->m_hwndEditor)) {
+        KillTimer(hwnd, idEvent);
+        return;
+    }
+    if (!g_color.pending && g_color.partial) {
+        const VisibleLineRange view = ide->getVisibleEditorLines();
+        if (view.firstLine >= g_color.coveredFirst && view.lastLine <= g_color.coveredLast) return;
+        ide->m_syntaxDirty = true;
+    }
     KillTimer(hwnd, idEvent);
-
-    // Retrieve Win32IDE pointer from GWLP_USERDATA
-    Win32IDE* ide = reinterpret_cast<Win32IDE*>(GetWindowLongPtr(hwnd, GWLP_USERDATA));
-    if (ide && ide->m_syntaxColoringEnabled) {
-        ide->applySyntaxColoring();
+    g_color.pending = false;
+    ide->applySyntaxColoring();
+    if (g_color.partial && !g_color.pending) {
+        SetTimer(hwnd, idEvent, kScrollWatchMs, SyntaxColorTimerProc);
     }
 }
 
 // ============================================================================
-// APPLY SYNTAX COLORING — visible-range optimized pass
-//
-// Performance optimization: Only colors the currently visible lines in the
-// editor, plus a small margin above/below for smooth scrolling.  For files
-// under ~5 KB we still do a full-document pass for simplicity.  For larger
-// files this avoids the O(N) EM_SETCHARFORMAT sweep that freezes the UI.
-//
-// Block comment state is computed by scanning text *before* the visible
-// range so multi-line comments stay correct even when partially off-screen.
+// APPLY SYNTAX COLORING
+// Small documents are colored whole. Larger ones color the visible lines plus
+// a margin, after scanning the preceding text for open block comments.
 // ============================================================================
 void Win32IDE::applySyntaxColoring() {
-    if (!m_syntaxColoringEnabled || !m_hwndEditor) return;
-    if (m_syntaxLanguage == SyntaxLanguage::None) return;
+    if (!m_hwndEditor || !IsWindow(m_hwndEditor)) return;
     if (!m_syntaxDirty) return;
-
     m_syntaxDirty = false;
 
-    int textLen = GetWindowTextLengthA(m_hwndEditor);
-    if (textLen <= 0) return;
+    if (g_color.editor != m_hwndEditor) {
+        g_color.editor = m_hwndEditor;
+        g_color.colored = false;
+    }
+    g_color.partial = false;
+    m_syntaxLanguage = detectLanguageFromExtension(m_currentFile);
+    const COLORREF plain = getTokenColor(TokenType::Default);
+    const int length = EditorLength(m_hwndEditor);
 
-    // Skip extremely large files to avoid UI freeze (> 500KB)
-    if (textLen > 500000) {
-        LOG_WARNING("File too large for syntax coloring: " + std::to_string(textLen) + " chars");
+    const bool supported = m_syntaxLanguage != SyntaxLanguage::None &&
+                           m_syntaxLanguage != SyntaxLanguage::Markdown &&
+                           m_syntaxLanguage != SyntaxLanguage::Unknown;
+    if (!m_syntaxColoringEnabled || !supported || length <= 0 || length > kMaxColorLimit) {
+        if (g_color.colored) {
+            EditorPainter painter(m_hwndEditor);
+            if (painter.ok()) painter.paint(0, length + 1, plain);
+            g_color.colored = false;
+        }
         return;
     }
 
-    // --- Small-file fast path: full-document coloring for files <= 5 KB ---
-    if (textLen <= 5000) {
-        std::string text(textLen + 1, '\0');
-        GetWindowTextA(m_hwndEditor, &text[0], textLen + 1);
-        text.resize(textLen);
-
-        // RAII lock: saves selection/scroll, hides selection, disables redraw.
-        // Automatically restores on scope exit (including early returns).
-        ScopedEditorFormatLock lock(m_hwndEditor);
-
-        // Reset all text to default
-        {
-            CHARRANGE crAll = {0, textLen};
-            SendMessage(m_hwndEditor, EM_EXSETSEL, 0, (LPARAM)&crAll);
-            CHARFORMAT2A cfDefault = {};
-            cfDefault.cbSize = sizeof(cfDefault);
-            cfDefault.dwMask = CFM_COLOR;
-            cfDefault.crTextColor = getTokenColor(TokenType::Default);
-            cfDefault.dwEffects = 0;
-            SendMessage(m_hwndEditor, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cfDefault);
+    const std::string text = ReadEditorForTokens(m_hwndEditor);
+    const int size = static_cast<int>(text.size());
+    int from = 0;
+    int to = size;
+    if (size > kFullColorLimit) {
+        const VisibleLineRange view = getVisibleEditorLines();
+        const int lineCount = (int)SendMessageW(m_hwndEditor, EM_GETLINECOUNT, 0, 0);
+        g_color.partial = true;
+        g_color.coveredFirst = (std::max)(0, view.firstLine - kMarginLines);
+        g_color.coveredLast = (std::min)(lineCount - 1, view.lastLine + kMarginLines);
+        from = (std::max)(0, (int)SendMessageW(m_hwndEditor, EM_LINEINDEX, g_color.coveredFirst, 0));
+        if (g_color.coveredLast + 1 < lineCount) {
+            const int end = (int)SendMessageW(m_hwndEditor, EM_LINEINDEX, g_color.coveredLast + 1, 0);
+            if (end > from) to = end;
         }
-
-        auto tokens = tokenizeDocument(text, m_syntaxLanguage);
-        for (const auto& tok : tokens) {
-            if (tok.type == TokenType::Default) continue;
-            CHARRANGE cr;
-            cr.cpMin = tok.start;
-            cr.cpMax = tok.start + tok.length;
-            if (cr.cpMax > textLen) cr.cpMax = textLen;
-            SendMessage(m_hwndEditor, EM_EXSETSEL, 0, (LPARAM)&cr);
-            CHARFORMAT2A cf = {};
-            cf.cbSize = sizeof(cf);
-            cf.dwMask = CFM_COLOR;
-            cf.crTextColor = getTokenColor(tok.type);
-            cf.dwEffects = 0;
-            SendMessage(m_hwndEditor, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
+        from = (std::min)(from, size);
+        to = (std::min)(to, size);
+        // Bound the work when the covered lines are very long.
+        if (to - from > 4 * kFullColorLimit) {
+            const int firstChar = (int)SendMessageW(m_hwndEditor, EM_LINEINDEX, view.firstLine, 0);
+            from = (std::min)((std::max)(0, firstChar), size);
+            to = (std::min)(size, from + 4 * kFullColorLimit);
+            g_color.coveredFirst = view.firstLine;
+            g_color.coveredLast = (std::max)(view.lastLine,
+                (int)SendMessageW(m_hwndEditor, EM_EXLINEFROMCHAR, 0, to) - 1);
         }
-
-        // ScopedEditorFormatLock destructor restores selection, scroll, redraw
-        return;
     }
 
-    // --- Large-file path: visible-range only coloring ---
+    EditorPainter painter(m_hwndEditor);
+    if (!painter.ok()) {
+        g_color.partial = false;
+        LOG_WARNING("Syntax coloring unavailable: editor has no text object model");
+        return;
+    }
+    painter.paint(from, to == size ? size + 1 : to, plain);
+    g_color.colored = true;
 
-    // Determine the visible line range
-    int firstVisibleLine = (int)SendMessage(m_hwndEditor, EM_GETFIRSTVISIBLELINE, 0, 0);
-    int lineCount = (int)SendMessage(m_hwndEditor, EM_GETLINECOUNT, 0, 0);
-
-    // Estimate visible line count from editor height + font metrics
-    RECT editorRect;
-    GetClientRect(m_hwndEditor, &editorRect);
-    int editorHeight = editorRect.bottom - editorRect.top;
-
-    // Get line height via font metrics
-    HDC hdc = GetDC(m_hwndEditor);
-    HFONT hFont = m_editorFont ? m_editorFont : (HFONT)GetStockObject(ANSI_FIXED_FONT);
-    HFONT hOldFont = (HFONT)SelectObject(hdc, hFont);
-    TEXTMETRICA tm;
-    GetTextMetricsA(hdc, &tm);
-    SelectObject(hdc, hOldFont);
-    ReleaseDC(m_hwndEditor, hdc);
-
-    int lineHeight = tm.tmHeight + tm.tmExternalLeading;
-    if (lineHeight <= 0) lineHeight = 16;
-    int visibleLineCount = editorHeight / lineHeight;
-
-    // Expand by a margin for smoother scrolling (8 lines above/below)
-    const int VISIBLE_MARGIN = 8;
-    int rangeStart = firstVisibleLine - VISIBLE_MARGIN;
-    int rangeEnd   = firstVisibleLine + visibleLineCount + VISIBLE_MARGIN;
-    if (rangeStart < 0) rangeStart = 0;
-    if (rangeEnd >= lineCount) rangeEnd = lineCount - 1;
-
-    // Convert line range → character range
-    int charRangeStart = (int)SendMessage(m_hwndEditor, EM_LINEINDEX, rangeStart, 0);
-    int lastLineIdx    = (int)SendMessage(m_hwndEditor, EM_LINEINDEX, rangeEnd, 0);
-    int lastLineLen    = (int)SendMessage(m_hwndEditor, EM_LINELENGTH, lastLineIdx, 0);
-    int charRangeEnd   = lastLineIdx + lastLineLen;
-    if (charRangeStart < 0) charRangeStart = 0;
-    if (charRangeEnd > textLen) charRangeEnd = textLen;
-
-    // Read full text (needed for block-comment state before range)
-    std::string fullText(textLen + 1, '\0');
-    GetWindowTextA(m_hwndEditor, &fullText[0], textLen + 1);
-    fullText.resize(textLen);
-
-    // RAII lock: saves selection/scroll, hides selection, disables redraw.
-    ScopedEditorFormatLock lock(m_hwndEditor);
-
-    // Compute block comment state from all text *before* the visible range
     m_inBlockComment = false;
-    if (charRangeStart > 0) {
-        std::string prefix = fullText.substr(0, charRangeStart);
-        int depth = 0;
-        for (size_t ci = 0; ci + 1 < prefix.size(); ci++) {
-            if (prefix[ci] == '/' && prefix[ci + 1] == '*') { depth++; ci++; }
-            else if (prefix[ci] == '*' && prefix[ci + 1] == '/') { if (depth > 0) depth--; ci++; }
+    std::string line;
+    size_t nextOpen = text.find("/*");
+    for (int offset = 0; offset < to;) {
+        if (nextOpen < static_cast<size_t>(offset)) nextOpen = text.find("/*", static_cast<size_t>(offset));
+        size_t nl = text.find('\n', static_cast<size_t>(offset));
+        const int end = nl == std::string::npos ? size : static_cast<int>(nl);
+        const int len = end - offset;
+        const bool visible = end > from;
+        // Before the visible window only block comment state matters.
+        if (len > 0 && len <= kMaxLineLength &&
+            (visible || m_inBlockComment || nextOpen < static_cast<size_t>(end))) {
+            line.assign(text, static_cast<size_t>(offset), static_cast<size_t>(len));
+            const auto tokens = tokenizeLine(line, offset, m_syntaxLanguage);
+            if (visible) {
+                for (const auto& tok : tokens) {
+                    if (tok.type == TokenType::Default) continue;
+                    const COLORREF color = getTokenColor(tok.type);
+                    if (color != plain) painter.paint(tok.start, tok.start + tok.length, color);
+                }
+            }
         }
-        m_inBlockComment = (depth > 0);
+        offset = end + 1;
     }
-
-    // Reset the visible range to default color
-    {
-        CHARRANGE crRange = {(LONG)charRangeStart, (LONG)charRangeEnd};
-        SendMessage(m_hwndEditor, EM_EXSETSEL, 0, (LPARAM)&crRange);
-        CHARFORMAT2A cfDefault = {};
-        cfDefault.cbSize = sizeof(cfDefault);
-        cfDefault.dwMask = CFM_COLOR;
-        cfDefault.crTextColor = getTokenColor(TokenType::Default);
-        cfDefault.dwEffects = 0;
-        SendMessage(m_hwndEditor, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cfDefault);
-    }
-
-    // Tokenize all visible lines and batch tokens by color to reduce
-    // CHARFORMAT2A reinitializations.  Each unique color gets one cf struct
-    // initialization, then all tokens of that color are applied sequentially.
-    // This reduces the per-token overhead from ~120 bytes of struct init +
-    // 2 SendMessage calls to just the 2 SendMessage calls.
-
-    // Phase 1: collect all tokens for the visible range
-    struct BatchToken {
-        int start;
-        int end;
-        COLORREF color;
-    };
-    std::vector<BatchToken> allTokens;
-    allTokens.reserve(256); // Pre-allocate for typical visible range
-
-    for (int lineIdx = rangeStart; lineIdx <= rangeEnd; lineIdx++) {
-        int lineCharStart = (int)SendMessage(m_hwndEditor, EM_LINEINDEX, lineIdx, 0);
-        int lineLen = (int)SendMessage(m_hwndEditor, EM_LINELENGTH, lineCharStart, 0);
-        if (lineCharStart < 0) break;
-
-        // Guard: skip extremely long lines (>10 KB) to prevent UI freeze
-        if (lineLen > 10000) {
-            LOG_DEBUG("Syntax coloring: skipping line " + std::to_string(lineIdx) +
-                      " — length " + std::to_string(lineLen) + " exceeds 10000 char limit");
-            continue;
-        }
-
-        std::string lineText = fullText.substr(lineCharStart, lineLen);
-        auto lineTokens = tokenizeLine(lineText, lineCharStart, m_syntaxLanguage);
-
-        for (const auto& tok : lineTokens) {
-            if (tok.type == TokenType::Default) continue;
-            int tokEnd = tok.start + tok.length;
-            if (tokEnd > textLen) tokEnd = textLen;
-            allTokens.push_back({tok.start, tokEnd, getTokenColor(tok.type)});
-        }
-    }
-
-    // Phase 2: sort tokens by color so we can reuse the CHARFORMAT2A struct
-    // across all tokens sharing the same color (avoids re-init per token)
-    std::sort(allTokens.begin(), allTokens.end(),
-              [](const BatchToken& a, const BatchToken& b) {
-                  return a.color < b.color;
-              });
-
-    // Phase 3: apply batched — one CHARFORMAT2A per color group
-    COLORREF currentBatchColor = (COLORREF)-1;
-    CHARFORMAT2A cf = {};
-    cf.cbSize = sizeof(cf);
-    cf.dwMask = CFM_COLOR;
-    cf.dwEffects = 0;
-
-    for (const auto& bt : allTokens) {
-        if (bt.color != currentBatchColor) {
-            currentBatchColor = bt.color;
-            cf.crTextColor = currentBatchColor;
-        }
-        CHARRANGE cr;
-        cr.cpMin = bt.start;
-        cr.cpMax = bt.end;
-        SendMessage(m_hwndEditor, EM_EXSETSEL, 0, (LPARAM)&cr);
-        SendMessage(m_hwndEditor, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
-    }
-
-    // ScopedEditorFormatLock destructor handles restore
+    m_inBlockComment = false;
 }
 
-// ============================================================================
-// RANGE-BASED SYNTAX COLORING — colors characters startChar..endChar only
-// Used for incremental updates when only a portion of the document changed.
-// ============================================================================
-void Win32IDE::applySyntaxColoringForRange(int startChar, int endChar) {
-    if (!m_syntaxColoringEnabled || !m_hwndEditor) return;
-    if (m_syntaxLanguage == SyntaxLanguage::None) return;
-
-    int textLen = GetWindowTextLengthA(m_hwndEditor);
-    if (textLen <= 0) return;
-    if (startChar < 0) startChar = 0;
-    if (endChar > textLen) endChar = textLen;
-    if (startChar >= endChar) return;
-
-    // Expand range to full lines for correct tokenization
-    // Find line start for startChar
-    int lineStart = (int)SendMessage(m_hwndEditor, EM_LINEFROMCHAR, startChar, 0);
-    int lineEnd = (int)SendMessage(m_hwndEditor, EM_LINEFROMCHAR, endChar, 0);
-
-    // Expand by 1 line in each direction for block comment boundaries
-    int lineCount = (int)SendMessage(m_hwndEditor, EM_GETLINECOUNT, 0, 0);
-    if (lineStart > 0) lineStart--;
-    if (lineEnd < lineCount - 1) lineEnd++;
-
-    int charRangeStart = (int)SendMessage(m_hwndEditor, EM_LINEINDEX, lineStart, 0);
-    int lastLineIdx = (int)SendMessage(m_hwndEditor, EM_LINEINDEX, lineEnd, 0);
-    int lastLineLen = (int)SendMessage(m_hwndEditor, EM_LINELENGTH, lastLineIdx, 0);
-    int charRangeEnd = lastLineIdx + lastLineLen;
-    if (charRangeStart < 0) charRangeStart = 0;
-    if (charRangeEnd > textLen) charRangeEnd = textLen;
-
-    // Read full text (needed for block comment state detection before range)
-    std::string fullText(textLen + 1, '\0');
-    GetWindowTextA(m_hwndEditor, &fullText[0], textLen + 1);
-    fullText.resize(textLen);
-
-    // RAII lock: saves selection/scroll, hides selection, disables redraw.
-    ScopedEditorFormatLock lock(m_hwndEditor);
-
-    // Determine block comment state before the range starts
-    m_inBlockComment = false;
-    if (charRangeStart > 0) {
-        std::string prefix = fullText.substr(0, charRangeStart);
-        int depth = 0;
-        for (size_t ci = 0; ci + 1 < prefix.size(); ci++) {
-            if (prefix[ci] == '/' && prefix[ci + 1] == '*') { depth++; ci++; }
-            else if (prefix[ci] == '*' && prefix[ci + 1] == '/') { depth--; ci++; }
-        }
-        m_inBlockComment = (depth > 0);
-    }
-
-    // Reset the range to default color
-    {
-        CHARRANGE crRange = {(LONG)charRangeStart, (LONG)charRangeEnd};
-        SendMessage(m_hwndEditor, EM_EXSETSEL, 0, (LPARAM)&crRange);
-        CHARFORMAT2A cfDefault = {};
-        cfDefault.cbSize = sizeof(cfDefault);
-        cfDefault.dwMask = CFM_COLOR;
-        cfDefault.crTextColor = getTokenColor(TokenType::Default);
-        cfDefault.dwEffects = 0;
-        SendMessage(m_hwndEditor, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cfDefault);
-    }
-
-    // Tokenize each line in the range
-    for (int lineIdx = lineStart; lineIdx <= lineEnd; lineIdx++) {
-        int lineCharStart = (int)SendMessage(m_hwndEditor, EM_LINEINDEX, lineIdx, 0);
-        int lineLen = (int)SendMessage(m_hwndEditor, EM_LINELENGTH, lineCharStart, 0);
-        if (lineCharStart < 0) break;
-
-        std::string lineText = fullText.substr(lineCharStart, lineLen);
-        auto lineTokens = tokenizeLine(lineText, lineCharStart, m_syntaxLanguage);
-
-        for (const auto& tok : lineTokens) {
-            if (tok.type == TokenType::Default) continue;
-
-            CHARRANGE cr;
-            cr.cpMin = tok.start;
-            cr.cpMax = tok.start + tok.length;
-            if (cr.cpMax > textLen) cr.cpMax = textLen;
-            SendMessage(m_hwndEditor, EM_EXSETSEL, 0, (LPARAM)&cr);
-
-            CHARFORMAT2A cf = {};
-            cf.cbSize = sizeof(cf);
-            cf.dwMask = CFM_COLOR;
-            cf.crTextColor = getTokenColor(tok.type);
-            cf.dwEffects = 0;
-            SendMessage(m_hwndEditor, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
-        }
-    }
-
-    // ScopedEditorFormatLock destructor handles restore
+void Win32IDE::applySyntaxColoringForRange(int /*startChar*/, int /*endChar*/) {
+    m_syntaxDirty = true;
+    applySyntaxColoring();
 }

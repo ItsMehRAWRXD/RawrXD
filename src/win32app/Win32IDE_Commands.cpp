@@ -17,9 +17,30 @@
 #include <vector>
 
 #include "Win32IDE_CommandIDs.h"
+#include "DialogBoxWithInput.h"
 #pragma comment(lib, "winhttp.lib")
 
 namespace {
+
+// The palette is a plain STATIC popup, so its input and list need subclassing.
+WNDPROC g_paletteProc = nullptr;
+LRESULT CALLBACK paletteSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam,
+                                     UINT_PTR id, DWORD_PTR isFrame) {
+    if (msg == WM_NCDESTROY) RemoveWindowSubclass(hwnd, paletteSubclassProc, id);
+    if (isFrame) {
+        if (msg == WM_COMMAND) return g_paletteProc(hwnd, msg, wParam, lParam);
+        if (msg == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE) {
+            PostMessageA(hwnd, WM_CLOSE, 0, 0);
+        }
+        if (msg == WM_CLOSE) return g_paletteProc(hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
+    } else if (msg == WM_KEYDOWN &&
+               (wParam == VK_ESCAPE || wParam == VK_RETURN || wParam == VK_UP || wParam == VK_DOWN)) {
+        return g_paletteProc(hwnd, msg, wParam, lParam);
+    } else if (msg == WM_CHAR && (wParam == VK_ESCAPE || wParam == VK_RETURN)) {
+        return 0;
+    }
+    return DefSubclassProc(hwnd, msg, wParam, lParam);
+}
 
 std::string buildEvidencePath(const char* filename, const char* fallback)
 {
@@ -232,7 +253,7 @@ bool Win32IDE::routeCommand(int commandId) {
     case IDM_EDIT_UNDO: case IDM_EDIT_REDO: case IDM_EDIT_CUT:
     case IDM_EDIT_COPY: case IDM_EDIT_PASTE: case IDM_EDIT_SELECT_ALL:
     case IDM_EDIT_FIND: case IDM_EDIT_REPLACE: case IDM_EDIT_FIND_NEXT:
-    case IDM_EDIT_FIND_PREV: case IDM_EDIT_SNIPPET: case IDM_EDIT_COPY_FORMAT:
+    case IDM_EDIT_FIND_PREV: case IDM_EDIT_GOTO_LINE: case IDM_EDIT_SNIPPET: case IDM_EDIT_COPY_FORMAT:
     case IDM_EDIT_PASTE_PLAIN: case IDM_EDIT_CLIPBOARD_HISTORY:
     case IDM_AI_EDIT: case IDM_AI_EDIT_APPLY: case IDM_AI_EDIT_REJECT: case IDM_AI_CHAT:
         handleEditCommand(commandId); return true;
@@ -287,6 +308,7 @@ bool Win32IDE::routeCommand(int commandId) {
         return true;
     }
     case IDM_AIRGAP_SHOW_STATUS: showAirgapStatus(); return true;
+    case IDM_VIEW_SYNTAX:
     case IDM_SYNTAX_TOGGLE: toggleSyntaxHighlighting(); return true;
     case IDM_AGENT_DIFF_APPLY: applyAIEdit(); return true;
     case IDM_AGENT_DIFF_REJECT: rejectAIEdit(); return true;
@@ -368,6 +390,23 @@ void Win32IDE::updateCommandStates() {
 void Win32IDE::handleFileCommand(int commandId) {
     switch (commandId) {
         case IDM_FILE_NEW:
+            if (m_hwndDocTabs && m_activeDocument >= 0 && !m_currentFile.empty()) {
+                // Open a separate tab; newFile() would overwrite the current one.
+                const size_t before = m_openDocuments.size();
+                const int untitled = findDocumentTab(std::string());
+                addDocumentTab(std::string());
+                if (untitled >= 0) break;
+                if (m_openDocuments.size() == before) break;
+                m_fileModified = false;
+                newFile();
+                if (m_hwndEditor) SetFocus(m_hwndEditor);
+                break;
+            }
+            if (m_hwndDocTabs && m_activeDocument >= 0 && m_fileModified) {
+                SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0,
+                    reinterpret_cast<LPARAM>("Save the current Untitled document before creating another."));
+                break;
+            }
             newFile();
             break;
             
@@ -415,9 +454,8 @@ void Win32IDE::handleFileCommand(int commandId) {
             break;
         }
         case IDM_FILE_EXIT:
-            if (!m_fileModified || promptSaveChanges()) {
-                DestroyWindow(m_hwndMain);
-            }
+            // Same path as the title-bar close, which also checks background tabs.
+            PostMessageA(m_hwndMain, WM_CLOSE, 0, 0);
             break;
             
         default:
@@ -478,6 +516,32 @@ void Win32IDE::handleEditCommand(int commandId) {
             
         case IDM_EDIT_FIND_NEXT: findNext(); break;
         case IDM_EDIT_FIND_PREV: findPrevious(); break;
+        case IDM_EDIT_GOTO_LINE: {
+            if (!m_hwndEditor) break;
+            const int lines = static_cast<int>(SendMessageW(m_hwndEditor, EM_GETLINECOUNT, 0, 0));
+            const int current = static_cast<int>(SendMessageW(m_hwndEditor, EM_EXLINEFROMCHAR, 0, -1)) + 1;
+            wchar_t prompt[64];
+            wchar_t input[32];
+            swprintf_s(prompt, L"Line number (1 - %d):", lines);
+            swprintf_s(input, L"%d", current);
+            SetActiveWindow(m_hwndMain);
+            if (DialogBoxWithInput(L"Go to Line", prompt, input, 32)) {
+                wchar_t* end = nullptr;
+                long line = wcstol(input, &end, 10);
+                while (end && (*end == L' ' || *end == L'\t')) ++end;
+                if (end == input || *end != L'\0' || line < 1) {
+                    SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>("Enter a line number of 1 or more."));
+                } else {
+                    if (line > lines) line = lines;
+                    const LONG pos = static_cast<LONG>(SendMessageW(m_hwndEditor, EM_LINEINDEX, line - 1, 0));
+                    CHARRANGE caret{pos, pos};
+                    SendMessageW(m_hwndEditor, EM_EXSETSEL, 0, reinterpret_cast<LPARAM>(&caret));
+                    SendMessageW(m_hwndEditor, EM_SCROLLCARET, 0, 0);
+                }
+            }
+            SetFocus(m_hwndEditor);
+            break;
+        }
         case IDM_EDIT_SNIPPET: showSnippetManager(); break;
         case IDM_EDIT_COPY_FORMAT: copyWithFormatting(); break;
         case IDM_EDIT_PASTE_PLAIN: pasteWithoutFormatting(); break;
@@ -1290,16 +1354,20 @@ void Win32IDE::buildCommandRegistry()
     m_commandRegistry.push_back({IDM_EDIT_SELECT_ALL, "Edit: Select All", "Ctrl+A", "Edit"});
     m_commandRegistry.push_back({IDM_EDIT_FIND, "Edit: Find", "Ctrl+F", "Edit"});
     m_commandRegistry.push_back({IDM_EDIT_REPLACE, "Edit: Replace", "Ctrl+H", "Edit"});
+    m_commandRegistry.push_back({IDM_EDIT_FIND_NEXT, "Edit: Find Next", "F3", "Edit"});
+    m_commandRegistry.push_back({IDM_EDIT_FIND_PREV, "Edit: Find Previous", "Shift+F3", "Edit"});
+    m_commandRegistry.push_back({IDM_EDIT_GOTO_LINE, "Go to Line", "Ctrl+G", "Edit"});
     
     // View commands
+    m_commandRegistry.push_back({IDM_VIEW_SYNTAX, "View: Toggle Syntax Highlighting", "", "View"});
     m_commandRegistry.push_back({IDM_VIEW_MINIMAP, "View: Toggle Minimap", "Ctrl+M", "View"});
     m_commandRegistry.push_back({IDM_VIEW_OUTPUT_PANEL, "View: Toggle Output Panel", "", "View"});
-    m_commandRegistry.push_back({IDM_VIEW_FLOATING_PANEL, "View: Toggle Floating Panel", "F11", "View"});
+    m_commandRegistry.push_back({IDM_VIEW_FLOATING_PANEL, "View: Toggle Floating Panel", "", "View"});
     m_commandRegistry.push_back({IDM_VIEW_THEME_EDITOR, "View: Theme Editor", "", "View"});
     m_commandRegistry.push_back({IDM_VIEW_MODULE_BROWSER, "View: Module Browser", "", "View"});
     m_commandRegistry.push_back({IDM_VIEW_SIDEBAR, "View: Toggle Sidebar", "Ctrl+B", "View"});
     m_commandRegistry.push_back({IDM_VIEW_SECONDARY_SIDEBAR, "View: Toggle Secondary Sidebar", "Ctrl+Alt+B", "View"});
-    m_commandRegistry.push_back({IDM_VIEW_PANEL, "View: Toggle Panel", "Ctrl+J", "View"});
+    m_commandRegistry.push_back({IDM_VIEW_PANEL, "View: Show Panel", "", "View"});
     
     // Terminal commands
     m_commandRegistry.push_back({IDM_TERMINAL_POWERSHELL, "Terminal: New PowerShell", "", "Terminal"});
@@ -1334,7 +1402,7 @@ void Win32IDE::buildCommandRegistry()
     m_commandRegistry.push_back({IDM_SECURITY_SHOW_DASHBOARD, "Security: Show Dashboard", "", "Security"});
     m_commandRegistry.push_back({IDM_CRASH_WRITE_MINIDUMP, "Crash: Write Minidump", "", "Crash"});
     m_commandRegistry.push_back({IDM_AIRGAP_SHOW_STATUS, "Airgap: Show Status", "", "Enterprise"});
-    m_commandRegistry.push_back({IDM_MULTICURSOR_ADD_BELOW, "Multi-Cursor: Add Below", "Ctrl+Alt+Down", "Editor"});
+    m_commandRegistry.push_back({IDM_MULTICURSOR_ADD_BELOW, "Multi-Cursor: Add Below", "", "Editor"});
     
     // Help commands
     m_commandRegistry.push_back({IDM_HELP_CMDREF, "Help: Command Reference", "", "Help"});
@@ -1385,10 +1453,6 @@ void Win32IDE::showCommandPalette()
     
     SetWindowLongPtrA(m_hwndCommandPalette, GWLP_USERDATA, (LONG_PTR)this);
     
-    // Dark background
-    HBRUSH bgBrush = CreateSolidBrush(RGB(30, 30, 30));
-    SetClassLongPtrA(m_hwndCommandPalette, GCLP_HBRBACKGROUND, (LONG_PTR)bgBrush);
-    
     // Create search input at top
     m_hwndCommandPaletteInput = CreateWindowExA(
         WS_EX_CLIENTEDGE, "EDIT", "",
@@ -1397,9 +1461,8 @@ void Win32IDE::showCommandPalette()
         m_hwndCommandPalette, nullptr, m_hInstance, nullptr
     );
     
-    // Set placeholder text appearance (ANSI edit control created via
-    // CreateWindowExA, so use SendMessageA with a narrow string).
-    SendMessageA(m_hwndCommandPaletteInput, EM_SETCUEBANNER, TRUE, (LPARAM)"> Type a command...");
+    // EM_SETCUEBANNER always takes a wide string, even on an ANSI control.
+    SendMessageW(m_hwndCommandPaletteInput, EM_SETCUEBANNER, TRUE, (LPARAM)L"Type a command...");
     
     // Create command list
     m_hwndCommandPaletteList = CreateWindowExA(
@@ -1423,22 +1486,28 @@ void Win32IDE::showCommandPalette()
     SendMessageA(m_hwndCommandPaletteList, LB_SETCURSEL, 0, 0);
     
     m_commandPaletteVisible = true;
+    logInfo("RAWRXD_PALETTE_VERDICT=PASS commands=" + std::to_string(m_filteredCommands.size()));
+
+    g_paletteProc = CommandPaletteProc;
+    SetWindowSubclass(m_hwndCommandPalette, paletteSubclassProc, 1, 1);
+    for (HWND child : {m_hwndCommandPaletteInput, m_hwndCommandPaletteList}) {
+        SetWindowLongPtrA(child, GWLP_USERDATA, (LONG_PTR)this);
+        SetWindowSubclass(child, paletteSubclassProc, 1, 0);
+        SendMessageW(child, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
+    }
+    SetActiveWindow(m_hwndCommandPalette);
     SetFocus(m_hwndCommandPaletteInput);
-    appendCopilotChatUtf8(
-        "\r\nRAWRXD_PALETTE_VERDICT=PASS commands=" +
-        std::to_string(m_filteredCommands.size()) + "\n");
-    
-    // Subclass the input for keyboard handling
-    SetWindowLongPtrA(m_hwndCommandPaletteInput, GWLP_USERDATA, (LONG_PTR)this);
 }
 
 void Win32IDE::hideCommandPalette()
 {
     if (m_hwndCommandPalette) {
-        DestroyWindow(m_hwndCommandPalette);
+        HWND palette = m_hwndCommandPalette;
         m_hwndCommandPalette = nullptr;
         m_hwndCommandPaletteInput = nullptr;
         m_hwndCommandPaletteList = nullptr;
+        SetWindowLongPtrA(palette, GWLP_USERDATA, 0);
+        DestroyWindow(palette);
     }
     m_commandPaletteVisible = false;
     SetFocus(m_hwndEditor);
@@ -1530,13 +1599,13 @@ LRESULT CALLBACK Win32IDE::CommandPaletteProc(HWND hwnd, UINT uMsg, WPARAM wPara
         break;
         
     case WM_COMMAND:
-        if (pThis && HIWORD(wParam) == EN_CHANGE) {
+        if (pThis && (HWND)lParam == pThis->m_hwndCommandPaletteInput && HIWORD(wParam) == EN_CHANGE) {
             // Input changed - filter list
             char buffer[256] = {0};
             GetWindowTextA(pThis->m_hwndCommandPaletteInput, buffer, 256);
             pThis->filterCommandPalette(buffer);
         }
-        else if (pThis && HIWORD(wParam) == LBN_DBLCLK) {
+        else if (pThis && (HWND)lParam == pThis->m_hwndCommandPaletteList && HIWORD(wParam) == LBN_DBLCLK) {
             // Double-click on list item
             int sel = (int)SendMessageA(pThis->m_hwndCommandPaletteList, LB_GETCURSEL, 0, 0);
             pThis->executeCommandFromPalette(sel);

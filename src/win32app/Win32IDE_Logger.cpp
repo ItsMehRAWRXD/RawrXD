@@ -15,22 +15,27 @@ void Win32IDE::initializeLogging() {
     
     InitializeCriticalSection(&g_logMutex);
     
-    // Create logs directory
-    CreateDirectoryA("logs", NULL);
+    // Keep session logs out of the opened workspace when a log directory is set.
+    std::string logDir = "logs";
+    char configured[MAX_PATH] = {};
+    const DWORD configuredLen = GetEnvironmentVariableA("RAWRXD_LOG_DIR", configured, MAX_PATH);
+    if (configuredLen > 0 && configuredLen < MAX_PATH) logDir = configured;
+    CreateDirectoryA(logDir.c_str(), NULL);
     
     // Open log file with timestamp
     time_t now = time(nullptr);
     struct tm timeinfo;
     localtime_s(&timeinfo, &now);
     
-    char filename[256];
-    strftime(filename, sizeof(filename), "logs\\RawrXD_IDE_%Y%m%d_%H%M%S.log", &timeinfo);
-    
-    g_logFile.open(filename, std::ios::out | std::ios::app);
+    char filename[64];
+    strftime(filename, sizeof(filename), "\\RawrXD_IDE_%Y%m%d_%H%M%S.log", &timeinfo);
+    const std::string logPath = logDir + filename;
+
+    g_logFile.open(logPath, std::ios::out | std::ios::app);
     g_logInitialized = true;
     
     logMessage("SYSTEM", "=== RawrXD IDE Logging Initialized ===");
-    logMessage("SYSTEM", "Log file: " + std::string(filename));
+    logMessage("SYSTEM", "Log file: " + logPath);
 }
 
 void Win32IDE::logMessage(const std::string& category, const std::string& message) {

@@ -1443,6 +1443,7 @@ void stopVoiceListening();
     void applySyntaxHighlighting(const std::vector<IDEPlugin::SyntaxToken>& tokens);
     void initSyntaxColorizer();
     void applySyntaxColoring();
+    void scheduleSyntaxColoring();
     void applySyntaxColoringForRange(int startChar, int endChar);
     void applySyntaxColoringForVisibleRange();
     void onEditorContentChanged();
@@ -2180,7 +2181,7 @@ private:
     std::map<int, bool> m_commandStates;
 
     // Theme system
-    IDETheme m_currentTheme;
+    IDETheme m_currentTheme{};
     std::map<std::string, IDETheme> m_themes;
     HBRUSH m_backgroundBrush = nullptr;
 

@@ -1402,7 +1402,9 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
     // carry a command source and continue through the normal router.
     if (hwndCtl == nullptr && codeNotify == 0 &&
         (id >= 2100 && id <= 2108 || id == 4001 ||
-         id == 4010 || id == IDM_VIEW_SIDEBAR)) {
+         id == 4010 ||
+         (id == IDM_VIEW_SIDEBAR &&
+          !(m_hMenu && GetMenuState(m_hMenu, IDM_VIEW_SIDEBAR, MF_BYCOMMAND) != static_cast<UINT>(-1))))) {
         appendToOutput("Synthetic command probe deferred\n",
                        "Output", OutputSeverity::Info);
         return;
@@ -1412,7 +1414,14 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
     // do not perform that re-entrant operation without an originating menu or
     // button event.  Real activity-bar/menu events carry a control or are
     // routed through routeCommand with their normal command source.
-    if (id == IDM_VIEW_SIDEBAR && hwndCtl == nullptr && codeNotify == 0) {
+    // A real View > Sidebar click is indistinguishable from a probe, so the
+    // command is honored once the menu offers it.
+    if (id == IDM_VIEW_SIDEBAR && hwndCtl == nullptr && codeNotify <= 1) {
+        if (g_layoutReady && !g_inOnCreateChrome && g_onSizeDepth == 0) {
+            toggleSidebar();
+            if (!m_sidebarVisible && m_hwndEditor) SetFocus(m_hwndEditor);
+            return;
+        }
         appendToOutput("Sidebar command deferred (synthetic WM_COMMAND)\n",
                        "Output", OutputSeverity::Info);
         return;
@@ -2655,6 +2664,7 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
         if (hwndCtl == m_hwndEditor) {
             // Coalesce EN_UPDATE (1024) noise; keep EN_CHANGE evidence.
             if (codeNotify == EN_CHANGE) {
+                scheduleSyntaxColoring();
                 logInfo("[EDITOR_CHANGE] code=" + std::to_string(codeNotify) +
                         " suppressed=" +
                         std::to_string(m_suppressEditorDirty ? 1 : 0) +
@@ -2873,6 +2883,15 @@ int Win32IDE::runMessageLoop()
         { FVIRTKEY, VK_F3, IDM_EDIT_FIND_NEXT },
         { FVIRTKEY | FSHIFT, VK_F3, IDM_EDIT_FIND_PREV },
         { FVIRTKEY | FCONTROL | FSHIFT, 'P', IDM_VIEW_COMMAND_PALETTE },
+        { FVIRTKEY | FCONTROL, 'W', IDM_FILE_CLOSE },
+        { FVIRTKEY | FCONTROL, 'G', IDM_EDIT_GOTO_LINE },
+        { FVIRTKEY | FCONTROL, 'B', IDM_VIEW_SIDEBAR },
+        { FVIRTKEY | FCONTROL | FALT, 'B', IDM_VIEW_SECONDARY_SIDEBAR },
+        { FVIRTKEY | FCONTROL, 'M', IDM_VIEW_MINIMAP },
+        { FVIRTKEY | FCONTROL | FSHIFT, 'H', IDM_TERMINAL_SPLIT_H },
+        { FVIRTKEY | FCONTROL | FSHIFT, 'V', IDM_TERMINAL_SPLIT_V },
+        { FVIRTKEY | FCONTROL | FSHIFT, 'C', IDM_GIT_COMMIT },
+        { FVIRTKEY | FCONTROL | FSHIFT, 'G', IDM_GIT_PANEL },
     };
     const HACCEL fileAcceleratorTable = CreateAcceleratorTableA(
         fileAccelerators, static_cast<int>(sizeof(fileAccelerators) / sizeof(fileAccelerators[0])));
@@ -2892,6 +2911,26 @@ int Win32IDE::runMessageLoop()
             onCreateBreadcrumb("GetMessage.error");
             msg.wParam = 0; // fail-closed clean exit (NOT garbage -1)
             break;
+        }
+        if (msg.message == WM_KEYDOWN && (GetKeyState(VK_CONTROL) & 0x8000) != 0 &&
+            (GetKeyState(VK_MENU) & 0x8000) == 0) {
+            const bool shiftDown = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+            const int tabCount = static_cast<int>(m_openDocuments.size());
+            if ((msg.wParam == VK_TAB || msg.wParam == VK_NEXT || msg.wParam == VK_PRIOR) &&
+                tabCount > 1 && m_activeDocument >= 0 &&
+                (msg.hwnd == m_hwndMain || IsChild(m_hwndMain, msg.hwnd))) {
+                const bool back = msg.wParam == VK_PRIOR || (msg.wParam == VK_TAB && shiftDown);
+                switchDocumentTab((m_activeDocument + (back ? tabCount - 1 : 1)) % tabCount);
+                continue;
+            }
+            if (msg.wParam == 'A' && !shiftDown && msg.hwnd) {
+                wchar_t cls[32] = {};
+                GetClassNameW(msg.hwnd, cls, 32);
+                if (_wcsicmp(cls, L"Edit") == 0 || _wcsnicmp(cls, L"RichEdit", 8) == 0) {
+                    SendMessageW(msg.hwnd, EM_SETSEL, 0, -1);
+                    continue;
+                }
+            }
         }
         if (fileAcceleratorTable &&
             TranslateAcceleratorA(m_hwndMain, fileAcceleratorTable, &msg)) {
@@ -3557,6 +3596,7 @@ void Win32IDE::initializeEditorSurface()
         SendMessageW(m_hwndEditor, EM_SETCHARFORMAT, SCF_ALL,
                      reinterpret_cast<LPARAM>(&initialFormat));
         applyTheme();
+        initSyntaxColorizer();
     }
     // Keep the complete active file path visible above the editor. This
     // read-only breadcrumb never owns editor focus.

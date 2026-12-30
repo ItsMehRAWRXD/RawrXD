@@ -2205,7 +2205,12 @@ bool Deep2Engine::initialize(const EngineConfig& cfg)
            && config.modelPath[modelPathLen] != '\0') {
         ++modelPathLen;
     }
-    const std::string modelPathNarrow(config.modelPath, modelPathLen);
+    std::string modelPathNarrow(config.modelPath, modelPathLen);
+    // Without a bound model the bare name would land in the working directory.
+    if (modelPathNarrow.empty()) {
+        const char* logDir = std::getenv("RAWRXD_LOG_DIR");
+        if (logDir && *logDir) modelPathNarrow = std::string(logDir) + "\\deep2";
+    }
     const std::wstring flightPathWide(modelPathNarrow.begin(), modelPathNarrow.end());
 
     flight_log_path_ = flightPathWide + L"_flight.jsonl";

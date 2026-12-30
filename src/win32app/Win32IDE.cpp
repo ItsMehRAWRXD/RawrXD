@@ -6363,13 +6363,15 @@ void Win32IDE::createMenuBar(HWND hwnd)
 
     HMENU hFileMenu = CreatePopupMenu();
 
-    AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_NEW, "&New");
+    AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_NEW, "&New\tCtrl+N");
 
-    AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_OPEN, "&Open");
+    AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_OPEN, "&Open\tCtrl+O");
 
-    AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_SAVE, "&Save");
+    AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_SAVE, "&Save\tCtrl+S");
 
-    AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_SAVEAS, "Save &As");
+    AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_SAVEAS, "Save &As\tCtrl+Shift+S");
+    AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_SAVEALL, "Save A&ll");
+    AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_CLOSE, "&Close File\tCtrl+W");
 
     AppendMenuA(hFileMenu, MF_SEPARATOR, 0, nullptr);
 
@@ -6391,13 +6393,22 @@ void Win32IDE::createMenuBar(HWND hwnd)
 
     HMENU hEditMenu = CreatePopupMenu();
 
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_UNDO, "&Undo\tCtrl+Z");
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_REDO, "Re&do\tCtrl+Y");
+    AppendMenuA(hEditMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_CUT, "Cu&t\tCtrl+X");
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_COPY, "&Copy\tCtrl+C");
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_PASTE, "&Paste\tCtrl+V");
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_SELECT_ALL, "Select &All\tCtrl+A");
+    AppendMenuA(hEditMenu, MF_SEPARATOR, 0, nullptr);
     AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_FIND, "&Find...\tCtrl+F");
 
     AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_REPLACE, "&Replace...\tCtrl+H");
 
     AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_FIND_NEXT, "Find &Next\tF3");
 
-    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_FIND_PREV, "Find &Previous\tShift+F3");
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_FIND_PREV, "Find Pre&vious\tShift+F3");
+    AppendMenuA(hEditMenu, MF_STRING, IDM_EDIT_GOTO_LINE, "&Go to Line...\tCtrl+G");
 
     AppendMenuA(hEditMenu, MF_SEPARATOR, 0, nullptr);
 
@@ -6419,7 +6430,10 @@ void Win32IDE::createMenuBar(HWND hwnd)
 
     HMENU hViewMenu = CreatePopupMenu();
 
-    AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_MINIMAP, "&Minimap");
+    AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_SIDEBAR, "&Sidebar\tCtrl+B");
+    AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_SECONDARY_SIDEBAR, "C&hat Panel\tCtrl+Alt+B");
+    AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_MINIMAP, "&Minimap\tCtrl+M");
+    AppendMenuA(hViewMenu, MF_STRING | (m_syntaxColoringEnabled ? MF_CHECKED : MF_UNCHECKED), IDM_VIEW_SYNTAX, "Syntax &Highlighting");
 
     AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_TERMINAL, "&Terminal");
     AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_OUTPUT_TABS, "&Output");
@@ -6533,7 +6547,7 @@ void Win32IDE::createMenuBar(HWND hwnd)
 
     HMENU hGitMenu = CreatePopupMenu();
 
-    AppendMenuA(hGitMenu, MF_STRING, IDM_GIT_STATUS, "&Status\tCtrl+G");
+    AppendMenuA(hGitMenu, MF_STRING, IDM_GIT_STATUS, "&Status");
 
     AppendMenuA(hGitMenu, MF_STRING, IDM_GIT_COMMIT, "&Commit...\tCtrl+Shift+C");
 
@@ -6934,7 +6948,7 @@ void Win32IDE::updateTitleBarText()
 
     if (!m_hwndMain) return;
 
-    updateEditorBreadcrumb();
+    updateEditorBreadcrumb(); scheduleSyntaxColoring();
 
 
 
@@ -8046,7 +8060,8 @@ void Win32IDE::openFile()
 
     appendToOutput("File > Open clicked\n", "Output", OutputSeverity::Info);
 
-    if (m_fileModified) {
+    // With tabs the current edits stay in their own tab.
+    if (m_fileModified && !m_hwndDocTabs) {
 
         int result = MessageBoxA(m_hwndMain, "File has been modified. Save changes?", "Save", MB_YESNOCANCEL);
 
@@ -8132,7 +8147,7 @@ void Win32IDE::openFile()
 
         appendToOutput("Opening file: " + filePath + "\n", "Output", OutputSeverity::Info);
 
-        if (loadFileIntoEditor(filePath)) {
+        if (openDocumentPath(filePath)) {
 
             SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, (LPARAM)"File opened");
 
@@ -8168,7 +8183,15 @@ bool Win32IDE::openDocumentPath(const std::string& path)
 
     if (path.empty()) return false;
 
-    if (m_fileModified && !promptSaveChanges()) return false;
+    if (m_hwndDocTabs) {
+        // Reopening a document with unsaved edits must not reload it from disk.
+        const int open = findDocumentTab(path);
+        if (open >= 0 && open < static_cast<int>(m_documentBuffers.size()) &&
+            (open == m_activeDocument ? m_fileModified : m_documentBuffers[static_cast<size_t>(open)].modified)) {
+            switchDocumentTab(open);
+            return true;
+        }
+    } else if (m_fileModified && !promptSaveChanges()) return false;
 
     if (!loadFileIntoEditor(path)) return false;
 
@@ -9207,7 +9230,7 @@ void Win32IDE::applyTheme()
 
     if (m_hwndEditor && IsWindow(m_hwndEditor)) {
 
-        SendMessage(m_hwndEditor, EM_SETCHARFORMAT, SCF_ALL, (LPARAM)&cf);
+        SendMessage(m_hwndEditor, EM_SETCHARFORMAT, SCF_ALL, (LPARAM)&cf); scheduleSyntaxColoring();
 
     }
 
@@ -11330,6 +11353,10 @@ void Win32IDE::resetToDefaultTheme()
     m_currentTheme.selectionColor = RGB(60,120,200);
 
     m_currentTheme.lineNumberColor = RGB(128,128,128);
+    m_currentTheme.typeColor = RGB(78,201,176);
+    m_currentTheme.preprocessorColor = RGB(197,134,192);
+    m_currentTheme.functionColor = RGB(220,220,170);
+    m_currentTheme.accentColor = RGB(86,156,214);
 
     m_currentTheme.fontName = "Consolas";
 
@@ -11483,35 +11510,106 @@ HWND CreateSearchWindow(HINSTANCE instance, HWND parent, DLGPROC proc,
 
 }
 
-std::string WindowTextAcp(HWND hwnd) {
+// Search text is kept as UTF-8 and matched in UTF-16, so offsets are the
+// same character positions the RichEdit control uses for its selection.
+std::string SearchToUtf8(const std::wstring& wide) {
+    if (wide.empty()) return {};
+    const int chars = static_cast<int>(wide.size());
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, wide.data(), chars, nullptr, 0, nullptr, nullptr);
+    if (bytes <= 0) return {};
+    std::string text(static_cast<size_t>(bytes), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wide.data(), chars, text.data(), bytes, nullptr, nullptr);
+    return text;
+}
+
+std::wstring SearchToWide(const std::string& text) {
+    if (text.empty()) return {};
+    const int bytes = static_cast<int>(text.size());
+    const int chars = MultiByteToWideChar(CP_UTF8, 0, text.data(), bytes, nullptr, 0);
+    if (chars <= 0) return {};
+    std::wstring wide(static_cast<size_t>(chars), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.data(), bytes, wide.data(), chars);
+    return wide;
+}
+
+std::string WindowTextUtf8(HWND hwnd) {
     if (!hwnd || !IsWindow(hwnd)) return {};
     const int length = GetWindowTextLengthW(hwnd);
     if (length <= 0) return {};
     std::wstring wide(static_cast<size_t>(length) + 1, L'\0');
-    GetWindowTextW(hwnd, wide.data(), length + 1);
-    wide.resize(static_cast<size_t>(length));
-    const int bytes = WideCharToMultiByte(CP_ACP, 0, wide.c_str(), length, nullptr, 0, nullptr, nullptr);
-    if (bytes <= 0) return {};
-    std::string text(static_cast<size_t>(bytes), '\0');
-    WideCharToMultiByte(CP_ACP, 0, wide.c_str(), length, text.data(), bytes, nullptr, nullptr);
+    const int got = GetWindowTextW(hwnd, wide.data(), length + 1);
+    wide.resize(static_cast<size_t>(got > 0 ? got : 0));
+    return SearchToUtf8(wide);
+}
+
+// One '\n' per paragraph. RichEdit counts a paragraph break as one position,
+// while GetWindowText expands it to two characters.
+std::wstring SearchEditorText(HWND editor) {
+    GETTEXTLENGTHEX lengthInfo{};
+    lengthInfo.flags = GTL_DEFAULT | GTL_NUMCHARS;
+    lengthInfo.codepage = 1200;
+    const LRESULT length = SendMessageW(editor, EM_GETTEXTLENGTHEX, reinterpret_cast<WPARAM>(&lengthInfo), 0);
+    if (length <= 0) return {};
+    std::wstring text(static_cast<size_t>(length) + 1, L'\0');
+    GETTEXTEX request{};
+    request.cb = static_cast<DWORD>(text.size() * sizeof(wchar_t));
+    request.flags = GT_DEFAULT;
+    request.codepage = 1200;
+    const LRESULT got = SendMessageW(editor, EM_GETTEXTEX, reinterpret_cast<WPARAM>(&request),
+                                     reinterpret_cast<LPARAM>(text.data()));
+    text.resize(static_cast<size_t>(got > 0 ? got : 0));
+    std::replace(text.begin(), text.end(), L'\r', L'\n');
     return text;
 }
 
-std::wstring AcpToWide(const std::string& text) {
-    if (text.empty()) return {};
-    const int chars = MultiByteToWideChar(CP_ACP, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0);
-    if (chars <= 0) return {};
-    std::wstring wide(static_cast<size_t>(chars), L'\0');
-    MultiByteToWideChar(CP_ACP, 0, text.c_str(), static_cast<int>(text.size()), wide.data(), chars);
-    return wide;
+CHARRANGE SearchSelection(HWND editor) {
+    CHARRANGE selection{};
+    SendMessageW(editor, EM_EXGETSEL, 0, reinterpret_cast<LPARAM>(&selection));
+    return selection;
+}
+
+// A short single-line selection in the editor seeds a newly opened dialog.
+std::string SearchSeed(HWND editor, const std::string& fallback) {
+    if (!editor || !IsWindow(editor)) return fallback;
+    const CHARRANGE selection = SearchSelection(editor);
+    if (selection.cpMax <= selection.cpMin || selection.cpMax - selection.cpMin > 256) return fallback;
+    const std::wstring text = SearchEditorText(editor);
+    if (static_cast<size_t>(selection.cpMax) > text.size()) return fallback;
+    const std::wstring seed = text.substr(static_cast<size_t>(selection.cpMin),
+                                          static_cast<size_t>(selection.cpMax - selection.cpMin));
+    if (seed.find_first_of(L"\n\v") != std::wstring::npos) return fallback;
+    return SearchToUtf8(seed);
 }
 
 HWND CreateSearchEdit(HWND parent, HINSTANCE instance, int id, int x, int y, int w, int h, const std::string& text) {
-    const std::wstring wide = AcpToWide(text);
+    const std::wstring wide = SearchToWide(text);
     return CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", wide.c_str(),
                            WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | WS_TABSTOP,
                            x, y, w, h, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
                            instance, nullptr);
+}
+
+HWND CreateSearchControl(HWND parent, HINSTANCE instance, const char* cls, const char* label,
+                         DWORD style, int id, int x, int y, int w, int h) {
+    return CreateWindowExA(0, cls, label, WS_CHILD | WS_VISIBLE | style, x, y, w, h, parent,
+                           reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), instance, nullptr);
+}
+
+void CreateSearchOptions(HWND dialog, HINSTANCE instance, int y, bool caseSensitive, bool wholeWord, bool useRegex) {
+    const DWORD style = BS_AUTOCHECKBOX | WS_TABSTOP;
+    CreateSearchControl(dialog, instance, "BUTTON", "Case sensitive", style, IDC_CASE_SENSITIVE, 10, y, 120, 20);
+    CreateSearchControl(dialog, instance, "BUTTON", "Whole word", style, IDC_WHOLE_WORD, 140, y, 100, 20);
+    CreateSearchControl(dialog, instance, "BUTTON", "Regex", style, IDC_USE_REGEX, 250, y, 70, 20);
+    CheckDlgButton(dialog, IDC_CASE_SENSITIVE, caseSensitive ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(dialog, IDC_WHOLE_WORD, wholeWord ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(dialog, IDC_USE_REGEX, useRegex ? BST_CHECKED : BST_UNCHECKED);
+}
+
+void ApplySearchFont(HWND dialog) {
+    const WPARAM font = reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT));
+    for (HWND child = GetWindow(dialog, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+        SendMessageW(child, WM_SETFONT, font, TRUE);
+    }
 }
 
 void PlaceSearchDialog(HWND dialog, HWND owner, int width, int height) {
@@ -11527,743 +11625,392 @@ void PlaceSearchDialog(HWND dialog, HWND owner, int width, int height) {
     SetForegroundWindow(dialog);
 }
 
-struct SearchMatch { size_t start, length; std::string replacement; };
+void FocusSearchInput(HWND dialog) {
+    HWND input = GetDlgItem(dialog, IDC_FIND_TEXT);
+    if (!input) return;
+    SetFocus(input);
+    SendMessageW(input, EM_SETSEL, 0, -1);
+}
 
-std::vector<SearchMatch> SearchMatches(const std::string& text, const std::string& search,
+// Keep the current match visible while the dialog has keyboard focus.
+void ShowSearchSelection(HWND editor, bool show) {
+    if (editor && IsWindow(editor)) SendMessageW(editor, EM_HIDESELECTION, show ? FALSE : TRUE, TRUE);
+}
 
-        bool caseSensitive, bool wholeWord, bool useRegex, const std::string& replacement) {
+struct SearchMatch { size_t start, length; std::wstring replacement; };
 
+std::vector<SearchMatch> SearchMatches(const std::wstring& text, const std::wstring& search,
+        bool caseSensitive, bool wholeWord, bool useRegex, const std::wstring& replacement) {
     std::vector<SearchMatch> matches;
-
     if (search.empty()) return matches;
-
-    auto word = [](unsigned char c) { return std::isalnum(c) != 0 || c == '_'; };
-
+    auto word = [](wchar_t c) { return IsCharAlphaNumericW(c) != FALSE || c == L'_'; };
     auto boundary = [&](size_t start, size_t length) {
-
         return !wholeWord || ((start == 0 || !word(text[start - 1])) &&
-
             (start + length == text.size() || !word(text[start + length])));
-
     };
-
     if (useRegex) {
-
         auto flags = std::regex::ECMAScript;
-
         if (!caseSensitive) flags |= std::regex::icase;
-
-        const std::regex expression(search, flags);
-
-        for (std::sregex_iterator it(text.begin(), text.end(), expression), end; it != end; ++it) {
-
+        const std::wregex expression(search, flags);
+        for (std::wsregex_iterator it(text.begin(), text.end(), expression), end; it != end; ++it) {
             const auto start = static_cast<size_t>(it->position());
-
             const auto length = static_cast<size_t>(it->length());
-
             if (boundary(start, length)) matches.push_back({start, length, it->format(replacement)});
-
         }
-
     } else {
-
-        std::string haystack = text, needle = search;
-
+        std::wstring haystack = text, needle = search;
         if (!caseSensitive) {
-
-            auto lower = [](unsigned char c) { return static_cast<char>(std::tolower(c)); };
-
-            std::transform(haystack.begin(), haystack.end(), haystack.begin(), lower);
-
-            std::transform(needle.begin(), needle.end(), needle.begin(), lower);
-
+            if (!haystack.empty()) CharLowerBuffW(haystack.data(), static_cast<DWORD>(haystack.size()));
+            CharLowerBuffW(needle.data(), static_cast<DWORD>(needle.size()));
         }
-
-        for (size_t pos = 0; (pos = haystack.find(needle, pos)) != std::string::npos; pos += needle.size()) {
-
+        for (size_t pos = 0; (pos = haystack.find(needle, pos)) != std::wstring::npos; pos += needle.size()) {
             if (boundary(pos, needle.size())) matches.push_back({pos, needle.size(), replacement});
-
         }
-
     }
-
     return matches;
+}
 
+void ReplaceSearchRange(HWND editor, size_t start, size_t length, const std::wstring& replacement) {
+    CHARRANGE range{static_cast<LONG>(start), static_cast<LONG>(start + length)};
+    SendMessageW(editor, EM_EXSETSEL, 0, reinterpret_cast<LPARAM>(&range));
+    SendMessageW(editor, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(replacement.c_str()));
+}
+
+void SearchStatus(HWND status, const char* message) {
+    SendMessageA(status, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>(message));
 }
 
 } // namespace
 
-
-
 void Win32IDE::showFindDialog()
-
 {
-
     if (m_hwndFindDialog && IsWindow(m_hwndFindDialog)) {
-
         PlaceSearchDialog(m_hwndFindDialog, m_hwndMain, 400, 150);
-
-        if (m_hwndFindInput) SetFocus(m_hwndFindInput);
-
+        FocusSearchInput(m_hwndFindDialog);
         return;
-
     }
+    const std::string seed = SearchSeed(m_hwndEditor, m_lastSearchText);
+    if (m_hwndReplaceDialog && IsWindow(m_hwndReplaceDialog)) {
+        DestroyWindow(m_hwndReplaceDialog);
+        m_hwndReplaceDialog = nullptr;
+        m_hwndReplaceInput = nullptr;
+    }
+    m_hwndFindInput = nullptr;
 
-    
-
-    m_hwndFindDialog = CreateDialogParamA(m_hInstance, MAKEINTRESOURCEA(IDD_FIND), 
-
+    m_hwndFindDialog = CreateDialogParamA(m_hInstance, MAKEINTRESOURCEA(IDD_FIND),
         m_hwndMain, FindDialogProc, (LPARAM)this);
 
-    
-
     if (!m_hwndFindDialog) {
-
-        // Fallback: create simple dialog programmatically
-
         HWND hwndDlg = CreateSearchWindow(m_hInstance, m_hwndMain, FindDialogProc, this, "Find");
-
         if (!hwndDlg) {
-
-            SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>("Find dialog failed"));
-
+            SearchStatus(m_hwndStatusBar, "Find dialog failed");
             return;
-
         }
-
-        PlaceSearchDialog(hwndDlg, m_hwndMain, 400, 150);
-
         m_hwndFindDialog = hwndDlg;
-
-        
-
-        CreateWindowExA(0, "STATIC", "Find what:", WS_CHILD | WS_VISIBLE,
-
-            10, 15, 80, 20, hwndDlg, nullptr, m_hInstance, nullptr);
-
-        m_hwndFindInput = CreateSearchEdit(hwndDlg, m_hInstance, IDC_FIND_TEXT, 100, 12, 280, 22, m_lastSearchText);
-
-        
-
-        CreateWindowExA(0, "BUTTON", "Case sensitive", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-
-            10, 45, 120, 20, hwndDlg, (HMENU)IDC_CASE_SENSITIVE, m_hInstance, nullptr);
-
-        CreateWindowExA(0, "BUTTON", "Whole word", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-
-            140, 45, 100, 20, hwndDlg, (HMENU)IDC_WHOLE_WORD, m_hInstance, nullptr);
-
-        CreateWindowExA(0, "BUTTON", "Regex", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-
-            250, 45, 70, 20, hwndDlg, (HMENU)IDC_USE_REGEX, m_hInstance, nullptr);
-
-        
-
-        CreateWindowExA(0, "BUTTON", "Find Next", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
-
-            10, 80, 90, 28, hwndDlg, (HMENU)IDC_BTN_FIND_NEXT, m_hInstance, nullptr);
-
-        CreateWindowExA(0, "BUTTON", "Close", WS_CHILD | WS_VISIBLE,
-
-            110, 80, 90, 28, hwndDlg, (HMENU)IDC_BTN_FIND_CLOSE, m_hInstance, nullptr);
-
+        CreateSearchControl(hwndDlg, m_hInstance, "STATIC", "Find what:", 0, 0, 10, 15, 85, 20);
+        m_hwndFindInput = CreateSearchEdit(hwndDlg, m_hInstance, IDC_FIND_TEXT, 100, 12, 280, 22, seed);
+        CreateSearchOptions(hwndDlg, m_hInstance, 45, m_searchCaseSensitive, m_searchWholeWord, m_searchUseRegex);
+        CreateSearchControl(hwndDlg, m_hInstance, "BUTTON", "Find Next", BS_DEFPUSHBUTTON | WS_TABSTOP,
+                            IDC_BTN_FIND_NEXT, 10, 80, 90, 28);
+        CreateSearchControl(hwndDlg, m_hInstance, "BUTTON", "Close", WS_TABSTOP,
+                            IDC_BTN_FIND_CLOSE, 110, 80, 90, 28);
+        ApplySearchFont(hwndDlg);
     }
 
     if (m_hwndFindDialog && !m_hwndFindInput) {
-
         m_hwndFindInput = GetDlgItem(m_hwndFindDialog, IDC_FIND_TEXT);
-
     }
 
-    
-
     if (IsWindowVisible(m_hwndMain)) {
+        ShowSearchSelection(m_hwndEditor, true);
         PlaceSearchDialog(m_hwndFindDialog, m_hwndMain, 400, 150);
-        if (m_hwndFindInput) {
-            SetFocus(m_hwndFindInput);
-            SendMessageW(m_hwndFindInput, EM_SETSEL, 0, -1);
-        }
+        FocusSearchInput(m_hwndFindDialog);
     } else {
         ShowWindow(m_hwndFindDialog, SW_HIDE);
     }
-
     initializeNativeGhostText();
-
 }
 
-
-
 void Win32IDE::showReplaceDialog()
-
 {
-
     if (m_hwndReplaceDialog && IsWindow(m_hwndReplaceDialog)) {
-
-        SetForegroundWindow(m_hwndReplaceDialog);
-
+        PlaceSearchDialog(m_hwndReplaceDialog, m_hwndMain, 420, 200);
+        FocusSearchInput(m_hwndReplaceDialog);
         return;
-
+    }
+    const std::string seed = SearchSeed(m_hwndEditor, m_lastSearchText);
+    if (m_hwndFindDialog && IsWindow(m_hwndFindDialog)) {
+        DestroyWindow(m_hwndFindDialog);
+        m_hwndFindDialog = nullptr;
+        m_hwndFindInput = nullptr;
     }
 
-    
-
-    // Create simple replace dialog
-
     HWND hwndDlg = CreateSearchWindow(m_hInstance, m_hwndMain, ReplaceDialogProc, this, "Replace");
-
-    if (!hwndDlg) return;
-
-    PlaceSearchDialog(hwndDlg, m_hwndMain, 420, 200);
-
+    if (!hwndDlg) {
+        SearchStatus(m_hwndStatusBar, "Replace dialog failed");
+        return;
+    }
     m_hwndReplaceDialog = hwndDlg;
 
-    
-
-    CreateWindowExA(0, "STATIC", "Find what:", WS_CHILD | WS_VISIBLE,
-
-        10, 15, 80, 20, hwndDlg, nullptr, m_hInstance, nullptr);
-
-    m_hwndFindInput = CreateSearchEdit(hwndDlg, m_hInstance, IDC_FIND_TEXT, 100, 12, 280, 22, m_lastSearchText);
-
-    
-
-    CreateWindowExA(0, "STATIC", "Replace with:", WS_CHILD | WS_VISIBLE,
-
-        10, 45, 80, 20, hwndDlg, nullptr, m_hInstance, nullptr);
-
+    CreateSearchControl(hwndDlg, m_hInstance, "STATIC", "Find what:", 0, 0, 10, 15, 85, 20);
+    m_hwndFindInput = CreateSearchEdit(hwndDlg, m_hInstance, IDC_FIND_TEXT, 100, 12, 280, 22, seed);
+    CreateSearchControl(hwndDlg, m_hInstance, "STATIC", "Replace with:", 0, 0, 10, 45, 85, 20);
     m_hwndReplaceInput = CreateSearchEdit(hwndDlg, m_hInstance, IDC_REPLACE_TEXT, 100, 42, 280, 22, m_lastReplaceText);
-
-    
-
-    CreateWindowExA(0, "BUTTON", "Case sensitive", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-
-        10, 75, 120, 20, hwndDlg, (HMENU)IDC_CASE_SENSITIVE, m_hInstance, nullptr);
-
-    CreateWindowExA(0, "BUTTON", "Whole word", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-
-        140, 75, 100, 20, hwndDlg, (HMENU)IDC_WHOLE_WORD, m_hInstance, nullptr);
-
-    CreateWindowExA(0, "BUTTON", "Regex", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-
-        250, 75, 70, 20, hwndDlg, (HMENU)IDC_USE_REGEX, m_hInstance, nullptr);
-
-    
-
-    CreateWindowExA(0, "BUTTON", "Find Next", WS_CHILD | WS_VISIBLE,
-
-        10, 110, 90, 28, hwndDlg, (HMENU)IDC_BTN_FIND_NEXT, m_hInstance, nullptr);
-
-    CreateWindowExA(0, "BUTTON", "Replace", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
-
-        110, 110, 90, 28, hwndDlg, (HMENU)IDC_BTN_REPLACE, m_hInstance, nullptr);
-
-    CreateWindowExA(0, "BUTTON", "Replace All", WS_CHILD | WS_VISIBLE,
-
-        210, 110, 90, 28, hwndDlg, (HMENU)IDC_BTN_REPLACE_ALL, m_hInstance, nullptr);
-
-    CreateWindowExA(0, "BUTTON", "Close", WS_CHILD | WS_VISIBLE,
-
-        310, 110, 70, 28, hwndDlg, (HMENU)IDC_BTN_FIND_CLOSE, m_hInstance, nullptr);
-
-    
+    CreateSearchOptions(hwndDlg, m_hInstance, 75, m_searchCaseSensitive, m_searchWholeWord, m_searchUseRegex);
+    CreateSearchControl(hwndDlg, m_hInstance, "BUTTON", "Find Next", BS_DEFPUSHBUTTON | WS_TABSTOP,
+                        IDC_BTN_FIND_NEXT, 10, 110, 90, 28);
+    CreateSearchControl(hwndDlg, m_hInstance, "BUTTON", "Replace", WS_TABSTOP, IDC_BTN_REPLACE, 110, 110, 90, 28);
+    CreateSearchControl(hwndDlg, m_hInstance, "BUTTON", "Replace All", WS_TABSTOP, IDC_BTN_REPLACE_ALL, 210, 110, 90, 28);
+    CreateSearchControl(hwndDlg, m_hInstance, "BUTTON", "Close", WS_TABSTOP, IDC_BTN_FIND_CLOSE, 310, 110, 70, 28);
+    ApplySearchFont(hwndDlg);
 
     if (IsWindowVisible(m_hwndMain)) {
+        ShowSearchSelection(m_hwndEditor, true);
         PlaceSearchDialog(m_hwndReplaceDialog, m_hwndMain, 420, 200);
-        if (m_hwndFindInput) {
-            SetFocus(m_hwndFindInput);
-            SendMessageW(m_hwndFindInput, EM_SETSEL, 0, -1);
-        }
+        FocusSearchInput(m_hwndReplaceDialog);
     } else {
         ShowWindow(m_hwndReplaceDialog, SW_HIDE);
     }
-
     initializeNativeGhostText();
-
 }
 
-
+namespace {
+// F3 works on whatever is typed in an open dialog, even before Enter.
+bool ReadSearchDialog(HWND dialog, std::string& search, bool& caseSensitive, bool& wholeWord, bool& useRegex) {
+    if (!dialog || !IsWindow(dialog) || !GetDlgItem(dialog, IDC_FIND_TEXT)) return false;
+    search = WindowTextUtf8(GetDlgItem(dialog, IDC_FIND_TEXT));
+    caseSensitive = IsDlgButtonChecked(dialog, IDC_CASE_SENSITIVE) == BST_CHECKED;
+    wholeWord = IsDlgButtonChecked(dialog, IDC_WHOLE_WORD) == BST_CHECKED;
+    useRegex = IsDlgButtonChecked(dialog, IDC_USE_REGEX) == BST_CHECKED;
+    return true;
+}
+} // namespace
 
 void Win32IDE::findNext()
-
 {
-
+    if (!ReadSearchDialog(m_hwndFindDialog, m_lastSearchText, m_searchCaseSensitive, m_searchWholeWord, m_searchUseRegex))
+        ReadSearchDialog(m_hwndReplaceDialog, m_lastSearchText, m_searchCaseSensitive, m_searchWholeWord, m_searchUseRegex);
     if (m_lastSearchText.empty()) {
-
-        showFindDialog();
-
+        if (!m_hwndReplaceDialog) showFindDialog();
         return;
-
     }
-
     findText(m_lastSearchText, true, m_searchCaseSensitive, m_searchWholeWord, m_searchUseRegex);
-
 }
-
-
 
 void Win32IDE::findPrevious()
-
 {
-
+    if (!ReadSearchDialog(m_hwndFindDialog, m_lastSearchText, m_searchCaseSensitive, m_searchWholeWord, m_searchUseRegex))
+        ReadSearchDialog(m_hwndReplaceDialog, m_lastSearchText, m_searchCaseSensitive, m_searchWholeWord, m_searchUseRegex);
     if (m_lastSearchText.empty()) {
-
-        showFindDialog();
-
+        if (!m_hwndReplaceDialog) showFindDialog();
         return;
-
     }
-
     findText(m_lastSearchText, false, m_searchCaseSensitive, m_searchWholeWord, m_searchUseRegex);
-
 }
-
-
 
 void Win32IDE::replaceNext()
-
 {
-
     if (m_lastSearchText.empty()) {
-
         showReplaceDialog();
-
         return;
-
     }
-
     replaceText(m_lastSearchText, m_lastReplaceText, false, m_searchCaseSensitive, m_searchWholeWord, m_searchUseRegex);
-
 }
-
-
 
 void Win32IDE::replaceAll()
-
 {
-
     if (m_lastSearchText.empty()) {
-
         showReplaceDialog();
-
         return;
-
     }
-
     int count = replaceText(m_lastSearchText, m_lastReplaceText, true, m_searchCaseSensitive, m_searchWholeWord, m_searchUseRegex);
-
-    
-
     std::string msg = "Replaced " + std::to_string(count) + " occurrence(s).";
-
-    SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>(msg.c_str()));
-
+    SearchStatus(m_hwndStatusBar, msg.c_str());
 }
-
-
 
 bool Win32IDE::findText(const std::string& searchText, bool forward, bool caseSensitive, bool wholeWord, bool useRegex)
-
 {
-
     if (!m_hwndEditor || searchText.empty()) return false;
-
-    const int length = GetWindowTextLengthA(m_hwndEditor);
-
-    std::string text(length + 1, '\0');
-
-    GetWindowTextA(m_hwndEditor, text.data(), length + 1);
-
-    text.resize(length);
-
-    CHARRANGE selection{};
-
-    SendMessageA(m_hwndEditor, EM_EXGETSEL, 0, reinterpret_cast<LPARAM>(&selection));
-
+    const std::wstring text = SearchEditorText(m_hwndEditor);
+    CHARRANGE selection = SearchSelection(m_hwndEditor);
     std::vector<SearchMatch> matches;
-
-    try { matches = SearchMatches(text, searchText, caseSensitive, wholeWord, useRegex, ""); }
-
+    try { matches = SearchMatches(text, SearchToWide(searchText), caseSensitive, wholeWord, useRegex, L""); }
     catch (const std::regex_error& e) {
-
         MessageBoxA(m_hwndMain, e.what(), "Invalid search expression", MB_OK | MB_ICONERROR);
-
         return false;
-
     }
-
     if (matches.empty()) {
-
-        SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>("Text not found."));
-
+        SearchStatus(m_hwndStatusBar, "Text not found.");
         return false;
-
     }
-
+    const size_t from = static_cast<size_t>(selection.cpMin);
+    const size_t to = static_cast<size_t>(selection.cpMax);
     const SearchMatch* found = forward ? &matches.front() : &matches.back();
-
     if (forward) {
-
-        for (const auto& match : matches) if (match.start >= static_cast<size_t>(selection.cpMax)) {
-
-            found = &match; break;
-
+        for (const auto& match : matches) {
+            // Step past an empty regex match that is already current.
+            if (match.start > to || (match.start == to && match.length > 0)) { found = &match; break; }
         }
-
     } else {
-
         for (auto it = matches.rbegin(); it != matches.rend(); ++it)
-
-            if (it->start < static_cast<size_t>(selection.cpMin)) { found = &*it; break; }
-
+            if (it->start < from) { found = &*it; break; }
     }
-
     selection.cpMin = static_cast<LONG>(found->start);
-
     selection.cpMax = static_cast<LONG>(found->start + found->length);
-
-    SendMessageA(m_hwndEditor, EM_EXSETSEL, 0, reinterpret_cast<LPARAM>(&selection));
-
-    SendMessageA(m_hwndEditor, EM_SCROLLCARET, 0, 0);
-
+    SendMessageW(m_hwndEditor, EM_EXSETSEL, 0, reinterpret_cast<LPARAM>(&selection));
+    SendMessageW(m_hwndEditor, EM_SCROLLCARET, 0, 0);
     m_lastFoundPos = selection.cpMin;
-
+    const std::string status = "Match " + std::to_string(found - matches.data() + 1) +
+                               " of " + std::to_string(matches.size());
+    SearchStatus(m_hwndStatusBar, status.c_str());
     return true;
-
 }
-
-
 
 int Win32IDE::replaceText(const std::string& searchText, const std::string& replacement, bool all,
-
                          bool caseSensitive, bool wholeWord, bool useRegex)
-
 {
-
     if (!m_hwndEditor || searchText.empty()) return 0;
-
-    const int length = GetWindowTextLengthA(m_hwndEditor);
-
-    std::string text(length + 1, '\0');
-
-    GetWindowTextA(m_hwndEditor, text.data(), length + 1);
-
-    text.resize(length);
-
+    const std::wstring text = SearchEditorText(m_hwndEditor);
     std::vector<SearchMatch> matches;
-
-    try { matches = SearchMatches(text, searchText, caseSensitive, wholeWord, useRegex, replacement); }
-
+    try { matches = SearchMatches(text, SearchToWide(searchText), caseSensitive, wholeWord, useRegex, SearchToWide(replacement)); }
     catch (const std::regex_error& e) {
-
         MessageBoxA(m_hwndMain, e.what(), "Invalid search expression", MB_OK | MB_ICONERROR);
-
         return 0;
-
     }
-
-    if (matches.empty()) return 0;
-
+    if (matches.empty()) {
+        SearchStatus(m_hwndStatusBar, "Text not found.");
+        return 0;
+    }
     if (all) {
-
-        std::string result;
-
-        size_t cursor = 0;
-
+        // Rewrite only the span between the first and last match, as one undo step.
+        const size_t begin = matches.front().start;
+        size_t cursor = begin;
+        std::wstring result;
         for (const auto& match : matches) {
-
             result.append(text, cursor, match.start - cursor);
-
             result.append(match.replacement);
-
             cursor = match.start + match.length;
-
         }
-
-        result.append(text, cursor, std::string::npos);
-
-        SendMessageA(m_hwndEditor, EM_SETSEL, 0, -1);
-
-        SendMessageA(m_hwndEditor, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(result.c_str()));
-
+        ReplaceSearchRange(m_hwndEditor, begin, cursor - begin, result);
         m_fileModified = true;
-
         return static_cast<int>(matches.size());
-
     }
-
-    CHARRANGE selection{};
-
-    SendMessageA(m_hwndEditor, EM_EXGETSEL, 0, reinterpret_cast<LPARAM>(&selection));
-
+    const CHARRANGE selection = SearchSelection(m_hwndEditor);
     for (const auto& match : matches) {
-
         if (match.start == static_cast<size_t>(selection.cpMin) &&
-
             match.start + match.length == static_cast<size_t>(selection.cpMax)) {
-
-            SendMessageA(m_hwndEditor, EM_REPLACESEL, TRUE,
-
-                         reinterpret_cast<LPARAM>(match.replacement.c_str()));
-
+            ReplaceSearchRange(m_hwndEditor, match.start, match.length, match.replacement);
             m_fileModified = true;
-
             findText(searchText, true, caseSensitive, wholeWord, useRegex);
-
             return 1;
-
         }
-
     }
-
+    // Nothing matching is selected yet: select the next match first.
+    findText(searchText, true, caseSensitive, wholeWord, useRegex);
     return 0;
-
 }
-
-
 
 INT_PTR CALLBACK Win32IDE::FindDialogProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
-
 {
-
     Win32IDE* pThis = nullptr;
-
-    
-
     if (uMsg == WM_INITDIALOG) {
-
         SetWindowLongPtr(hwndDlg, GWLP_USERDATA, lParam);
-
         pThis = (Win32IDE*)lParam;
-
     } else {
-
         pThis = (Win32IDE*)GetWindowLongPtr(hwndDlg, GWLP_USERDATA);
-
     }
-
-    
-
     if (!pThis) return FALSE;
 
-    
+    auto close = [&]() {
+        ReadSearchDialog(hwndDlg, pThis->m_lastSearchText, pThis->m_searchCaseSensitive,
+                         pThis->m_searchWholeWord, pThis->m_searchUseRegex);
+        DestroyWindow(hwndDlg);
+        pThis->m_hwndFindDialog = nullptr;
+        pThis->m_hwndFindInput = nullptr;
+        ShowSearchSelection(pThis->m_hwndEditor, false);
+        if (pThis->m_hwndEditor && IsWindowVisible(pThis->m_hwndEditor)) SetFocus(pThis->m_hwndEditor);
+        pThis->initializeNativeGhostText();
+        return TRUE;
+    };
 
     switch (uMsg) {
-
     case WM_USER + 100:
-
         // Handle Copilot streaming token updates
-
-        if (pThis) {
-
-            pThis->HandleCopilotStreamUpdate(reinterpret_cast<const char*>(wParam), static_cast<size_t>(lParam));
-
-        }
-
+        pThis->HandleCopilotStreamUpdate(reinterpret_cast<const char*>(wParam), static_cast<size_t>(lParam));
         return 0;
-
-
-
-    case WM_COMMAND:
-
-        switch (LOWORD(wParam)) {
-
-        case IDOK:
-
-        case IDC_BTN_FIND_NEXT:
-
-            {
-
-                HWND hwndFindText = GetDlgItem(hwndDlg, IDC_FIND_TEXT);
-
-                pThis->m_lastSearchText = WindowTextAcp(hwndFindText);
-
-                
-
-                pThis->m_searchCaseSensitive = IsDlgButtonChecked(hwndDlg, IDC_CASE_SENSITIVE) == BST_CHECKED;
-
-                pThis->m_searchWholeWord = IsDlgButtonChecked(hwndDlg, IDC_WHOLE_WORD) == BST_CHECKED;
-
-                pThis->m_searchUseRegex = IsDlgButtonChecked(hwndDlg, IDC_USE_REGEX) == BST_CHECKED;
-
-                
-
-                pThis->findNext();
-
-            }
-
-            return TRUE;
-
-        case IDC_BTN_FIND_CLOSE:
-
-        case IDCANCEL:
-
-            DestroyWindow(hwndDlg);
-
-            pThis->m_hwndFindDialog = nullptr;
-
-            pThis->m_hwndFindInput = nullptr;
-
-            pThis->initializeNativeGhostText();
-
-            return TRUE;
-
-        }
-
-        break;
-
-    case WM_CLOSE:
-
-        DestroyWindow(hwndDlg);
-
-        pThis->m_hwndFindDialog = nullptr;
-
-        pThis->m_hwndFindInput = nullptr;
-
-        pThis->initializeNativeGhostText();
-
+    case DM_GETDEFID:
+        SetWindowLongPtrW(hwndDlg, DWLP_MSGRESULT, MAKELONG(IDC_BTN_FIND_NEXT, DC_HASDEFID));
         return TRUE;
-
+    case WM_COMMAND:
+        switch (LOWORD(wParam)) {
+        case IDOK:
+        case IDC_BTN_FIND_NEXT:
+            pThis->findNext();
+            return TRUE;
+        case IDC_BTN_FIND_CLOSE:
+        case IDCANCEL:
+            return close();
+        }
+        break;
+    case WM_CLOSE:
+        return close();
     }
-
-    
-
     return FALSE;
-
 }
-
-
 
 INT_PTR CALLBACK Win32IDE::ReplaceDialogProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
-
 {
-
     Win32IDE* pThis = nullptr;
-
-    
-
     if (uMsg == WM_INITDIALOG) {
-
         SetWindowLongPtr(hwndDlg, GWLP_USERDATA, lParam);
-
         pThis = (Win32IDE*)lParam;
-
     } else {
-
         pThis = (Win32IDE*)GetWindowLongPtr(hwndDlg, GWLP_USERDATA);
-
     }
-
-    
-
     if (!pThis) return FALSE;
 
-    
+    auto close = [&]() {
+        ReadSearchDialog(hwndDlg, pThis->m_lastSearchText, pThis->m_searchCaseSensitive,
+                         pThis->m_searchWholeWord, pThis->m_searchUseRegex);
+        pThis->m_lastReplaceText = WindowTextUtf8(GetDlgItem(hwndDlg, IDC_REPLACE_TEXT));
+        DestroyWindow(hwndDlg);
+        pThis->m_hwndReplaceDialog = nullptr;
+        pThis->m_hwndFindInput = nullptr;
+        pThis->m_hwndReplaceInput = nullptr;
+        ShowSearchSelection(pThis->m_hwndEditor, false);
+        if (pThis->m_hwndEditor && IsWindowVisible(pThis->m_hwndEditor)) SetFocus(pThis->m_hwndEditor);
+        pThis->initializeNativeGhostText();
+        return TRUE;
+    };
 
     switch (uMsg) {
-
-    case WM_COMMAND:
-
-        {
-
-            HWND hwndFindText = GetDlgItem(hwndDlg, IDC_FIND_TEXT);
-
-            HWND hwndReplaceText = GetDlgItem(hwndDlg, IDC_REPLACE_TEXT);
-
-            
-
-            switch (LOWORD(wParam)) {
-
-            case IDC_BTN_FIND_NEXT:
-
-                pThis->m_lastSearchText = WindowTextAcp(hwndFindText);
-
-                pThis->m_searchCaseSensitive = IsDlgButtonChecked(hwndDlg, IDC_CASE_SENSITIVE) == BST_CHECKED;
-
-                pThis->m_searchWholeWord = IsDlgButtonChecked(hwndDlg, IDC_WHOLE_WORD) == BST_CHECKED;
-
-                pThis->m_searchUseRegex = IsDlgButtonChecked(hwndDlg, IDC_USE_REGEX) == BST_CHECKED;
-
-                pThis->findNext();
-
-                return TRUE;
-
-            case IDC_BTN_REPLACE:
-
-                pThis->m_lastSearchText = WindowTextAcp(hwndFindText);
-
-                pThis->m_lastReplaceText = WindowTextAcp(hwndReplaceText);
-
-                pThis->m_searchCaseSensitive = IsDlgButtonChecked(hwndDlg, IDC_CASE_SENSITIVE) == BST_CHECKED;
-
-                pThis->m_searchWholeWord = IsDlgButtonChecked(hwndDlg, IDC_WHOLE_WORD) == BST_CHECKED;
-
-                pThis->m_searchUseRegex = IsDlgButtonChecked(hwndDlg, IDC_USE_REGEX) == BST_CHECKED;
-
-                pThis->replaceNext();
-
-                return TRUE;
-
-            case IDC_BTN_REPLACE_ALL:
-
-                pThis->m_lastSearchText = WindowTextAcp(hwndFindText);
-
-                pThis->m_lastReplaceText = WindowTextAcp(hwndReplaceText);
-
-                pThis->m_searchCaseSensitive = IsDlgButtonChecked(hwndDlg, IDC_CASE_SENSITIVE) == BST_CHECKED;
-
-                pThis->m_searchWholeWord = IsDlgButtonChecked(hwndDlg, IDC_WHOLE_WORD) == BST_CHECKED;
-
-                pThis->m_searchUseRegex = IsDlgButtonChecked(hwndDlg, IDC_USE_REGEX) == BST_CHECKED;
-
-                pThis->replaceAll();
-
-                return TRUE;
-
-            case IDC_BTN_FIND_CLOSE:
-
-            case IDCANCEL:
-
-                DestroyWindow(hwndDlg);
-
-                pThis->m_hwndReplaceDialog = nullptr;
-
-                pThis->m_hwndFindInput = nullptr;
-
-                pThis->m_hwndReplaceInput = nullptr;
-
-                pThis->initializeNativeGhostText();
-
-                return TRUE;
-
-            }
-
-        }
-
-        break;
-
-    case WM_CLOSE:
-
-        DestroyWindow(hwndDlg);
-
-        pThis->m_hwndReplaceDialog = nullptr;
-
-        pThis->m_hwndFindInput = nullptr;
-
-        pThis->m_hwndReplaceInput = nullptr;
-
-        pThis->initializeNativeGhostText();
-
+    case DM_GETDEFID:
+        SetWindowLongPtrW(hwndDlg, DWLP_MSGRESULT, MAKELONG(IDC_BTN_FIND_NEXT, DC_HASDEFID));
         return TRUE;
-
+    case WM_COMMAND:
+        switch (LOWORD(wParam)) {
+        case IDOK:
+        case IDC_BTN_FIND_NEXT:
+            pThis->findNext();
+            return TRUE;
+        case IDC_BTN_REPLACE:
+        case IDC_BTN_REPLACE_ALL:
+            ReadSearchDialog(hwndDlg, pThis->m_lastSearchText, pThis->m_searchCaseSensitive,
+                             pThis->m_searchWholeWord, pThis->m_searchUseRegex);
+            pThis->m_lastReplaceText = WindowTextUtf8(GetDlgItem(hwndDlg, IDC_REPLACE_TEXT));
+            if (LOWORD(wParam) == IDC_BTN_REPLACE) pThis->replaceNext();
+            else pThis->replaceAll();
+            return TRUE;
+        case IDC_BTN_FIND_CLOSE:
+        case IDCANCEL:
+            return close();
+        }
+        break;
+    case WM_CLOSE:
+        return close();
     }
-
-    
-
     return FALSE;
-
 }
-
-
 
 // ============================================================================
 

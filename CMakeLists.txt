@@ -8708,6 +8708,9 @@ if(TARGET RawrXD-Win32IDE-Native AND TARGET deep2_bridge_lifecycle_test)
     add_test(NAME ide_lifecycle COMMAND ${_ide_ps} ${CMAKE_SOURCE_DIR}/tests/ide_lifecycle.ps1
         -Exe $<TARGET_FILE:RawrXD-Win32IDE-Native> -WorkDir ${_ide_work} -Model ${RAWRXD_IDE_TEST_MODEL})
     set_tests_properties(ide_lifecycle PROPERTIES LABELS ide TIMEOUT 300 RESOURCE_LOCK ide_gui)
+    add_test(NAME ide_editing COMMAND ${_ide_ps} ${CMAKE_SOURCE_DIR}/tests/ide_editing.ps1
+        -Exe $<TARGET_FILE:RawrXD-Win32IDE-Native> -WorkDir ${_ide_work})
+    set_tests_properties(ide_editing PROPERTIES LABELS ide TIMEOUT 300 RESOURCE_LOCK ide_gui)
     _ide_case(ollama -Backend ollama -Model tinyllama:latest -RequireOllama)
     _ide_case(deep2 -Backend deep2 -Model ${RAWRXD_IDE_TEST_MODEL})
     _ide_case(fabric -Backend fabric -Model ${RAWRXD_IDE_TEST_MODEL} -FabricBudgetMb 2048)

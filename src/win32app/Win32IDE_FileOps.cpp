@@ -335,6 +335,7 @@ bool Win32IDE::setEditorTextUtf8FromFile(const std::string& text) {
     }
 
     m_suppressEditorDirty = wasSuppressed;
+    scheduleSyntaxColoring();
     if (!text.empty() && !ok) {
         LOG_ERROR("UTF-8 editor load failed");
         return false;
@@ -735,26 +736,35 @@ bool Win32IDE::promptSaveAllChanges() {
 
 void Win32IDE::saveAll() {
     bool anySaved = false;
+    const int activeBefore = m_activeDocument;
+    // Save the active document first so switching tabs cannot leave it behind.
+    if (m_fileModified && !m_currentFile.empty()) {
+        anySaved = saveFile();
+    }
     // Save every modified document buffer, not just the active one.
     for (size_t i = 0; i < m_documentBuffers.size(); ++i) {
         if (m_documentBuffers[i].modified && !m_openDocuments[i].empty() &&
             !m_documentBuffers[i].path.empty()) {
+            if (static_cast<int>(i) == activeBefore) continue;
             switchDocumentTab(static_cast<int>(i));
-            saveFile();
-            anySaved = true;
+            if (m_activeDocument == static_cast<int>(i) && saveFile()) anySaved = true;
         }
     }
-    // Ensure the current file is saved if modified.
-    if (m_fileModified && !m_currentFile.empty()) {
-        saveFile();
-        anySaved = true;
-    }
+    if (activeBefore >= 0 && m_activeDocument != activeBefore) switchDocumentTab(activeBefore);
     if (anySaved) {
         SendMessage(m_hwndStatusBar, SB_SETTEXT, 0, (LPARAM)"All files saved");
     }
 }
 
 void Win32IDE::closeFile() {
+    // Close only the active tab and show its neighbour. Clearing the editor
+    // here left an empty buffer attached to the neighbouring tab.
+    if (m_hwndDocTabs && m_activeDocument >= 0 &&
+        m_activeDocument < static_cast<int>(m_openDocuments.size())) {
+        closeDocumentTab(m_activeDocument);
+        return;
+    }
+
     if (hasUnsavedBuffers() && !promptSaveAllChanges()) {
         return;
     }
