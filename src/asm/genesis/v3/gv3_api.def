@@ -99,6 +99,8 @@ RAMF_Read
 RAMF_Increment
 RAMF_Rollback
 RAMF_Head
+RAMF_Backup
+RAMF_Recover
 RAMF_ExpertRegister
 RAMF_ExpertLookup
 RAMF_ExpertRemove

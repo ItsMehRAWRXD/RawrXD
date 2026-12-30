@@ -72,6 +72,8 @@ typedef struct {
     u32 fileid;
     u8 tbuf[CHUNK];
     u32 tused;
+    u64 stamp, seenfiles;
+    int stampOnly;
 } Ing;
 
 static u32 wlen(const wchar_t *s) { u32 n = 0; while (s[n]) n++; return n; }
@@ -380,7 +382,7 @@ static int setrel(Ing *g) {
 
 static void skipdir(Ing *g, int why) {
     g->skip[why]++;
-    if (g->listed < SHOW && setrel(g)) {
+    if (!g->stampOnly && g->listed < SHOW && setrel(g)) {
         g->listed++;
         gv_puts("SKIP "); gv_puts(skipname[why] + 8); gv_puts(" "); gv_puts(g->rel); gv_puts("\r\n");
     }
@@ -452,6 +454,16 @@ static int openlevel(Ing *g, int d) {
     return l->h != INVALID_HANDLE_VALUE;
 }
 
+/* Folds the name, size and time of each source file into one value. */
+static void stampfile(Ing *g, const WIN32_FIND_DATAW *f) {
+    u64 m[3];
+    m[0] = (u64)f->ftLastWriteTime.dwHighDateTime << 32 | f->ftLastWriteTime.dwLowDateTime;
+    m[1] = (u64)f->nFileSizeHigh << 32 | f->nFileSizeLow;
+    m[2] = g->stamp;
+    g->stamp = SkillHash(g->path + g->rootlen, wlen(g->path + g->rootlen) * 2) ^ (SkillHash(m, sizeof m) * 31);
+    g->seenfiles++;
+}
+
 static void walk(Ing *g) {
     int d = 0;
     if (!openlevel(g, 0)) { g->err = GV3_IO; return; }
@@ -466,7 +478,7 @@ static void walk(Ing *g) {
                 else if (d + 1 >= DEPTHMAX || wlen(g->path) >= WMAX - 300) skipdir(g, S_DEPTH);
                 else if (openlevel(g, d + 1)) { d++; continue; }
                 else g->skip[S_IO]++;
-            } else if ((g->lang = langof(w)) != L_NONE) scanfile(g);
+            } else if ((g->lang = langof(w)) != L_NONE) { stampfile(g, &l->fd); if (!g->stampOnly) scanfile(g); }
             else g->skip[S_OTHER]++;
         }
         while (d >= 0 && !FindNextFileW(g->lv[d].h, &g->lv[d].fd)) {
@@ -503,6 +515,7 @@ int gv3_ingest(const wchar_t *root, const wchar_t *index) {
     g->rootlen = n + 1;
     if (!CreateDirectoryW(g->iroot, 0) && GetLastError() != ERROR_ALREADY_EXISTS) { gv_free(g); return gv_error(GV3_IO, "cannot create index directory"); }
     /* Replace only files this ingester owns. */
+    DeleteFileW(indexpath(g, L"\\stamp.gix"));
     DeleteFileW(indexpath(g, L"\\index.gix"));
     h = FindFirstFileW(indexpath(g, L"\\shard-????.gix"), &fd);
     if (h != INVALID_HANDLE_VALUE) {
@@ -528,6 +541,10 @@ int gv3_ingest(const wchar_t *root, const wchar_t *index) {
         }
     }
     if (!rc) {
+        /* The stamp describes the tree before it was read, so a concurrent edit
+           makes the next refresh rebuild. */
+        u64 st[3]; st[0] = g->stamp; st[1] = g->seenfiles; st[2] = g->ix.sum;
+        gv_write(indexpath(g, L"\\stamp.gix"), st, sizeof st);
         gv_kv("INGEST_FILES", g->ix.files);
         gv_kv("INGEST_BYTES", g->bytes);
         gv_kv("INGEST_DEFINES", g->ix.rels[K_DEF]);
@@ -542,6 +559,33 @@ int gv3_ingest(const wchar_t *root, const wchar_t *index) {
     }
     gv_free(g);
     return rc;
+}
+
+/* Rebuilds the index only when it is missing, damaged or older than the tree. */
+int gv3_refresh(const wchar_t *root, const wchar_t *index) {
+    Ing *g = (Ing *)gv_alloc(sizeof(Ing)); DWORD n, a; u32 len = 0, slen = 0; int fresh = 0; char *ix, *st;
+    if (!g) return gv_error(GV3_OOM, "out of memory");
+    n = GetFullPathNameW(root, WMAX - 300, g->path, 0);
+    if (!n || n >= WMAX - 300 || !setup(g, index)) { gv_free(g); return gv_error(GV3_ARGS, "invalid path"); }
+    a = GetFileAttributesW(g->path);
+    if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) { gv_free(g); return gv_error(GV3_IO, "cannot open source directory"); }
+    while (n > 3 && g->path[n - 1] == '\\') g->path[--n] = 0;
+    if (g->path[n - 1] == '\\') g->path[--n] = 0;
+    g->rootlen = n + 1;
+    ix = gv_read(indexpath(g, L"\\index.gix"), sizeof(Index), &len);
+    st = gv_read(indexpath(g, L"\\stamp.gix"), 24, &slen);
+    if (ix && st && len == sizeof(Index) && slen == 24) {
+        u64 s[3];
+        memcpy(&g->ix, ix, len); memcpy(s, st, 24);
+        if (g->ix.magic == MAGIC && g->ix.sum == SkillHash(&g->ix, sizeof(Index) - 8) && s[2] == g->ix.sum) {
+            g->stampOnly = 1;
+            walk(g);
+            fresh = !g->err && s[0] == g->stamp && s[1] == g->seenfiles;
+        }
+    }
+    gv_free(ix); gv_free(st); gv_free(g);
+    gv_kv("INDEX_REFRESHED", !fresh);
+    return fresh ? GV3_OK : gv3_ingest(root, index);
 }
 
 static int same(const char *a, const char *b, u32 n) { while (n--) if (*a++ != *b++) return 0; return 1; }

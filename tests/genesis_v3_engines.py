@@ -536,9 +536,29 @@ def ramf_threads():
     call('RAMF_Close', h)
 
 
+def ramf_recovery():
+    p = os.path.join(work, 'r.ramf')
+    for x in (p, p + '.bak', p + '.corrupt'):
+        if os.path.exists(x): os.remove(x)
+    v = C.c_uint64()
+    recover = lambda: call('RAMF_Recover', C.c_wchar_p(p), C.byref(v))
+    h = ramf('r.ramf')
+    assert call('RAMF_Backup', h) == 9 and recover() == 9
+    assert rput(h, b'k', b'one') == 0 and call('RAMF_Backup', h) == 0 and rput(h, b'k', b'two') == 0
+    assert recover() == 1
+    call('RAMF_Close', h)
+    with open(p, 'r+b') as f: f.write(b'XXXX')
+    err = C.c_int()
+    assert not call('RAMF_Open', C.c_wchar_p(p), 0, 0, C.byref(err), rt=C.c_uint64) and err.value == 8
+    assert recover() == 0 and v.value == 2 and os.path.exists(p + '.corrupt')
+    h = ramf('r.ramf', fresh=False)
+    assert rget(h, b'k') == b'two' and rget(h, b'k', 1) == b'one'
+    call('RAMF_Close', h)
+
+
 cases = [expressions, synthesis, skills, abstraction, neural, crc64, semantics, truth, checkpoint, inquiry, world,
          causal, counterfactual, mapping, routing, depth, language, ngram, executive, frontier1, frontier2,
-         frontier3, frontier4, side_tables, epistemic, sha256, ramf_versions, ramf_experts, ramf_threads]
+         frontier3, frontier4, side_tables, epistemic, sha256, ramf_versions, ramf_experts, ramf_threads, ramf_recovery]
 failed = 0
 for c in cases:
     try:

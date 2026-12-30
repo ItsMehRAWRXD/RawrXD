@@ -6654,6 +6654,12 @@ void Win32IDE::createMenuBar(HWND hwnd)
     AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_LEARN, "&Learn from Document");
     AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_ASK, "&Ask...");
     AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_HISTORY, "Knowledge &History...");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_RECOVER, "Rec&over Knowledge");
+    AppendMenuA(hGenesisMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_TRAIN, "&Train Skills from Document");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_SKILLS, "&Show Skills...");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_SESSION, "Run Engine Sessio&n");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_CREATE, "Create Scen&e...");
     AppendMenuA(hGenesisMenu, MF_SEPARATOR, 0, nullptr);
     AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_RUN, "&Run Command...");
     AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_CANCEL, "&Cancel");

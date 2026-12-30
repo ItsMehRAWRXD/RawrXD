@@ -395,7 +395,7 @@ struct Host {
     HWND window = nullptr;
     std::shared_ptr<Job> job;
     Done done;
-    std::wstring lastEval, lastAsk, lastCommand;
+    std::wstring lastEval, lastAsk, lastCommand, lastSession, lastScene, generatedFor;
 };
 Host& host() { static Host h; return h; }
 
@@ -441,6 +441,55 @@ std::string joined(const std::vector<std::string>& lines) {
     return out;
 }
 
+void ramf(Args& a, const std::wstring& c) { a.insert(a.end(), {L"--ramf", L"knowledge.ramf", c}); }
+
+bool hasKey(const Result& keys, const std::string& key) {
+    const std::string prefix = "KEY " + key + " ";
+    return std::any_of(keys.lines.begin(), keys.lines.end(), [&](const std::string& l) { return l.rfind(prefix, 0) == 0; });
+}
+
+// Lists the keys of the store. A store that does not exist yet has none.
+Result storeKeys(Job& j, const fs::path& exe, const fs::path& dir) {
+    if (!present(dir / L"knowledge.ramf")) { Result r; r.code = 0; return r; }
+    Args a;
+    ramf(a, L"keys");
+    return runEngine(j, exe, a, dir);
+}
+
+// Runs a command with the workspace's learned skills loaded.
+Result withSkills(Job& j, const fs::path& exe, const fs::path& dir, const Args& args) {
+    Result keys = storeKeys(j, exe, dir);
+    if (!keys.ok()) return keys;
+    Args all;
+    if (hasKey(keys, "skills")) ramf(all, L"loadskills skills");
+    all.insert(all.end(), args.begin(), args.end());
+    Result r = runEngine(j, exe, all, dir);
+    r.lines.erase(std::remove_if(r.lines.begin(), r.lines.end(), [](const std::string& l) { return l.rfind("REPLAY_SKILLS=", 0) == 0; }), r.lines.end());
+    return r;
+}
+
+Result problem(const std::string& text) { Result r; r.error = text; return r; }
+
+// The selection, or the whole document when nothing is selected.
+std::string documentText(HWND editor) {
+    int a, b;
+    std::wstring t = editorText(editor, a, b);
+    if (b > a) t = t.substr(a, b - a);
+    std::replace(t.begin(), t.end(), L'\r', L'\n');
+    std::string text = narrow(trim(t));
+    return text.empty() ? text : text + "\n";
+}
+
+// A generated file that no open tab already shows.
+fs::path freshFile(const fs::path& dir, const std::wstring& stem, const wchar_t* ext) {
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    for (int i = 1;; ++i) {
+        fs::path p = dir / (stem + (i == 1 ? L"" : L"-" + std::to_wstring(i)) + ext);
+        if (!present(p)) return p;
+    }
+}
+
 }  // namespace
 
 void Win32IDE::handleGenesisCommand(int commandId)
@@ -464,7 +513,9 @@ void Win32IDE::handleGenesisCommand(int commandId)
         if (error) LOG_WARNING("GENESIS " + title); else LOG_INFO("GENESIS " + title);
     };
     auto fail = [publish](const std::string& what, const Result& r) {
-        publish(what + (r.cancelled ? " cancelled." : " failed: " + r.reason()), r.cancelled ? "" : joined(r.lines), !r.cancelled);
+        std::string body = r.cancelled ? "" : joined(r.lines);
+        if (!r.cancelled && r.reason() == "corrupt RAMF store") body += "  Use Genesis > Recover Knowledge to restore the backup.\r\n";
+        publish(what + (r.cancelled ? " cancelled." : " failed: " + r.reason()), body, !r.cancelled);
     };
 
     if (commandId == IDM_GENESIS_CANCEL) {
@@ -478,7 +529,9 @@ void Win32IDE::handleGenesisCommand(int commandId)
         publish("genesis.exe was not found.", "  Build the 'genesis' target, place genesis.exe beside the IDE, or set RAWRXD_GENESIS_EXE.\r\n", true);
         return;
     }
-    const std::wstring root = quickOpenRoot();
+    std::wstring root = quickOpenRoot();
+    // A generated file open in the editor still belongs to the workspace that made it.
+    if (!h.generatedFor.empty() && _wcsicmp(root.c_str(), (stateDir(h.generatedFor) / L"generated").c_str()) == 0) root = h.generatedFor;
     const fs::path dir = stateDir(root);
     std::error_code ec;
     fs::create_directories(dir, ec);
@@ -486,6 +539,12 @@ void Win32IDE::handleGenesisCommand(int commandId)
     const fs::path index = dir / L"index";
     const bool indexed = present(index / L"index.gix");
     const bool learned = present(dir / L"knowledge.ramf");
+    if (!learned && present(dir / L"knowledge.ramf.bak") &&
+        (commandId == IDM_GENESIS_LEARN || commandId == IDM_GENESIS_TRAIN)) {
+        // A new store would replace the only remaining copy.
+        publish("the knowledge store is missing. Use Genesis > Recover Knowledge to restore its backup.", "", true);
+        return;
+    }
 
     auto launch = [status, publish](const std::string& what, Work work, Done done) {
         status("Genesis: " + what + "...");
@@ -494,7 +553,22 @@ void Win32IDE::handleGenesisCommand(int commandId)
     auto simple = [launch, exe](const std::string& what, Args args, fs::path cwd, Done done) {
         launch(what, [exe, args, cwd](Job& j) { return runEngine(j, exe, args, cwd); }, std::move(done));
     };
-    auto ramf = [](Args& a, const std::wstring& c) { a.insert(a.end(), {L"--ramf", L"knowledge.ramf", c}); };
+    auto skilled = [launch, exe, dir](const std::string& what, Args args, Done done) {
+        launch(what, [exe, dir, args](Job& j) { return withSkills(j, exe, dir, args); }, std::move(done));
+    };
+    auto provenance = [this] {
+        std::string who = narrow(fs::path(widen(m_currentFile, CP_ACP)).filename().wstring());
+        for (char& c : who) if (static_cast<unsigned char>(c) <= ' ' || c == 127) c = '_';
+        if (who.empty()) who = "untitled";
+        who.resize((std::min<size_t>)(who.size(), 40));
+        return who;
+    };
+    auto show = [this, publish, root](const fs::path& file) {
+        host().generatedFor = root;
+        if (!openQuickOpenPath(file.wstring())) { publish("could not open " + narrow(file.wstring()), "", true); return false; }
+        SetFocus(m_hwndEditor);
+        return true;
+    };
     const Args ingest = {L"--ingest", root, index.wstring()};
 
     auto open = [this, root, publish](const Relation& rel, const std::wstring& symbol) {
@@ -505,16 +579,19 @@ void Win32IDE::handleGenesisCommand(int commandId)
     };
     auto lookup = [=, this](const std::wstring& symbol, bool definitionOnly) {
         Work work = [=](Job& j) {
-            if (!indexed) {
-                Result r = runEngine(j, exe, ingest, dir);
-                if (!r.ok()) return r;
-            }
-            return runEngine(j, exe, {L"--lookup", index.wstring(), symbol}, dir);
+            Result r = runEngine(j, exe, {L"--refresh", root, index.wstring()}, dir);
+            if (!r.ok()) return r;
+            const Args find = {L"--lookup", index.wstring(), symbol};
+            r = runEngine(j, exe, find, dir);
+            if (r.code != 8 || r.cancelled) return r;
+            // A damaged shard is only noticed on lookup.
+            r = runEngine(j, exe, ingest, dir);
+            return r.ok() ? runEngine(j, exe, find, dir) : r;
         };
         launch((indexed ? "looking up " : "indexing the workspace for ") + narrow(symbol), work, [=, this](const Result& r) {
             const std::string name = narrow(symbol);
             if (r.code == 9 && r.reason() == "symbol not found") {
-                publish("'" + name + "' is not in the index. Use Genesis > Rebuild Symbol Index if it is new.", "", false);
+                publish("'" + name + "' is not in the index. Save the file that contains it and try again.", "", false);
                 return;
             }
             if (!r.ok()) { fail("Symbol lookup", r); return; }
@@ -565,27 +642,21 @@ void Win32IDE::handleGenesisCommand(int commandId)
         if (s.empty()) s = h.lastEval;
         if (!prompt(m_hwndMain, L"Genesis: Evaluate", L"Integer expression, for example (6 + 1) * 6", s)) break;
         h.lastEval = s;
-        simple("evaluating", {L"--eval", s}, dir, [=](const Result& r) {
+        skilled("evaluating", {L"--eval", s}, [=](const Result& r) {
             if (!r.ok()) { fail("Evaluation", r); return; }
             publish(narrow(s) + " = " + r.value("RESULT"), "", false);
         });
         break;
     }
     case IDM_GENESIS_LEARN: {
-        int a, b;
-        std::wstring t = editorText(m_hwndEditor, a, b);
-        if (b > a) t = t.substr(a, b - a);
-        std::replace(t.begin(), t.end(), L'\r', L'\n');
-        std::string text = narrow(trim(t));
+        const std::string text = documentText(m_hwndEditor);
         if (text.empty()) { publish("open a document or select text to learn from.", "", true); break; }
-        text += "\n";
-        std::string who = narrow(fs::path(widen(m_currentFile, CP_ACP)).filename().wstring());
-        for (char& c : who) if (static_cast<unsigned char>(c) <= ' ' || c == 127) c = '_';
-        if (who.empty()) who = "untitled";
-        who.resize((std::min<size_t>)(who.size(), 40));
+        const std::string who = provenance();
         launch("learning", [=](Job& j) {
             std::string corpus;
-            if (learned) {
+            const Result keys = storeKeys(j, exe, dir);
+            if (!keys.ok()) return keys;
+            if (hasKey(keys, "corpus")) {
                 Args get;
                 ramf(get, L"getfile corpus corpus.txt");
                 Result r = runEngine(j, exe, get, dir);
@@ -602,6 +673,7 @@ void Win32IDE::handleGenesisCommand(int commandId)
             ramf(args, L"putfile corpus corpus.txt");
             ramf(args, L"savegraph graph");
             ramf(args, L"commit");
+            ramf(args, L"backup");
             return runEngine(j, exe, args, dir);
         }, [=](const Result& r) {
             if (!r.ok()) { fail("Learning", r); return; }
@@ -619,7 +691,12 @@ void Win32IDE::handleGenesisCommand(int commandId)
         Args args;
         if (proof) { ramf(args, L"loadgraph graph"); args.insert(args.end(), {L"--prove", s}); }
         else { ramf(args, L"getfile corpus corpus.txt"); args.insert(args.end(), {L"--chat", L"corpus.txt", s}); }
-        simple("asking", args, dir, [=](const Result& r) {
+        launch("asking", [=](Job& j) {
+            Result keys = storeKeys(j, exe, dir);
+            if (!keys.ok()) return keys;
+            if (!hasKey(keys, "corpus")) return problem("nothing learned yet. Use Genesis > Learn from Document first.");
+            return runEngine(j, exe, args, dir);
+        }, [=](const Result& r) {
             if (!r.ok()) { fail("Question", r); return; }
             if (proof) {
                 const std::string depth = r.value("PROOF_DEPTH");
@@ -666,12 +743,120 @@ void Win32IDE::handleGenesisCommand(int commandId)
                 Args back;
                 ramf(back, L"as ide history");
                 ramf(back, L"rollback " + widen(ids[i]));
+                ramf(back, L"backup");
                 const std::string id = ids[i];
                 simple("restoring", back, dir, [=](const Result& done) {
                     if (!done.ok()) { fail("Restore", done); return; }
                     publish("restored knowledge version " + id + " as version " + done.value("RAMF_VERSION") + ".", "", false);
                 });
             });
+        });
+        break;
+    }
+    case IDM_GENESIS_RECOVER: {
+        Args args;
+        ramf(args, L"recover");
+        simple("recovering", args, dir, [=](const Result& r) {
+            if (!r.cancelled && r.reason() == "RAMF store is intact") { publish("the knowledge store is intact.", "", false); return; }
+            if (!r.ok()) { fail("Recovery", r); return; }
+            publish("recovered knowledge version " + r.value("RAMF_RECOVERED") + " from the backup.",
+                    learned ? "  The damaged file was kept as " + narrow((dir / L"knowledge.ramf.corrupt").wstring()) + "\r\n" : "", false);
+        });
+        break;
+    }
+    case IDM_GENESIS_TRAIN: {
+        const std::string text = documentText(m_hwndEditor);
+        if (text.empty()) {
+            publish("open a document or select text with training examples.",
+                    "  skill fadd\r\n  train 2 3 5\r\n  train 9 4 13\r\n  test 7 9 16\r\n", true);
+            break;
+        }
+        const std::string who = provenance();
+        launch("training", [=](Job& j) {
+            if (!writeFile(dir / L"train.txt", text)) return problem("could not write the training examples");
+            Args args = {L"--train", L"train.txt"};
+            ramf(args, L"as ide " + widen(who));
+            ramf(args, L"saveskills skills");
+            ramf(args, L"backup");
+            return withSkills(j, exe, dir, args);
+        }, [=](const Result& r) {
+            if (!r.ok()) { fail("Training", r); return; }
+            publish("trained skills from " + who + " (" + r.value("SNAPSHOT_SKILLS") + " stored, knowledge version " + r.value("RAMF_VERSION") + ").",
+                    joined(r.lines), false);
+        });
+        break;
+    }
+    case IDM_GENESIS_SKILLS:
+        skilled("reading skills", {L"--skills"}, [=, this](const Result& r) {
+            if (!r.ok()) { fail("Skills", r); return; }
+            std::vector<std::wstring> names, labels;
+            std::string body, arity;
+            for (const auto& l : r.lines) {
+                if (l.rfind("SKILL=", 0) == 0) names.push_back(widen(l.substr(6)));
+                else if (l.rfind("ARITY=", 0) == 0) arity = l.substr(6);
+                else if (l.rfind("PROGRAM=", 0) == 0 && labels.size() < names.size()) {
+                    const std::string call = narrow(names.back()) + (arity == "1" ? "(x)" : "(x, y)");
+                    body += "  " + call + " = " + l.substr(8) + "\r\n";
+                    labels.push_back(widen(call + "    " + l.substr(8)));
+                }
+            }
+            if (labels.empty()) { publish("no skills trained yet. Use Genesis > Train Skills from Document first.", "", false); return; }
+            publish(std::to_string(labels.size()) + " trained skills. Call them in Evaluate Expression.", body, false);
+            showLocationPicker(L"Choose a skill to generate assembly", labels, [=](size_t i) {
+                if (host().job) return;
+                const std::wstring name = names[i];
+                const fs::path file = freshFile(dir / L"generated", L"skill_" + name, L".asm");
+                skilled("generating", {L"--emit", name, file.wstring()}, [=](const Result& done) {
+                    if (!done.ok()) { fail("Code generation", done); return; }
+                    publish("generated assembly for " + narrow(name) + " in " + narrow(file.wstring()), "", false);
+                    show(file);
+                });
+            });
+        });
+        break;
+    case IDM_GENESIS_SESSION: {
+        int a, b;
+        editorText(m_hwndEditor, a, b);
+        std::string script;
+        if (b > a) script = documentText(m_hwndEditor);
+        else {
+            std::wstring s = h.lastSession;
+            if (!prompt(m_hwndMain, L"Genesis: Engine Session", L"Engine commands separated by ';', for example: know ann parent bob; holds ann parent bob", s)) break;
+            h.lastSession = s;
+            std::replace(s.begin(), s.end(), L';', L'\n');
+            script = narrow(s) + "\n";
+        }
+        launch("running session", [=](Job& j) {
+            if (!writeFile(dir / L"script.txt", script)) return problem("could not write the engine script");
+            return withSkills(j, exe, dir, {L"--session", L"session.txt", L"script.txt"});
+        }, [=](const Result& r) {
+            if (!r.ok()) {
+                if (!r.cancelled && !r.value("SESSION_LINE").empty())
+                    publish("Session failed: " + r.reason(), joined(r.lines) + "  Run 'reset' to start a new session.\r\n", true);
+                else fail("Session", r);
+                return;
+            }
+            publish("session holds " + r.value("SESSION_COMMANDS") + " commands", joined(r.lines), false);
+        });
+        break;
+    }
+    case IDM_GENESIS_CREATE: {
+        std::wstring s = selection(m_hwndEditor);
+        if (s.empty()) s = h.lastScene;
+        if (!prompt(m_hwndMain, L"Genesis: Create Scene", L"Scene, for example: a flamingo riding a bicycle", s)) break;
+        h.lastScene = s;
+        const fs::path file = freshFile(dir / L"generated", L"scene", L".html");
+        simple("creating", {L"--creative", s, L"--output", file.wstring()}, dir, [=](const Result& r) {
+            if (!r.ok()) {
+                DeleteFileW(file.c_str());
+                if (r.code == 3 && !r.cancelled && r.error.empty())
+                    publish("Scene failed: no known object in '" + narrow(s) + "'.",
+                            "  Known objects: flamingo, bicycle, octopus, tractor, giraffe, skateboard, sunset.\r\n", true);
+                else fail("Scene", r);
+                return;
+            }
+            publish("created '" + narrow(s) + "' in " + narrow(file.wstring()), "", false);
+            show(file);
         });
         break;
     }

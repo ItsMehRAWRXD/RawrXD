@@ -319,8 +319,8 @@ int gv3_solve(const char *request) {
 static const struct { const char *name; int argc; } opts[] = {
     { "--eval", 1 }, { "--train", 1 }, { "--emit", 2 }, { "--snapshot", 1 }, { "--replay", 1 },
     { "--ingest", 2 }, { "--lookup", 2 }, { "--chat", 2 }, { "--solve", 1 },
-    { "--ramf", 2 }, { "--engine", 1 } };
-#define NOPTS 11
+    { "--ramf", 2 }, { "--engine", 1 }, { "--refresh", 2 }, { "--session", 2 }, { "--skills", 0 } };
+#define NOPTS 14
 static struct { int op; wchar_t **arg; } cmds[64];
 static int ncmds;
 
@@ -344,7 +344,8 @@ int Gv3_Parse(int argc, wchar_t **argv, int i) {
 void Gv3_Usage(void) {
     gv_puts("       genesis.exe [--eval <expr>] [--train <file>] [--emit <skill> <asm>] [--snapshot <file>] [--replay <file>]\r\n"
             "                   [--ingest <dir> <index>] [--lookup <index> <symbol>] [--chat <corpus> <question>] [--solve <request>]\r\n"
-            "                   [--ramf <store> <command>] [--engine <script>]\r\n");
+            "                   [--ramf <store> <command>] [--engine <script>]\r\n"
+            "                   [--refresh <dir> <index>] [--session <journal> <script>] [--skills]\r\n");
     gv_flush();
 }
 
@@ -353,7 +354,17 @@ int Genesis_Load(void *ctx, const wchar_t *path);
 int Genesis_CompactCsr(void *ctx);
 
 static int runone(int op, wchar_t **w, void *ctx) {
-    char *s = gv_utf8(w[op == 6 || op == 7 || op == 9 ? 1 : 0]); int r = 0; i64 v; GvSkill *k; u64 n;
+    char *s; int r = 0; i64 v; GvSkill *k; u64 n; u32 i;
+    if (op == 13) {
+        for (i = 0; i < reg.count; i++) {
+            gv_puts("SKILL="); gv_puts(reg.e[i].name); gv_puts("\r\n");
+            gv_kv("ARITY", reg.e[i].argc);
+            showprog(&reg.e[i].prog);
+        }
+        gv_kv("SKILLS", reg.count);
+        return 0;
+    }
+    s = gv_utf8(w[op == 6 || op == 7 || op == 9 ? 1 : 0]);
     if (!s) return gv_error(GV3_ARGS, "invalid argument");
     switch (op) {
     case 0:
@@ -389,6 +400,8 @@ static int runone(int op, wchar_t **w, void *ctx) {
         r = gv3_ramf(w[0], s, &g, &reg); break;
     }
     case 10: r = gv3_engine(w[0], &reg); break;
+    case 11: r = gv3_refresh(w[0], w[1]); break;
+    case 12: r = gv3_session(w[0], w[1], &reg); break;
     }
     gv_free(s);
     return r;

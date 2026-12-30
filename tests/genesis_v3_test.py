@@ -1,7 +1,7 @@
 """Acceptance tests for the Genesis V3 command line.
 
 usage: genesis_v3_test.py <suite> <genesis.exe> <work_dir> <repo> <ml64> <link> <kernel32.lib>
-suite: expr | synth | snapshot | ingest | repo | e2e | ramf | engine
+suite: expr | synth | snapshot | ingest | repo | e2e | ramf | engine | durable | session
 """
 import concurrent.futures as cf
 import ctypes, os, random, re, shutil, struct, subprocess, sys
@@ -630,6 +630,170 @@ plan
     print('engine ok')
 
 
-{'expr': t_expr, 'synth': t_synth, 'snapshot': t_snapshot, 'ingest': t_ingest, 'repo': t_repo, 'e2e': t_e2e, 'ramf': t_ramf, 'engine': t_engine}[suite]()
+# ---------------------------------------------------------------- durability
+def t_durable():
+    import hashlib, time
+    digest = lambda p: hashlib.sha256(read(p)).hexdigest()
+
+    def ok(store, *c, **k):
+        rc, out = ramf(store, *c, **k)
+        check(rc == 0, f'{c}: {out[-300:]}')
+        return out
+
+    def kill_after(args, delay):
+        p = subprocess.Popen([exe, *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=work)
+        time.sleep(delay)
+        alive = p.poll() is None
+        p.kill()
+        p.wait()
+        return alive
+
+    # FG151: commit is durable, abort and a killed writer leave the old state.
+    s = path('tx.ramf')
+    ok(s, 'begin', 'put a 0', 'put b 0', 'commit')
+    before = digest(s)
+    ok(s, 'begin', 'put a 1', 'put b 1', 'abort')
+    check(digest(s) == before, 'abort changed the store')
+    slow = write('slow.txt', ('learn ' + 'abcdefghij' * 6 + ' 5000\n') * 200)
+    check(kill_after(['--ramf', s, 'begin', '--ramf', s, 'put a 9', '--engine', slow, '--ramf', s, 'commit'], 1.0), 'writer exited early')
+    check(digest(s) == before, 'killed transaction changed the store')
+    write('tx.ramf.ramftmp', read(s)[:300])  # debris of a commit cut short
+    check(kv(ok(s, 'get a'), 'VALUE') == ['0'], 'debris disturbed the store')
+    ok(s, 'begin', 'put a 1', 'put b 1', 'commit')
+    check(digest(s) != before and kv(ok(s, 'get a'), 'VALUE') == ['1'], 'commit not durable')
+    print(f'FG151 before={before[:16]} after={digest(s)[:16]}')
+    burst = [a for i in range(2, 17) for c in ('begin', f'put a {i}', f'put b {i}', 'commit') for a in ('--ramf', s, c)]
+    for d in (0.05, 0.1, 0.2, 0.3):
+        kill_after(burst, d)
+        v = kv(ok(s, 'begin', 'get a', 'get b', 'abort'), 'VALUE')
+        check(len(v) == 2 and v[0] == v[1], f'torn state after kill: {v}')
+
+    # FG152: readers never see half of a commit.
+    r = path('read.ramf')
+    ok(r, 'begin', 'put a 0', 'put b 0', 'commit')
+    writes = [c for i in range(1, 16) for c in ('begin', f'put a {i}', f'put b {i}', 'commit')]
+    with cf.ThreadPoolExecutor(6) as ex:
+        w = ex.submit(ramf, r, *writes)
+        reads = list(ex.map(lambda _: ramf(r, *(['begin', 'get a', 'get b', 'abort'] * 15)), range(10)))
+    vals = [kv(o, 'VALUE') for _, o in reads]
+    check(w.result()[0] == 0 and all(rc == 0 for rc, _ in reads), 'concurrent read failed')
+    check(all(len(v) == 30 and v[0::2] == v[1::2] for v in vals), 'torn read')
+    print(f'FG152 consistent_reads={sum(len(v) // 2 for v in vals)}')
+
+    # FG153: committed data survives a killed process.
+    k = path('keep.ramf')
+    check(kill_after(['--ramf', k, 'put key kept', '--engine', slow], 1.5), 'writer exited early')
+    check(kv(ok(k, 'get key'), 'VALUE') == ['kept'], 'value lost after kill')
+    print('FG153 value=kept')
+
+    # FG155: learned skills live in the versioned store.
+    sk = path('skills.ramf')
+    check(ramf(sk, 'saveskills skills')[0] == 9 and ramf(sk, 'loadskills skills')[0] == 9, 'empty skills accepted')
+    out = ok(sk, 'begin', 'saveskills skills', 'expert skills', 'commit', pre=('--train', write('t1.txt', corpus(['fadd', 'fmul']))))
+    check(num(out, 'SNAPSHOT_SKILLS') == 2 and num(out, 'RAMF_VERSION') == 1, 'skills not saved')
+    out = ok(sk, 'loadskills skills', 'expert find arith', post=('--solve', 'run fmul 6 7', '--eval', 'fadd(40,2)', '--skills',
+                                                              '--train', write('t2.txt', corpus(['fmax'])), '--ramf', sk, 'saveskills skills'))
+    check(kv(out, 'RESULT') == ['42', '42'] and num(out, 'SKILLS') == 2 and 'name=fmul' in out, f'skills not restored: {out[-300:]}')
+    check(num(ok(sk, 'loadskills skills'), 'REPLAY_SKILLS') == 3 and num(ok(sk, 'loadskills skills 1'), 'REPLAY_SKILLS') == 2, 'skill versions')
+    ok(sk, 'rollback 1')
+    check(num(ok(sk, 'loadskills skills'), 'REPLAY_SKILLS') == 2, 'skill rollback')
+    ok(sk, 'put junk nope')
+    check(ramf(sk, 'loadskills junk')[0] == 8, 'invalid skills accepted')
+    print('FG155 fmul(6,7)=42 after restart')
+
+    # FG157: the byte bound evicts the oldest versions.
+    e = path('evict.ramf')
+    write('blob.bin', b'q' * 3000)
+    ok(e, 'init 100 10000', *[f'putfile b{i % 2} blob.bin' for i in range(20)])
+    out = ok(e, 'versions', 'audit')
+    sizes = [int(x) for x in re.findall(r'^VERSION .* bytes=(\d+)', out, re.M)]
+    check(sizes and sum(sizes) <= 10000 and num(out, 'RAMF_HEAD') == 20 and 'op=evict' in out, f'eviction {sizes}')
+    check(ramf(e, 'keys 1')[0] == 9 and 'KEY b1 ' in ok(e, 'keys'), 'eviction order')
+    write('huge.bin', b'q' * 20000)
+    check(ramf(e, 'putfile h huge.bin')[0] == 7, 'oversized write accepted')
+    print(f'FG157 retained_bytes={sum(sizes)} limit=10000 versions={len(sizes)}')
+
+    # FG159: damage is detected and the store comes back from its backup.
+    b = path('bak.ramf')
+    check(ramf(b, 'backup')[0] == 9 and ramf(b, 'recover')[0] == 9, 'empty backup or recovery accepted')
+    ok(b, 'put k one', 'backup', 'put k two')
+    check(read(b + '.bak') == read(b), 'backup is stale')
+    check(ramf(b, 'recover')[0] == 1, 'intact store recovered')
+    good = read(b)
+    for dmg in (good[:200] + bytes([good[200] ^ 1]) + good[201:], good[:50], b''):
+        write('bak.ramf', dmg)
+        check(ramf(b, 'get k')[0] == 8, 'damage not detected')
+        out = ok(b, 'recover', 'get k')
+        check(num(out, 'RAMF_RECOVERED') == 2 and kv(out, 'VALUE') == ['two'], 'recovery failed')
+        check(read(b) == good and read(b + '.corrupt') == dmg, 'recovered bytes differ')
+    os.remove(b)
+    check(num(ok(b, 'recover'), 'RAMF_RECOVERED') == 2, 'missing store not recovered')
+    write('bak.ramf', b'x'); write('bak.ramf.bak', b'y')
+    check(ramf(b, 'recover')[0] == 8 and read(b) == b'x', 'corrupt backup used')
+    print('FG159 recovered=4 rejected=1')
+
+
+# ---------------------------------------------------------------- persistence across runs
+def t_session():
+    j = path('session.txt')
+    ses = lambda text, *pre: run(*pre, '--session', j, write('script.txt', text))
+
+    def ok(text, *pre):
+        rc, out = ses(text, *pre)
+        check(rc == 0, f'session failed: {out[-300:]}')
+        return out
+
+    out = ok('know ann parent bob\nknow bob parent cid\nderive parent parent grand\nvar - 0.25\nvar 0 0.2,0.8\n'
+             'claim a r1 b\nbelieve x r y src1 700\nstrategy 5 8 2\nlearn xyzxyzxyzxyzxyzxyz 200\nworld 1 1000\n'
+             'action open 1 0 2 0 5\ngoal 7 2 0 9\n')
+    check(num(out, 'SESSION_COMMANDS') == 12, f'journal size {out[-200:]}')
+    out = ok('holds ann grand cid\ninfer 1=1 - -\nquery a r1 b\nbelief x r y\nrecords\nnext xyzxy\nplan\n')
+    check(kv(out, 'HOLDS') == ['yes'] and kv(out, 'NEXT') == ['z'] and kv(out, 'PLAN') == ['open'], f'replay {out[-300:]}')
+    check(abs(float((kv(out, 'P') or ['0'])[0]) - 0.35) < 1e-4 and num(out, 'RECORDS') == 1, 'replayed model')
+    check(all((kv(out, x) or [''])[0].startswith('supported') for x in ('QUERY', 'BELIEF')), 'replayed beliefs')
+    check(not kv(out, 'LOSS') and num(out, 'SESSION_COMMANDS') == 12, 'replay was noisy or queries were kept')
+    kept = read(j)
+    rc, out = ses('know cid parent dan\nnonsense\n')
+    check(rc == 1 and num(out, 'ENGINE_LINE') == 2 and read(j) == kept, 'failed script changed the session')
+    check(ses('restore x.bin\n')[0] == 1, 'outside file accepted in a session')
+    tr = ('--train', write('train.txt', corpus(['fadd', 'fmul'])))
+    ok('candidate fadd fmul\nprobe 3,5 6,2\nobserve 3,5 15\n', *tr)
+    check(kv(ok('predict 6,2\n', *tr), 'PREDICT') == ['12'], 'inquiry not replayed')
+    check(ses('records\n')[0] == 8, 'unreplayable session accepted')
+    check(num(ok('reset\nrecords\n'), 'RECORDS') == 0 and read(j) == b'', 'reset failed')
+
+    # The index follows changes in the tree.
+    write('tree/a.c', 'int first_fn(int v) {\n    return v;\n}\n')
+    ix = path('idx')
+    fresh = lambda: num(run('--refresh', path('tree'), ix)[1], 'INDEX_REFRESHED')
+    check(fresh() == 1 and fresh() == 0, 'initial refresh')
+    write('tree/notes.txt', 'ignored')
+    check(fresh() == 0, 'non-source file triggered a rebuild')
+    write('tree/b.c', 'int second_fn(int v) {\n    return v;\n}\n')
+    check(fresh() == 1 and run('--lookup', ix, 'second_fn')[0] == 0, 'new file missed')
+    write('tree/b.c', 'int renamed_fn(int v) {\n    return v;\n}\n')
+    check(fresh() == 1 and run('--lookup', ix, 'renamed_fn')[0] == 0, 'edited file missed')
+    os.remove(path('tree', 'b.c'))
+    check(fresh() == 1 and run('--lookup', ix, 'renamed_fn')[0] == 9, 'deleted file missed')
+    write('idx/index.gix', b'broken')
+    check(fresh() == 1 and run('--lookup', ix, 'first_fn')[0] == 0, 'damaged index not rebuilt')
+    check(run('--refresh', path('missing'), ix)[0] == 2, 'missing root accepted')
+
+    # One store carries knowledge and skills through restart, rollback and recovery.
+    s = path('all.ramf')
+    f = write('facts.txt', 'A veltrin is a quorrel.\nA quorrel is a marisco.\n')
+    rc, out = ramf(s, 'as suite e2e', 'begin', 'savegraph graph', 'saveskills skills', 'expert skills', 'commit', 'backup',
+                   pre=('--learn', f, *tr))
+    check(rc == 0, f'combined save failed: {out[-300:]}')
+    ramf(s, 'del skills')
+    write('all.ramf', read(s)[:-5])
+    rc, out = ramf(s, 'recover', 'rollback 1', 'loadgraph graph', 'loadskills skills',
+                   post=('--prove', 'is-a veltrin marisco', '--eval', 'fmul(6, 7)'))
+    check(rc == 0 and num(out, 'RESULT_CLASS') == 2 and num(out, 'RESULT') == 42, f'combined restore failed: {out[-400:]}')
+    print('session ok')
+
+
+{'expr': t_expr, 'synth': t_synth, 'snapshot': t_snapshot, 'ingest': t_ingest, 'repo': t_repo, 'e2e': t_e2e, 'ramf': t_ramf, 'engine': t_engine,
+ 'durable': t_durable, 'session': t_session}[suite]()
 print(f'{suite}: failures={len(failures)}')
 sys.exit(1 if failures else 0)

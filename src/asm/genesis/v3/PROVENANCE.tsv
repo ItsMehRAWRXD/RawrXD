@@ -42,13 +42,13 @@ genesis_language.inc	codex/genesis-v3-convergence@8c50d9123e:genesis_language.in
 genesis_ngram.inc	codex/genesis-v3-convergence@8c50d9123e:genesis_ngram.inc	1caf9219926c5a81e79b05ed210a933d720d0626bd7eac201fc72eecb1bf9110	identical to root copy	1caf9219926c5a81e79b05ed210a933d720d0626bd7eac201fc72eecb1bf9110	none (whitespace normalized)
 genesis_epistemic_format.inc	codex/genesis-v3-convergence@8c50d9123e:genesis_epistemic_format.inc	f6a8521531439955485cd78c956ff30705595981156bce89e6fa2dc5b1c31610	identical to root copy	332b55eaa53cc5e6b603bbd8912748e2b2381a5129fc1a7efc278a9568101679	none (whitespace normalized)
 genesis_skill.inc	new	-	new in this integration	bd6e7c63f970a27a9aafb5bf55223707f31df970a2e12cabfd27d51a676b3d74	new
-gv3.h	new	-	new in this integration	cd674cb80c3aded5ab5ad2b84d0317034b0584f61a716c98afc7bfb42526c0b2	new
-gv3_api.def	new	-	new in this integration	1037050a052dd7202ac598cde5f539af74f0f8fcdad676eacb936b595e0bb086	new
-gv3_cli.c	new	-	new in this integration	dfe6bbd976887a7933d10fcadda295023c073a1b6549384d3de8c87ca46f3f5f	new
+gv3.h	new	-	new in this integration	665795ae4dd1cbc473a4f2a72c1a7e79ffce0c2fb8d51d503657e0800bec14fa	new
+gv3_api.def	new	-	new in this integration	d4ac8c0ab052c0acb7c14921cbb68759d071b48e76aec67aa22a1b6dc540da38	new
+gv3_cli.c	new	-	new in this integration	d854aee47e8f7061f444204679555d67cd7f92be921214b88527c2501c6c12b2	new
 gv3_eval.c	new	-	new in this integration	02e0a803eca161c736e184538c5dae333f8f4316711cecb3d96ee1a2b81de2c8	new
-gv3_ingest.c	new	-	new in this integration	bbb2d5a9738839170d1578c32a9b6f645bf6aa73b0a1e1b17d286b93cf9c3a17	new
+gv3_ingest.c	new	-	new in this integration	3cd37e41c54c44d71cf6677e060015078a5a8b77b63fa5f612e18c8600370df9	new
 gv3_rt.asm	new	-	new in this integration	b085382bc5fb7caad9d584eeafbb889efbc56fb4e7554db551fe8f1bc9d5e53d	new
-gv3_util.c	new	-	new in this integration	ffb2521e66b3bc9dd08d4dae3b062abfdf3e12279dbdee5b002692a22cb4a0a9	new
-gv3_engine.c	new	-	new script host for the V3 engines	6796111cab081b1045518bdb4ab686dff8837e2fdca9e8c4354ff94af9ecd5d9	new
-gv3_ramf.c	new	-	new versioned RAMF store	842c9ad0776b83b384934fb3c946f27eb2eb27ad82588df096319921f2a4ad54	new
+gv3_util.c	new	-	new in this integration	9e8725c549e06bf5d2ceeb0dd26bc8a0f3c490b0056324435e08769af091d4d3	new
+gv3_engine.c	new	-	new script host for the V3 engines	70c674d24ad2d9a011bd892d006793d5c29b0e2894ea3727bd2855fbdb2e11b0	new
+gv3_ramf.c	new	-	new versioned RAMF store	51da5eb2740aa59da1e2c9ff83ad25bd842abc51d58f0380af0225847e8d9b49	new
 gv3_sha.c	new	-	new SHA-256 and container checks	cd9e2a73016f6f565e9408e5d5168dca3129feff4622aa6128d3a78139453e90	new

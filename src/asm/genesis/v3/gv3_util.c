@@ -47,7 +47,10 @@ void gv_flush(void) {
     if (olen) WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), obuf, olen, &w, 0);
     olen = 0;
 }
+static int muted;
+void gv_mute(int on) { muted = on; }
 void gv_putn(const char *s, u32 n) {
+    if (muted) return;
     while (n--) { if (olen == sizeof obuf) gv_flush(); obuf[olen++] = *s++; }
 }
 void gv_puts(const char *s) { gv_putn(s, gv_len(s)); }
@@ -94,6 +97,20 @@ int gv_write(const wchar_t *path, const void *data, u32 len) {
     if (h == INVALID_HANDLE_VALUE) return 0;
     ok = WriteFile(h, data, len, &w, 0) && w == len;
     return CloseHandle(h) && ok;
+}
+
+/* Replaces a file through a flushed temporary copy, so readers see either the
+   old content or the new. */
+int gv_replace(const wchar_t *path, const wchar_t *tmp, const void *data, u32 len) {
+    HANDLE h = CreateFileW(tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    DWORD w = 0; int ok, i;
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    ok = WriteFile(h, data, len, &w, 0) && w == len && FlushFileBuffers(h);
+    ok = CloseHandle(h) && ok;
+    /* Scanners may briefly hold the old file open. */
+    if (ok) for (i = 0; !(ok = MoveFileExW(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) && i < 20; i++) Sleep(25);
+    if (!ok) DeleteFileW(tmp);
+    return ok;
 }
 
 wchar_t *gv_wide(const char *s) {

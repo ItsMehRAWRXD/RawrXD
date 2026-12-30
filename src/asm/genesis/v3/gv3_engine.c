@@ -554,32 +554,105 @@ static int record(void) {
     return 0;
 }
 
-int gv3_engine(const wchar_t *script, GvReg *reg) {
-    char *text = gv_read(script, 1 << 20, 0), *c = text, *line; int rc = 0; u32 ln = 0;
-    if (!text) return gv_error(GV3_IO, "cannot read engine script");
+static int oneof(const char *c, const char *const *l) { for (; *l; l++) if (gv_eq(c, *l)) return 1; return 0; }
+/* Commands that leave engine state unchanged. */
+static const char *const reads[] = { "parse", "recheck", "ask", "predict", "map", "route", "next", "infer", "whatif",
+    "holds", "query", "belief", "plan", "records", "save", "seal", "store", 0 };
+/* Commands whose effect depends on outside files cannot be replayed. */
+static const char *const outside[] = { "load", "unseal", "restore", "evidence", 0 };
+
+static int exec(void) {
+    int rc;
+    why = "unknown command or wrong arguments";
+    if (K <= 0) return GV3_ARGS;
+    rc = core();
+    if (rc < 0) rc = learn();
+    if (rc < 0) rc = causal();
+    if (rc < 0) rc = know();
+    if (rc < 0) rc = record();
+    return rc < 0 ? GV3_ARGS : rc;
+}
+
+static int open_(GvReg *reg) {
     E = (struct Eng *)gv_alloc(sizeof(struct Eng));
-    if (!E) { gv_free(text); return gv_error(GV3_OOM, "out of memory"); }
+    if (!E) return gv_error(GV3_OOM, "out of memory");
     R = reg;
     gl_init(E->gl, GL_N); gh_init(E->gh, GH_N); gu_routes_reset(E->gu, 512); gd_init(E->gd, GD_N);
     G1Init(E->g1, 1, 1, 1); E->g1dirty = 1;
     G2Init(E->g2, 1); G2Context(E->g2, E->g2c); G3Init(E->g3, 1); G4Init(E->g4, 0, 1000, 1);
     GenesisReasoningStoreInit(&E->st, E->tab[0], E->tab[1], E->tab[2], E->tab[3], TAB, TAB, TAB, TAB);
+    return 0;
+}
+static int close_(int rc) { gv_free(E); E = 0; return rc; }
+
+int gv3_engine(const wchar_t *script, GvReg *reg) {
+    char *text = gv_read(script, 1 << 20, 0), *c = text, *line; int rc = 0; u32 ln = 0;
+    if (!text) return gv_error(GV3_IO, "cannot read engine script");
+    if ((rc = open_(reg)) != 0) { gv_free(text); return rc; }
     while (!rc && (line = gv_line(&c)) != 0) {
         ln++;
         if (!*line || *line == '#') continue;
         K = gv_split(line, T, 80, "");
-        why = "unknown command or wrong arguments";
-        rc = GV3_ARGS;
-        if (K > 0) {
-            rc = core();
-            if (rc < 0) rc = learn();
-            if (rc < 0) rc = causal();
-            if (rc < 0) rc = know();
-            if (rc < 0) rc = record();
-            if (rc < 0) rc = GV3_ARGS;
-        }
+        rc = exec();
         if (rc) { gv_kv("ENGINE_LINE", ln); gv_error(rc, why); }
     }
-    gv_free(E); gv_free(text); E = 0;
+    gv_free(text);
+    return close_(rc);
+}
+
+/* A session is a journal of the commands that changed engine state. Each run
+   replays it silently, runs the new script and, only if every command succeeds,
+   appends that script's changes. "reset" discards the journal. */
+#define JOURNAL (1u << 20)
+int gv3_session(const wchar_t *journal, const wchar_t *script, GvReg *reg) {
+    static wchar_t tmp[1100];
+    char *text, *old = 0, *work = 0, *keep = 0, *c, *line; int rc = 0; u32 ln = 0, n = 0, used = 0, len, count = 0, i;
+    for (i = 0; journal[i]; i++) { if (i >= 1024) return gv_error(GV3_ARGS, "invalid session path"); tmp[i] = journal[i]; }
+    memcpy(tmp + i, L".tmp", 10);
+    text = gv_read(script, JOURNAL, &len);
+    if (!text) return gv_error(GV3_IO, "cannot read engine script");
+    /* A script that opens with reset does not need the old journal. */
+    for (c = text; gv_isspace(*c); c++) {}
+    if (gv_starts(c, "reset") && (!c[5] || c[5] == '\r' || c[5] == '\n')) {}
+    else if (GetFileAttributesW(journal) != INVALID_FILE_ATTRIBUTES && !(old = gv_read(journal, JOURNAL, &n))) {
+        gv_free(text); return gv_error(GV3_IO, "cannot read session");
+    }
+    work = (char *)gv_alloc((u64)len + 1); keep = (char *)gv_alloc(JOURNAL + 1);
+    if (!work || !keep) rc = gv_error(GV3_OOM, "out of memory");
+    else rc = open_(reg);
+    if (!rc) {
+        if (old) {
+            memcpy(keep, old, n); used = n;
+            c = old; gv_mute(1);
+            while (!rc && (line = gv_line(&c)) != 0) {
+                if (!*line) continue;
+                K = gv_split(line, T, 80, "");
+                rc = exec(); count++;
+            }
+            gv_mute(0);
+            if (rc) { gv_kv("SESSION_LINE", count); gv_error(rc, why); rc = gv_error(GV3_CORRUPT, "session cannot be replayed"); }
+            if (used && keep[used - 1] != '\n') { if (used < JOURNAL) keep[used++] = '\n'; }
+        }
+        c = text;
+        while (!rc && (line = gv_line(&c)) != 0) {
+            u32 m = gv_len(line);
+            ln++;
+            if (!*line || *line == '#') continue;
+            memcpy(work, line, m + 1);
+            K = gv_split(work, T, 80, "");
+            if (K == 1 && is("reset")) { close_(0); if ((rc = open_(reg)) != 0) break; used = count = 0; continue; }
+            if (K > 0 && oneof(T[0], outside)) rc = bad("command reads outside files and cannot run in a session");
+            else rc = exec();
+            if (!rc && !oneof(T[0], reads)) {
+                if (m + 1 > JOURNAL - used) { why = "session is full"; rc = GV3_CAPACITY; }
+                else { memcpy(keep + used, line, m); used += m; keep[used++] = '\n'; count++; }
+            }
+            if (rc) { gv_kv("ENGINE_LINE", ln); gv_error(rc, why); }
+        }
+        if (!rc && !gv_replace(journal, tmp, keep, used)) rc = gv_error(GV3_IO, "cannot write session");
+        if (!rc) gv_kv("SESSION_COMMANDS", count);
+        close_(0);
+    }
+    gv_free(text); gv_free(old); gv_free(work); gv_free(keep);
     return rc;
 }

@@ -63,11 +63,13 @@ void gv_putu(u64 v);
 void gv_puti(i64 v);
 void gv_kv(const char *k, u64 v);
 void gv_flush(void);
+void gv_mute(int on);
 int gv_error(int code, const char *msg);
 
 char *gv_utf8(const wchar_t *w);
 char *gv_read(const wchar_t *path, u32 max, u32 *len);
 int gv_write(const wchar_t *path, const void *data, u32 len);
+int gv_replace(const wchar_t *path, const wchar_t *tmp, const void *data, u32 len);
 
 enum { EV_OK, EV_SYNTAX, EV_DIV0, EV_OVERFLOW, EV_DEPTH, EV_UNKNOWN };
 int gv3_eval(const char *s, GvReg *reg, i64 *out);
@@ -75,6 +77,7 @@ const char *gv3_eval_error(int code);
 int gv3_revise(GvDesc *d, GvProg *p, const GvEx *ex);
 
 int gv3_ingest(const wchar_t *root, const wchar_t *index);
+int gv3_refresh(const wchar_t *root, const wchar_t *index);
 int gv3_lookup(const wchar_t *index, const char *symbol, void *ctx);
 int gv3_chat(const wchar_t *corpus, const char *question);
 int gv3_solve(const char *request);
@@ -108,6 +111,8 @@ int RAMF_Read(RamfStore *s, u64 version, const char *key, void *out, u32 cap, u3
 int RAMF_Increment(RamfStore *s, const char *key, u64 *value);
 int RAMF_Rollback(RamfStore *s, u64 version, u64 *created);
 u64 RAMF_Head(RamfStore *s);
+int RAMF_Backup(RamfStore *s);
+int RAMF_Recover(const wchar_t *path, u64 *version);
 int RAMF_ExpertRegister(RamfStore *s, const RamfExpert *e);
 int RAMF_ExpertLookup(RamfStore *s, u64 caps, RamfExpert *out, u32 max, u32 *found);
 int RAMF_ExpertRemove(RamfStore *s, u64 id);
@@ -117,4 +122,5 @@ int gv3_ramf(const wchar_t *path, const char *cmd, const GvGraph *graph, GvReg *
 int gv3_ramf_close(void);
 
 int gv3_engine(const wchar_t *script, GvReg *reg);
+int gv3_session(const wchar_t *journal, const wchar_t *script, GvReg *reg);
 #endif

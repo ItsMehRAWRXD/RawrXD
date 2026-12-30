@@ -70,6 +70,7 @@ foreach ($v in 'RAWRXD_FABRIC_BUDGET_MB', 'RAWRXD_CHAT_BACKEND', 'RAWRXD_MODEL_P
 [IO.File]::WriteAllText("$ws\main.cpp", "int main_loop(int v) {`r`n    return scale_value(v);`r`n}`r`n")
 [IO.File]::WriteAllText("$ws\lib dir\scale.cpp", "// scale`r`n`r`nint scale_value(int v) {`r`n    return v * 2;`r`n}`r`n")
 [IO.File]::WriteAllText("$ws\facts.txt", "A sparrow is a bird.`r`nA bird is an animal.`r`n")
+[IO.File]::WriteAllText("$ws\train.txt", "skill fmul`r`ntrain 2 3 6`r`ntrain 9 4 36`r`ntrain 5 5 25`r`ntrain 0 7 0`r`ntest 7 9 63`r`n")
 [IO.File]::WriteAllText("$dir\slow.txt", (("learn " + ('abcdefghij' * 6) + " 5000`n") * 200))
 
 $script:failed = 0
@@ -110,6 +111,7 @@ function Ask($id, $v) { Cmd $id; Answer $v }
 function Items($q) { $l = [GIde]::Kid($q, 9904); $n = [GIde]::Msg($l, 0x18B, 0, 0); @(0..($n - 1) | Where-Object { $_ -lt $n } | ForEach-Object { [GIde]::Item($l, $_) }) }
 function CaretAt($word) { $at = (EdText).IndexOf($word) + 2; [GIde]::Sel((Ed), $at, $at) }
 $FIND = 9101; $DEF = 9102; $INDEX = 9103; $EVAL = 9104; $LEARN = 9105; $ASK = 9106; $HIST = 9107; $RUN = 9108; $CANCEL = 9109
+$TRAIN = 9110; $SKILLS = 9111; $SESSION = 9112; $CREATE = 9113; $RECOVER = 9114
 
 function Start-Ide($file, $tag) {
     $script:p = Start-Process -FilePath $Exe -ArgumentList "`"$file`"" -WorkingDirectory $ws -PassThru `
@@ -166,19 +168,31 @@ try {
     Ask $FIND 'absent_symbol'; Expect 'LOOKUP_MISSING' "'absent_symbol' is not in the index"
 
     [IO.File]::WriteAllText("$ws\later.cpp", "int later_added(int v) {`r`n    return v;`r`n}`r`n")
-    Cmd $INDEX; Expect 'REINDEX' 'indexed 3 files'
-    Ask $FIND 'later_added'; Expect 'REINDEX_FINDS_NEW' 'later_added: 1 definitions'
+    Ask $FIND 'later_added'; Expect 'REFRESH_FINDS_NEW' 'later_added: 1 definitions'
     $q = Top '' 'RawrXD.QuickOpen'; Key ([GIde]::Kid($q, 9903)) 0x1B
     $null = Wait-For { -not [GIde]::IsWindow($q) }
 
-    $e = Ed; [GIde]::FocusOn($e); Key $e 'P' $true $true
-    $null = Wait-For { [GIde]::Cls([GIde]::Focus($main)) -eq 'Edit' }
-    [GIde]::Type([GIde]::Focus($main), 'evaluate expression')
-    Key ([GIde]::Focus($main)) 0x0D
+    Cmd $INDEX; Expect 'REINDEX' 'indexed 3 files'
+
+    # The palette closes when it loses activation, so address it directly and retry.
+    $ran = $false
+    for ($try = 0; $try -lt 4 -and -not $ran; $try++) {
+        $e = Ed; [GIde]::FocusOn($e)
+        if ($try -eq 0) { Key $e 'P' $true $true } else { Cmd 2035 }
+        if (-not (Wait-For { (Find-Top '' 'Static') -ne [IntPtr]::Zero } 4)) { continue }
+        $pal = Find-Top '' 'Static'; $in = [GIde]::KidCls($pal, 'Edit'); $list = [GIde]::KidCls($pal, 'ListBox')
+        [GIde]::Type($in, 'evaluate expression')
+        if (-not (Wait-For { [GIde]::Item($list, 0) -ceq 'Genesis: Evaluate Expression' } 3)) { [GIde]::Post($in, 0x100, 0x1B); Start-Sleep -Milliseconds 400; continue }
+        [GIde]::Post($in, 0x100, 0x0D)
+        $ran = Wait-For { (Find-Top '' 'RawrXD.InputDialog') -ne [IntPtr]::Zero } 4
+    }
+    Check 'PALETTE' $ran
     Answer '(6 + 1) * 6'; Expect 'EVAL_FROM_PALETTE' '(6 + 1) * 6 = 42'
     Ask $EVAL '1 / 0'; Expect 'EVAL_ERROR' 'Evaluation failed'
 
+    Cmd $SKILLS; Expect 'SKILLS_EMPTY' 'no skills trained yet'
     OpenFile 'facts.txt'
+    Cmd $TRAIN; Expect 'TRAIN_REJECTS' 'Training failed'
     Cmd $LEARN; Expect 'LEARN' 'learned from facts.txt (knowledge version 1)'
     Ask $ASK 'is-a sparrow animal'; Expect 'PROVE' 'is-a sparrow animal: DERIVED (2 hops)'
     Ask $ASK 'is sparrow a bird?'; Expect 'CHAT' 'sparrow is bird'
@@ -205,6 +219,16 @@ try {
     Cmd $CANCEL; Expect 'CANCEL' 'Command cancelled.'
     Check 'CANCEL_KILLS' (Wait-For { @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id) AND Name='genesis.exe'").Count -eq 0 })
     Key (Ed) 'W' $true; $d = Top 'Unsaved Changes'; [GIde]::Post($d, 0x111, 7); Start-Sleep -Milliseconds 600
+
+    OpenFile 'train.txt'
+    Cmd $TRAIN; Expect 'TRAIN' 'trained skills from train.txt (1 stored, knowledge version 4)'
+    Ask $EVAL 'fmul(6, 7)'; Expect 'EVAL_SKILL' 'fmul(6, 7) = 42'
+    Ask $SESSION 'know ann parent bob; know bob parent cid; derive parent parent grand; candidate fmul; probe 3,5'
+    Expect 'SESSION' 'session holds 5 commands'
+    Ask $SESSION 'know cid parent dan; nonsense'; Expect 'SESSION_ERROR' 'ENGINE_LINE=2'
+    [GIde]::Sel((Ed), 0, 10)
+    Cmd $SESSION; Expect 'SESSION_SELECTION' 'ENGINE_LINE=1'
+    [GIde]::Sel((Ed), 0, 0)
 } catch {
     Check 'UNEXPECTED' $false $_.Exception.Message
 } finally { Stop-Ide 'FIRST' }
@@ -212,6 +236,25 @@ try {
 try {
     Start-Ide "$ws\main.cpp" 'SECOND'
     Ask $ASK 'is-a sparrow animal'; Expect 'KNOWLEDGE_PERSISTS' 'is-a sparrow animal: DERIVED'
+    Ask $EVAL 'fmul(3, 5)'; Expect 'SKILL_PERSISTS' 'fmul(3, 5) = 15'
+    Ask $SESSION 'holds ann grand cid; predict 3,5'; Expect 'SESSION_PERSISTS' 'HOLDS=yes'
+    Expect 'SESSION_SKILL' 'PREDICT=15'
+
+    $store = (Get-ChildItem -Recurse "$profileDir\genesis" -Filter knowledge.ramf)[0].FullName
+    Cmd $RECOVER; Expect 'RECOVER_INTACT' 'the knowledge store is intact'
+    $bytes = [IO.File]::ReadAllBytes($store); $bytes[200] = $bytes[200] -bxor 1; [IO.File]::WriteAllBytes($store, $bytes)
+    Ask $EVAL '1 + 1'; Expect 'CORRUPT_DETECTED' 'corrupt RAMF store'
+    Cmd $RECOVER; Expect 'RECOVER' 'recovered knowledge version 4'
+    Check 'CORRUPT_KEPT' (Test-Path "$store.corrupt")
+    Ask $ASK 'is-a bird animal'; Expect 'RECOVERED_KNOWLEDGE' 'is-a bird animal: DIRECT'
+
+    Cmd $SKILLS; Expect 'SKILLS_LIST' 'fmul(x, y) = x y mul'
+    $q = Top '' 'RawrXD.QuickOpen'; Key ([GIde]::Kid($q, 9903)) 0x0D
+    Check 'EMIT_OPENS' ((Title 'skill_fmul.asm') -and (Wait-For { (EdText).Contains('genesis_generated') }))
+    Ask $EVAL 'fmul(2, 8)'; Expect 'WORKSPACE_KEPT' 'fmul(2, 8) = 16'
+    Ask $CREATE 'qqqzzz'; Expect 'CREATE_UNKNOWN' "no known object in 'qqqzzz'"
+    Ask $CREATE 'a flamingo riding a bicycle'; Expect 'CREATE' "created 'a flamingo riding a bicycle'"
+    Check 'CREATE_OPENS' ((Title 'scene.html') -and (Wait-For { (EdText).Contains('<svg') }))
     Ask $RUN "--engine `"$dir\slow.txt`""
     $child = $null
     $null = Wait-For { $script:child = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id) AND Name='genesis.exe'"; [bool]$script:child }
@@ -229,7 +272,7 @@ try {
     Check 'THIRD_UNEXPECTED' $false $_.Exception.Message
 } finally { Stop-Ide 'THIRD' }
 
-$stray = @(Get-ChildItem -Recurse -Force $ws | Where-Object { $_.Name -notin 'main.cpp', 'lib dir', 'scale.cpp', 'facts.txt', 'later_added', 'later.cpp' } | ForEach-Object Name)
+$stray = @(Get-ChildItem -Recurse -Force $ws | Where-Object { $_.Name -notin 'main.cpp', 'lib dir', 'scale.cpp', 'facts.txt', 'train.txt', 'later_added', 'later.cpp' } | ForEach-Object Name)
 Check 'WORKSPACE_CLEAN' ($stray.Count -eq 0) ($stray -join ',')
 "IDE_GENESIS failures=$script:failed"
 if ($script:failed) { exit 1 } else { exit 0 }

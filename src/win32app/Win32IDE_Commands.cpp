@@ -344,6 +344,7 @@ bool Win32IDE::routeCommand(int commandId) {
     case IDM_HOTPATCH_X1111_VERIFY: case IDM_HOTPATCH_X1111_SAVE:
         handleHotpatchCommand(commandId); return true;
     case IDM_GENESIS_FIND_SYMBOL: case IDM_GENESIS_DEFINITION: case IDM_GENESIS_INDEX: case IDM_GENESIS_EVAL: case IDM_GENESIS_LEARN: case IDM_GENESIS_ASK: case IDM_GENESIS_HISTORY: case IDM_GENESIS_RUN: case IDM_GENESIS_CANCEL:
+    case IDM_GENESIS_TRAIN: case IDM_GENESIS_SKILLS: case IDM_GENESIS_SESSION: case IDM_GENESIS_CREATE: case IDM_GENESIS_RECOVER:
         handleGenesisCommand(commandId); return true;
     case IDM_REPAIR_PLAN: case IDM_REPAIR_RUN: case IDM_REPAIR_CANCEL:
         handleRepairCommand(commandId); return true;
@@ -1434,6 +1435,11 @@ void Win32IDE::buildCommandRegistry()
     m_commandRegistry.push_back({IDM_GENESIS_ASK, "Genesis: Ask", "", "Genesis"});
     m_commandRegistry.push_back({IDM_GENESIS_HISTORY, "Genesis: Knowledge History", "", "Genesis"});
     m_commandRegistry.push_back({IDM_GENESIS_RUN, "Genesis: Run Command", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_TRAIN, "Genesis: Train Skills from Document", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_SKILLS, "Genesis: Show Skills", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_SESSION, "Genesis: Run Engine Session", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_CREATE, "Genesis: Create Scene", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_RECOVER, "Genesis: Recover Knowledge", "", "Genesis"});
     m_commandRegistry.push_back({IDM_GENESIS_CANCEL, "Genesis: Cancel", "", "Genesis"});
 
     m_commandRegistry.push_back({IDM_REPAIR_PLAN, "Agent: Plan Task", "", "Agent"});

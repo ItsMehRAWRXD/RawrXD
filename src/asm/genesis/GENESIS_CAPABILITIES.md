@@ -65,11 +65,14 @@ and before `--certify`, except for graph restores noted below. Any failure exits
 | `--snapshot <file>` | Saves all skills through a temporary file. |
 | `--replay <file>` | Restores skills from a snapshot. |
 | `--ingest <dir> <index>` | Builds an on-disk symbol index of a source tree. |
+| `--refresh <dir> <index>` | Rebuilds the index only when it is missing or the tree has changed. |
 | `--lookup <index> <symbol>` | Lists where a symbol is defined, called and referenced. |
 | `--chat <corpus> <question>` | Answers from a corpus through the V3 executive. |
 | `--solve <request>` | Runs a synthesis, skill, planning or prediction request. |
 | `--ramf <store> <command>` | Reads or changes a versioned, audited store. |
 | `--engine <script>` | Runs a script against the recovered V3 engines. |
+| `--session <journal> <script>` | Runs an engine script whose state persists across runs. |
+| `--skills` | Lists the loaded skills and their programs. |
 
 **Expressions.** Input is limited to 4,096 bytes and 64 nesting levels. Overflow,
 division by zero and malformed input are errors. Legacy forms such as `min 20 9`
@@ -108,6 +111,10 @@ references only for distinctive identifiers, and lines are cut at 1,024 bytes.
 binary files are skipped and counted. A lookup prints up to 40 relations per kind
 and adds up to 8 per kind to the in-memory graph.
 
+`stamp.gix` records a hash of the name, size and modification time of every
+source file. `--refresh` compares it with the tree and rebuilds when it differs
+or when `index.gix` is missing or damaged. A damaged shard shows up only on lookup.
+
 **Chat.** Short statements such as `otter eat clam` and `A x is a y.` become facts
 (up to 256). Other accepted lines become passages (up to 512), and the rest are
 counted in `CHAT_SKIPPED`. `CHAT_STATUS` is 0 unknown, 1 supported, 2 retrieved
@@ -144,6 +151,12 @@ store (`v3/gv3_ramf.c`, C interface `RAMF_*` in `v3/gv3.h`).
 - `savegraph k` and `loadgraph k [v]` store and restore the knowledge graph.
   Leading `--ramf` options up to the last `loadgraph` run before `--save`,
   `--verify` and `--prove`.
+- `saveskills k` and `loadskills k [v]` store and restore learned skills.
+- `backup` copies the store to `<store>.bak`, and later commits keep that copy
+  current. `recover` restores a damaged or missing store from it and keeps the
+  damaged file as `<store>.corrupt`. It refuses an intact store or a damaged
+  backup. A process killed between the commit and the copy leaves the backup one
+  version behind.
 
 Every change writes a new version and its audit entries in one atomic file
 replacement. A named mutex serializes threads and processes. Old versions are
@@ -179,6 +192,13 @@ Tables list one entry per parent assignment, lowest variable first. A
 counterfactual table adds the variable's own noise bit as the highest bit.
 `tests/genesis_v3_test.py` (`t_engine`) has a working example of each engine.
 
+**Sessions.** `--session` keeps a journal of up to 1 MiB of the commands that
+changed engine state. Each run replays it silently and then runs the new script.
+The journal is replaced atomically, and only when the whole script succeeds.
+`reset` discards it. `load`, `unseal`, `restore` and `evidence` depend on outside
+files and are refused. Skills named by `candidate` must be loaded again on every
+run. A journal that cannot be replayed fails with `SESSION_LINE`.
+
 **Epistemic containers.** `GenesisEpistemicBuild` fills the SHA-256 of the
 payload and of the whole image. Validation checks both digests and the section
 directory, and reopening requires the exact file size. Containers written before
@@ -195,12 +215,19 @@ The Win32 IDE's Genesis menu and command palette run `genesis.exe` in the
 background (`src/win32app/Win32IDE_Genesis.cpp`). It is found through
 `RAWRXD_GENESIS_EXE`, beside the IDE, or in the same build tree.
 
-- Find Symbol and Go to Definition index the workspace on first use and open the
-  chosen location. Rebuild Symbol Index picks up later changes.
-- Evaluate Expression computes an integer expression.
+- Find Symbol and Go to Definition refresh the workspace index and open the
+  chosen location. Rebuild Symbol Index forces a full rebuild.
+- Evaluate Expression computes an integer expression and can call trained skills.
+- Train Skills from Document fits skills from the selection or the document and
+  stores them with the workspace's knowledge. Show Skills lists them and opens
+  generated assembly for the chosen one.
+- Run Engine Session runs the selection, or commands typed with `;` between
+  them, in the workspace's persistent session.
+- Create Scene generates an animated scene and opens its HTML.
 - Learn from Document adds the selection or the whole document to the
   workspace's knowledge. Ask answers questions, or proves `is-a x y`. Knowledge
-  History restores an earlier version.
+  History restores an earlier version. Every change keeps a backup, and Recover
+  Knowledge restores a damaged or missing store from it.
 - Run Command passes any arguments to `genesis.exe`. Cancel stops the running task.
 
 State lives under `genesis\<workspace hash>` in the IDE user profile.

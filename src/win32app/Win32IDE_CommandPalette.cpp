@@ -686,6 +686,11 @@ void CommandProvider::BuildIndex() {
     addCmd(IDM_GENESIS_ASK, "genesis.ask", L"Genesis");
     addCmd(IDM_GENESIS_HISTORY, "genesis.history", L"Genesis");
     addCmd(IDM_GENESIS_RUN, "genesis.run", L"Genesis");
+    addCmd(IDM_GENESIS_TRAIN, "genesis.trainSkills", L"Genesis");
+    addCmd(IDM_GENESIS_SKILLS, "genesis.showSkills", L"Genesis");
+    addCmd(IDM_GENESIS_SESSION, "genesis.runSession", L"Genesis");
+    addCmd(IDM_GENESIS_CREATE, "genesis.createScene", L"Genesis");
+    addCmd(IDM_GENESIS_RECOVER, "genesis.recoverKnowledge", L"Genesis");
     addCmd(IDM_GENESIS_CANCEL, "genesis.cancel", L"Genesis");
     addCmd(IDM_REPAIR_PLAN, "agent.planTask", L"Agent");
     addCmd(IDM_REPAIR_RUN, "agent.runBoundedRepair", L"Agent");

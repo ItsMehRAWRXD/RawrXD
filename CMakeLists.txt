@@ -489,7 +489,7 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     if(NOT RAWRXD_GENESIS_KERNEL32)
         message(FATAL_ERROR "kernel32.lib is required for the Genesis synthesis tests")
     endif()
-    foreach(_s expr synth snapshot ingest repo e2e ramf engine)
+    foreach(_s expr synth snapshot ingest repo e2e ramf engine durable session)
         add_test(NAME genesis_v3_${_s} COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/genesis_v3_test.py
             ${_s} $<TARGET_FILE:genesis> ${_genesis_run} ${CMAKE_SOURCE_DIR}
             ${_gv3_tools}/ml64.exe ${_gv3_tools}/link.exe ${RAWRXD_GENESIS_KERNEL32})

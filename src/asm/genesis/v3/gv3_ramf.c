@@ -38,7 +38,7 @@ typedef struct { u32 kind, len; char key[KEYMAX + 1]; const u8 *data; } Item;
 
 struct RamfStore {
     HANDLE mutex;
-    wchar_t path[1024], tmp[1100];
+    wchar_t path[1024], tmp[1100], bak[1100];
     u32 maxVersions, maxBytes;
     char actor[WHOMAX + 1], prov[WHOMAX + 1];
     u8 *img;
@@ -164,10 +164,12 @@ static void audit(RamfStore *s, Audit *a, u32 op, const char *key, u64 arg, cons
     gv_sha(data, len, a->digest);
 }
 
+static int present(const wchar_t *p) { return GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES; }
+
 /* Publishes a new version together with its audit entries. */
 static int publish(RamfStore *s, const u8 *body, u32 len, u32 count, u64 source, Audit *ops, u32 nOps) {
     Hdr *h = H(s), *nh; Ver *v = V(s), *nv; Audit *a = AU(s), *na, extra[2];
-    u32 drop = 0, keep, adrop = 0, add, i; u64 bytes = len, total, off; u8 *img, chain[32]; int ok; DWORD w = 0; HANDLE f;
+    u32 drop = 0, keep, adrop = 0, add, i; u64 bytes = len, total, off; u8 *img, chain[32];
     if (len > h->maxBytes) return GV3_CAPACITY;
     for (i = 0; i < h->nVersions; i++) bytes += v[i].len;
     while (h->nVersions - drop + 1 > h->maxVersions || bytes > h->maxBytes) bytes -= v[drop++].len;
@@ -199,23 +201,14 @@ static int publish(RamfStore *s, const u8 *body, u32 len, u32 count, u64 source,
     nv[keep].off = off; nv[keep].len = len; nv[keep].count = count;
     memcpy(img + off, body, len);
     filesum(img, nh->sum);
-    f = CreateFileW(s->tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
-    ok = f != INVALID_HANDLE_VALUE;
-    if (ok) {
-        ok = WriteFile(f, img, (DWORD)total, &w, 0) && w == total && FlushFileBuffers(f);
-        ok = CloseHandle(f) && ok;
-        if (ok) {
-            /* Scanners may briefly hold the old file open. */
-            for (i = 0; !(ok = MoveFileExW(s->tmp, s->path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) && i < 20; i++) Sleep(25);
-        }
-        if (!ok) DeleteFileW(s->tmp);
-    }
-    if (!ok) { gv_free(img); return GV3_IO; }
+    if (!gv_replace(s->path, s->tmp, img, (u32)total)) { gv_free(img); return GV3_IO; }
     gv_free(s->img); s->img = img;
+    /* The commit is already durable. A failed refresh leaves the previous backup. */
+    if (present(s->bak)) gv_replace(s->bak, s->tmp, img, (u32)total);
     return 0;
 }
 
-RamfStore *RAMF_Open(const wchar_t *path, u32 maxVersions, u32 maxBytes, int *err) {
+static RamfStore *attach(const wchar_t *path, u32 maxVersions, u32 maxBytes, int *err) {
     RamfStore *s; wchar_t name[96]; u8 d[32]; u32 n, i; int rc = GV3_ARGS; char user[WHOMAX + 1]; DWORD ul = sizeof user;
     static const char hex[] = "0123456789abcdef";
     if (!maxVersions) maxVersions = 16;
@@ -234,16 +227,70 @@ RamfStore *RAMF_Open(const wchar_t *path, u32 maxVersions, u32 maxBytes, int *er
         name[83] = 0;
         memcpy(s->tmp, s->path, n * 2);
         memcpy(s->tmp + n, L".ramftmp", 18);
+        memcpy(s->bak, s->path, n * 2);
+        memcpy(s->bak + n, L".bak", 10);
         s->mutex = CreateMutexW(0, FALSE, name);
         if (!s->mutex) s->mutex = CreateMutexW(0, FALSE, name + 7);
         rc = GV3_IO;
     }
     text(s->actor, "genesis", WHOMAX); text(s->prov, "unspecified", WHOMAX);
     if (GetEnvironmentVariableA("USERNAME", user, ul) - 1 < ul - 1) text(s->actor, user, WHOMAX);
-    if (s->mutex && lock(s)) rc = unlock(s, load(s));
+    if (!s->mutex) { if (err) *err = rc; RAMF_Close(s); return 0; }
+    return s;
+}
+
+RamfStore *RAMF_Open(const wchar_t *path, u32 maxVersions, u32 maxBytes, int *err) {
+    RamfStore *s = attach(path, maxVersions, maxBytes, err); int rc = GV3_IO;
+    if (!s) return 0;
+    if (lock(s)) rc = unlock(s, load(s));
     if (err) *err = rc;
     if (rc) { RAMF_Close(s); return 0; }
     return s;
+}
+
+/* Copies the committed image to <store>.bak. Later commits keep that copy current. */
+int RAMF_Backup(RamfStore *s) {
+    int rc;
+    if (!s || s->tx) return GV3_ARGS;
+    if (!lock(s)) return GV3_IO;
+    if ((rc = load(s)) != 0) return unlock(s, rc);
+    if (!H(s)->nVersions) return unlock(s, GV3_FAIL);
+    return unlock(s, gv_replace(s->bak, s->tmp, s->img, (u32)H(s)->total) ? 0 : GV3_IO);
+}
+
+/* Restores a damaged or missing store from its backup. The damaged file is kept
+   as <store>.corrupt. An intact store is left alone and GV3_ARGS is returned. */
+int RAMF_Recover(const wchar_t *path, u64 *version) {
+    int rc; u32 n = 0, i; u8 *b; wchar_t bad[1100];
+    RamfStore *s = attach(path, 0, 0, &rc);
+    if (!s) return rc;
+    if (!lock(s)) { RAMF_Close(s); return GV3_IO; }
+    rc = load(s);
+    if (!rc) rc = H(s)->nVersions ? GV3_ARGS : 0;
+    else if (rc == GV3_CORRUPT) rc = 0;
+    else if (rc == GV3_IO && present(s->path)) {
+        /* A file larger than any valid store is damage too. */
+        WIN32_FILE_ATTRIBUTE_DATA d;
+        if (GetFileAttributesExW(s->path, GetFileExInfoStandard, &d) && (d.nFileSizeHigh || d.nFileSizeLow > FILEMAX)) rc = 0;
+    }
+    if (!rc) {
+        if (!present(s->bak)) rc = GV3_FAIL;
+        else if (!(b = (u8 *)gv_read(s->bak, FILEMAX, &n))) rc = GV3_CORRUPT;
+        else {
+            if (!valid(b, n) || !((Hdr *)b)->nVersions) rc = GV3_CORRUPT;
+            else {
+                for (i = 0; s->path[i]; i++) bad[i] = s->path[i];
+                memcpy(bad + i, L".corrupt", 18);
+                if (present(s->path) && !CopyFileW(s->path, bad, FALSE)) rc = GV3_IO;
+                else if (!gv_replace(s->path, s->tmp, b, n)) rc = GV3_IO;
+                else if (version) *version = ((Hdr *)b)->head;
+            }
+            gv_free(b);
+        }
+    }
+    unlock(s, 0);
+    RAMF_Close(s);
+    return rc;
 }
 
 void RAMF_Close(RamfStore *s) {
@@ -644,6 +691,31 @@ static int command(char **t, int k, const GvGraph *g, GvReg *reg) {
         else gv_kv("RAMF_GRAPH_BYTES", n);
         DeleteFileW(tmp); gv_free(b);
         return rc;
+    } else if (gv_eq(c, "saveskills") && k == 2 && reg) {
+        if (!reg->count) return GV3_FAIL;
+        if (!tempfile(tmp)) return GV3_IO;
+        DeleteFileW(tmp);
+        rc = SkillRamfSave(reg, tmp) ? 0 : GV3_IO;
+        if (!rc) {
+            b = (u8 *)gv_read(tmp, MAX_BYTES, &n);
+            rc = b ? RAMF_Write(cli, t[1], b, n) : GV3_IO;
+            gv_free(b);
+        }
+        DeleteFileW(tmp);
+        if (!rc) gv_kv("SNAPSHOT_SKILLS", reg->count);
+    } else if (gv_eq(c, "loadskills") && reg && (k == 2 || (k == 3 && gv_u64(t[2], &v) && v))) {
+        rc = fetch(v, t[1], &b, &n);
+        if (rc) return rc;
+        if (!tempfile(tmp)) { gv_free(b); return GV3_IO; }
+        if (!gv_write(tmp, b, n)) rc = GV3_IO;
+        else if (SkillRamfLoad(reg, tmp) != 1) rc = GV3_CORRUPT;
+        else gv_kv("REPLAY_SKILLS", reg->count);
+        DeleteFileW(tmp); gv_free(b);
+        return rc;
+    } else if (gv_eq(c, "backup") && k == 1) {
+        rc = RAMF_Backup(cli);
+        if (!rc) gv_kv("RAMF_BACKUP", RAMF_Head(cli));
+        return rc;
     } else return GV3_ARGS;
     if (!rc) { if (cli->tx) gv_ks("RAMF_TX", "staged"); else gv_kv("RAMF_VERSION", r ? r : RAMF_Head(cli)); }
     return rc;
@@ -657,6 +729,16 @@ int gv3_ramf(const wchar_t *path, const char *cmd, const GvGraph *g, GvReg *reg)
     if (k < 1) return fail(GV3_ARGS);
     n = GetFullPathNameW(path, 1024, full, 0);
     if (!n || n >= 1024) return fail(GV3_ARGS);
+    if (gv_eq(t[0], "recover") && k == 1) {
+        u64 v = 0;
+        if (cli && cli->tx) return fail(GV3_ARGS);
+        rc = RAMF_Recover(full, &v);
+        if (rc == GV3_ARGS) return gv_error(rc, "RAMF store is intact");
+        if (rc == GV3_FAIL) return gv_error(rc, "no RAMF backup to recover from");
+        if (rc == GV3_CORRUPT) return gv_error(rc, "corrupt RAMF backup");
+        if (!rc) gv_kv("RAMF_RECOVERED", v);
+        return fail(rc);
+    }
     if (gv_eq(t[0], "init") && (k != 3 || !gv_u32(t[1], &mv) || !gv_u32(t[2], &mb) || !mv || !mb)) return fail(GV3_ARGS);
     if (cli && (mv || CompareStringOrdinal(full, -1, clipath, -1, TRUE) != CSTR_EQUAL)) {
         if (cli->tx) return fail(GV3_ARGS);
