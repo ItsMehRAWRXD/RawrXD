@@ -117,11 +117,12 @@ GATE_TESTS = {
     'FG159': ['fg071_integration', 'genesis_sg002_acceptance'],
     'FG167': ['stt_engine_test'],
     'FG168': ['tts_engine_test'],
-    'FG178': ['rawrxd_dual_agent_acceptance'],
+    'FG178': ['agentic_bugfix_controller', 'agentic_bugfix_live'],
 }
 
 # Sources that now own a gate on this branch, replacing stale citations.
 OWNERS = {
+    'FG178': ['src/agentic/AgentOrchestrator.cpp', 'tests/agentic/test_agentic_bugfix.cpp'],
     'FG067': ['src/deep2/ModelIntegrity.hpp', 'src/deep2/Deep2Engine.cpp', 'tests/deep2_model_gates_test.cpp'],
     'FG068': ['src/deep2/Deep2Engine.cpp', 'src/win32app/Win32IDE_AgenticBridge.cpp', 'tests/deep2_model_gates_test.cpp'],
     'FG139': ['src/asm/genesis/v3/genesis_expression.asm', 'src/asm/genesis/v3/gv3_eval.c'],
@@ -153,6 +154,8 @@ UNSUPPORTED = {
     'FG149': 'synthesis snapshot export is outside the Genesis capability boundary',
     'FG150': 'synthesis snapshot replay is outside the Genesis capability boundary',
 }
+# Gates that need every mapped test to pass.
+ALL_REQUIRED = {'FG178'}
 for g in list(UNSUPPORTED):
     r = [tests.get(t, {}).get('result') for t in GATE_TESTS[g]]
     if all(x == 'PASSED' for x in r) or 'FAILED' in r:
@@ -172,6 +175,7 @@ RUNTIME = {
 }
 
 NOTES = {
+    'agentic_bugfix_live': 'RAWRXD_FG178_MODEL was not available at RAWRXD_FG178_ENDPOINT',
     'deep2_h11_prefill_parity': 'no DEEP2_H11_MODEL configured',
     'deep2_persistent_kv_smoke': 'no RAWRXD_PERSISTENT_KV_MODEL configured',
     'strata_chat_smoke': 'no model argument supplied',
@@ -228,6 +232,8 @@ for i in range(1, len(parts), 3):
         level = 'UNSUPPORTED'
     elif any(r == 'FAILED' for r in res.values()):
         level = 'TEST_FAILED'
+    elif gid in ALL_REQUIRED and not all(res.get(t) == 'PASSED' for t in GATE_TESTS[gid]):
+        level = 'SOURCE_IN_ROOT_BUILD' if built else 'SOURCE_PRESENT'
     elif any(r == 'PASSED' for r in res.values()) or gid in RUNTIME:
         level = 'PARTIAL_RUNTIME_EVIDENCE'
     elif built:

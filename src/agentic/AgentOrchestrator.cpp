@@ -14,9 +14,13 @@
 #include <iomanip>
 #include <fstream>
 #include <cstdlib>
+#include <initializer_list>
+#include <utility>
 
 namespace RawrXD {
 namespace Agent {
+
+namespace { int runShell(const std::string& cmd, std::string& output); }
 
 // Forward declarations for helpers used before their definitions
 std::string revisionIdSafe(const std::string& id);
@@ -174,13 +178,9 @@ void AgentOrchestrator::ensureToolsRegistered() {
 #else
                 fullCmd = "cd \"" + wsRoot + "\" && " + cmd;
 #endif
-                std::array<char, 4096> buffer;
                 std::string result;
-                std::unique_ptr<FILE, decltype(&_pclose)> pipe(_popen(fullCmd.c_str(), "r"), _pclose);
-                if (!pipe) return {false, "", "failed to execute"};
-                while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
-                    result += buffer.data();
-                }
+                const int status = runShell(fullCmd, result);
+                if (status != 0) return {false, result, "exit=" + std::to_string(status)};
                 return {true, result, ""};
             } catch (const std::exception& e) {
                 return {false, "", e.what()};
@@ -201,13 +201,9 @@ void AgentOrchestrator::ensureToolsRegistered() {
                 cmd = "cd \"" + wsRoot + "\" && cmake --build . --config " + config;
                 if (!target.empty()) cmd += " --target " + target;
 #endif
-                std::array<char, 4096> buffer;
                 std::string result;
-                std::unique_ptr<FILE, decltype(&_pclose)> pipe(_popen(cmd.c_str(), "r"), _pclose);
-                if (!pipe) return {false, "", "failed to execute"};
-                while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
-                    result += buffer.data();
-                }
+                const int status = runShell(cmd, result);
+                if (status != 0) return {false, result, "exit=" + std::to_string(status)};
                 return {true, result, ""};
             } catch (const std::exception& e) {
                 return {false, "", e.what()};
@@ -225,13 +221,9 @@ void AgentOrchestrator::ensureToolsRegistered() {
 #else
                 cmd = "cd \"" + wsRoot + "\" && ctest --config " + config + " --output-on-failure";
 #endif
-                std::array<char, 4096> buffer;
                 std::string result;
-                std::unique_ptr<FILE, decltype(&_pclose)> pipe(_popen(cmd.c_str(), "r"), _pclose);
-                if (!pipe) return {false, "", "failed to execute"};
-                while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
-                    result += buffer.data();
-                }
+                const int status = runShell(cmd, result);
+                if (status != 0) return {false, result, "exit=" + std::to_string(status)};
                 return {true, result, ""};
             } catch (const std::exception& e) {
                 return {false, "", e.what()};
@@ -240,7 +232,7 @@ void AgentOrchestrator::ensureToolsRegistered() {
 
     m_toolRegistry.add({"git_status", "Show git status",
                         rawrxd::tools::Risk::ReadOnly, {},
-        [wsRoot](const rawrxd::tools::Request& r) -> rawrxd::tools::Result {
+        [wsRoot](const rawrxd::tools::Request&) -> rawrxd::tools::Result {
             try {
                 std::string cmd;
 #ifdef _WIN32
@@ -248,13 +240,9 @@ void AgentOrchestrator::ensureToolsRegistered() {
 #else
                 cmd = "cd \"" + wsRoot + "\" && git status --porcelain";
 #endif
-                std::array<char, 4096> buffer;
                 std::string result;
-                std::unique_ptr<FILE, decltype(&_pclose)> pipe(_popen(cmd.c_str(), "r"), _pclose);
-                if (!pipe) return {false, "", "failed to execute"};
-                while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
-                    result += buffer.data();
-                }
+                const int status = runShell(cmd, result);
+                if (status != 0) return {false, result, "exit=" + std::to_string(status)};
                 return {true, result, ""};
             } catch (const std::exception& e) {
                 return {false, "", e.what()};
@@ -263,7 +251,7 @@ void AgentOrchestrator::ensureToolsRegistered() {
 
     m_toolRegistry.add({"git_diff", "Show git diff",
                         rawrxd::tools::Risk::ReadOnly, {},
-        [wsRoot](const rawrxd::tools::Request& r) -> rawrxd::tools::Result {
+        [wsRoot](const rawrxd::tools::Request&) -> rawrxd::tools::Result {
             try {
                 std::string cmd;
 #ifdef _WIN32
@@ -271,13 +259,9 @@ void AgentOrchestrator::ensureToolsRegistered() {
 #else
                 cmd = "cd \"" + wsRoot + "\" && git diff";
 #endif
-                std::array<char, 4096> buffer;
                 std::string result;
-                std::unique_ptr<FILE, decltype(&_pclose)> pipe(_popen(cmd.c_str(), "r"), _pclose);
-                if (!pipe) return {false, "", "failed to execute"};
-                while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
-                    result += buffer.data();
-                }
+                const int status = runShell(cmd, result);
+                if (status != 0) return {false, result, "exit=" + std::to_string(status)};
                 return {true, result, ""};
             } catch (const std::exception& e) {
                 return {false, "", e.what()};
@@ -618,6 +602,189 @@ bool AgentOrchestrator::verify(const CandidateRevision& revision,
     return true;
 }
 
+namespace {
+
+namespace rfs = std::filesystem;
+
+std::string workspaceRootOf(const std::string& configured) {
+    return configured.empty() ? rfs::current_path().string() : configured;
+}
+
+// Relative paths are anchored at the workspace root, never at the process
+// working directory. Containment is compared per path component.
+bool resolveInWorkspace(const std::string& wsRoot, const std::string& path, rfs::path& out) {
+    if (path.empty() || path.find('\0') != std::string::npos) return false;
+    try {
+        const rfs::path root = rawrxd::tools::canonical_root(wsRoot);
+        const rfs::path given = rawrxd::tools::utf8_path(rawrxd::tools::trim_path_argument(path));
+        if (given.empty()) return false;
+        // Drive-relative ("C:file") and root-relative ("\\file") forms are ambiguous.
+        if (!given.is_absolute() && (given.has_root_name() || given.has_root_directory())) return false;
+#ifdef _WIN32
+        // A colon below the drive names an alternate data stream.
+        if (given.relative_path().wstring().find(L':') != std::wstring::npos) return false;
+#endif
+        const rfs::path resolved = rfs::weakly_canonical(given.is_absolute() ? given : root / given);
+        auto a = root.begin();
+        auto b = resolved.begin();
+        for (; a != root.end() && !a->empty(); ++a, ++b) {
+            if (b == resolved.end() || *a != *b) return false;
+        }
+        if (b == resolved.end() || b->empty()) return false;  // the root itself
+        out = resolved;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+#ifdef _WIN32
+std::wstring quoteArg(const std::wstring& arg) {
+    if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring::npos) return arg;
+    std::wstring out = L"\"";
+    size_t slashes = 0;
+    for (wchar_t c : arg) {
+        if (c == L'\\') { ++slashes; continue; }
+        out.append(c == L'"' ? slashes * 2 + 1 : slashes, L'\\');
+        slashes = 0;
+        out.push_back(c);
+    }
+    out.append(slashes * 2, L'\\');
+    out.push_back(L'"');
+    return out;
+}
+
+struct OwnedHandle {
+    HANDLE h = nullptr;
+    OwnedHandle() = default;
+    explicit OwnedHandle(HANDLE v) : h(v == INVALID_HANDLE_VALUE ? nullptr : v) {}
+    OwnedHandle(const OwnedHandle&) = delete;
+    OwnedHandle& operator=(const OwnedHandle&) = delete;
+    ~OwnedHandle() { reset(); }
+    void reset() { if (h) CloseHandle(h); h = nullptr; }
+};
+#endif
+
+struct StepOutcome {
+    bool launched = false;
+    bool timedOut = false;
+    int exitCode = -1;
+    std::string output;
+};
+
+constexpr size_t MAX_STEP_OUTPUT = 16 * 1024;
+
+StepOutcome runStep(const RepairStep& step, const std::string& defaultDir) {
+    StepOutcome o;
+    if (step.argv.empty()) { o.output = "empty command"; return o; }
+    const std::string dir = step.workingDir.empty() ? defaultDir : step.workingDir;
+#ifdef _WIN32
+    try {
+        const rfs::path exe = rawrxd::tools::utf8_path(step.argv[0]);
+        if (!exe.is_absolute()) { o.output = "command executable must be an absolute path"; return o; }
+        std::wstring cmd;
+        for (const auto& a : step.argv) {
+            if (!cmd.empty()) cmd.push_back(L' ');
+            cmd += quoteArg(rawrxd::tools::utf8_path(a).wstring());
+        }
+        SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+        HANDLE r = nullptr, w = nullptr;
+        if (!CreatePipe(&r, &w, &sa, 0)) { o.output = "cannot create pipe"; return o; }
+        OwnedHandle rd(r), wr(w);
+        SetHandleInformation(r, HANDLE_FLAG_INHERIT, 0);
+        OwnedHandle nul(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                    &sa, OPEN_EXISTING, 0, nullptr));
+        OwnedHandle job(CreateJobObjectW(nullptr, nullptr));
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags =
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+        if (!job.h || !SetInformationJobObject(job.h, JobObjectExtendedLimitInformation, &limits, sizeof(limits))) {
+            o.output = "cannot create job object";
+            return o;
+        }
+        STARTUPINFOW si{};
+        si.cb = sizeof(si);
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdInput = nul.h;
+        si.hStdOutput = w;
+        si.hStdError = w;
+        PROCESS_INFORMATION pi{};
+        const std::wstring wdir = rfs::path(dir).wstring();
+        if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, TRUE,
+                            CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr,
+                            wdir.empty() ? nullptr : wdir.c_str(), &si, &pi)) {
+            o.output = "cannot start " + step.argv[0] + " (error " + std::to_string(GetLastError()) + ")";
+            return o;
+        }
+        OwnedHandle proc(pi.hProcess), thread(pi.hThread);
+        if (!AssignProcessToJobObject(job.h, proc.h)) {
+            TerminateProcess(proc.h, 1);
+            o.output = "cannot isolate process";
+            return o;
+        }
+        ResumeThread(thread.h);
+        wr.reset();
+        o.launched = true;
+
+        auto drain = [&]() {
+            char buf[4096];
+            DWORD avail = 0;
+            for (int i = 0; i < 256 && PeekNamedPipe(rd.h, nullptr, 0, nullptr, &avail, nullptr) && avail; ++i) {
+                DWORD n = 0;
+                if (!ReadFile(rd.h, buf, (std::min<DWORD>)(avail, sizeof(buf)), &n, nullptr) || !n) break;
+                if (o.output.size() < MAX_STEP_OUTPUT)
+                    o.output.append(buf, (std::min<size_t>)(n, MAX_STEP_OUTPUT - o.output.size()));
+            }
+        };
+        const auto start = std::chrono::steady_clock::now();
+        for (;;) {
+            drain();
+            if (WaitForSingleObject(proc.h, 10) == WAIT_OBJECT_0) break;
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - start).count();
+            if (ms >= step.timeoutMs) {
+                o.timedOut = true;
+                TerminateJobObject(job.h, 1);
+                WaitForSingleObject(proc.h, 5000);
+                break;
+            }
+        }
+        TerminateJobObject(job.h, 1);  // leftover children
+        drain();
+        DWORD code = 1;
+        if (!GetExitCodeProcess(proc.h, &code)) code = 1;
+        o.exitCode = o.timedOut ? -1 : static_cast<int>(code);
+    } catch (const std::exception& e) {
+        o.output = e.what();
+        o.exitCode = -1;
+    }
+#else
+    (void)dir;
+    o.output = "bounded repair commands require Windows";
+#endif
+    return o;
+}
+
+// Captures output and the real exit status of a legacy shell command.
+int runShell(const std::string& cmd, std::string& output) {
+    output.clear();
+#ifdef _WIN32
+    FILE* pipe = _popen(cmd.c_str(), "r");
+#else
+    FILE* pipe = popen(cmd.c_str(), "r");
+#endif
+    if (!pipe) { output = "failed to execute"; return -1; }
+    std::array<char, 8192> buffer;
+    while (fgets(buffer.data(), static_cast<int>(buffer.size()), pipe) != nullptr) output += buffer.data();
+#ifdef _WIN32
+    return _pclose(pipe);
+#else
+    return pclose(pipe);
+#endif
+}
+
+}  // namespace
+
 // ---- DA004: Deterministic candidate acceptance ----
 bool AgentOrchestrator::runCandidateAcceptance(CandidateRevision& revision) {
     // DA004: accepted = revision_matches && build_executed && build_passed &&
@@ -685,6 +852,8 @@ bool AgentOrchestrator::compileCandidate(const std::string& source_file,
         std::ofstream out(candidate_path);
         out << candidate_code;
         out.close();
+        // An executable left by an earlier candidate must not count for this one.
+        std::filesystem::remove(build_dir + "\\candidate.exe", ec);
 
         // Compile with cl.exe (MSVC) — actual compiler invocation
 #ifdef _WIN32
@@ -693,22 +862,12 @@ bool AgentOrchestrator::compileCandidate(const std::string& source_file,
         std::string cmd = "cd \"" + build_dir + "\" && g++ -std=c++17 -o candidate candidate.cpp 2>&1";
 #endif
 
-        std::array<char, 8192> buffer;
-        std::string result;
-        std::unique_ptr<FILE, decltype(&_pclose)> pipe(_popen(cmd.c_str(), "r"), _pclose);
-        if (!pipe) {
-            build_output = "failed to execute compiler";
-            return false;
-        }
-        while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
-            result += buffer.data();
-        }
-        build_output = result;
+        const int status = runShell(cmd, build_output);
 
         // Check if executable was produced
         std::string exe_path = build_dir + "\\candidate.exe";
         bool exe_exists = std::filesystem::exists(exe_path);
-        return exe_exists;
+        return status == 0 && exe_exists;
     } catch (const std::exception& e) {
         build_output = std::string("compilation exception: ") + e.what();
         return false;
@@ -716,7 +875,7 @@ bool AgentOrchestrator::compileCandidate(const std::string& source_file,
 }
 
 bool AgentOrchestrator::runCandidateTests(const std::string& source_file,
-                                           const std::string& candidate_code,
+                                           const std::string&,
                                            std::string& test_output) {
     // DA004: Run actual tests against the compiled candidate in isolation.
     // For now, run a syntax/smoke check; real test integration requires
@@ -736,48 +895,35 @@ bool AgentOrchestrator::runCandidateTests(const std::string& source_file,
 
         // Run the compiled candidate with no input (smoke test)
 #ifdef _WIN32
-        std::string cmd = "\"" + exe_path + "\" 2>&1";
+        RepairStep step;
+        step.argv = {rawrxd::tools::path_utf8(std::filesystem::absolute(exe_path))};
+        step.workingDir = build_dir;
+        step.timeoutMs = 30000;
+        const StepOutcome run = runStep(step, wsRoot);
+        test_output = run.output;
+        if (run.timedOut) test_output += "\n[timed out]";
+        else if (run.exitCode != 0) test_output += "\n[exit code " + std::to_string(run.exitCode) + "]";
+        return run.launched && !run.timedOut && run.exitCode == 0;
 #else
-        std::string cmd = exe_path + " 2>&1";
+        return runShell(exe_path + " 2>&1", test_output) == 0;
 #endif
-
-        std::array<char, 8192> buffer;
-        std::string result;
-        std::unique_ptr<FILE, decltype(&_pclose)> pipe(_popen(cmd.c_str(), "r"), _pclose);
-        if (!pipe) {
-            test_output = "failed to execute test binary";
-            return false;
-        }
-        while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
-            result += buffer.data();
-        }
-        test_output = result;
-
-        // A successful run (exit code 0) counts as passing the smoke test
-        return true;
     } catch (const std::exception& e) {
         test_output = std::string("test execution exception: ") + e.what();
         return false;
     }
 }
 
+std::string AgentOrchestrator::resolveWorkspacePath(const std::string& path) const {
+    rfs::path p;
+    return resolveInWorkspace(workspaceRootOf(m_cfg.workspaceRoot), path, p)
+        ? rawrxd::tools::path_utf8(p) : std::string();
+}
+
 bool AgentOrchestrator::checkWorkspacePolicy(const std::string& source_file) {
     // DA004: Validate path containment and access restrictions.
     // Candidate must target a file within the workspace root.
-    if (source_file.empty()) return false;
-
-    std::string wsRoot = m_cfg.workspaceRoot.empty()
-        ? std::filesystem::current_path().string()
-        : m_cfg.workspaceRoot;
-
-    try {
-        auto p = std::filesystem::weakly_canonical(source_file);
-        auto root = std::filesystem::weakly_canonical(wsRoot);
-        // Source must be within workspace root
-        return p.string().find(root.string()) == 0;
-    } catch (...) {
-        return false;
-    }
+    rfs::path p;
+    return resolveInWorkspace(workspaceRootOf(m_cfg.workspaceRoot), source_file, p);
 }
 
 bool AgentOrchestrator::verifyRevisionIdentity(const CandidateRevision& revision) {
@@ -968,16 +1114,16 @@ OrchestrationResult AgentOrchestrator::run(const std::string& taskDescription) {
         if (goalReached || !finalAnswer.empty()) {
             step.goalReached = true;
             step.observation = "Task completed by model";
-            step.durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now() - stepStart).count();
+            step.durationMs = static_cast<double>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - stepStart).count());
             trace.push_back(step);
 
             result.success = true;
             result.finalAnswer = finalAnswer.empty() ? thought : finalAnswer;
             result.trace = trace;
             result.totalIterations = iter + 1;
-            result.totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now() - totalStart).count();
+            result.totalMs = static_cast<double>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - totalStart).count());
 
             m_running.store(false);
             return result;
@@ -986,8 +1132,8 @@ OrchestrationResult AgentOrchestrator::run(const std::string& taskDescription) {
         if (toolName.empty()) {
             step.goalReached = false;
             step.observation = "No action requested";
-            step.durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now() - stepStart).count();
+            step.durationMs = static_cast<double>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - stepStart).count());
             trace.push_back(step);
             continue;
         }
@@ -1004,8 +1150,8 @@ OrchestrationResult AgentOrchestrator::run(const std::string& taskDescription) {
                           : observation) << std::endl;
         }
 
-        step.durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now() - stepStart).count();
+        step.durationMs = static_cast<double>(std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - stepStart).count());
         trace.push_back(step);
 
         // If a write/edit tool was called, create a candidate revision
@@ -1047,8 +1193,8 @@ OrchestrationResult AgentOrchestrator::run(const std::string& taskDescription) {
     result.success = false;
     result.trace = trace;
     result.totalIterations = static_cast<uint32_t>(trace.size());
-    result.totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - totalStart).count();
+    result.totalMs = static_cast<double>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - totalStart).count());
 
     if (result.failReason.empty()) {
         result.failReason = "Max iterations reached without completion";
@@ -1056,6 +1202,404 @@ OrchestrationResult AgentOrchestrator::run(const std::string& taskDescription) {
 
     m_running.store(false);
     return result;
+}
+
+// ---- FG178: bounded repair ----
+namespace {
+
+constexpr uint32_t MAX_REPAIR_ATTEMPTS = 10;
+constexpr uint32_t MAX_REPAIR_TURNS = 20;
+constexpr size_t MAX_FEEDBACK = 6000;
+
+std::string clip(std::string s, size_t n = MAX_FEEDBACK) {
+    s.erase(std::remove(s.begin(), s.end(), '\r'), s.end());
+    return s.size() <= n ? s : s.substr(0, n) + "\n...[truncated]";
+}
+
+// Process output and model text may hold invalid UTF-8, which the JSON
+// transport rejects.
+std::string safeText(const std::string& s) {
+    return json::parse(json(s).dump(-1, ' ', false, json::error_handler_t::replace)).get<std::string>();
+}
+
+std::string describeFailures(const std::vector<RepairCheckResult>& results) {
+    std::ostringstream out;
+    for (const auto& r : results) {
+        if (r.passed) continue;
+        out << "Check '" << r.name << "' FAILED at step " << (r.failedStep + 1) << ": ";
+        if (!r.launched) out << "could not start";
+        else if (r.timedOut) out << "timed out";
+        else out << "exit code " << r.exitCode;
+        out << "\n" << clip(r.output, 3000) << "\n";
+    }
+    return safeText(clip(out.str()));
+}
+
+bool runAllChecks(const RepairRequest& req, const std::string& root, std::vector<RepairCheckResult>& out) {
+    out.clear();
+    bool all = !req.checks.empty();
+    for (const auto& c : req.checks) {
+        out.push_back(AgentOrchestrator::runRepairCheck(c, root));
+        all = all && out.back().passed;
+    }
+    return all;
+}
+
+json toolSchema(const char* name, const char* description,
+                std::initializer_list<std::pair<const char*, const char*>> params) {
+    json props = json::object();
+    json required = json::array();
+    for (const auto& p : params) {
+        props[p.first] = {{"type", "string"}, {"description", p.second}};
+        required.push_back(p.first);
+    }
+    return {{"type", "function"},
+            {"function", {{"name", name}, {"description", description},
+                          {"parameters", {{"type", "object"}, {"properties", props}, {"required", required}}}}}};
+}
+
+// Accepts only a single explicit JSON object, optionally fenced. Prose is
+// never interpreted as a tool call.
+bool parseJsonCall(std::string text, std::string& name, json& args) {
+    text = rawrxd::tools::trim_path_argument(text);
+    if (text.rfind("```", 0) == 0) {
+        const size_t open = text.find('\n');
+        const size_t close = text.rfind("```");
+        if (open == std::string::npos || close <= open) return false;
+        text = text.substr(open + 1, close - open - 1);
+    } else if (text.rfind("<tool_call>", 0) == 0) {
+        const size_t close = text.find("</tool_call>");
+        if (close == std::string::npos) return false;
+        text = text.substr(11, close - 11);
+    }
+    const json j = json::parse(text, nullptr, false);
+    if (!j.is_object() || !j.contains("name") || !j["name"].is_string()) return false;
+    name = j["name"].get<std::string>();
+    args = j.contains("arguments") ? j["arguments"] : json::object();
+    return true;
+}
+
+struct RepairFile {
+    std::string name;
+    rfs::path path;
+    std::string original;
+};
+
+// Restores every writable file unless the repair was committed.
+class RollbackGuard {
+public:
+    explicit RollbackGuard(const std::vector<RepairFile>& files) : m_files(files) {}
+    ~RollbackGuard() { if (m_armed) restore(); }
+    void commit() { m_armed = false; }
+    bool restore() {
+        m_armed = false;
+        bool ok = true;
+        for (const auto& f : m_files) {
+            try {
+                std::error_code ec;
+                if (rfs::is_regular_file(f.path, ec) && rawrxd::tools::read_text(f.path) == f.original) continue;
+                rawrxd::tools::write_atomic(f.path, f.original);
+                ok = (rawrxd::tools::read_text(f.path) == f.original) && ok;
+            } catch (...) {
+                ok = false;
+            }
+        }
+        return ok;
+    }
+private:
+    const std::vector<RepairFile>& m_files;
+    bool m_armed = true;
+};
+
+bool samePath(const rfs::path& a, const rfs::path& b) {
+    std::error_code ec;
+    return a == b || (rfs::equivalent(a, b, ec) && !ec);
+}
+
+}  // namespace
+
+RepairCheckResult AgentOrchestrator::runRepairCheck(const RepairCheck& check, const std::string& workspaceRoot) {
+    RepairCheckResult r;
+    r.name = check.name;
+    if (check.steps.empty()) { r.output = "check has no steps"; return r; }
+    for (size_t i = 0; i < check.steps.size(); ++i) {
+        StepOutcome s = runStep(check.steps[i], workspaceRoot);
+        r.launched = s.launched;
+        r.timedOut = s.timedOut;
+        r.exitCode = s.exitCode;
+        r.failedStep = i;
+        r.output = std::move(s.output);
+        if (!s.launched || s.timedOut || s.exitCode != 0) return r;
+    }
+    r.passed = true;
+    return r;
+}
+
+RepairResult AgentOrchestrator::repair(const RepairRequest& req) {
+    RepairResult result;
+    auto reject = [&](const std::string& why) {
+        result.outcome = RepairOutcome::Rejected;
+        result.reason = why;
+        return result;
+    };
+    if (m_cfg.workspaceRoot.empty()) return reject("repair requires an explicit workspace root");
+    if (req.maxAttempts == 0 || req.maxAttempts > MAX_REPAIR_ATTEMPTS) return reject("maxAttempts out of range");
+    if (req.maxTurnsPerAttempt == 0 || req.maxTurnsPerAttempt > MAX_REPAIR_TURNS) return reject("maxTurnsPerAttempt out of range");
+    if (req.maxFileBytes == 0 || req.maxFileBytes > 1024 * 1024) return reject("maxFileBytes out of range");
+    if (req.writableFiles.empty()) return reject("no writable files");
+    if (req.checks.empty()) return reject("no checks registered");
+
+    std::string root;
+    std::vector<RepairFile> writable, readable;
+    try {
+        const rfs::path r = rawrxd::tools::canonical_root(m_cfg.workspaceRoot);
+        if (!rfs::is_directory(r)) return reject("workspace root is not a directory");
+        root = r.string();
+        auto load = [&](const std::vector<std::string>& names, std::vector<RepairFile>& into) -> std::string {
+            for (const auto& n : names) {
+                RepairFile f;
+                f.name = n;
+                if (!resolveInWorkspace(root, n, f.path)) return "path outside workspace: " + n;
+                if (!rfs::is_regular_file(f.path)) return "not a file: " + n;
+                for (const auto* list : {&writable, &readable})
+                    for (const auto& other : *list)
+                        if (samePath(other.path, f.path)) return "duplicate file: " + n;
+                f.original = rawrxd::tools::read_text(f.path, req.maxFileBytes);
+                into.push_back(std::move(f));
+            }
+            return {};
+        };
+        std::string err = load(req.writableFiles, writable);
+        if (err.empty()) err = load(req.readableFiles, readable);
+        if (!err.empty()) return reject(err);
+        for (size_t i = 0; i < req.checks.size(); ++i) {
+            const auto& c = req.checks[i];
+            if (c.name.empty() || c.steps.empty()) return reject("invalid check");
+            for (size_t k = 0; k < i; ++k)
+                if (req.checks[k].name == c.name) return reject("duplicate check: " + c.name);
+            for (const auto& s : c.steps) {
+                if (s.argv.empty() || s.timeoutMs == 0) return reject("invalid step in check " + c.name);
+                const rfs::path exe = rawrxd::tools::utf8_path(s.argv[0]);
+                if (!exe.is_absolute()) return reject("check executable must be absolute: " + s.argv[0]);
+                for (const auto& f : writable)
+                    if (samePath(rfs::weakly_canonical(exe), f.path)) return reject("check executable is writable");
+            }
+        }
+    } catch (const std::exception& e) {
+        return reject(e.what());
+    }
+
+    InferenceBackend* backend = req.backend;
+    if (!backend && m_router && m_router->IsInitialized()) {
+        const BackendMode mode = m_router->GetMode();
+        if (mode == BackendMode::Ollama) backend = m_router->GetPrimaryOllamaBackend();
+        else if (mode == BackendMode::Deep2) backend = m_router->GetBackendPtr(BackendKind::Deep2);
+    }
+    if (!backend || !backend->IsInitialized()) return reject("no explicitly selected inference backend");
+
+    m_running.store(true);
+    m_abortFlag.store(false);
+    struct RunningGuard { std::atomic<bool>& f; ~RunningGuard() { f.store(false); } } running{m_running};
+    const auto start = std::chrono::steady_clock::now();
+    auto expired = [&]() {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - start).count() >= req.totalTimeoutMs;
+    };
+
+    RollbackGuard guard(writable);
+    auto fail = [&](const std::string& why) {
+        const bool restored = guard.restore();
+        result.outcome = restored ? RepairOutcome::RolledBack : RepairOutcome::RollbackFailed;
+        result.reason = restored ? why : why + "; rollback could not be verified";
+        return result;
+    };
+
+    try {
+        if (runAllChecks(req, root, result.baseline)) {
+            guard.commit();
+            result.outcome = RepairOutcome::NotNeeded;
+            result.reason = "all checks already pass";
+            return result;
+        }
+        for (const auto& b : result.baseline)
+            if (!b.launched) return reject("check could not start: " + b.name + ": " + b.output);
+
+        std::string writableList, checkList;
+        for (const auto& f : writable) writableList += (writableList.empty() ? "" : ", ") + f.name;
+        for (const auto& c : req.checks) checkList += (checkList.empty() ? "" : ", ") + c.name;
+
+        const json tools = json::array({
+            toolSchema("read_file", "Read an allowed file.", {{"path", "Workspace-relative path"}}),
+            toolSchema("edit_file", "Replace one exact, unique piece of text in a writable file.",
+                       {{"path", "Workspace-relative path"}, {"old", "Exact existing text"}, {"new", "Replacement text"}}),
+            toolSchema("write_file", "Replace the whole content of a writable file.",
+                       {{"path", "Workspace-relative path"}, {"content", "Complete new file content"}}),
+            toolSchema("run_tests", "Run one registered test and report its result.",
+                       {{"name", "Registered check name"}})});
+
+        const std::string system =
+            "You are a code repair agent. Fix the defect so that the independent tests pass.\n"
+            "Act only through tool calls. Writable files: " + writableList + ". Registered tests: " + checkList + ".\n"
+            "Make the smallest correct change with one edit_file or write_file call. "
+            "The tests run automatically after your change. "
+            "Only passing tests count as success. Do not explain in prose.";
+
+        std::string feedback = describeFailures(result.baseline);
+        std::string history;
+
+        for (uint32_t i = 1; i <= req.maxAttempts; ++i) {
+            result.attempts.emplace_back();
+            RepairAttempt& at = result.attempts.back();
+            at.index = i;
+            at.feedbackGiven = feedback;
+            std::string log;
+
+            // A turn that changes a file closes the attempt.
+            for (uint32_t turn = 0; turn < req.maxTurnsPerAttempt && !at.writes; ++turn) {
+                if (m_abortFlag.load()) return fail("aborted");
+                if (expired()) return fail("repair time limit exceeded");
+
+                std::ostringstream prompt;
+                prompt << "Goal: " << req.goal << "\nRepair attempt " << i << " of " << req.maxAttempts << ".\n\n";
+                for (const auto& f : writable)
+                    prompt << "Current content of " << f.name << ":\n```\n" << rawrxd::tools::read_text(f.path) << "\n```\n\n";
+                for (const auto& f : readable)
+                    prompt << "Read-only file " << f.name << ":\n```\n" << clip(f.original, 4000) << "\n```\n\n";
+                if (!history.empty()) prompt << "Earlier test failures:\n" << history.substr(history.size() > 4000 ? history.size() - 4000 : 0) << "\n";
+                prompt << "Independent test failures:\n" << feedback << "\n";
+                if (!log.empty()) prompt << "Actions in this attempt:\n" << clip(log, 3000) << "\n";
+                prompt << "Call edit_file or write_file to fix the defect.";
+
+                std::vector<ChatMessage> messages{{"system", system, "", json::array()},
+                                                  {"user", safeText(prompt.str()), "", json::array()}};
+                InferenceResult reply = backend->ChatSync(messages, tools);
+                if (m_abortFlag.load()) return fail("aborted");
+                if (!reply.success) {
+                    result.backendFailed = true;
+                    at.failure = "inference failed: " + reply.error_message;
+                    return fail(at.failure);
+                }
+                result.completionTokens += reply.completion_tokens;
+
+                auto calls = reply.tool_calls;
+                if (calls.empty()) {
+                    std::string n;
+                    json a;
+                    if (parseJsonCall(reply.response, n, a)) calls.emplace_back(n, a);
+                }
+                if (calls.empty()) {
+                    at.actions.push_back({"", "", false, false, "no tool call"});
+                    log += "- No tool call received. Use one of the provided tools.\n";
+                    continue;
+                }
+                if (calls.size() > 4) calls.resize(4);
+
+                for (const auto& call : calls) {
+                    RepairAction act;
+                    act.tool = call.first;
+                    const json& args = call.second;
+                    auto finish = [&](bool ok, const std::string& detail) {
+                        act.ok = ok;
+                        act.detail = detail;
+                        log += "- " + act.tool + " " + act.target + ": " + (ok ? "" : "ERROR ") + clip(detail, 1500) + "\n";
+                        at.actions.push_back(act);
+                    };
+                    std::vector<std::string> expected;
+                    if (act.tool == "read_file") expected = {"path"};
+                    else if (act.tool == "edit_file") expected = {"path", "old", "new"};
+                    else if (act.tool == "write_file") expected = {"path", "content"};
+                    else if (act.tool == "run_tests") expected = {"name"};
+                    else { finish(false, "tool not permitted"); continue; }
+
+                    bool shapeOk = args.is_object() && args.size() == expected.size();
+                    for (const auto& k : expected)
+                        shapeOk = shapeOk && args.contains(k) && args[k].is_string();
+                    if (!shapeOk) { finish(false, "invalid arguments"); continue; }
+                    auto arg = [&](const char* k) { return args[k].get<std::string>(); };
+
+                    if (act.tool == "run_tests") {
+                        act.target = arg("name");
+                        const auto known = std::find_if(req.checks.begin(), req.checks.end(),
+                                                        [&](const RepairCheck& c) { return c.name == act.target; });
+                        if (known == req.checks.end()) { finish(false, "test command not permitted"); continue; }
+                        act.allowed = true;
+                        if (at.writes) { finish(true, "tests scheduled"); break; }
+                        const RepairCheckResult probe = runRepairCheck(*known, root);
+                        finish(probe.passed, probe.passed ? "passed" : describeFailures({probe}));
+                        continue;
+                    }
+
+                    act.target = arg("path");
+                    rfs::path p;
+                    if (!resolveInWorkspace(root, act.target, p)) { finish(false, "path outside workspace"); continue; }
+                    auto find = [&](const std::vector<RepairFile>& list) -> const RepairFile* {
+                        for (const auto& f : list) if (samePath(f.path, p)) return &f;
+                        return nullptr;
+                    };
+                    const RepairFile* file = find(writable);
+                    if (act.tool == "read_file") {
+                        if (!file) file = find(readable);
+                        if (!file) { finish(false, "file not readable"); continue; }
+                        act.allowed = true;
+                        finish(true, rawrxd::tools::read_text(file->path));
+                        continue;
+                    }
+                    if (!file) { finish(false, "file not writable"); continue; }
+                    act.allowed = true;
+
+                    const std::string before = rawrxd::tools::read_text(file->path);
+                    std::string after;
+                    if (act.tool == "edit_file") {
+                        const std::string from = arg("old");
+                        const size_t pos = from.empty() ? std::string::npos : before.find(from);
+                        if (pos == std::string::npos || before.find(from, pos + 1) != std::string::npos) {
+                            finish(false, "'old' must match exactly once");
+                            continue;
+                        }
+                        after = before;
+                        after.replace(pos, from.size(), arg("new"));
+                    } else {
+                        after = arg("content");
+                    }
+                    if (after == before) { finish(false, "content unchanged"); continue; }
+                    if (after.empty() || after.size() > req.maxFileBytes) { finish(false, "content size out of range"); continue; }
+                    if (req.validateContent) {
+                        const std::string why = req.validateContent(file->name, after);
+                        if (!why.empty()) { act.allowed = false; finish(false, "content refused: " + why); continue; }
+                    }
+                    rawrxd::tools::write_atomic(file->path, after);
+                    ++at.writes;
+                    at.revisionIds.push_back(computeRevisionId(file->name, after, m_submission_generation.fetch_add(1),
+                                                               m_cfg.workspace_id, m_cfg.session_id));
+                    finish(true, "written");
+                }
+            }
+
+            if (!at.writes) {
+                at.failure = "no change was made in attempt " + std::to_string(i);
+                feedback = at.failure + "\n" + describeFailures(result.baseline);
+                for (auto prev = result.attempts.rbegin(); prev != result.attempts.rend(); ++prev)
+                    if (prev->evaluated) { feedback = at.failure + "\n" + describeFailures(prev->checks); break; }
+                continue;
+            }
+            if (m_abortFlag.load()) return fail("aborted");
+            // The controller evaluates every change, whether or not the model asked.
+            at.evaluated = true;
+            at.passed = runAllChecks(req, root, at.checks);
+            if (m_abortFlag.load()) return fail("aborted");
+            if (at.passed) {
+                guard.commit();
+                result.outcome = RepairOutcome::Repaired;
+                result.reason = "all checks passed on attempt " + std::to_string(i);
+                return result;
+            }
+            history += clip(feedback, 1500) + "\n";
+            at.failure = feedback = describeFailures(at.checks);
+        }
+        return fail("repair attempt limit reached (" + std::to_string(req.maxAttempts) + ")");
+    } catch (const std::exception& e) {
+        return fail(std::string("repair error: ") + e.what());
+    }
 }
 
 void AgentOrchestrator::abort() {

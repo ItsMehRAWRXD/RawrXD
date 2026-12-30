@@ -6510,6 +6510,42 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/agentic/rawrxd_dual_agent_acceptance.cpp")
     set_tests_properties(rawrxd_dual_agent_acceptance PROPERTIES SKIP_RETURN_CODE 77 LABELS external_service)
 endif()
 
+# FG178: bounded repair of an injected bug through AgentOrchestrator::repair().
+# The controller case uses a scripted model; the live case needs a real one.
+if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND EXISTS "${CMAKE_SOURCE_DIR}/tests/agentic/test_agentic_bugfix.cpp")
+    get_filename_component(_fg178_vc "${CMAKE_CXX_COMPILER}/../../../../../../.." ABSOLUTE)
+    set(_fg178_vcvars "${_fg178_vc}/Auxiliary/Build/vcvars64.bat")
+    set(RAWRXD_FG178_ENDPOINT "http://127.0.0.1:11434" CACHE STRING "Ollama endpoint for the FG178 repair test")
+    set(RAWRXD_FG178_MODEL "qwen3:8b" CACHE STRING "Ollama model for the FG178 repair test")
+    add_executable(test_agentic_bugfix
+        tests/agentic/test_agentic_bugfix.cpp
+        src/agentic/AgentOrchestrator.cpp)
+    target_link_libraries(test_agentic_bugfix PRIVATE rawrxd_agentic_backend)
+    if(TARGET deep2_engine_lib)
+        target_link_libraries(test_agentic_bugfix PRIVATE deep2_engine_lib)
+    endif()
+    target_include_directories(test_agentic_bugfix PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/deep2
+        ${CMAKE_SOURCE_DIR}/include)
+    target_compile_features(test_agentic_bugfix PRIVATE cxx_std_20)
+    target_compile_options(test_agentic_bugfix PRIVATE /EHsc /W4)
+    target_compile_definitions(test_agentic_bugfix PRIVATE
+        NOMINMAX _WIN32_WINNT=0x0A00 _CRT_SECURE_NO_WARNINGS)
+    set_target_properties(test_agentic_bugfix PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
+    enable_testing()
+    add_test(NAME agentic_bugfix_controller COMMAND test_agentic_bugfix
+        controller ${_fg178_vcvars} ${CMAKE_CXX_COMPILER} ${CMAKE_BINARY_DIR}/fg178)
+    set_tests_properties(agentic_bugfix_controller PROPERTIES TIMEOUT 600)
+    add_test(NAME agentic_bugfix_live COMMAND test_agentic_bugfix
+        live ${_fg178_vcvars} ${CMAKE_CXX_COMPILER} ${CMAKE_BINARY_DIR}/fg178
+        ${RAWRXD_FG178_ENDPOINT} ${RAWRXD_FG178_MODEL})
+    set_tests_properties(agentic_bugfix_live PROPERTIES
+        SKIP_RETURN_CODE 77 LABELS external_service TIMEOUT 1200
+        ENVIRONMENT "RAWRXD_OLLAMA_KEEP_ALIVE=2m")
+endif()
+
 # Deep2 device-loss quarantine state machine â?" CPU-only failure-injection
 # (no physical Vulkan device). Certifies GpuLost::Seq Mark/RunReset/fail_closed.
 if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/deep2_lostseq_failure_injection.cpp"
