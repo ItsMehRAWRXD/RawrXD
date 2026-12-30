@@ -505,6 +505,11 @@ namespace Deep2
         // Switch to another GGUF (unload → load → re-init from metadata)
         bool switchModel(const std::string &ggufPath);
 
+        // Live memory hotpatch of a mapped tensor byte range.
+        bool patchMappedMemory(void *address, const void *bytes, size_t size);
+        const Deep2::TensorInfo *findLoadedTensor(const std::string &name) const;
+        const Deep2::TensorInfo *firstLoadedTensor() const;
+
         // Grow KV / hidden buffers to a larger max sequence length (reuse existing prefix)
         bool growContext(size_t newMaxSeqLen);
 

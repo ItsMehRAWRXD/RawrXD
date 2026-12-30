@@ -7,6 +7,7 @@
  * translation unit so the rest of the IDE sources remain untouched.
  */
 #include "Win32IDE.h"
+#include "../core/native_hotpatch.hpp"
 #include "Win32NativeDebugBackend.h"
 #include "Win32IDE_Deep2Bridge.h"
 #include "agentic/ToolCallBridge.h"
@@ -465,6 +466,19 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
                     onCreateBreadcrumb("finishSession.loadSession");
                     ide->loadEditorSession();
                     onCreateBreadcrumb("finishSession.loadSession.done");
+                    // An explicit launch folder wins over a restored session cwd.
+                    char launchWorkspace[MAX_PATH] = {};
+                    const DWORD launchWorkspaceLen = GetEnvironmentVariableA(
+                        "RAWRXD_WORKSPACE", launchWorkspace, MAX_PATH);
+                    if (launchWorkspaceLen > 0 && launchWorkspaceLen < MAX_PATH) {
+                        const DWORD attrs = GetFileAttributesA(launchWorkspace);
+                        if (attrs != INVALID_FILE_ATTRIBUTES &&
+                            (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+                            SetCurrentDirectoryA(launchWorkspace);
+                            ide->m_currentExplorerPath = launchWorkspace;
+                            ide->refreshFileExplorer();
+                        }
+                    }
                     if (ide->m_openDocuments.empty()) {
                         ide->addDocumentTab(std::string());
                     }
@@ -1482,6 +1496,7 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
 
     if (m_hwndModelSelector && (hwndCtl == m_hwndModelSelector || (hwndCtl == nullptr && id == 1206)) &&
         (codeNotify == CBN_SELCHANGE || codeNotify == CBN_SELENDOK)) {
+        NativeHotpatch::instance().pinChatModel("");  // an explicit choice replaces a hot-swapped model
         onModelSelectionChanged();
         return;
     }
@@ -2853,6 +2868,11 @@ int Win32IDE::runMessageLoop()
         { FVIRTKEY | FCONTROL, 'O', IDM_FILE_OPEN },
         { FVIRTKEY | FCONTROL, 'S', IDM_FILE_SAVE },
         { FVIRTKEY | FCONTROL | FSHIFT, 'S', IDM_FILE_SAVEAS },
+        { FVIRTKEY | FCONTROL, 'F', IDM_EDIT_FIND },
+        { FVIRTKEY | FCONTROL, 'H', IDM_EDIT_REPLACE },
+        { FVIRTKEY, VK_F3, IDM_EDIT_FIND_NEXT },
+        { FVIRTKEY | FSHIFT, VK_F3, IDM_EDIT_FIND_PREV },
+        { FVIRTKEY | FCONTROL | FSHIFT, 'P', IDM_VIEW_COMMAND_PALETTE },
     };
     const HACCEL fileAcceleratorTable = CreateAcceleratorTableA(
         fileAccelerators, static_cast<int>(sizeof(fileAccelerators) / sizeof(fileAccelerators[0])));
@@ -2955,6 +2975,14 @@ int Win32IDE::runMessageLoop()
         const bool skipDialog =
             chatInputForDlg && IsWindow(chatInputForDlg) &&
             (msg.hwnd == chatInputForDlg || GetFocus() == chatInputForDlg);
+        if (m_hwndFindDialog && IsWindow(m_hwndFindDialog) &&
+            IsDialogMessageA(m_hwndFindDialog, &msg)) {
+            continue;
+        }
+        if (m_hwndReplaceDialog && IsWindow(m_hwndReplaceDialog) &&
+            IsDialogMessageA(m_hwndReplaceDialog, &msg)) {
+            continue;
+        }
         if (skipDialog || !IsDialogMessageA(m_hwndMain, &msg)) {
             TranslateMessage(&msg);
             DispatchMessageA(&msg);

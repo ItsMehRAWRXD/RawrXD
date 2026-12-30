@@ -404,7 +404,17 @@ void Win32IDE::tickChatSmoke() {
         return;
     }
     if (m_chatSmokePhase == 1) {
-        if (m_chatLastOutcome.load() < 0) { finish(false); return; }
+        if (m_chatLastOutcome.load() < 0) {
+            // Let queued UI updates reach the transcript before recording it.
+            if (m_chatSmokePhaseStart == 0) m_chatSmokePhaseStart = GetTickCount64();
+            if (GetTickCount64() - m_chatSmokePhaseStart < 1500) return;
+            std::string shown = m_hwndCopilotChatOutput ? getWindowTextUtf8(m_hwndCopilotChatOutput) : std::string();
+            if (shown.size() > 400) shown.erase(0, shown.size() - 400);
+            for (char& c : shown) if (c == '\r' || c == '\n') c = ' ';
+            m_chatSmokeFeatures += "CHAT_TRANSCRIPT=" + shown + "\n";
+            finish(false);
+            return;
+        }
         if (m_chatLastOutcome.load() > 0 && m_chatTokenEvents.load() == 0) { finish(false); return; }
         if (m_chatTokenEvents.load() > 0) {
             m_chatSmokeSawTokens = true;

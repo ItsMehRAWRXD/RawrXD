@@ -2,6 +2,7 @@
 // Connects Win32IDE to Native C++ Agent (Parity with rawrxd_cli)
 
 #include "Win32IDE_AgenticBridge.h"
+#include "../core/native_hotpatch.hpp"
 #include "Win32IDE_Deep2Bridge.h"
 #include "deep2/strata_chat.hpp"
 #include "agentic/StrataTextRunner.hpp"
@@ -297,6 +298,8 @@ AgentResponse AgenticBridge::ExecuteAgentCommand(const std::string& prompt) {
         // inference happens. Never fall through to it for explicit Deep2.
         const char* mp = std::getenv("RAWRXD_MODEL_PATH");
         if (!mp || !*mp) mp = std::getenv("RAWRXD_DEEP2_PROBE_MODEL");
+        const std::string pinned = NativeHotpatch::instance().pinnedChatModel();
+        if (!pinned.empty()) mp = pinned.c_str();
         Deep2Bridge* db = m_ide ? m_ide->deep2Bridge() : nullptr;
         if (!db) {
             std::fprintf(stderr, "[CHAT_DEEP2_NATIVE] reason=NO_BRIDGE\n");
@@ -331,7 +334,7 @@ AgentResponse AgenticBridge::ExecuteAgentCommand(const std::string& prompt) {
                     // spawned, so reading the accumulation immediately yields an empty
         // response. This route needs the completed text, so use the synchronous
         // API and keep the streaming callback for the chat panel path.
-        const std::string out = db->GenerateSync(prompt, 256);
+        const std::string out = db->GenerateSync(prompt, 256, true);
         std::fprintf(stderr, "[CHAT_DEEP2_NATIVE] generate_return chars=%zu\n", out.size());
         std::fflush(stderr);
         if (out.empty() || out.rfind("Error:", 0) == 0) {
@@ -352,7 +355,7 @@ AgentResponse AgenticBridge::ExecuteAgentCommand(const std::string& prompt) {
         Deep2Bridge* db = m_ide ? m_ide->deep2Bridge() : nullptr;
         const char* fabricModel = std::getenv("RAWRXD_MODEL_PATH");
         if (db && !db->IsModelLoaded() && fabricModel && *fabricModel) db->LoadModel(fabricModel);
-        const std::string out = db && db->IsModelLoaded() ? db->GenerateSync(prompt, 256) : std::string("Error: no Fabric-backed model is loaded.");
+        const std::string out = db && db->IsModelLoaded() ? db->GenerateSync(prompt, 256, true) : std::string("Error: no Fabric-backed model is loaded.");
         if (out.rfind("Error:", 0) == 0) {
             response.type = AgentResponseType::AGENT_ERROR;
             response.content = out;

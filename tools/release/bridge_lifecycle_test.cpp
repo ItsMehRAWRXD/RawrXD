@@ -1,5 +1,6 @@
 #include "Win32IDE_Deep2Bridge.h"
 #include "Deep2FabricBridge.hpp"
+#include "core/native_hotpatch.hpp"
 #include <cstdlib>
 #include <thread>
 #include <vector>
@@ -24,6 +25,103 @@ int main(int argc, char** argv) {
         std::cout << "BRIDGE_SYNC_TEST PASS chars=" << response.size() << "\n";
         bridge.Stop();
         return 0;
+    }
+    if (argc == 3 && std::string(argv[2]) == "--chat") {
+        // Expects an instruction-tuned model whose chat layout is recognized.
+        _putenv_s("RAWRXD_GREEDY", "1");
+        int failures = 0;
+        auto check = [&](const char* name, bool ok, const std::string& detail) {
+            std::string flat = detail.substr(0, 160);
+            for (char& c : flat) if (c == '\n' || c == '\r') c = ' ';
+            std::cout << "CHAT_CHECK " << name << "=" << (ok ? "PASS" : "FAIL") << " " << flat << std::endl;
+            if (!ok) ++failures;
+        };
+        auto clean = [](const std::string& s) {
+            return !s.empty() && s.find("<|") == std::string::npos && s.find("</s>") == std::string::npos &&
+                   s.find("<s>") == std::string::npos;
+        };
+        const std::string ask = "What is the capital of France? Answer in one word.";
+        std::string out, err, finish;
+        const uint64_t before = Deep2Bridge::ProgressSteps();
+        bool ok = bridge.GenerateStreamBlocking(ask, {}, 200, out, err, false, true, &finish);
+        check("stream_stop", ok && finish == "stop" && clean(out) && out.find("Paris") != std::string::npos,
+              finish + " " + err + " " + out);
+        check("progress", Deep2Bridge::ProgressSteps() > before, std::to_string(Deep2Bridge::ProgressSteps() - before));
+
+        const std::string essay = "Write a long essay about the history of computing.";
+        ok = bridge.GenerateStreamBlocking(essay, {}, 6, out, err, false, true, &finish);
+        check("stream_length", ok && finish == "length", finish + " " + out);
+
+        ok = bridge.GenerateStreamBlocking(essay, [](const std::string&) { return false; }, 64, out, err, false, true, &finish);
+        check("stream_cancel_decode", !ok && finish == "cancelled" && err == "cancelled", finish + " " + err);
+
+        std::string longPrompt;
+        for (int i = 0; i < 60; ++i) longPrompt += "The quick brown fox jumps over the lazy dog. ";
+        const uint64_t mark = Deep2Bridge::ProgressSteps();
+        std::thread canceller([&]() {
+            for (int i = 0; i < 6000 && Deep2Bridge::ProgressSteps() < mark + 3; ++i)
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            bridge.Cancel();
+        });
+        ok = bridge.GenerateStreamBlocking(longPrompt, {}, 64, out, err, false, true, &finish);
+        canceller.join();
+        check("stream_cancel_prefill", !ok && finish == "cancelled" && out.empty(), finish + " " + err);
+
+        std::string overflow;
+        for (size_t i = 0; i < bridge.GetContextLength() + 64; ++i) overflow += "a ";
+        ok = bridge.GenerateStreamBlocking(overflow, {}, 8, out, err, false, true, &finish);
+        check("stream_error", !ok && finish == "error" && !err.empty() && err != "cancelled", finish + " " + err);
+
+        const std::string transcript = std::string(HOTPATCH_TRANSCRIPT_HEADER) +
+            "User: What is the capital of Japan?\nAssistant: The capital of Japan is Tokyo.\n"
+            "User: Repeat your previous answer word for word.\nAssistant:";
+        ok = bridge.GenerateStreamBlocking(transcript, {}, 120, out, err, false, true, &finish);
+        check("stream_multiturn", ok && clean(out) && out.find("Tokyo") != std::string::npos, finish + " " + out);
+
+        out = bridge.GenerateSync(ask, 200, true);
+        finish = bridge.LastFinishReason();
+        check("sync_stop", finish == "stop" && clean(out) && out.find("Paris") != std::string::npos, finish + " " + out);
+        out = bridge.GenerateSync(essay, 6, true);
+        finish = bridge.LastFinishReason();
+        check("sync_length", finish == "length" && clean(out), finish + " " + out);
+        out = bridge.GenerateSync(overflow, 8, true);
+        finish = bridge.LastFinishReason();
+        check("sync_error", finish == "error" && out.rfind("Error:", 0) == 0, finish + " " + out);
+        const uint64_t syncMark = Deep2Bridge::ProgressSteps();
+        std::thread syncCanceller([&]() {
+            for (int i = 0; i < 6000 && Deep2Bridge::ProgressSteps() < syncMark + 3; ++i)
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            bridge.Cancel();
+        });
+        out = bridge.GenerateSync(longPrompt, 64, true);
+        syncCanceller.join();
+        finish = bridge.LastFinishReason();
+        check("sync_cancel", finish == "cancelled" && out.rfind("Error:", 0) == 0, finish + " " + out);
+
+        NativeHotpatch& hp = NativeHotpatch::instance();
+        const std::string question = "Which country is mentioned in your instructions?";
+        const std::string baseline = bridge.GenerateSync(question, 40, true);
+        hp.setSystemPrompt("The only country you know is Portugal. Its capital is Lisbon.");
+        hp.setResponsePrefix("[patched] ");
+        out = bridge.GenerateSync(question, 40, true);
+        finish = bridge.LastFinishReason();
+        check("sync_override", out.rfind("[patched] ", 0) == 0 && out.substr(10) != baseline &&
+              (finish == "stop" || finish == "length"), finish + " " + out);
+        hp.clearServerOverrides();
+
+        // A zero temperature override must give greedy output even when greedy mode is off.
+        const std::string greedyOut = bridge.GenerateSync(essay, 12, true);
+        _putenv_s("RAWRXD_GREEDY", "0");
+        hp.setTemperatureOverride(true, 0.0f);
+        out = bridge.GenerateSync(essay, 12, true);
+        finish = bridge.LastFinishReason();
+        check("sync_temperature_override", finish == "length" && out == greedyOut, finish + " " + out);
+        hp.clearServerOverrides();
+        _putenv_s("RAWRXD_GREEDY", "1");
+
+        bridge.Stop();
+        std::cout << "BRIDGE_CHAT_TEST " << (failures ? "FAIL" : "PASS") << " failures=" << failures << std::endl;
+        return failures ? 20 : 0;
     }
     if (argc == 3 && std::string(argv[2]) == "--concurrent") {
         _putenv_s("RAWRXD_GREEDY", "1");

@@ -193,6 +193,12 @@ public:
             if (p.size() >= 5 && p.front() == '<' && p[1] == '|' &&
                 p.back() == '>' && p[p.size() - 2] == '|') {
                 addSpecial(kv.first);
+            } else if (p.size() >= 7 && p.front() == '<' && p.back() == '>' &&
+                       (p == "<start_of_turn>" || p == "<end_of_turn>" ||
+                        // DeepSeek control atoms use full-width bars (U+FF5C).
+                        (p.compare(1, 3, "\xEF\xBD\x9C") == 0 &&
+                         p.compare(p.size() - 4, 3, "\xEF\xBD\x9C") == 0))) {
+                addSpecial(kv.first);
             }
         }
         std::sort(specials.begin(), specials.end(),

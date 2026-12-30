@@ -1,4 +1,5 @@
 #include "Win32IDE.h"
+#include "../core/native_hotpatch.hpp"
 #include "Win32IDE_Deep2Bridge.h"
 #include <algorithm>
 #include <richedit.h>
@@ -56,7 +57,8 @@ bool deep2GhostRoute(const ChatModelEntry& chat, std::string& model) {
     const bool fabric = !ghostEnv("RAWRXD_FABRIC_BUDGET_MB").empty();
     const bool local = chat.source == ChatModelEntry::Source::LocalFile && !chat.identifier.empty();
     if (!(backend == "deep2" || backend == "fabric" || (fabric && backend.empty() && local))) return false;
-    model = ghostEnv("RAWRXD_MODEL_PATH");
+    model = NativeHotpatch::instance().pinnedChatModel();
+    if (model.empty()) model = ghostEnv("RAWRXD_MODEL_PATH");
     if (model.empty()) model = ghostEnv("RAWRXD_DEEP2_PROBE_MODEL");
     if (model.empty() && local) model = chat.identifier;
     return true;
@@ -444,7 +446,7 @@ NativeGhostTextController::RequestCancel Win32IDE::requestNativeGhostText(
                     ? "INFERENCE_UNAVAILABLE" : "INFERENCE_FAILED";
             }
             if (callback) callback(gr);
-        }, generation.get());
+        }, generation.get(), false);
     return [this, generation]() {
         if (*generation && m_activeInferenceGeneration.load(std::memory_order_acquire) == *generation)
             stopInference();

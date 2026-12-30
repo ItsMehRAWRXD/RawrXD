@@ -8,6 +8,7 @@
 #include <atomic>
 #include <mutex>
 #include <thread>
+#include <condition_variable>
 #include "agent_esp.hpp"
 #include "Deep2Engine.h"
 #include "cpu_inference_engine.h"
@@ -54,14 +55,22 @@ public:
                         int maxTokens = 2048,
                         float temperature = 0.7f,
                         float topP = 0.9f,
-                        int topK = 40);
+                        int topK = 40,
+                        bool chat = false);
 
     // Streams on the bridge worker and blocks until it finishes. Returns true
     // only when the engine completed the request and produced tokens.
+    // `chat` formats the prompt in the model's chat layout when it has one.
+    // `finish` receives stop, length, cancelled or error for this request.
     bool GenerateStreamBlocking(const std::string& prompt,
                                 std::function<bool(const std::string& token)> onToken,
                                 int maxTokens, std::string& response, std::string& error,
-                                bool background = false);
+                                bool background = false, bool chat = false,
+                                std::string* finish = nullptr);
+
+    std::string LastFinishReason() const;
+    // Advances while the engine processes prompt or output tokens.
+    static uint64_t ProgressSteps();
 
     // Low-priority work such as autocomplete. A foreground request cancels it.
     bool BeginBackground();
@@ -74,7 +83,7 @@ public:
     std::string GetFabricStatus() const;
 
     // Synchronous generation (blocking)
-    std::string GenerateSync(const std::string& prompt, int maxTokens = 512);
+    std::string GenerateSync(const std::string& prompt, int maxTokens = 512, bool chat = false);
 
     // Tokenizer bridge for native Strata text execution. Delegates to the
     // loaded engine vocab; returns empty until a model is loaded. Lets the
@@ -89,6 +98,19 @@ public:
     // Model management
     bool LoadModel(const std::string& modelPath);
     void UnloadModel();
+    // Replaces the resident model. A failed load restores the previous one.
+    bool HotSwapModel(const std::string& modelPath, std::string& error);
+    bool PatchTensorBytes(const std::string& tensorName, uint64_t offset,
+                          const void* bytes, size_t size, std::string& error);
+    bool ReadTensorBytes(const std::string& tensorName, uint64_t offset, size_t size,
+                         std::vector<unsigned char>& out, std::string& error);
+    // Absolute file offset and byte size of a tensor in the resident GGUF.
+    bool LocateTensor(const std::string& tensorName, uint64_t& fileOffset, uint64_t& size, std::string& error);
+    std::string DefaultPatchTensor();
+    bool UndoTensorPatches(std::string& error);
+    size_t ActiveTensorPatches();
+    std::string TensorPatchMode();
+    unsigned LoadGeneration() const { return m_loadGeneration.load(); }
     std::string GetCurrentModel() const { return m_modelPath; }
     std::string GetModelInfo() const;
 
@@ -127,7 +149,28 @@ private:
     std::atomic<bool> m_stopRequested{false};
     
     std::string m_modelPath;
-    std::thread m_generationThread;
+    // One long-lived thread runs every request, so the engine built on it is
+    // reused. joinable()/join() refer to the most recent request.
+    class GenerationThread {
+    public:
+        GenerationThread() = default;
+        ~GenerationThread();
+        void start(std::function<void()> job);
+        bool joinable() const;
+        std::thread::id get_id() const;
+        void join();
+    private:
+        void run();
+        mutable std::mutex m_mutex;
+        std::condition_variable m_wake;
+        std::condition_variable m_idle;
+        std::function<void()> m_job;
+        std::thread m_thread;
+        bool m_busy = false;
+        bool m_pending = false;
+        bool m_quit = false;
+    };
+    GenerationThread m_generationThread;
     std::mutex m_callbackMutex;
     // Vulkan device/context ownership follows the thread that created it. The
     // engine is created on the UI thread during Initialize, so a worker-thread
@@ -139,12 +182,36 @@ private:
     std::atomic<bool> m_background{false};
     std::atomic<bool> m_backgroundCancelled{false};
     bool startStream(const std::string& prompt, std::function<bool(const std::string&, bool)> callback,
-                     int maxTokens, float temperature, float topP, int topK);
+                     int maxTokens, float temperature, float topP, int topK, bool background = false,
+                     bool chat = false);
+    std::string generateSyncHere(const std::string& prompt, int maxTokens, bool chat);
     mutable std::mutex m_errorMutex;
     std::string m_lastError;
+    std::string m_finishReason;
+    void setFinishReason(const std::string& reason);
     void setLastError(const std::string& error);
     std::thread::id m_engineThreadId{};
     bool ensureEngineOnCurrentThread();
+
+    struct TensorPatch {
+        std::string tensor;
+        uint64_t offset = 0;
+        uint64_t fileOffset = 0;
+        std::vector<unsigned char> original;
+        std::vector<unsigned char> patched;
+    };
+    std::vector<TensorPatch> m_tensorPatches;
+    std::string m_patchBackingPath;  // private copy used when weights are cached off the mapping
+    std::atomic<unsigned> m_loadGeneration{0};
+    std::string m_streamPrefix;
+    std::vector<std::string> m_streamStops;
+    float m_streamTemperature = 0.7f;
+    int m_streamTopK = 40;
+    bool rebuildEngine(const std::string& path);
+    bool quiesceBackground(std::string& error);
+    bool weightsAreCached() const;
+    bool applyTensorPatchesToBacking(const std::vector<TensorPatch>& patches, std::string& error);
+    void discardPatchBacking();
     
     std::function<bool(const std::string&, bool)> m_tokenCallback;
     OutputCallback m_outputCallback;

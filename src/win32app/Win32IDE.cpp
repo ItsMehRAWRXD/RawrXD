@@ -25,6 +25,7 @@
 #include "Win32IDE_CommandIDs.h"
 
 #include "Win32IDE_Deep2Bridge.h"
+#include "../core/native_hotpatch.hpp"
 
 #include "GeneratedChatRouteMenu.h"
 
@@ -285,6 +286,67 @@ static std::atomic<uint64_t> g_chatSendSeq{0};
 // Last allocated DISPATCH_ID (HandleCopilotSend) for BACKEND/RESPONSE join.
 
 static std::atomic<uint64_t> g_lastChatDispatchId{0};
+// Request ended by the watchdog; its final updates still reach the chat panel.
+static std::atomic<uint64_t> g_timedOutChatGeneration{0};
+
+// How the most recent chat request ended, for the UI completion handler.
+struct ChatOutcome {
+    uint64_t generation = 0;
+    bool success = true;
+    bool deep2 = false;
+    std::string finish;
+    std::string detail;
+};
+static std::mutex g_chatOutcomeMutex;
+static ChatOutcome g_chatOutcome;
+
+static void RecordChatOutcome(uint64_t generation, const std::function<void(ChatOutcome&)>& edit)
+{
+    std::lock_guard<std::mutex> lock(g_chatOutcomeMutex);
+    if (g_chatOutcome.generation > generation) return;
+    if (g_chatOutcome.generation != generation) {
+        g_chatOutcome = ChatOutcome{};
+        g_chatOutcome.generation = generation;
+    }
+    edit(g_chatOutcome);
+}
+
+static ChatOutcome ReadChatOutcome(uint64_t generation)
+{
+    std::lock_guard<std::mutex> lock(g_chatOutcomeMutex);
+    return generation != 0 && g_chatOutcome.generation == generation ? g_chatOutcome : ChatOutcome{};
+}
+
+// The user turn whose reply has not completed. UI thread only.
+struct PendingChatTurn {
+    int sessionId = 0;
+    uint64_t generation = 0;
+    std::string marker;  // "[dispatch_id=N] " prefix of the stored turn
+};
+static PendingChatTurn g_pendingChatTurn;
+
+static bool DropPendingChatTurn(std::vector<std::pair<std::string, std::string>>& history)
+{
+    if (g_pendingChatTurn.marker.empty()) return false;
+    for (size_t i = history.size(); i-- > 0;) {
+        if (history[i].first == "user" && history[i].second.rfind(g_pendingChatTurn.marker, 0) == 0) {
+            history.erase(history.begin() + static_cast<std::ptrdiff_t>(i));
+            return true;
+        }
+    }
+    return false;
+}
+
+static void LogChatHistory(const char* event, const char* reason, size_t turns)
+{
+    std::fprintf(stderr, "[CHAT_HISTORY] event=%s reason=%s turns=%zu\n", event, reason, turns);
+    std::fflush(stderr);
+}
+
+struct ChatProgress {
+    std::atomic<uint64_t> chunks{0};
+    std::atomic<bool> engineActive{false};
+};
 
 
 
@@ -6313,6 +6375,10 @@ void Win32IDE::createMenuBar(HWND hwnd)
 
     AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_LOAD_MODEL, "Load &Model (GGUF)...");
 
+    AppendMenuA(hFileMenu, MF_STRING, IDM_HOTPATCH_SWAP_MODEL, "Hot-&swap Model...");
+
+    AppendMenuA(hFileMenu, MF_STRING, IDM_HOTPATCH_RELOAD, "&Reload Current Model");
+
     AppendMenuA(hFileMenu, MF_SEPARATOR, 0, nullptr);
 
     AppendMenuA(hFileMenu, MF_STRING, IDM_FILE_EXIT, "E&xit");
@@ -6530,6 +6596,21 @@ void Win32IDE::createMenuBar(HWND hwnd)
     AppendMenuA(hAutonomyMenu, MF_STRING, IDM_AUTONOMY_MEMORY, "Show &Memory Snapshot");
 
     AppendMenuA(m_hMenu, MF_POPUP, (UINT_PTR)hAutonomyMenu, "&Autonomy");
+
+    HMENU hHotpatchMenu = CreatePopupMenu();
+    AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_SHOW_STATUS, "Show &Status");
+    AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_MEMORY_APPLY, "&Memory Patch...");
+    AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_MEMORY_UNDO, "&Undo Memory Patches");
+    AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_BYTE_APPLY, "&Byte Patch...");
+    AppendMenuA(hHotpatchMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_SERVER_PROMPT, "Server &Prompt...");
+    AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_SERVER_PREFIX, "Server Response Pre&fix...");
+    AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_SERVER_TEMPERATURE, "Server &Temperature...");
+    AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_SERVER_CLEAR, "&Clear Server Overrides");
+    AppendMenuA(hHotpatchMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_SWAP_MODEL, "Hot-&swap Model...");
+    AppendMenuA(hHotpatchMenu, MF_STRING, IDM_HOTPATCH_RELOAD, "&Reload Current Model");
+    AppendMenuA(m_hMenu, MF_POPUP, (UINT_PTR)hHotpatchMenu, "Hot&patch");
 
 
 
@@ -11402,6 +11483,50 @@ HWND CreateSearchWindow(HINSTANCE instance, HWND parent, DLGPROC proc,
 
 }
 
+std::string WindowTextAcp(HWND hwnd) {
+    if (!hwnd || !IsWindow(hwnd)) return {};
+    const int length = GetWindowTextLengthW(hwnd);
+    if (length <= 0) return {};
+    std::wstring wide(static_cast<size_t>(length) + 1, L'\0');
+    GetWindowTextW(hwnd, wide.data(), length + 1);
+    wide.resize(static_cast<size_t>(length));
+    const int bytes = WideCharToMultiByte(CP_ACP, 0, wide.c_str(), length, nullptr, 0, nullptr, nullptr);
+    if (bytes <= 0) return {};
+    std::string text(static_cast<size_t>(bytes), '\0');
+    WideCharToMultiByte(CP_ACP, 0, wide.c_str(), length, text.data(), bytes, nullptr, nullptr);
+    return text;
+}
+
+std::wstring AcpToWide(const std::string& text) {
+    if (text.empty()) return {};
+    const int chars = MultiByteToWideChar(CP_ACP, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0);
+    if (chars <= 0) return {};
+    std::wstring wide(static_cast<size_t>(chars), L'\0');
+    MultiByteToWideChar(CP_ACP, 0, text.c_str(), static_cast<int>(text.size()), wide.data(), chars);
+    return wide;
+}
+
+HWND CreateSearchEdit(HWND parent, HINSTANCE instance, int id, int x, int y, int w, int h, const std::string& text) {
+    const std::wstring wide = AcpToWide(text);
+    return CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", wide.c_str(),
+                           WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | WS_TABSTOP,
+                           x, y, w, h, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                           instance, nullptr);
+}
+
+void PlaceSearchDialog(HWND dialog, HWND owner, int width, int height) {
+    if (!dialog) return;
+    RECT ownerRect{};
+    int x = 80;
+    int y = 80;
+    if (owner && GetWindowRect(owner, &ownerRect)) {
+        x = ownerRect.left + 48;
+        y = ownerRect.top + 72;
+    }
+    SetWindowPos(dialog, HWND_TOP, x, y, width, height, SWP_SHOWWINDOW);
+    SetForegroundWindow(dialog);
+}
+
 struct SearchMatch { size_t start, length; std::string replacement; };
 
 std::vector<SearchMatch> SearchMatches(const std::string& text, const std::string& search,
@@ -11476,9 +11601,9 @@ void Win32IDE::showFindDialog()
 
     if (m_hwndFindDialog && IsWindow(m_hwndFindDialog)) {
 
-        SetForegroundWindow(m_hwndFindDialog);
+        PlaceSearchDialog(m_hwndFindDialog, m_hwndMain, 400, 150);
 
-        appendCopilotChatUtf8("\r\nRAWRXD_FIND_VERDICT=PASS reused=1\n");
+        if (m_hwndFindInput) SetFocus(m_hwndFindInput);
 
         return;
 
@@ -11500,17 +11625,15 @@ void Win32IDE::showFindDialog()
 
         if (!hwndDlg) {
 
-            appendCopilotChatUtf8("\r\nRAWRXD_FIND_VERDICT=FAIL\n");
+            SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>("Find dialog failed"));
 
             return;
 
         }
 
-        SetWindowPos(hwndDlg, nullptr, 100, 100, 400, 150, SWP_NOZORDER | SWP_NOACTIVATE);
+        PlaceSearchDialog(hwndDlg, m_hwndMain, 400, 150);
 
         m_hwndFindDialog = hwndDlg;
-
-        appendCopilotChatUtf8("\r\nRAWRXD_FIND_VERDICT=PASS fallback=1\n");
 
         
 
@@ -11518,11 +11641,7 @@ void Win32IDE::showFindDialog()
 
             10, 15, 80, 20, hwndDlg, nullptr, m_hInstance, nullptr);
 
-        m_hwndFindInput = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", m_lastSearchText.c_str(),
-
-            WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 100, 12, 280, 22, 
-
-            hwndDlg, (HMENU)IDC_FIND_TEXT, m_hInstance, nullptr);
+        m_hwndFindInput = CreateSearchEdit(hwndDlg, m_hInstance, IDC_FIND_TEXT, 100, 12, 280, 22, m_lastSearchText);
 
         
 
@@ -11558,7 +11677,15 @@ void Win32IDE::showFindDialog()
 
     
 
-    ShowWindow(m_hwndFindDialog, IsWindowVisible(m_hwndMain) ? SW_SHOW : SW_HIDE);
+    if (IsWindowVisible(m_hwndMain)) {
+        PlaceSearchDialog(m_hwndFindDialog, m_hwndMain, 400, 150);
+        if (m_hwndFindInput) {
+            SetFocus(m_hwndFindInput);
+            SendMessageW(m_hwndFindInput, EM_SETSEL, 0, -1);
+        }
+    } else {
+        ShowWindow(m_hwndFindDialog, SW_HIDE);
+    }
 
     initializeNativeGhostText();
 
@@ -11586,7 +11713,7 @@ void Win32IDE::showReplaceDialog()
 
     if (!hwndDlg) return;
 
-    SetWindowPos(hwndDlg, nullptr, 100, 100, 400, 200, SWP_NOZORDER | SWP_NOACTIVATE);
+    PlaceSearchDialog(hwndDlg, m_hwndMain, 420, 200);
 
     m_hwndReplaceDialog = hwndDlg;
 
@@ -11596,11 +11723,7 @@ void Win32IDE::showReplaceDialog()
 
         10, 15, 80, 20, hwndDlg, nullptr, m_hInstance, nullptr);
 
-    m_hwndFindInput = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", m_lastSearchText.c_str(),
-
-        WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 100, 12, 280, 22, 
-
-        hwndDlg, (HMENU)IDC_FIND_TEXT, m_hInstance, nullptr);
+    m_hwndFindInput = CreateSearchEdit(hwndDlg, m_hInstance, IDC_FIND_TEXT, 100, 12, 280, 22, m_lastSearchText);
 
     
 
@@ -11608,11 +11731,7 @@ void Win32IDE::showReplaceDialog()
 
         10, 45, 80, 20, hwndDlg, nullptr, m_hInstance, nullptr);
 
-    m_hwndReplaceInput = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", m_lastReplaceText.c_str(),
-
-        WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 100, 42, 280, 22, 
-
-        hwndDlg, (HMENU)IDC_REPLACE_TEXT, m_hInstance, nullptr);
+    m_hwndReplaceInput = CreateSearchEdit(hwndDlg, m_hInstance, IDC_REPLACE_TEXT, 100, 42, 280, 22, m_lastReplaceText);
 
     
 
@@ -11648,7 +11767,15 @@ void Win32IDE::showReplaceDialog()
 
     
 
-    ShowWindow(m_hwndReplaceDialog, IsWindowVisible(m_hwndMain) ? SW_SHOW : SW_HIDE);
+    if (IsWindowVisible(m_hwndMain)) {
+        PlaceSearchDialog(m_hwndReplaceDialog, m_hwndMain, 420, 200);
+        if (m_hwndFindInput) {
+            SetFocus(m_hwndFindInput);
+            SendMessageW(m_hwndFindInput, EM_SETSEL, 0, -1);
+        }
+    } else {
+        ShowWindow(m_hwndReplaceDialog, SW_HIDE);
+    }
 
     initializeNativeGhostText();
 
@@ -11940,17 +12067,15 @@ INT_PTR CALLBACK Win32IDE::FindDialogProc(HWND hwndDlg, UINT uMsg, WPARAM wParam
 
         switch (LOWORD(wParam)) {
 
+        case IDOK:
+
         case IDC_BTN_FIND_NEXT:
 
             {
 
                 HWND hwndFindText = GetDlgItem(hwndDlg, IDC_FIND_TEXT);
 
-                char buffer[256];
-
-                GetWindowTextA(hwndFindText, buffer, 256);
-
-                pThis->m_lastSearchText = buffer;
+                pThis->m_lastSearchText = WindowTextAcp(hwndFindText);
 
                 
 
@@ -12044,17 +12169,13 @@ INT_PTR CALLBACK Win32IDE::ReplaceDialogProc(HWND hwndDlg, UINT uMsg, WPARAM wPa
 
             HWND hwndReplaceText = GetDlgItem(hwndDlg, IDC_REPLACE_TEXT);
 
-            char findBuffer[256], replaceBuffer[256];
-
             
 
             switch (LOWORD(wParam)) {
 
             case IDC_BTN_FIND_NEXT:
 
-                GetWindowTextA(hwndFindText, findBuffer, 256);
-
-                pThis->m_lastSearchText = findBuffer;
+                pThis->m_lastSearchText = WindowTextAcp(hwndFindText);
 
                 pThis->m_searchCaseSensitive = IsDlgButtonChecked(hwndDlg, IDC_CASE_SENSITIVE) == BST_CHECKED;
 
@@ -12068,13 +12189,9 @@ INT_PTR CALLBACK Win32IDE::ReplaceDialogProc(HWND hwndDlg, UINT uMsg, WPARAM wPa
 
             case IDC_BTN_REPLACE:
 
-                GetWindowTextA(hwndFindText, findBuffer, 256);
+                pThis->m_lastSearchText = WindowTextAcp(hwndFindText);
 
-                GetWindowTextA(hwndReplaceText, replaceBuffer, 256);
-
-                pThis->m_lastSearchText = findBuffer;
-
-                pThis->m_lastReplaceText = replaceBuffer;
+                pThis->m_lastReplaceText = WindowTextAcp(hwndReplaceText);
 
                 pThis->m_searchCaseSensitive = IsDlgButtonChecked(hwndDlg, IDC_CASE_SENSITIVE) == BST_CHECKED;
 
@@ -12088,13 +12205,9 @@ INT_PTR CALLBACK Win32IDE::ReplaceDialogProc(HWND hwndDlg, UINT uMsg, WPARAM wPa
 
             case IDC_BTN_REPLACE_ALL:
 
-                GetWindowTextA(hwndFindText, findBuffer, 256);
+                pThis->m_lastSearchText = WindowTextAcp(hwndFindText);
 
-                GetWindowTextA(hwndReplaceText, replaceBuffer, 256);
-
-                pThis->m_lastSearchText = findBuffer;
-
-                pThis->m_lastReplaceText = replaceBuffer;
+                pThis->m_lastReplaceText = WindowTextAcp(hwndReplaceText);
 
                 pThis->m_searchCaseSensitive = IsDlgButtonChecked(hwndDlg, IDC_CASE_SENSITIVE) == BST_CHECKED;
 
@@ -15201,7 +15314,8 @@ std::string Win32IDE::generateResponse(const std::string& prompt)
     if (Deep2RouteSelected()) {
         if (environmentValue("RAWRXD_CHAT_BACKEND") == "fabric" && environmentValue("RAWRXD_FABRIC_BUDGET_MB").empty())
             return "Error: Fabric backend unavailable: set RAWRXD_FABRIC_BUDGET_MB.";
-        std::string path = environmentValue("RAWRXD_MODEL_PATH");
+        std::string path = NativeHotpatch::instance().pinnedChatModel();
+        if (path.empty()) path = environmentValue("RAWRXD_MODEL_PATH");
         if (path.empty()) path = environmentValue("RAWRXD_DEEP2_PROBE_MODEL");
         if (path.empty()) path = m_loadedModelPath;
         Deep2Bridge* bridge = deep2Bridge();
@@ -15210,7 +15324,7 @@ std::string Win32IDE::generateResponse(const std::string& prompt)
             return "Error: " + bridge->LastError();
         int tokens = (std::max)(1, m_inferenceConfig.maxTokens);
         if (const int cap = std::atoi(environmentValue("RAWRXD_CHAT_MAX_TOKENS").c_str()); cap > 0) tokens = (std::min)(tokens, cap);
-        return bridge->GenerateSync(prompt, tokens);
+        return bridge->GenerateSync(prompt, tokens, true);
     }
     // Attempt real remote/local inference via Ollama if configured
 
@@ -15494,7 +15608,8 @@ void Win32IDE::generateResponseAsync(
 
     std::function<void(const std::string&, bool, bool)> callback,
 
-    uint64_t* assignedGeneration)
+    uint64_t* assignedGeneration,
+    bool chatRequest)
 
 {
 
@@ -15615,7 +15730,8 @@ void Win32IDE::generateResponseAsync(
                chatBackend != "ollama" && chatBackend != "colibri" && chatBackend != "auto") {
         routeError = "Unknown chat backend: " + chatBackend;
     } else if (deep2Route) {
-        std::string path = environmentValue("RAWRXD_MODEL_PATH");
+        std::string path = NativeHotpatch::instance().pinnedChatModel();
+        if (path.empty()) path = environmentValue("RAWRXD_MODEL_PATH");
         if (path.empty()) path = environmentValue("RAWRXD_DEEP2_PROBE_MODEL");
         if (path.empty() && selectedModel.source == ChatModelEntry::Source::LocalFile) path = selectedModel.identifier;
         if (path.empty()) {
@@ -15676,6 +15792,20 @@ void Win32IDE::generateResponseAsync(
     m_currentInferencePrompt = prompt;
 
     m_inferenceCallback = callback;
+    auto progress = std::make_shared<ChatProgress>();
+    callback = [clientCallback = std::move(callback), progress, requestGeneration](
+                   const std::string& text, bool complete, bool success) {
+        if (!complete) {
+            if (!text.empty()) progress->chunks.fetch_add(1, std::memory_order_relaxed);
+        } else {
+            RecordChatOutcome(requestGeneration, [&](ChatOutcome& o) {
+                o.success = success;
+                if (o.finish.empty()) o.finish = success ? "stop" : "error";
+                else if (!success && (o.finish == "stop" || o.finish == "length")) o.finish = "error";
+            });
+        }
+        if (clientCallback) clientCallback(text, complete, success);
+    };
 
     
 
@@ -15684,27 +15814,78 @@ void Win32IDE::generateResponseAsync(
     // Ollama uses its local HTTP API, and Kilo uses the existing cloud client.
 
     if (m_inferenceWatchdog.joinable()) m_inferenceWatchdog.join();
-    int timeoutSeconds = fabricRoute ? 1800 : 60;
-    if (const int t = std::atoi(environmentValue("RAWRXD_CHAT_TIMEOUT_S").c_str()); t > 0) timeoutSeconds = t;
-    m_inferenceWatchdog = std::thread([this, requestGeneration, callback, timeoutSeconds]() {
-        for (int i = 0; i < timeoutSeconds * 10; ++i) {
+    // Two deadlines: time to the first chunk (model load and prompt prefill),
+    // then the longest gap allowed between chunks. An explicit
+    // RAWRXD_CHAT_TIMEOUT_S is a fixed limit on the first phase.
+    int idleSeconds = fabricRoute ? 1800 : 60;
+    int prefillSeconds = fabricRoute ? 1800 : 300;
+    bool extendPrefill = true;
+    if (const int t = std::atoi(environmentValue("RAWRXD_CHAT_TIMEOUT_S").c_str()); t > 0) {
+        idleSeconds = prefillSeconds = t;
+        extendPrefill = false;
+    }
+    if (const int t = std::atoi(environmentValue("RAWRXD_CHAT_PREFILL_TIMEOUT_S").c_str()); t > 0) {
+        prefillSeconds = t;
+        extendPrefill = false;
+    }
+    m_inferenceWatchdog = std::thread([this, requestGeneration, callback, progress, idleSeconds, prefillSeconds,
+                                       extendPrefill, deep2Route]() {
+        const ULONGLONG started = GetTickCount64();
+        ULONGLONG lastProgress = started;
+        uint64_t seenChunks = 0;
+        uint64_t seenSteps = Deep2Bridge::ProgressSteps();
+        bool decoding = false;
+        for (;;) {
             if (m_activeInferenceGeneration.load(std::memory_order_acquire) != requestGeneration) return;
             Sleep(100);
-        }
-        if (m_activeInferenceGeneration.load(std::memory_order_acquire) == requestGeneration) {
+            const ULONGLONG now = GetTickCount64();
+            const uint64_t chunks = progress->chunks.load(std::memory_order_relaxed);
+            const uint64_t steps = Deep2Bridge::ProgressSteps();
+            const bool engineMoved = steps != seenSteps && progress->engineActive.load();
+            seenSteps = steps;
+            if (chunks != seenChunks) {
+                seenChunks = chunks;
+                decoding = true;
+                lastProgress = now;
+            } else if (engineMoved && (decoding || extendPrefill)) {
+                lastProgress = now;
+            }
+            const ULONGLONG limit = static_cast<ULONGLONG>(decoding ? idleSeconds : prefillSeconds) * 1000ull;
+            if (now - lastProgress < limit) continue;
+
+            uint64_t expected = requestGeneration;
+            if (!m_activeInferenceGeneration.compare_exchange_strong(expected, 0)) return;
+            const std::string detail = decoding
+                ? "no output for " + std::to_string(idleSeconds) + "s"
+                : "no output within " + std::to_string(prefillSeconds) + "s while loading the model or reading the prompt";
+            RecordChatOutcome(requestGeneration, [&](ChatOutcome& o) {
+                o.success = false;
+                o.deep2 = deep2Route;
+                o.finish = "timeout";
+                o.detail = detail;
+            });
+            g_timedOutChatGeneration.store(requestGeneration, std::memory_order_release);
+            m_lastCompletedInferenceGeneration.store(requestGeneration, std::memory_order_release);
             m_inferenceStopRequested.store(true, std::memory_order_release);
-            m_activeInferenceGeneration.store(0, std::memory_order_release);
             m_inferenceRunning.store(false, std::memory_order_release);
+            std::fprintf(stderr, "[CHAT_TIMEOUT] request_id=%llu phase=%s limit_s=%d elapsed_ms=%llu chunks=%llu finish_reason=timeout\n",
+                         static_cast<unsigned long long>(requestGeneration), decoding ? "decode" : "prefill",
+                         decoding ? idleSeconds : prefillSeconds, static_cast<unsigned long long>(now - started),
+                         static_cast<unsigned long long>(chunks));
+            std::fflush(stderr);
+            WriteChatRuntimeEvidence("BACKEND_REQUEST_END request_id=" + std::to_string(requestGeneration) +
+                                     " success=0 timeout=1 phase=" + (decoding ? "decode" : "prefill"));
             abortActiveOllamaHttp();
             if (m_deep2Bridge) m_deep2Bridge->Cancel();
-            if (callback) callback("Inference completion timeout", true, false);
+            callback("Inference completion timeout", true, false);
+            return;
         }
     });
     m_inferenceThread = std::thread([this, prompt, callback, selectedModel,
 
                                      requestMaxTokens, requestContextTokens, reasoningMode,
 
-                                     webBrowsingEnabled, requestGeneration, deep2Route, routeError]() {
+                                     webBrowsingEnabled, requestGeneration, deep2Route, routeError, progress, chatRequest]() {
 
         auto finishIfCurrent = [this, callback, requestGeneration](
 
@@ -15737,7 +15918,8 @@ if (m_inferenceStopRequested.load(std::memory_order_acquire) ||
 
             // join this drained worker instead of treating it as live.
 
-            m_activeInferenceGeneration.store(0, std::memory_order_release);
+            uint64_t owned = requestGeneration;
+            if (!m_activeInferenceGeneration.compare_exchange_strong(owned, 0)) return;
 
             m_lastCompletedInferenceGeneration.store(requestGeneration,
 
@@ -16013,6 +16195,7 @@ if (m_inferenceStopRequested.load(std::memory_order_acquire) ||
                 // hard-coded startup model cannot capture the request.
 
                 if (deep2Route) {
+                    RecordChatOutcome(requestGeneration, [](ChatOutcome& o) { o.deep2 = true; });
                     if (m_deep2Bridge) m_deep2Bridge->CancelBackground();
                     const bool freshBridge = !m_deep2Bridge;
                     if (freshBridge) initializeDeep2Bridge();
@@ -16043,12 +16226,6 @@ if (m_inferenceStopRequested.load(std::memory_order_acquire) ||
                                  m_deep2Bridge->IsModelLoaded() ? 1 : 0,
                                  m_deep2Bridge->GetFabricStatus().c_str());
                     std::fflush(stderr);
-                    if (environmentValue("RAWRXD_CHAT_DEEP2_SYNC") == "1") {
-                        const std::string syncResponse = m_deep2Bridge->GenerateSync(routedPrompt, requestMaxTokens);
-                        const bool syncOk = !syncResponse.empty() && syncResponse.rfind("Error:", 0) != 0;
-                        finishIfCurrent(syncResponse.empty() ? "Deep2 sync path returned an empty response." : syncResponse, syncOk);
-                        return;
-                    }
                     auto current = [this, requestGeneration]() {
                         return !m_inferenceStopRequested.load(std::memory_order_acquire) &&
                                m_activeInferenceGeneration.load(std::memory_order_acquire) == requestGeneration;
@@ -16057,29 +16234,50 @@ if (m_inferenceStopRequested.load(std::memory_order_acquire) ||
                         finishIfCurrent("", false);
                         return;
                     }
-                    std::string response, error;
+                    std::string response, error, finish;
                     std::atomic<bool> streaming{true};
-                    // Cancel during prefill, before the first token callback.
+                    progress->engineActive.store(true);
+                    // Cancel during prefill, before the first token callback. The
+                    // engine clears a cancel that lands before it starts, so repeat it.
                     std::thread watcher([&]() {
                         while (streaming.load()) {
-                            if (!current()) {
-                                if (m_deep2Bridge->IsGenerating()) { m_deep2Bridge->Cancel(); return; }
-                            }
+                            if (!current() && m_deep2Bridge->IsGenerating()) m_deep2Bridge->Cancel();
                             Sleep(50);
                         }
                     });
-                    const bool ok = m_deep2Bridge->GenerateStreamBlocking(
-                        routedPrompt,
-                        [&](const std::string& token) {
-                            if (!current()) return false;
-                            if (callback && !token.empty()) callback(token, false, true);
-                            return true;
-                        },
-                        requestMaxTokens, response, error);
+                    const bool syncRoute = environmentValue("RAWRXD_CHAT_DEEP2_SYNC") == "1";
+                    bool ok = false;
+                    if (syncRoute) {
+                        response = m_deep2Bridge->GenerateSync(routedPrompt, requestMaxTokens, chatRequest);
+                        finish = m_deep2Bridge->LastFinishReason();
+                        ok = !response.empty() && response.rfind("Error:", 0) != 0;
+                        if (!ok) error = response.empty() ? "Deep2 sync path returned an empty response." : response;
+                    } else {
+                        ok = m_deep2Bridge->GenerateStreamBlocking(
+                            routedPrompt,
+                            [&](const std::string& token) {
+                                if (!current()) return false;
+                                if (callback && !token.empty()) callback(token, false, true);
+                                return true;
+                            },
+                            requestMaxTokens, response, error, false, chatRequest, &finish);
+                    }
                     streaming.store(false);
                     watcher.join();
-                    std::fprintf(stderr, "[CHAT_DEEP2_RESULT] ok=%d chars=%zu error=%s\n", ok ? 1 : 0, response.size(), error.c_str());
+                    progress->engineActive.store(false);
+                    const bool timedOut = g_timedOutChatGeneration.load(std::memory_order_acquire) == requestGeneration;
+                    if (timedOut) finish = "timeout";
+                    else if (!current()) finish = "cancelled";
+                    RecordChatOutcome(requestGeneration, [&](ChatOutcome& o) { o.finish = finish; });
+                    std::fprintf(stderr, "[CHAT_DEEP2_RESULT] ok=%d chars=%zu finish_reason=%s error=%s\n",
+                                 ok ? 1 : 0, response.size(), finish.c_str(), error.c_str());
                     std::fflush(stderr);
+                    WriteChatRuntimeEvidence("CHAT_DEEP2_RESULT request_id=" + std::to_string(requestGeneration) +
+                                             " finish_reason=" + finish);
+                    if (syncRoute) {
+                        finishIfCurrent(ok ? response : error, ok);
+                        return;
+                    }
                     // Streamed tokens are already in the transcript.
                     finishIfCurrent(ok ? std::string() : "Deep2 request failed: " + error, ok);
                     return;
@@ -19329,6 +19527,15 @@ void Win32IDE::HandleCopilotSend() {
 
     // (EXACTLY_ONCE remains NOT_VERIFIED until multi-send map is measured).
 
+    // An earlier request that ended without a reply leaves the conversation.
+    if (!g_pendingChatTurn.marker.empty()) {
+        for (auto& s : m_chatSessions)
+            if (s && s->id == g_pendingChatTurn.sessionId) DropPendingChatTurn(s->history);
+        if (g_pendingChatTurn.sessionId == sessionId) DropPendingChatTurn(m_chatHistory);
+        g_pendingChatTurn = {};
+    }
+    g_pendingChatTurn.sessionId = sessionId;
+    g_pendingChatTurn.marker = "[dispatch_id=" + std::to_string(sendSeq) + "] ";
     const std::string userWithDispatch =
 
         "[dispatch_id=" + std::to_string(sendSeq) + "] " + userMessage;
@@ -19471,7 +19678,8 @@ void Win32IDE::HandleCopilotSend() {
 
                                  " stop=" + (m_inferenceStopRequested.load() ? "1" : "0"));
 
-        if (m_inferenceStopRequested.load() && !(complete && response == "Inference completion timeout")) {
+        if (m_inferenceStopRequested.load() &&
+            !(generation != 0 && g_timedOutChatGeneration.load(std::memory_order_acquire) == generation)) {
 
             WriteChatRuntimeEvidence(std::string("stale_ui_update request_id=") +
 
@@ -19523,13 +19731,21 @@ void Win32IDE::HandleCopilotSend() {
 
             turns = m_chatHistory;
 
+        LogChatHistory("prompt", "send", turns.size());
+        {
+            // Restored checkpoints can still hold turns that were never answered.
+            std::vector<std::pair<std::string, std::string>> answered;
+            for (size_t i = 0; i < turns.size(); ++i) {
+                if (turns[i].first == "user" && i + 1 < turns.size() && turns[i + 1].first == "user") continue;
+                answered.push_back(turns[i]);
+            }
+            turns.swap(answered);
+        }
         if (turns.size() > 1) {
 
             std::ostringstream os;
 
-            os << "You are a helpful assistant in a multi-turn IDE chat. "
-
-                  "Use earlier turns when answering.\n\n";
+            os << HOTPATCH_TRANSCRIPT_HEADER;
 
             for (size_t i = 0; i < turns.size(); ++i) {
 
@@ -19580,6 +19796,7 @@ void Win32IDE::HandleCopilotSend() {
     // Generate response
 
     generateResponseAsync(promptForModel, onResponse, generationHolder.get());
+    g_pendingChatTurn.generation = *generationHolder;
 
     WriteChatRuntimeEvidence(
 
@@ -19623,7 +19840,9 @@ void Win32IDE::handleCopilotUiUpdate(int sessionId,
 
             : generation == lastCompletedGeneration);
 
-    if (m_inferenceStopRequested.load(std::memory_order_acquire) ||
+    const bool timedOut = generation != 0 && activeGeneration == 0 &&
+        g_timedOutChatGeneration.load(std::memory_order_acquire) == generation;
+    if ((m_inferenceStopRequested.load(std::memory_order_acquire) && !timedOut) ||
 
         !generationCurrent) {
 
@@ -19758,7 +19977,18 @@ void Win32IDE::handleCopilotUiUpdate(int sessionId,
 
     m_agentStepTimeline.closeThoughtIfOpen();
 
-    if (!response.empty()) {
+    const ChatOutcome outcome = ReadChatOutcome(generation);
+    // Failures are shown to the user but are not part of the conversation
+    // sent back to the model. Other routes keep their existing transcript.
+    const bool failureNotice = !outcome.success && !response.empty() && (timedOut || outcome.deep2);
+    if (failureNotice) {
+        if (active && m_hwndCopilotChatOutput) {
+            PostChatTextToUi("\r\n[" + response + (outcome.detail.empty() ? std::string() : ": " + outcome.detail) + "]\r\n\r\n");
+        }
+        std::fprintf(stderr, "[CHAT_UI] request_id=%llu finish_reason=%s shown=1\n",
+                     static_cast<unsigned long long>(generation), outcome.finish.c_str());
+        std::fflush(stderr);
+    } else if (!response.empty()) {
 
         const bool firstResponse = session->responseBuffer.empty();
 
@@ -19800,7 +20030,17 @@ void Win32IDE::handleCopilotUiUpdate(int sessionId,
 
     }
 
-    if (!session->responseBuffer.empty()) {
+    const bool ownsTurn = generation != 0 && generation == g_pendingChatTurn.generation;
+    const bool unfinished = ownsTurn && (!outcome.success || timedOut || session->responseBuffer.empty());
+    if (unfinished) {
+        // Neither the question nor any partial reply carries into later turns.
+        DropPendingChatTurn(session->history);
+        LogChatHistory("dropped", outcome.finish.empty() ? "error" : outcome.finish.c_str(), session->history.size());
+    } else if (ownsTurn) {
+        LogChatHistory("kept", outcome.finish.c_str(), session->history.size() + 1);
+    }
+    if (ownsTurn) g_pendingChatTurn = {};
+    if (!unfinished && !session->responseBuffer.empty()) {
 
         session->history.push_back({"assistant", session->responseBuffer});
 
@@ -19820,7 +20060,7 @@ void Win32IDE::handleCopilotUiUpdate(int sessionId,
 
         " session=" + std::to_string(sessionId) + " bytes=" +
 
-        std::to_string(session->history.empty()
+        std::to_string(unfinished || session->history.empty()
 
                            ? 0
 
@@ -19852,11 +20092,17 @@ void Win32IDE::handleCopilotUiUpdate(int sessionId,
 
             session->responseBuffer.rfind("Chat route failed", 0) == 0;
 
-        const std::string status = explicitFailure
+        std::string status = explicitFailure
 
             ? "Ollama: request finished with an error; see chat output"
 
             : "Ollama: response received";
+        if (timedOut) status = "Chat timed out: " + outcome.detail;
+        else if (outcome.deep2) {
+            status = !outcome.success ? "Deep2: request failed; see chat output"
+                   : outcome.finish == "length" ? "Deep2: reply stopped at the token limit"
+                   : "Deep2: response received";
+        }
 
         SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0,
 
@@ -19974,6 +20220,26 @@ void Win32IDE::HandleCopilotStop()
     m_agentStepTimeline.closeThoughtIfOpen();
 
     m_agentStepTimeline.addChip("stopped", "generation cancelled");
+
+    if (!g_pendingChatTurn.marker.empty()) {
+        const ChatOutcome stopped = ReadChatOutcome(g_pendingChatTurn.generation);
+        size_t remaining = 0;
+        for (auto& s : m_chatSessions) {
+            if (!s || s->id != g_pendingChatTurn.sessionId) continue;
+            DropPendingChatTurn(s->history);
+            remaining = s->history.size();
+            std::lock_guard<std::mutex> _rbLock(m_responseBufferMutex);
+            s->running = false;
+            s->responseBuffer.clear();
+        }
+        const auto* current = activeChatSession();
+        if ((current ? current->id : 0) == g_pendingChatTurn.sessionId) {
+            DropPendingChatTurn(m_chatHistory);
+            remaining = m_chatHistory.size();
+        }
+        LogChatHistory("dropped", stopped.finish == "timeout" ? "timeout" : "cancelled", remaining);
+        g_pendingChatTurn = {};
+    }
 
     if (auto* session = activeChatSession()) {
         std::lock_guard<std::mutex> _rbLock(m_responseBufferMutex);
@@ -20179,6 +20445,12 @@ void Win32IDE::HandleCopilotClear() {
 
 
 
+    if (!g_pendingChatTurn.marker.empty()) {
+        for (auto& s : m_chatSessions)
+            if (s && s->id == g_pendingChatTurn.sessionId) DropPendingChatTurn(s->history);
+        DropPendingChatTurn(m_chatHistory);
+        g_pendingChatTurn = {};
+    }
     checkpointActiveChat("before clearing chat");
 
 

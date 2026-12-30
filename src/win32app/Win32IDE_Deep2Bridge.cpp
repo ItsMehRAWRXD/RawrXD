@@ -5,6 +5,7 @@
 #include "Win32IDE_Deep2Bridge.h"
 #include "Win32IDE.h"
 #include "IDELogger.h"
+#include "../core/native_hotpatch.hpp"
 #include <sstream>
 #include <chrono>
 
@@ -15,6 +16,9 @@
 #include "deep2_snap.hpp"
 #include "snap_process_guard.hpp"
 #include "Deep2FabricBridge.hpp"
+#include "Deep2Progress.hpp"
+#include "Deep2ChatFormat.h"
+#include <algorithm>
 
 namespace {
 bool fabricRequested() {
@@ -34,8 +38,203 @@ bool generationSucceeded(Deep2::Deep2Engine::GenerationStopReason reason) {
     using R = Deep2::Deep2Engine::GenerationStopReason;
     return reason == R::COMPLETED || reason == R::EOS || reason == R::BUDGET_EXHAUSTED || reason == R::NONE;
 }
+
+// The engine reports COMPLETED both for a finished reply and an exhausted budget.
+const char* finishReason(Deep2::Deep2Engine::GenerationStopReason reason, bool cancelled, bool turnEnded,
+                         uint64_t generated, int maxTokens)
+{
+    using R = Deep2::Deep2Engine::GenerationStopReason;
+    const auto& progress = Deep2::progress::state();
+    if (cancelled) return "cancelled";
+    if (turnEnded || reason == R::EOS) return "stop";
+    if (reason == R::NO_CONTEXT_LEFT && generated > 0) return "length";
+    if (!generationSucceeded(reason) || generated == 0) return "error";
+    if (progress.endedByModel.load()) return "stop";
+    uint64_t budget = progress.budget.load();
+    if (budget == 0 || (maxTokens > 0 && budget > static_cast<uint64_t>(maxTokens))) budget = static_cast<uint64_t>(maxTokens);
+    return reason == R::BUDGET_EXHAUSTED || (budget > 0 && generated >= budget) ? "length" : "stop";
+}
+
+bool contextFilled(Deep2::Deep2Engine::GenerationStopReason reason, uint64_t generated)
+{
+    return reason == Deep2::Deep2Engine::GenerationStopReason::NO_CONTEXT_LEFT && generated > 0;
+}
+
+rawrxd::chat::Format readChatFormat(Deep2::Deep2Engine* engine, const std::string& modelPath)
+{
+    namespace chat = rawrxd::chat;
+    chat::ModelChatInfo info;
+    const auto& meta = engine->getModelMetadata();
+    info.architecture = meta.architecture;
+    info.tmpl = meta.chatTemplate;
+    const size_t slash = modelPath.find_last_of("\\/");
+    info.name = meta.name + " " + (slash == std::string::npos ? modelPath : modelPath.substr(slash + 1));
+    Deep2::GGUFLoader loader;
+    int bosId = -1;
+    if (loader.load(modelPath, true)) {
+        info.name += " " + loader.getMetaString("general.finetune", "");
+        if (info.architecture.empty()) info.architecture = loader.getMetaString("general.architecture", "");
+        if (meta.name.empty()) info.name += " " + loader.getMetaString("general.name", "");
+        if (info.tmpl.empty()) info.tmpl = loader.getMetaString("tokenizer.chat_template", "");
+        std::vector<std::string> vocab;
+        loader.getMetaStringArray("tokenizer.ggml.tokens", vocab);
+        auto token = [&](const char* key) {
+            const int64_t id = loader.getMetaInt(key, -1);
+            if (id < 0) return std::string();
+            if (static_cast<size_t>(id) < vocab.size()) return vocab[static_cast<size_t>(id)];
+            return engine->detokenize({static_cast<int>(id)});
+        };
+        bosId = static_cast<int>(loader.getMetaInt("tokenizer.ggml.bos_token_id", -1));
+        info.bos = token("tokenizer.ggml.bos_token_id");
+        info.eos = token("tokenizer.ggml.eos_token_id");
+        const bool sentencePiece = loader.getMetaString("tokenizer.ggml.model", "") == "llama";
+        info.addBos = loader.getMetaInt("tokenizer.ggml.add_bos_token", sentencePiece ? 1 : 0) != 0;
+    }
+    chat::Format format = chat::detect(info);
+    if (format.layout == chat::Layout::Raw) return format;
+    // Some tokenizers prepend the start token themselves.
+    const std::vector<int> probe = engine->tokenize("a");
+    const bool autoBos = bosId >= 0 && probe.size() > 1 && probe.front() == bosId;
+    auto whole = [&](const std::string& s) { return engine->tokenize(s).size() == (autoBos ? 2u : 1u); };
+    // A control token the tokenizer would split cannot delimit turns.
+    if (!format.opener.empty() && !whole(format.opener)) return chat::Format{};
+    if (autoBos || (!format.bos.empty() && !whole(format.bos))) format.bos.clear();
+    return format;
+}
+
+// Applies the model's chat layout and the server system prompt. Base models
+// and unrecognized layouts keep the prompt as written.
+std::string preparePrompt(Deep2::Deep2Engine* engine, const std::string& modelPath, const std::string& prompt,
+                          bool chatRequest, std::vector<std::string>& stops)
+{
+    namespace chat = rawrxd::chat;
+    stops.clear();
+    NativeHotpatch& hotpatch = NativeHotpatch::instance();
+    const std::string system = hotpatch.systemPrompt();
+    const std::string plain = hotpatch.rewritePrompt(prompt);
+    if ((!chatRequest && system.empty()) || !engine || !engine->isModelLoaded()) return plain;
+    const char* mode = std::getenv("RAWRXD_CHAT_TEMPLATE");
+    if (mode && std::string(mode) == "off") return plain;
+
+    static std::mutex cacheMutex;
+    static std::string cachedPath;
+    static chat::Format cached;
+    chat::Format format;
+    {
+        std::lock_guard<std::mutex> lock(cacheMutex);
+        if (cachedPath != modelPath) {
+            cached = readChatFormat(engine, modelPath);
+            cachedPath = modelPath;
+        }
+        format = cached;
+    }
+    auto turns = chat::normalize(NativeHotpatch::chatTurns(prompt));
+    if (format.layout == chat::Layout::Raw || turns.empty() || turns.back().first != "user" ||
+        (!format.opener.empty() && prompt.find(format.opener) != std::string::npos) ||
+        (format.layout == chat::Layout::Zephyr && prompt.find(chat::ctl("assistant")) != std::string::npos)) {
+        std::fprintf(stderr, "[CHAT_TEMPLATE] layout=raw\n");
+        std::fflush(stderr);
+        return plain;
+    }
+
+    // Keep the newest turns that leave room in the context for a reply.
+    const size_t context = engine->getConfig().maxSeqLen;
+    const size_t limit = context > 0 ? context - (std::min<size_t>)(context / 4, 1024) : 0;
+    std::string formatted = chat::render(format, system, turns);
+    size_t dropped = 0;
+    while (limit > 0 && turns.size() > 1 && engine->tokenize(formatted).size() > limit) {
+        const size_t n = (std::min<size_t>)(2, turns.size() - 1);
+        turns.erase(turns.begin(), turns.begin() + n);
+        dropped += n;
+        formatted = chat::render(format, system, turns);
+    }
+    stops = format.stops;
+    std::fprintf(stderr, "[CHAT_TEMPLATE] layout=%s turns=%zu dropped=%zu system_override=%d\n",
+                 format.name.c_str(), turns.size(), dropped, system.empty() ? 0 : 1);
+    std::fflush(stderr);
+    return formatted;
+}
 }  // namespace
 #endif
+
+Deep2Bridge::GenerationThread::~GenerationThread()
+{
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_quit = true;
+    }
+    m_wake.notify_all();
+    if (m_thread.joinable()) m_thread.join();
+}
+
+void Deep2Bridge::GenerationThread::start(std::function<void()> job)
+{
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (!m_thread.joinable()) m_thread = std::thread([this]() { run(); });
+        m_job = std::move(job);
+        m_busy = true;
+        m_pending = true;
+    }
+    m_wake.notify_all();
+}
+
+bool Deep2Bridge::GenerationThread::joinable() const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_pending;
+}
+
+std::thread::id Deep2Bridge::GenerationThread::get_id() const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_thread.get_id();
+}
+
+void Deep2Bridge::GenerationThread::join()
+{
+    std::unique_lock<std::mutex> lock(m_mutex);
+    m_idle.wait(lock, [this]() { return !m_busy; });
+    m_pending = false;
+}
+
+void Deep2Bridge::GenerationThread::run()
+{
+    std::unique_lock<std::mutex> lock(m_mutex);
+    for (;;) {
+        m_wake.wait(lock, [this]() { return m_quit || m_busy; });
+        if (!m_busy) return;
+        std::function<void()> job = std::move(m_job);
+        m_job = {};
+        lock.unlock();
+        job();
+        job = {};
+        lock.lock();
+        m_busy = false;
+        m_idle.notify_all();
+    }
+}
+
+void Deep2Bridge::setFinishReason(const std::string& reason)
+{
+    std::lock_guard<std::mutex> lock(m_errorMutex);
+    m_finishReason = reason;
+}
+
+std::string Deep2Bridge::LastFinishReason() const
+{
+    std::lock_guard<std::mutex> lock(m_errorMutex);
+    return m_finishReason;
+}
+
+uint64_t Deep2Bridge::ProgressSteps()
+{
+#ifdef HAVE_DEEP2_ENGINE
+    return Deep2::progress::steps();
+#else
+    return 0;
+#endif
+}
 
 void Deep2Bridge::setLastError(const std::string& error)
 {
@@ -92,6 +291,7 @@ Deep2Bridge::~Deep2Bridge()
         delete m_engine;
         m_engine = nullptr;
     }
+    discardPatchBacking();
 #else
     if (m_cpuEngine) {
         delete m_cpuEngine;
@@ -164,6 +364,7 @@ bool Deep2Bridge::Initialize(const std::string& modelPath)
                 return false;
             }
             m_modelPath = modelPath;
+            ++m_loadGeneration;
             LOG_INFO("Model loaded into Deep2Engine: " + modelPath);
         }
         
@@ -241,10 +442,18 @@ bool Deep2Bridge::LoadModel(const std::string& modelPath)
         std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
         if (m_generating.load()) {
             setLastError("Cannot load a model while generation is running");
-        } else if (m_engine) {
-            loaded = m_engine->loadModel(modelPath);
+        } else if (m_engine || !m_modelPath.empty()) {
+            // A resident model is replaced by a fresh engine so no cached
+            // weights, KV state or geometry carry over from the old one.
+            if (!m_engine || m_engine->isModelLoaded()) {
+                loaded = rebuildEngine(modelPath);
+            } else {
+                loaded = m_engine->loadModel(modelPath);
+                if (!loaded) m_engine->unloadModel();
+            }
+            m_tensorPatches.clear();
+            discardPatchBacking();
             if (!loaded) {
-                m_engine->unloadModel();
                 if (Deep2::fabric::Enabled()) Deep2::fabric::Trim();
                 m_modelPath.clear();
             }
@@ -254,6 +463,7 @@ bool Deep2Bridge::LoadModel(const std::string& modelPath)
                  loaded ? 1 : 0, loadMs());
     if (loaded) {
         m_modelPath = modelPath;
+        ++m_loadGeneration;
         setLastError("");
         LOG_INFO("Model loaded successfully: " + modelPath);
         std::fprintf(stderr, "[GUI_LOAD] stage=complete result=1 elapsed_ms=%lld\n", loadMs());
@@ -289,9 +499,11 @@ void Deep2Bridge::UnloadModel()
     if (m_engine) {
         m_engine->unloadModel();
         if (Deep2::fabric::Enabled()) Deep2::fabric::Trim();
-        m_modelPath.clear();
         LOG_INFO("Model unloaded");
     }
+    m_modelPath.clear();
+    m_tensorPatches.clear();
+    discardPatchBacking();
 #else
     if (m_cpuEngine) {
         m_cpuEngine->ClearCache();
@@ -343,11 +555,25 @@ bool Deep2Bridge::ensureEngineOnCurrentThread()
     const bool useVulkan = vulkanRequested();
     m_engine->enableVulkan(useVulkan);
     m_engine->enableBatchedPrefill(true);
-    if (!m_modelPath.empty() && !m_engine->loadModel(m_modelPath)) {
+    if (!m_modelPath.empty() &&
+        !m_engine->loadModel(m_patchBackingPath.empty() ? m_modelPath : m_patchBackingPath)) {
         LOG_ERROR("Deep2Bridge: model reload failed on generation thread: " + m_modelPath);
         delete m_engine;
         m_engine = nullptr;
         return false;
+    }
+    if (m_patchBackingPath.empty()) {
+        for (const auto& patch : m_tensorPatches) {
+            const Deep2::TensorInfo* tensor = m_engine->findLoadedTensor(patch.tensor);
+            if (!tensor || !tensor->data ||
+                !m_engine->patchMappedMemory(static_cast<uint8_t*>(tensor->data) + patch.offset,
+                                             patch.patched.data(), patch.patched.size())) {
+                LOG_ERROR("Deep2Bridge: could not reapply hotpatch for " + patch.tensor);
+                delete m_engine;
+                m_engine = nullptr;
+                return false;
+            }
+        }
     }
     m_engineThreadId = self;
     std::fprintf(stderr, "[BRIDGE_ENGINE_REBUILD] thread_rebuilt=1 model=%s\n", m_modelPath.c_str());
@@ -364,12 +590,16 @@ bool Deep2Bridge::GenerateStream(const std::string& prompt,
                                  int maxTokens,
                                  float temperature,
                                  float topP,
-                                 int topK)
+                                 int topK,
+                                 bool chat)
 {
     CancelBackground();
     std::unique_lock<std::recursive_mutex> owner(m_blockingMutex, std::try_to_lock);
     if (!owner.owns_lock()) return false;
-    return startStream(prompt, std::move(callback), maxTokens, temperature, topP, topK);
+    if (!startStream(prompt, std::move(callback), maxTokens, temperature, topP, topK, false, chat)) return false;
+    m_temperature = temperature;
+    m_topK = topK;
+    return true;
 }
 
 bool Deep2Bridge::BeginBackground()
@@ -392,7 +622,9 @@ bool Deep2Bridge::startStream(const std::string& prompt,
                               int maxTokens,
                               float temperature,
                               float topP,
-                              int topK)
+                              int topK,
+                              bool background,
+                              bool chat)
 {
     if (!m_initialized.load()) {
         LOG_ERROR("Deep2Bridge not initialized");
@@ -430,10 +662,27 @@ bool Deep2Bridge::startStream(const std::string& prompt,
         m_generationThread.join();
     }
 
+    // Server overrides apply to foreground requests only.
+    NativeHotpatch& hotpatch = NativeHotpatch::instance();
+    m_streamStops.clear();
+#ifdef HAVE_DEEP2_ENGINE
+    const std::string patchedPrompt = background ? prompt : preparePrompt(m_engine, m_modelPath, prompt, chat, m_streamStops);
+#else
+    (void)chat;
+    const std::string patchedPrompt = background ? prompt : hotpatch.rewritePrompt(prompt);
+#endif
+    m_streamTemperature = background ? temperature : hotpatch.effectiveTemperature(temperature);
+    m_streamTopK = !background && hotpatch.hasTemperatureOverride() && m_streamTemperature > 0.0f && topK <= 1 ? 40 : topK;
+    m_streamPrefix = background ? std::string() : hotpatch.responsePrefix();
+    if (!background && (!hotpatch.systemPrompt().empty() || hotpatch.hasTemperatureOverride() || !m_streamPrefix.empty())) {
+        std::fprintf(stderr, "[HOTPATCH_SERVER] route=stream prompt_in=%zu prompt_out=%zu temperature=%.3f prefix=%zu\n",
+                     prompt.size(), patchedPrompt.size(), m_streamTemperature, m_streamPrefix.size());
+        std::fflush(stderr);
+    }
+
     m_maxTokens = maxTokens;
-    m_temperature = temperature;
     m_topP = topP;
-    m_topK = topK;
+    setFinishReason("");
 
     m_tokenCallback = callback;
     m_accumulatedResponse.clear();
@@ -448,11 +697,11 @@ bool Deep2Bridge::startStream(const std::string& prompt,
 
 
     if (m_espBus) {
-        m_espBus->publish(rawrxd::esp::Kind::PrefillStart, "prompt_len=" + std::to_string(prompt.size()), m_espRequestId);
+        m_espBus->publish(rawrxd::esp::Kind::PrefillStart, "prompt_len=" + std::to_string(patchedPrompt.size()), m_espRequestId);
     }
 
     // Use engine for generation
-    m_generationThread = std::thread([this, prompt, maxTokens]() {
+    m_generationThread.start([this, prompt = patchedPrompt, maxTokens]() {
         // RAWRXD_GUARD_5 self-test: simulate VK_ERROR_DEVICE_LOST so containment
         // can be verified deterministically (no hardware reset required).
         if (const char* sl = std::getenv("RAWRXD_DEEP2_SELFTEST_LOSS");
@@ -471,6 +720,7 @@ bool Deep2Bridge::startStream(const std::string& prompt,
         // Vulkan resources are thread-affine: rebuild the engine here when the
         // request arrives on a different thread than the one that created it.
         if (!ensureEngineOnCurrentThread()) {
+            setFinishReason("error");
             setLastError("Deep2 engine could not be prepared for generation");
             OnGenerationComplete(true);
             return;
@@ -488,6 +738,9 @@ bool Deep2Bridge::startStream(const std::string& prompt,
             std::fflush(stderr);
         }
         if (m_cancelRequested.load()) {
+            setFinishReason("cancelled");
+            std::fprintf(stderr, "[BRIDGE_STREAM_RESULT] completed=0 tokens=0 max_tokens=%d finish_reason=cancelled\n", maxTokens);
+            std::fflush(stderr);
             setLastError("cancelled");
             OnGenerationComplete(true);
             return;
@@ -514,9 +767,9 @@ void Deep2Bridge::GenerationWorker(const std::string& prompt, int maxTokens)
         // Configure generation parameters
         Deep2::GenerationOptions options;
         options.maxTokens = static_cast<uint32_t>(maxTokens);
-        options.temperature = m_temperature;
+        options.temperature = m_streamTemperature;
         options.topP = m_topP;
-        options.topK = static_cast<uint32_t>(m_topK);
+        options.topK = static_cast<uint32_t>(m_streamTopK);
         options.repeatPenalty = 1.1f;
         options.minP = 0.0f;
         options.seed = 0;
@@ -525,13 +778,18 @@ void Deep2Bridge::GenerationWorker(const std::string& prompt, int maxTokens)
         LOG_INFO("Deep2Bridge generation: configure complete");
         
         std::string fullResponse;
+        rawrxd::chat::ReplyFilter filter(m_streamStops);
+        Deep2::progress::begin(static_cast<uint64_t>((std::max)(maxTokens, 0)));
         
          // Use streaming generation
          LOG_INFO("Deep2Bridge generation: engine stream begin");
-         auto result = m_engine->generateStream(
-             prompt,
-             options,
-             [this, &fullResponse](int32_t tokenId, const std::string& token) {
+         auto deliver = [this, &fullResponse](int32_t tokenId, const std::string& rawToken) {
+                 std::string prefixed;
+                 if (!m_streamPrefix.empty() && !rawToken.empty()) {
+                     prefixed = m_streamPrefix + rawToken;
+                     m_streamPrefix.clear();
+                 }
+                 const std::string& token = prefixed.empty() ? rawToken : prefixed;
                  fullResponse += token;
                  m_accumulatedResponse += token;
                  
@@ -551,16 +809,37 @@ void Deep2Bridge::GenerationWorker(const std::string& prompt, int maxTokens)
                      }
                  }
                  return !m_cancelRequested.load();
+         };
+         auto result = m_engine->generateStream(
+             prompt,
+             options,
+             [this, &filter, &deliver](int32_t tokenId, const std::string& engineToken) {
+                 if (!filter.active()) return deliver(tokenId, engineToken);
+                 const std::string text = filter.push(engineToken);
+                 if (!text.empty() && !deliver(tokenId, text)) return false;
+                 return !m_cancelRequested.load() && !filter.ended();
              }
          );
+        const bool turnEnded = filter.ended();
+        if (filter.active() && !m_cancelRequested.load()) {
+            const std::string rest = filter.flush();
+            if (!rest.empty()) deliver(-1, rest);
+        }
         
         LOG_INFO("Deep2Bridge generation: engine stream returned");
         {
+            const auto stop = m_engine->generationStopReason();
+            const bool cancelled = m_cancelRequested.load() ||
+                (!turnEnded && (result.cancelled || stop == Deep2::Deep2Engine::GenerationStopReason::CANCELLED));
+            const char* finish = finishReason(stop, cancelled, turnEnded, result.generatedTokens, maxTokens);
+            if (!cancelled && fullResponse.empty()) finish = "error";
+            setFinishReason(finish);
             std::fprintf(stderr,
                          "[BRIDGE_STREAM_RESULT] completed=%d tokens=%u prompt_tokens=%u chars=%zu "
-                         "stop_reason=%d\n",
-                         result.completed ? 1 : 0, result.generatedTokens, result.promptTokens,
-                         fullResponse.size(), (int)m_engine->generationStopReason());
+                         "stop_reason=%d max_tokens=%d finish_reason=%s\n",
+                         result.completed ? 1 : 0, static_cast<unsigned>(result.generatedTokens),
+                         static_cast<unsigned>(result.promptTokens),
+                         fullResponse.size(), (int)stop, maxTokens, finish);
             std::fflush(stderr);
         }
         {
@@ -579,10 +858,11 @@ void Deep2Bridge::GenerationWorker(const std::string& prompt, int maxTokens)
             std::fflush(stderr);
         }
         const auto reason = m_engine->generationStopReason();
-        if (m_cancelRequested.load() || result.cancelled ||
-            reason == Deep2::Deep2Engine::GenerationStopReason::CANCELLED) {
+        const bool endedCleanly = (turnEnded || contextFilled(reason, result.generatedTokens)) && !m_cancelRequested.load();
+        if (!endedCleanly && (m_cancelRequested.load() || result.cancelled ||
+            reason == Deep2::Deep2Engine::GenerationStopReason::CANCELLED)) {
             setLastError("cancelled");
-        } else if (!generationSucceeded(reason)) {
+        } else if (!endedCleanly && !generationSucceeded(reason)) {
             setLastError(std::string("Deep2 generation failed: ") +
                          Deep2::Deep2Engine::GenerationStopReasonName(reason));
         } else if (fullResponse.empty()) {
@@ -629,8 +909,10 @@ void Deep2Bridge::GenerationWorker(const std::string& prompt, int maxTokens)
                      }
                  }
              },
-             [this]() {
+             [this, maxTokens]() {
                  // Completion callback
+                 setFinishReason(m_cancelRequested.load() ? "cancelled" : m_tokenCount == 0 ? "error"
+                                 : m_tokenCount >= static_cast<size_t>(maxTokens) ? "length" : "stop");
                  OnGenerationComplete(m_cancelRequested.load());
              },
              [this](int32_t tokenId) {
@@ -645,10 +927,12 @@ void Deep2Bridge::GenerationWorker(const std::string& prompt, int maxTokens)
     catch (const std::exception& e) {
         LOG_ERROR("Generation worker exception: " + std::string(e.what()));
         setLastError("Deep2 generation exception: " + std::string(e.what()));
+        setFinishReason("error");
         OnGenerationComplete(true);
     }
     catch (...) {
         LOG_ERROR("Generation worker unknown exception");
+        setFinishReason("error");
         setLastError("Deep2 generation exception");
         OnGenerationComplete(true);
     }
@@ -665,14 +949,16 @@ bool Deep2Bridge::OnTokenCallback(int32_t tokenId, const std::string& token)
 bool Deep2Bridge::GenerateStreamBlocking(const std::string& prompt,
                                          std::function<bool(const std::string& token)> onToken,
                                          int maxTokens, std::string& response, std::string& error,
-                                         bool background)
+                                         bool background, bool chat, std::string* finish)
 {
     response.clear();
     error.clear();
+    if (finish) *finish = "error";
     if (!background) CancelBackground();
     std::lock_guard<std::recursive_mutex> owner(m_blockingMutex);
     if (background && m_backgroundCancelled.load()) {
         error = "cancelled";
+        if (finish) *finish = "cancelled";
         return false;
     }
     if (!IsModelLoaded()) {
@@ -686,7 +972,7 @@ bool Deep2Bridge::GenerateStreamBlocking(const std::string& prompt,
         response += token;
         if (background && m_backgroundCancelled.load()) return false;
         return onToken ? onToken(token) : true;
-    }, maxTokens, useGreedy ? 0.0f : m_temperature, m_topP, useGreedy ? 1 : m_topK);
+    }, maxTokens, useGreedy ? 0.0f : m_temperature, m_topP, useGreedy ? 1 : m_topK, background, chat);
     if (!started) {
         error = "Deep2 generation could not start";
         return false;
@@ -701,6 +987,10 @@ bool Deep2Bridge::GenerateStreamBlocking(const std::string& prompt,
     }
     error = LastError();
     if (error.empty() && response.empty()) error = "Deep2 generation produced no tokens";
+    if (finish) {
+        *finish = LastFinishReason();
+        if (!error.empty() && *finish != "cancelled") *finish = error == "cancelled" ? "cancelled" : "error";
+    }
     return error.empty();
 }
 
@@ -756,8 +1046,9 @@ std::string Deep2Bridge::Detokenize(const std::vector<int>& tokens)
 #endif
 }
 
-std::string Deep2Bridge::GenerateSync(const std::string& prompt, int maxTokens)
+std::string Deep2Bridge::GenerateSync(const std::string& prompt, int maxTokens, bool chat)
 {
+    setFinishReason("error");
     if (!m_initialized.load()) {
         return "Error: Deep2Bridge not initialized";
     }
@@ -769,20 +1060,91 @@ std::string Deep2Bridge::GenerateSync(const std::string& prompt, int maxTokens)
         }
         CancelBackground();
         std::lock_guard<std::recursive_mutex> owner(m_blockingMutex);
-        std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
-        if (m_generating.load()) {
-            return "Error: Deep2 generation already in progress";
+        setFinishReason("error");
+        {
+            std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+            if (m_generating.load()) {
+                return "Error: Deep2 generation already in progress";
+            }
+            if (!m_engine) return "Error: Deep2Engine not available";
+            if (!m_engine->isModelLoaded()) {
+                return "Error: Deep2 model is not loaded";
+            }
+            // An engine this thread owns runs here, unless the caller needs
+            // cancellation to reach it while it works.
+            if (!chat && (m_engineThreadId == std::this_thread::get_id() || !m_engine->isVulkanInitialized())) {
+                m_cancelRequested.store(false);
+                return generateSyncHere(prompt, maxTokens, chat);
+            }
         }
-        if (!m_engine) return "Error: Deep2Engine not available";
-        if (!m_engine->isModelLoaded()) {
-            return "Error: Deep2 model is not loaded";
+        std::string result;
+        {
+            std::lock_guard<std::mutex> requestLock(m_requestMutex);
+            if (m_generationThread.joinable()) m_generationThread.join();
+            if (m_generating.load()) return "Error: Deep2 generation already in progress";
+            m_cancelRequested.store(false);
+            m_generating.store(true);
+            m_generationThread.start([&]() {
+                try {
+                    if (!ensureEngineOnCurrentThread()) {
+                        result = "Error: Deep2 engine could not be prepared for generation";
+                    } else if (m_cancelRequested.load()) {
+                        setFinishReason("cancelled");
+                        std::fprintf(stderr, "[BRIDGE_SYNC_RESULT] tokens=0 max_tokens=%d finish_reason=cancelled\n", maxTokens);
+                        std::fflush(stderr);
+                        result = "Error: Deep2 generation failed: CANCELLED";
+                    } else {
+                        result = generateSyncHere(prompt, maxTokens, chat);
+                    }
+                } catch (const std::exception& e) {
+                    result = "Error: " + std::string(e.what());
+                } catch (...) {
+                    result = "Error: Deep2 generation exception";
+                }
+                m_generating.store(false);
+            });
+        }
+        std::lock_guard<std::mutex> requestLock(m_requestMutex);
+        if (m_generationThread.joinable()) m_generationThread.join();
+        return result;
+#else
+        (void)chat;
+        if (!m_cpuEngine) {
+            return "Error: CPU engine not available";
         }
         
+        // Configure and use the sync inference
+        m_cpuEngine->ConfigureGeneration(m_temperature, m_topP, static_cast<uint32_t>(m_topK), 1.1f, 0);
+        std::string out = m_cpuEngine->infer(prompt);
+        setFinishReason(out.empty() ? "error" : "stop");
+        return out;
+#endif
+    }
+    catch (const std::exception& e) {
+        return "Error: " + std::string(e.what());
+    }
+}
+
+#ifdef HAVE_DEEP2_ENGINE
+std::string Deep2Bridge::generateSyncHere(const std::string& prompt, int maxTokens, bool chat)
+{
+    {
+        std::vector<std::string> stops;
+        NativeHotpatch& hotpatch = NativeHotpatch::instance();
+        const std::string patchedPrompt = preparePrompt(m_engine, m_modelPath, prompt, chat, stops);
+        const bool overridden = hotpatch.hasTemperatureOverride();
+        const char* greedy = std::getenv("RAWRXD_GREEDY");
+        const bool useGreedy = greedy && *greedy && greedy[0] != '0';
         Deep2::GenerationOptions options;
         options.maxTokens = static_cast<uint32_t>(maxTokens);
-        options.temperature = m_temperature;
+        options.temperature = hotpatch.effectiveTemperature(useGreedy ? 0.0f : m_temperature);
+        if (!hotpatch.systemPrompt().empty() || overridden || !hotpatch.responsePrefix().empty()) {
+            std::fprintf(stderr, "[HOTPATCH_SERVER] route=sync prompt_in=%zu prompt_out=%zu temperature=%.3f\n",
+                         prompt.size(), patchedPrompt.size(), options.temperature);
+            std::fflush(stderr);
+        }
         options.topP = m_topP;
-        options.topK = static_cast<uint32_t>(m_topK);
+        options.topK = static_cast<uint32_t>(useGreedy && !overridden ? 1 : overridden && m_topK <= 1 ? 40 : m_topK);
         options.repeatPenalty = 1.1f;
         options.minP = 0.0f;
         options.seed = 0;
@@ -800,7 +1162,36 @@ std::string Deep2Bridge::GenerateSync(const std::string& prompt, int maxTokens)
             }
             std::fflush(stderr);
         }
-        const std::string generated = m_engine->generateText(prompt, maxTokens);
+        std::string generated;
+        bool turnEnded = false;
+        bool engineCancelled = false;
+        uint64_t generatedTokens = 0;
+        Deep2::progress::begin(static_cast<uint64_t>((std::max)(maxTokens, 0)));
+        if (!stops.empty() || overridden) {
+            // generateText() reapplies default sampling, which would drop the override.
+            rawrxd::chat::ReplyFilter filter(stops);
+            const auto result = m_engine->generateStream(patchedPrompt, options, [&](int32_t, const std::string& token) {
+                generated += filter.push(token);
+                return !filter.ended() && !m_cancelRequested.load();
+            });
+            generated += filter.flush();
+            turnEnded = filter.ended();
+            engineCancelled = result.cancelled;
+            generatedTokens = result.generatedTokens;
+        } else {
+            generated = m_engine->generateText(patchedPrompt, maxTokens);
+            generatedTokens = m_engine->lastGeneratedTextTokens();
+        }
+        const auto reason = m_engine->generationStopReason();
+        const bool cancelled = m_cancelRequested.load() ||
+            (!turnEnded && (engineCancelled || reason == Deep2::Deep2Engine::GenerationStopReason::CANCELLED));
+        auto* device = m_engine->getVulkanCompute();
+        const bool lost = device && device->DeviceIsLost();
+        const char* finish = lost ? "error" : finishReason(reason, cancelled, turnEnded, generatedTokens, maxTokens);
+        if (!cancelled && generated.empty()) finish = "error";
+        setFinishReason(finish);
+        std::fprintf(stderr, "[BRIDGE_SYNC_RESULT] tokens=%llu max_tokens=%d finish_reason=%s\n",
+                     static_cast<unsigned long long>(generatedTokens), maxTokens, finish);
         // Attribute counters at the call site that generated, so a zero read in
         // GetModelInfo() can be told apart from a reset or a second instance.
         std::fprintf(stderr,
@@ -827,37 +1218,29 @@ std::string Deep2Bridge::GenerateSync(const std::string& prompt, int maxTokens)
                 "Error: Deep2 GPU device lost (VK_ERROR_DEVICE_LOST). "
                 "The request failed; no CPU fallback was used.");
         }
-        const auto reason = m_engine->generationStopReason();
-        if (!generationSucceeded(reason)) {
+        if (cancelled) {
+            return std::string("Error: Deep2 generation failed: ") +
+                   Deep2::Deep2Engine::GenerationStopReasonName(Deep2::Deep2Engine::GenerationStopReason::CANCELLED);
+        }
+        if (!turnEnded && !contextFilled(reason, generatedTokens) && !generationSucceeded(reason)) {
             return std::string("Error: Deep2 generation failed: ") +
                    Deep2::Deep2Engine::GenerationStopReasonName(reason);
         }
         if (generated.empty()) return "Error: Deep2 generation produced no tokens";
-        return generated;
-#else
-        if (!m_cpuEngine) {
-            return "Error: CPU engine not available";
-        }
-        
-        // Configure and use the sync inference
-        m_cpuEngine->ConfigureGeneration(m_temperature, m_topP, static_cast<uint32_t>(m_topK), 1.1f, 0);
-        return m_cpuEngine->infer(prompt);
-#endif
-    }
-    catch (const std::exception& e) {
-        return "Error: " + std::string(e.what());
+        return hotpatch.rewriteResponse(generated);
     }
 }
+#endif
 
 void Deep2Bridge::Cancel()
 {
-    m_cancelRequested.store(true);
+    const bool repeated = m_cancelRequested.exchange(true);
 #ifdef HAVE_DEEP2_ENGINE
     // Forward immediately so a long prefill stops at the next layer boundary.
     std::unique_lock<std::recursive_mutex> lock(m_engineMutex, std::try_to_lock);
     if (lock.owns_lock() && m_engine && m_generating.load()) m_engine->requestCancel();
 #endif
-    LOG_INFO("Deep2Bridge: Cancellation requested");
+    if (!repeated) LOG_INFO("Deep2Bridge: Cancellation requested");
 }
 
 void Deep2Bridge::Stop()
@@ -1055,4 +1438,340 @@ bool Deep2Bridge::IsModelLoaded() const
 #else
     return m_cpuEngine && m_cpuEngine->IsModelLoaded();
 #endif
+}
+
+#ifdef HAVE_DEEP2_ENGINE
+namespace {
+const Deep2::TensorInfo* locateTensor(Deep2::Deep2Engine* engine, const std::string& name,
+                                      uint64_t offset, size_t size, std::string& error)
+{
+    if (!engine || !engine->isModelLoaded()) {
+        error = "No Deep2 model is loaded";
+        return nullptr;
+    }
+    const Deep2::TensorInfo* tensor = engine->findLoadedTensor(name);
+    if (!tensor) {
+        error = "Unknown tensor: " + name;
+        return nullptr;
+    }
+    if (size == 0 || offset > tensor->size || size > tensor->size - offset) {
+        error = "Range is outside tensor " + name + " (" + std::to_string(tensor->size) + " bytes)";
+        return nullptr;
+    }
+    return tensor;
+}
+
+bool writeLive(Deep2::Deep2Engine* engine, const Deep2::TensorInfo& tensor, uint64_t offset,
+               const void* bytes, size_t size)
+{
+    if (!tensor.data) return false;
+    auto* address = static_cast<uint8_t*>(tensor.data) + static_cast<size_t>(offset);
+    return engine->patchMappedMemory(address, bytes, size) && std::memcmp(address, bytes, size) == 0;
+}
+}  // namespace
+#endif
+
+bool Deep2Bridge::rebuildEngine(const std::string& path)
+{
+#ifdef HAVE_DEEP2_ENGINE
+    if (m_engine) {
+        m_engine->unloadModel();
+        delete m_engine;
+        m_engine = nullptr;
+    }
+    if (Deep2::fabric::Enabled()) Deep2::fabric::Trim();
+    auto engine = std::make_unique<Deep2::Deep2Engine>();
+    Deep2::EngineConfig config;
+    config.maxSeqLen = 8192;
+    config.useThreadPool = true;
+    config.pinThreads = true;
+    config.useKVCache = true;
+    config.weightQuant = Deep2::EngineConfig::QuantType::Q4_K_M;
+    config.kvCacheQuant = Deep2::EngineConfig::QuantType::FP16;
+    if (!engine->initialize(config)) return false;
+    engine->enableVulkan(vulkanRequested());
+    engine->enableBatchedPrefill(true);
+    m_engine = engine.release();
+    m_engineThreadId = std::this_thread::get_id();
+    if (!m_engine->loadModel(path)) {
+        m_engine->unloadModel();
+        return false;
+    }
+    std::fprintf(stderr, "[HOTPATCH_ENGINE] rebuilt=1 model=%s\n", path.c_str());
+    std::fflush(stderr);
+    return true;
+#else
+    (void)path;
+    return false;
+#endif
+}
+
+bool Deep2Bridge::quiesceBackground(std::string& error)
+{
+    if (m_background.load()) {
+        CancelBackground();
+        for (int i = 0; i < 100 && m_generating.load(); ++i) Sleep(50);
+    }
+    if (m_generating.load()) {
+        error = "Generation is running; stop it and try again";
+        return false;
+    }
+    return true;
+}
+
+bool Deep2Bridge::HotSwapModel(const std::string& modelPath, std::string& error)
+{
+    error.clear();
+    uint64_t size = 0;
+    const PatchResult inspected = NativeHotpatch::inspectModelFile(modelPath, size);
+    if (!inspected.success) {
+        error = inspected.detail;
+        return false;
+    }
+    if (!quiesceBackground(error)) return false;
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    const std::string previous = IsModelLoaded() ? m_modelPath : std::string();
+    const std::vector<TensorPatch> previousPatches = m_tensorPatches;
+    const bool previousBacking = !m_patchBackingPath.empty();
+    if (LoadModel(modelPath) && IsModelLoaded()) return true;
+    error = LastError().empty() ? "Deep2 could not load model: " + modelPath : LastError();
+#ifdef HAVE_DEEP2_ENGINE
+    if (!previous.empty()) {
+        bool restored = LoadModel(previous);
+        if (restored && !previousPatches.empty()) {
+            std::string ignored;
+            if (previousBacking) {
+                restored = applyTensorPatchesToBacking(previousPatches, ignored);
+            } else {
+                for (const auto& patch : previousPatches) {
+                    const Deep2::TensorInfo* tensor = m_engine->findLoadedTensor(patch.tensor);
+                    restored = restored && tensor &&
+                               writeLive(m_engine, *tensor, patch.offset, patch.patched.data(), patch.patched.size());
+                }
+            }
+            if (restored) m_tensorPatches = previousPatches;
+        }
+        error += restored ? "; previous model restored" : "; previous model could not be restored";
+    }
+#else
+    (void)previousPatches;
+    (void)previousBacking;
+#endif
+    return false;
+}
+
+void Deep2Bridge::discardPatchBacking()
+{
+    if (m_patchBackingPath.empty()) return;
+    DeleteFileA(m_patchBackingPath.c_str());
+    DeleteFileA((m_patchBackingPath + "_flight.jsonl").c_str());
+    m_patchBackingPath.clear();
+}
+
+bool Deep2Bridge::weightsAreCached() const
+{
+#ifdef HAVE_DEEP2_ENGINE
+    if (!m_engine) return false;
+    if (m_engine->isVulkanInitialized() || m_engine->vulkanGpuWeightBytes() > 0) return true;
+    const auto& weights = m_engine->getModelWeights();
+    if (weights.tokenEmbed.deferredRom || weights.lmHead.deferredRom || weights.finalNorm.deferredRom) return true;
+    if (!weights.layers.empty()) {
+        const auto& layer = weights.layers.front();
+        if (layer.wq.deferredRom || layer.wqkv.deferredRom || layer.attnNorm.deferredRom) return true;
+    }
+#endif
+    return false;
+}
+
+bool Deep2Bridge::applyTensorPatchesToBacking(const std::vector<TensorPatch>& patches, std::string& error)
+{
+#ifdef HAVE_DEEP2_ENGINE
+    std::string backing;
+    if (!patches.empty()) {
+        std::vector<HotpatchFileEdit> edits;
+        for (const auto& patch : patches) edits.push_back({patch.fileOffset + patch.offset, patch.patched});
+        backing = m_modelPath + ".session-" + std::to_string(GetCurrentProcessId()) + "-" +
+                  std::to_string(GetTickCount64()) + ".gguf";
+        const PatchResult wrote = NativeHotpatch::instance().writePatchedCopy(m_modelPath, backing, edits, false);
+        if (!wrote.success) {
+            error = wrote.detail;
+            return false;
+        }
+    }
+    if (rebuildEngine(backing.empty() ? m_modelPath : backing)) {
+        discardPatchBacking();
+        m_patchBackingPath = backing;
+        return true;
+    }
+    error = "Deep2 could not reload the patched weights";
+    if (!backing.empty()) DeleteFileA(backing.c_str());
+    if (!rebuildEngine(m_patchBackingPath.empty() ? m_modelPath : m_patchBackingPath)) {
+        m_modelPath.clear();
+        m_tensorPatches.clear();
+        discardPatchBacking();
+    }
+    return false;
+#else
+    (void)patches;
+    error = "Deep2 engine is not linked";
+    return false;
+#endif
+}
+
+bool Deep2Bridge::LocateTensor(const std::string& tensorName, uint64_t& fileOffset, uint64_t& size,
+                               std::string& error)
+{
+#ifdef HAVE_DEEP2_ENGINE
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    const Deep2::TensorInfo* tensor = locateTensor(m_engine, tensorName, 0, 1, error);
+    if (!tensor) return false;
+    if (tensor->shardId != 0 || tensor->dataOffset < 24) {
+        error = "Tensor " + tensorName + " has no single-file offset";
+        return false;
+    }
+    fileOffset = tensor->dataOffset;
+    size = tensor->size;
+    return true;
+#else
+    (void)tensorName; (void)fileOffset; (void)size;
+    error = "Deep2 engine is not linked";
+    return false;
+#endif
+}
+
+std::string Deep2Bridge::DefaultPatchTensor()
+{
+#ifdef HAVE_DEEP2_ENGINE
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    if (!m_engine || !m_engine->isModelLoaded()) return {};
+    const Deep2::TensorInfo* tensor = m_engine->findLoadedTensor("token_embd.weight");
+    if (!tensor) tensor = m_engine->firstLoadedTensor();
+    return tensor ? tensor->name : std::string();
+#else
+    return {};
+#endif
+}
+
+bool Deep2Bridge::ReadTensorBytes(const std::string& tensorName, uint64_t offset, size_t size,
+                                  std::vector<unsigned char>& out, std::string& error)
+{
+    out.clear();
+#ifdef HAVE_DEEP2_ENGINE
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    const Deep2::TensorInfo* tensor = locateTensor(m_engine, tensorName, offset, size, error);
+    if (!tensor) return false;
+    out.resize(size);
+    if (tensor->data && m_patchBackingPath.empty()) {
+        std::memcpy(out.data(), static_cast<const uint8_t*>(tensor->data) + offset, size);
+        return true;
+    }
+    const PatchResult read = NativeHotpatch::readFileBytes(
+        m_patchBackingPath.empty() ? m_modelPath : m_patchBackingPath, tensor->dataOffset + offset, out.data(), size);
+    if (!read.success) error = read.detail;
+    return read.success;
+#else
+    (void)tensorName; (void)offset; (void)size;
+    error = "Deep2 engine is not linked";
+    return false;
+#endif
+}
+
+bool Deep2Bridge::PatchTensorBytes(const std::string& tensorName, uint64_t offset,
+                                   const void* bytes, size_t size, std::string& error)
+{
+#ifdef HAVE_DEEP2_ENGINE
+    error.clear();
+    if (!bytes || size == 0) {
+        error = "Patch is empty";
+        return false;
+    }
+    if (!quiesceBackground(error)) return false;
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    if (m_generating.load()) {
+        error = "Cannot hotpatch while generation is running";
+        return false;
+    }
+    const Deep2::TensorInfo* tensor = locateTensor(m_engine, tensorName, offset, size, error);
+    if (!tensor) return false;
+    if (Deep2::fabric::Enabled() || tensor->shardId != 0) {
+        error = "Memory hotpatch is unavailable for Fabric-backed or multi-shard models";
+        return false;
+    }
+    TensorPatch patch;
+    patch.tensor = tensorName;
+    patch.offset = offset;
+    patch.fileOffset = tensor->dataOffset;
+    patch.patched.assign(static_cast<const uint8_t*>(bytes), static_cast<const uint8_t*>(bytes) + size);
+    if (!ReadTensorBytes(tensorName, offset, size, patch.original, error)) return false;
+
+    if (!tensor->data || !m_patchBackingPath.empty() || weightsAreCached()) {
+        // GPU-resident or file-streamed weights ignore writes to the host
+        // mapping, so reload from a private copy that carries the patch.
+        std::vector<TensorPatch> next = m_tensorPatches;
+        next.push_back(patch);
+        if (!applyTensorPatchesToBacking(next, error)) return false;
+    } else {
+        if (!writeLive(m_engine, *tensor, offset, bytes, size)) {
+            error = "Live memory patch failed for " + tensorName;
+            return false;
+        }
+        m_engine->resetInferenceState();
+    }
+    m_tensorPatches.push_back(std::move(patch));
+    NativeHotpatch::instance().recordMemoryPatch();
+    return true;
+#else
+    (void)tensorName;
+    (void)offset;
+    (void)bytes;
+    (void)size;
+    error = "Deep2 engine is not linked";
+    return false;
+#endif
+}
+
+bool Deep2Bridge::UndoTensorPatches(std::string& error)
+{
+#ifdef HAVE_DEEP2_ENGINE
+    error.clear();
+    if (!quiesceBackground(error)) return false;
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    if (m_tensorPatches.empty()) {
+        error = "No memory patches are active";
+        return false;
+    }
+    if (!m_engine || !m_engine->isModelLoaded()) {
+        error = "No Deep2 model is loaded";
+        return false;
+    }
+    if (!m_patchBackingPath.empty()) {
+        if (!applyTensorPatchesToBacking({}, error)) return false;
+    } else {
+        for (auto it = m_tensorPatches.rbegin(); it != m_tensorPatches.rend(); ++it) {
+            const Deep2::TensorInfo* tensor = m_engine->findLoadedTensor(it->tensor);
+            if (!tensor || !writeLive(m_engine, *tensor, it->offset, it->original.data(), it->original.size())) {
+                error = "Could not restore " + it->tensor + "; reload the model";
+                return false;
+            }
+        }
+        m_engine->resetInferenceState();
+    }
+    m_tensorPatches.clear();
+    return true;
+#else
+    error = "Deep2 engine is not linked";
+    return false;
+#endif
+}
+
+size_t Deep2Bridge::ActiveTensorPatches()
+{
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    return m_tensorPatches.size();
+}
+
+std::string Deep2Bridge::TensorPatchMode()
+{
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    return (!m_patchBackingPath.empty() || weightsAreCached()) ? "session copy (weights reloaded)" : "in place";
 }

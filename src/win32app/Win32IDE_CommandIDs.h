@@ -131,6 +131,18 @@
 #define IDM_AUTONOMY_STATUS 4154
 #define IDM_AUTONOMY_MEMORY 4155
 
+// Native hotpatch commands. IDs match vscode_extension_api rawrxd.hotpatch.*.
+#define IDM_HOTPATCH_SHOW_STATUS 9001
+#define IDM_HOTPATCH_MEMORY_APPLY 9002
+#define IDM_HOTPATCH_BYTE_APPLY 9004
+#define IDM_HOTPATCH_SERVER_PROMPT 9006
+#define IDM_HOTPATCH_SWAP_MODEL 9007
+#define IDM_HOTPATCH_RELOAD 9008
+#define IDM_HOTPATCH_MEMORY_UNDO 9003
+#define IDM_HOTPATCH_SERVER_PREFIX 9005
+#define IDM_HOTPATCH_SERVER_TEMPERATURE 9009
+#define IDM_HOTPATCH_SERVER_CLEAR 9010
+
 // Audit / security dashboards (must match vscode_extension_api command map)
 #define IDM_AUDIT_SHOW_DASHBOARD 9500
 #define IDM_AUDIT_RUN_FULL 9501

@@ -4,6 +4,7 @@
 
 #include "Win32IDE_CommandPalette.hpp"
 #include "Win32IDE.h"
+#include "Win32IDE_CommandIDs.h"
 #include <commctrl.h>
 #include <windowsx.h>
 #include <algorithm>
@@ -663,6 +664,16 @@ void CommandProvider::BuildIndex() {
     addCmd(1301, "git.status", L"Git");
     addCmd(1401, "terminal.new", L"Terminal");
     addCmd(1501, "agent.run", L"Agent");
+    addCmd(IDM_HOTPATCH_SHOW_STATUS, "hotpatch.status", L"Hotpatch");
+    addCmd(IDM_HOTPATCH_MEMORY_APPLY, "hotpatch.memoryApply", L"Hotpatch");
+    addCmd(IDM_HOTPATCH_BYTE_APPLY, "hotpatch.byteApply", L"Hotpatch");
+    addCmd(IDM_HOTPATCH_SERVER_PROMPT, "hotpatch.serverPrompt", L"Hotpatch");
+    addCmd(IDM_HOTPATCH_SWAP_MODEL, "hotpatch.swapModel", L"Hotpatch");
+    addCmd(IDM_HOTPATCH_RELOAD, "hotpatch.reload", L"Hotpatch");
+    addCmd(IDM_HOTPATCH_MEMORY_UNDO, "hotpatch.memoryUndo", L"Hotpatch");
+    addCmd(IDM_HOTPATCH_SERVER_PREFIX, "hotpatch.serverPrefix", L"Hotpatch");
+    addCmd(IDM_HOTPATCH_SERVER_TEMPERATURE, "hotpatch.serverTemperature", L"Hotpatch");
+    addCmd(IDM_HOTPATCH_SERVER_CLEAR, "hotpatch.serverClear", L"Hotpatch");
 }
 
 std::wstring CommandProvider::CanonicalToDisplay(const std::string& canonical) {

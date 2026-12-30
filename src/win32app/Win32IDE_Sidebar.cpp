@@ -110,4 +110,21 @@ void Win32IDE::refreshFileExplorer() {
     for (const auto& r : uniq) {
         if (HTREEITEM root = InsertTreeRoot(m_hwndFileTree, r)) m_treeItemPaths[root] = r;
     }
+
+    std::string prefer = m_currentExplorerPath;
+    if (prefer.empty()) {
+        const auto roots = listWorkspaceRoots();
+        if (!roots.empty()) prefer = roots.front();
+    }
+    if (prefer.empty()) {
+        char cwd[MAX_PATH] = {};
+        if (GetCurrentDirectoryA(MAX_PATH, cwd) > 0) prefer = cwd;
+    }
+    if (prefer.empty()) return;
+    for (const auto& entry : m_treeItemPaths) {
+        if (_stricmp(entry.second.c_str(), prefer.c_str()) != 0) continue;
+        onFileTreeExpand(entry.first, entry.second);
+        SendMessageW(m_hwndFileTree, TVM_EXPAND, TVE_EXPAND, reinterpret_cast<LPARAM>(entry.first));
+        break;
+    }
 }

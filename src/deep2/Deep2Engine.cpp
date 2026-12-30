@@ -18,6 +18,7 @@
 #include "AttnCertProbe.hpp"
 #include "CanonicalTokenizer.hpp"
 #include "ChatTemplate.hpp"
+#include "Deep2Progress.hpp"
 #include "CompressedKVCache.h"
 #include "CycloneScheduler.hpp"
 #include "Deep2DeviceManager.hpp"
@@ -2595,6 +2596,14 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
 
     printf("[Deep2Engine] Loading model from: %s\n", ggufPath.c_str());
     lap("entry");
+    // Hot-swap requires the previous mapping to be released before a second
+    // GGUF is admitted. Without this, a live IDE reload stacked weights and
+    // left the old model resident.
+    if (modelWeights.loaded || !ggufResult.tensors.empty() || fabricRuntime_)
+    {
+        printf("[Deep2Engine] loadModel unloading previous model before reload\n");
+        unloadModel();
+    }
     {
         std::string integrityError;
         if (!deep2::verifyModelIntegrity(ggufPath, integrityError))
@@ -8564,6 +8573,48 @@ bool Deep2Engine::switchModel(const std::string& ggufPath)
     return true;
 }
 
+bool Deep2Engine::patchMappedMemory(void *address, const void *bytes, size_t size)
+{
+    if (!address || !bytes || size == 0) return false;
+    SYSTEM_INFO info{};
+    GetSystemInfo(&info);
+    const uintptr_t pageSize = info.dwPageSize ? info.dwPageSize : 4096;
+    const uintptr_t start = reinterpret_cast<uintptr_t>(address);
+    const uintptr_t end = start + size;
+    const uintptr_t pageStart = start & ~(pageSize - 1);
+    const size_t pageBytes = static_cast<size_t>(((end + pageSize - 1) & ~(pageSize - 1)) - pageStart);
+    DWORD oldProtect = 0;
+    if (!VirtualProtect(reinterpret_cast<void *>(pageStart), pageBytes, PAGE_READWRITE, &oldProtect) &&
+        !VirtualProtect(reinterpret_cast<void *>(pageStart), pageBytes, PAGE_WRITECOPY, &oldProtect))
+    {
+        printf("[Deep2Engine] patchMappedMemory VirtualProtect failed err=%lu\n", GetLastError());
+        return false;
+    }
+    std::memcpy(address, bytes, size);
+    FlushInstructionCache(GetCurrentProcess(), address, size);
+    DWORD ignored = 0;
+    VirtualProtect(reinterpret_cast<void *>(pageStart), pageBytes, oldProtect, &ignored);
+    return true;
+}
+
+const Deep2::TensorInfo *Deep2Engine::findLoadedTensor(const std::string &name) const
+{
+    for (const auto &tensor : ggufResult.tensors)
+    {
+        if (tensor.name == name) return &tensor;
+    }
+    return nullptr;
+}
+
+const Deep2::TensorInfo *Deep2Engine::firstLoadedTensor() const
+{
+    for (const auto &tensor : ggufResult.tensors)
+    {
+        if (tensor.data && tensor.size > 0) return &tensor;
+    }
+    return nullptr;
+}
+
 bool Deep2Engine::growContext(size_t newMaxSeqLen)
 {
     if (!initialized || !kvCache)
@@ -9154,6 +9205,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
 {
     // The reason is decided by this run, not inherited from the last one.
     m_generationStop = GenerationStopReason::NONE;
+    Deep2::progress::begin(maxOutputLen);
 
     // D03-F F05-H1-A (Sprint 03 A01): request-local summary accounting. Owned
     // by this call's stack frame so concurrent generate() calls on the same
@@ -9200,6 +9252,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
         const auto started = std::chrono::steady_clock::now();
         auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(); };
         rt.setLayerCallback([&](uint32_t layer, uint32_t layers) {
+            Deep2::progress::step();
             if ((layer + 1) % 10 == 0 || layer + 1 == layers)
             {
                 std::fprintf(stderr, "[FABRIC_RUNTIME] pos=%u layer=%u/%u elapsed=%.1fs\n", rt.position(), layer + 1,
@@ -9251,6 +9304,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
             }
             if (rt.isStop(token))
             {
+                Deep2::progress::state().endedByModel.store(true, std::memory_order_relaxed);
                 m_generationStop = GenerationStopReason::EOS;
                 break;
             }
@@ -9312,6 +9366,7 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
         return 0;
     }
     maxOutputLen = std::min(maxOutputLen, remainingContext);
+    Deep2::progress::begin(maxOutputLen);
     if (remainingContext == 0)
     {
         return 0;
@@ -9539,6 +9594,16 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
         // Process prompt tokens (prefill)
     for (size_t t = 0; t < promptLen && t < config.maxSeqLen; ++t)
     {
+        if (isCancelRequested())
+        {
+            fprintf(stderr, "[Deep2Engine] CANCEL requested at prefill pos=%zu/%zu\n", t, promptLen);
+            fflush(stderr);
+            if (flight_recorder_ && prefill_scope_id != 0)
+                flight_recorder_->end(prefill_scope_id);
+            m_generationStop = GenerationStopReason::CANCELLED;
+            return 0;
+        }
+        Deep2::progress::step();
         // Embed token using real embedding table
         float* h = hiddenStates + t * config.hiddenDim;
         ResidencyCounters::BeginEmbed();
@@ -10098,6 +10163,9 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
 
         outputTokens[tokensGenerated] = nextToken;
         tokensGenerated++;
+        Deep2::progress::step();
+        if (tokenizer && nextToken == tokenizer->GetSpecialTokens().eosId)
+            Deep2::progress::state().endedByModel.store(true, std::memory_order_relaxed);
         LivePath_OnToken(static_cast<uint64_t>(tokensGenerated));
         if (LivePath_ShouldBrake())
         {

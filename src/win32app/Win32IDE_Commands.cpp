@@ -304,6 +304,12 @@ bool Win32IDE::routeCommand(int commandId) {
     case IDM_AGENT_VIEW_TOOLS: onAgentViewTools(); return true;
     case IDM_AGENT_VIEW_STATUS: onAgentViewStatus(); return true;
     case IDM_AGENT_STOP: onAgentStop(); return true;
+    case IDM_HOTPATCH_SHOW_STATUS: case IDM_HOTPATCH_MEMORY_APPLY:
+    case IDM_HOTPATCH_BYTE_APPLY: case IDM_HOTPATCH_SERVER_PROMPT:
+    case IDM_HOTPATCH_SWAP_MODEL: case IDM_HOTPATCH_RELOAD:
+    case IDM_HOTPATCH_MEMORY_UNDO: case IDM_HOTPATCH_SERVER_PREFIX:
+    case IDM_HOTPATCH_SERVER_TEMPERATURE: case IDM_HOTPATCH_SERVER_CLEAR:
+        handleHotpatchCommand(commandId); return true;
     case IDM_AGENTIC_LOOP_RUN: onAgenticLoopRunTask(); return true;
     case IDM_AGENTIC_LOOP_CANCEL: onAgenticLoopCancel(); return true;
     case IDM_AGENTIC_LOOP_STATUS: onAgenticLoopStatus(); return true;

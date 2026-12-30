@@ -859,7 +859,8 @@ private:
     std::string generateResponse(const std::string& prompt);
     void generateResponseAsync(const std::string& prompt,
                                std::function<void(const std::string&, bool, bool)> callback,
-                               uint64_t* assignedGeneration = nullptr);
+                               uint64_t* assignedGeneration = nullptr,
+                               bool chatRequest = true);
     void stopInference();
     // Join a cancelled (generation==0) inference worker. Stop aborts WinHTTP
     // and clears admission immediately; the join closes the lifetime gap before
@@ -1053,6 +1054,8 @@ private:
     // Menu Command System (25 features)
     void handleFileCommand(int commandId);
     void handleEditCommand(int commandId);
+    void handleHotpatchCommand(int commandId);
+    bool runHotpatchSelfTest(const std::string& modelPath, const std::string& reportPath);
     // IDM_AI_EDIT=2060 � deterministic T15 repair or optional model edit.
     void triggerAIEdit();
     void applyAIEdit();

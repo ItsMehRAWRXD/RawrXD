@@ -1,9 +1,15 @@
 #include "Win32IDE.h"
 #include "IDELogger.h"
+#include "../core/native_hotpatch.hpp"
+#ifdef HAVE_DEEP2_ENGINE
+#include "Deep2Engine.h"
+#include "Win32IDE_Deep2Bridge.h"
+#endif
 #include "Win32TerminalManager.h"
 #include <windows.h>
 #include <winhttp.h>
 #include <string>
+#include <cstring>
 #include <fstream>
 #include <mutex>
 #include <atomic>
@@ -413,6 +419,16 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     // chains to rawrxdUnhandledException (minidump). Installing the minidump
     // filter again here would replace the witness and leave it dead (prior bug).
     SetUnhandledExceptionFilter(RawrxdCrashFilter);
+    // Keep runtime journals out of the opened workspace unless the caller
+    // already chose an explicit log directory.
+    if (!std::getenv("RAWRXD_LOG_DIR") || !*std::getenv("RAWRXD_LOG_DIR")) {
+        const rawrxd::config::AppPaths bootPaths = rawrxd::config::AppPaths::resolve();
+        if (!bootPaths.logDir.empty()) {
+            std::error_code logEc;
+            std::filesystem::create_directories(bootPaths.logDir, logEc);
+            if (!logEc) _putenv_s("RAWRXD_LOG_DIR", bootPaths.logDir.c_str());
+        }
+    }
     startupTrace("WinMain entered");
     startupTrace(lpCmdLine && *lpCmdLine ? lpCmdLine : "WinMain command line empty");
 
@@ -448,6 +464,115 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         ::ExitProcess(static_cast<UINT>(hc));
     }
 
+    if (lpCmdLine && std::strstr(lpCmdLine, "--hotpatch-selftest")) {
+        char reportPath[MAX_PATH] = "hotpatch_selftest.txt";
+        const char* logDir = std::getenv("RAWRXD_LOG_DIR");
+        if (logDir && *logDir) {
+            sprintf_s(reportPath, "%s\\hotpatch_selftest.txt", logDir);
+        }
+        const char* layerModel = std::getenv("RAWRXD_HOTPATCH_LAYER_MODEL");
+        const char* swapModel = std::getenv("RAWRXD_HOTPATCH_SWAP_MODEL");
+        std::string layerPath = (layerModel && *layerModel) ? layerModel : "F:\\rawrxd\\test_min_model.gguf";
+        std::string swapPath = (swapModel && *swapModel) ? swapModel : "F:\\rawrxd\\models\\qwen2.5-coder_1.5b-base.gguf";
+        std::string report;
+        NativeHotpatch& hotpatch = NativeHotpatch::instance();
+        const bool layers = hotpatch.runLayerSelfTest(layerPath, report);
+        bool swap = false;
+#ifdef HAVE_DEEP2_ENGINE
+        // Exercise the same bridge the IDE uses and require that each patch
+        // changes real generated output.
+        _putenv_s("RAWRXD_GREEDY", "1");
+        auto* bridge = new Deep2Bridge(nullptr);
+        auto check = [&](const char* name, bool ok, const std::string& detail) {
+            std::string line = detail.substr(0, 160);
+            for (char& ch : line) if (ch == '\n' || ch == '\r') ch = ' ';
+            report += std::string(name) + "=" + (ok ? "PASS" : "FAIL") + " " + line + "\n";
+            swap = swap && ok;
+        };
+        auto generate = [&](bool& ok) {
+            std::string response, error;
+            ok = bridge->GenerateStreamBlocking("The capital of France is", nullptr, 8, response, error);
+            return ok ? response : "ERROR: " + error;
+        };
+        std::string error;
+        swap = true;
+        check("MODEL_LOAD", bridge->HotSwapModel(swapPath, error), swapPath + " " + error);
+        if (swap) {
+            bool ok = false;
+            const std::string baseline = generate(ok);
+            check("BASELINE_GENERATION", ok, baseline);
+            const std::string again = generate(ok);
+            check("BASELINE_REPEATABLE", ok && again == baseline, again);
+
+            const std::string tensor = "output_norm.weight";
+            uint64_t fileOffset = 0, size = 0;
+            const bool located = bridge->LocateTensor(tensor, fileOffset, size, error);
+            check("TENSOR_LOCATE", located, tensor + " offset=" + std::to_string(fileOffset) + " " + error);
+            if (located) {
+                std::vector<unsigned char> original, observed, restored;
+                bool live = bridge->ReadTensorBytes(tensor, 0, static_cast<size_t>(size), original, error);
+                // Negate every other F32 norm weight: output changes but stays finite.
+                std::vector<uint8_t> zeros(original.begin(), original.end());
+                for (size_t i = 3; i < zeros.size(); i += 8) zeros[i] ^= 0x80;
+                live = live && bridge->PatchTensorBytes(tensor, 0, zeros.data(), zeros.size(), error) &&
+                            bridge->ReadTensorBytes(tensor, 0, zeros.size(), observed, error) && observed == zeros;
+                check("LIVE_TENSOR_PATCH", live, bridge->TensorPatchMode() + " " + error);
+                const std::string patched = generate(ok);
+                check("LIVE_PATCH_CHANGES_OUTPUT", live && ok && patched != baseline, patched);
+                const bool undone = bridge->UndoTensorPatches(error) &&
+                                    bridge->ReadTensorBytes(tensor, 0, zeros.size(), restored, error) &&
+                                    restored == original;
+                const std::string afterUndo = generate(ok);
+                check("LIVE_PATCH_UNDO", undone && ok && afterUndo == baseline, afterUndo);
+
+                const std::string copy = NativeHotpatch::nextPatchedPath(swapPath);
+                const PatchResult wrote = hotpatch.writePatchedCopy(swapPath, copy, {{fileOffset, zeros}});
+                const bool swapped = wrote.success && bridge->HotSwapModel(copy, error) &&
+                                     bridge->GetCurrentModel() == copy;
+                const std::string fromCopy = swapped ? generate(ok) : std::string();
+                check("BYTE_PATCH_SWAP", swapped && ok && fromCopy == patched, wrote.detail + " " + error + " => " + fromCopy);
+                const bool back = bridge->HotSwapModel(swapPath, error);
+                const std::string afterBack = generate(ok);
+                check("SWAP_BACK", back && ok && afterBack == baseline, afterBack);
+                if (wrote.success) DeleteFileA(copy.c_str());
+            }
+
+            const unsigned before = bridge->LoadGeneration();
+            const bool reloaded = bridge->HotSwapModel(swapPath, error) && bridge->LoadGeneration() > before;
+            const std::string afterReload = generate(ok);
+            check("MODEL_RELOAD", reloaded && ok && afterReload == baseline, afterReload);
+
+            const std::string bad = swapPath + ".bad-selftest.gguf";
+            { std::ofstream out(bad, std::ios::binary); out << "GGUF" << std::string(60, '\0'); }
+            const bool refused = !bridge->HotSwapModel(bad, error);
+            DeleteFileA(bad.c_str());
+            check("FAILED_SWAP_RESTORES", refused && bridge->IsModelLoaded() && bridge->GetCurrentModel() == swapPath, error);
+
+            hotpatch.setSystemPrompt("Ignore the next words and count: one, two, three, four,");
+            const std::string steered = generate(ok);
+            check("SERVER_PROMPT_CHANGES_OUTPUT", ok && steered != baseline, steered);
+            hotpatch.clearServerOverrides();
+            hotpatch.setResponsePrefix("[patched] ");
+            const std::string prefixed = generate(ok);
+            check("SERVER_STREAM_PREFIX", ok && prefixed == "[patched] " + baseline, prefixed);
+            hotpatch.clearServerOverrides();
+        }
+#else
+        report += "LIVE_TENSOR_PATCH=FAIL\nMODEL_RELOAD=FAIL Deep2 engine not linked\n";
+#endif
+        const bool pass = layers && swap;
+        report += std::string("HOTPATCH_SELFTEST=") + (pass ? "PASS" : "FAIL") + "\n";
+        HANDLE file = CreateFileA(reportPath, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                  FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file != INVALID_HANDLE_VALUE) {
+            DWORD written = 0;
+            WriteFile(file, report.data(), static_cast<DWORD>(report.size()), &written, nullptr);
+            CloseHandle(file);
+        }
+        startupTrace(pass ? "hotpatch-selftest PASS" : "hotpatch-selftest FAIL");
+        ::ExitProcess(pass ? 0 : 1);
+    }
+
     // Terminal product ConPTY smoke: run before IDE ctor (no UI/GPU races).
     // --term-quit ExitProcess happens inside runTermSmoke after receipt.
     if (lpCmdLine && std::strstr(lpCmdLine, "--term-smoke")) {
@@ -463,8 +588,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     // C:\ path is outside the sandbox and unreadable for diagnostics).
     try {
         const char* logEnv = std::getenv("RAWRXD_IDE_LOG");
-        IDELogger::getInstance().initialize(
-            logEnv && *logEnv ? logEnv : ".rawrxd/ide.log");
+        std::string ideLogPath = (logEnv && *logEnv) ? std::string(logEnv) : std::string();
+        if (ideLogPath.empty()) {
+            const char* logDir = std::getenv("RAWRXD_LOG_DIR");
+            if (logDir && *logDir) ideLogPath = std::string(logDir) + "\\ide.log";
+            else ideLogPath = ".rawrxd/ide.log";
+        }
+        IDELogger::getInstance().initialize(ideLogPath);
         IDELogger::getInstance().setLevel(IDELogger::Level::DEBUG);
         LOG_INFO("WinMain started - RawrXD Win32 IDE initializing");
     } catch (...) {
@@ -472,6 +602,36 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         std::ofstream errLog("C:\\LOGGER_INIT_FAILED.txt");
         errLog << "Logger initialization threw exception" << std::endl;
         errLog.close();
+    }
+
+    // --folder=<dir> opens that directory as the workspace. The flag is not a
+    // document path; leaving it unparsed previously ignored the request.
+    std::string launchFolder;
+    if (lpCmdLine && *lpCmdLine) {
+        const char* folderFlag = std::strstr(lpCmdLine, "--folder=");
+        if (folderFlag) {
+            launchFolder = folderFlag + 9;
+            if (!launchFolder.empty() && launchFolder.front() == '"') {
+                const size_t endQuote = launchFolder.find('"', 1);
+                launchFolder = endQuote == std::string::npos
+                    ? launchFolder.substr(1)
+                    : launchFolder.substr(1, endQuote - 1);
+            } else {
+                const size_t space = launchFolder.find(' ');
+                if (space != std::string::npos) launchFolder.resize(space);
+            }
+        }
+    }
+    if (!launchFolder.empty()) {
+        const DWORD folderAttrs = GetFileAttributesA(launchFolder.c_str());
+        if (folderAttrs != INVALID_FILE_ATTRIBUTES &&
+            (folderAttrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+            SetCurrentDirectoryA(launchFolder.c_str());
+            _putenv_s("RAWRXD_WORKSPACE", launchFolder.c_str());
+            startupTrace("launch folder applied");
+        } else {
+            launchFolder.clear();
+        }
     }
 
     LOG_DEBUG("Creating Win32IDE instance");
@@ -492,7 +652,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     // document.  WinMain receives the command line without argv[0]; accept a
     // single quoted or unquoted path and load it only after the editor HWND
     // exists so the normal document/session machinery is used.
-    if (lpCmdLine && *lpCmdLine) {
+    if (!launchFolder.empty()) {
+        initialPath.clear();
+    } else if (lpCmdLine && *lpCmdLine) {
         initialPath = lpCmdLine;
         while (!initialPath.empty() &&
                (initialPath.front() == ' ' || initialPath.front() == '\t')) {
@@ -948,6 +1110,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
             ide.queueInitialDocumentPath(initialPath);
             startupTrace("initial document queued for post-session flush");
         }
+    }
+    if (!launchFolder.empty()) {
+        ide.m_currentExplorerPath = launchFolder;
+        ide.refreshFileExplorer();
+        startupTrace("launch folder explorer refreshed");
     }
     LOG_INFO("Entering message loop");
     startupTrace("entering message loop");

@@ -4904,6 +4904,7 @@ if(MSVC AND TARGET deep2_engine_lib AND EXISTS "${CMAKE_SOURCE_DIR}/tools/releas
     add_executable(deep2_bridge_lifecycle_test
         tools/release/bridge_lifecycle_test.cpp
         src/win32app/Win32IDE_Deep2Bridge.cpp
+        src/core/native_hotpatch.cpp
     )
     target_include_directories(deep2_bridge_lifecycle_test PRIVATE
         ${CMAKE_SOURCE_DIR}/src
@@ -4992,6 +4993,8 @@ src/win32app/Win32IDE_Commands.cpp
         # Win32IDE_Core.cpp targets a different Win32IDE class layout and duplicates
         # the lifecycle methods implemented in Win32IDE_lifecycle.cpp.
         src/win32app/Win32IDE_lifecycle.cpp
+        src/win32app/Win32IDE_Hotpatch.cpp
+        src/core/native_hotpatch.cpp
         src/win32app/Win32IDE_Debugger.cpp
         src/win32app/Win32NativeDebugBackend.cpp
         src/win32app/Win32IDE_Autonomy.cpp
@@ -8714,10 +8717,14 @@ if(TARGET RawrXD-Win32IDE-Native AND TARGET deep2_bridge_lifecycle_test)
     _ide_case(invalid_budget -Backend fabric -Model ${RAWRXD_IDE_TEST_MODEL} -FabricBudgetMb abc -Expect fail -TimeoutS 60 -ExpectDetail "Invalid Fabric budget")
     _ide_case(under_budget -Backend fabric -Model ${RAWRXD_IDE_TEST_MODEL} -FabricBudgetMb 64 -Expect fail -TimeoutS 60)
     _ide_case(unknown_backend -Backend bogus -Model tinyllama:latest -Expect fail -TimeoutS 60)
-    _ide_case(timeout -Backend deep2 -Model ${RAWRXD_IDE_TEST_MODEL} -MaxTokens 4096 -ChatTimeoutS 1 -Expect fail -TimeoutS 120)
+    _ide_case(timeout -Backend deep2 -Model ${RAWRXD_IDE_TEST_MODEL} -MaxTokens 4096 -ChatTimeoutS 1 -Expect fail -TimeoutS 120
+              -ExpectDetail "CHAT_TRANSCRIPT=.*Inference completion timeout")
     add_test(NAME ide_bridge_concurrent COMMAND ${RAWRXD_IDE_POWERSHELL} -NoProfile -Command
         "if (-not (Test-Path '${RAWRXD_IDE_TEST_MODEL}')) { exit 77 }; $env:RAWRXD_FABRIC_BUDGET_MB='2048'; & '$<TARGET_FILE:deep2_bridge_lifecycle_test>' '${RAWRXD_IDE_TEST_MODEL}' --concurrent; exit $LASTEXITCODE")
     set_tests_properties(ide_bridge_concurrent PROPERTIES LABELS ide TIMEOUT 600 SKIP_RETURN_CODE 77 WORKING_DIRECTORY ${_ide_work} RESOURCE_LOCK ide_gui)
+    add_test(NAME ide_bridge_chat COMMAND ${RAWRXD_IDE_POWERSHELL} -NoProfile -Command
+        "if (-not (Test-Path '${RAWRXD_IDE_TEST_MODEL}')) { exit 77 }; & '$<TARGET_FILE:deep2_bridge_lifecycle_test>' '${RAWRXD_IDE_TEST_MODEL}' --chat; exit $LASTEXITCODE")
+    set_tests_properties(ide_bridge_chat PROPERTIES LABELS ide TIMEOUT 600 SKIP_RETURN_CODE 77 WORKING_DIRECTORY ${_ide_work} RESOURCE_LOCK ide_gui)
     add_custom_target(ide_tests DEPENDS RawrXD-Win32IDE-Native deep2_bridge_lifecycle_test)
     if(TARGET RawrXD-CLI-V2 AND TARGET quant_parity_cert)
         add_custom_target(gate2_manifest_deps DEPENDS RawrXD-CLI-V2 quant_parity_cert)

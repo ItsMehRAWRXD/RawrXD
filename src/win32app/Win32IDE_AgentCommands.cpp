@@ -985,7 +985,8 @@ void Win32IDE::onDeep2Generate() {
                 2048,  // max tokens
                 0.7f,  // temperature
                 0.9f,  // topP
-                40     // topK
+                40,    // topK
+                true   // chat layout
             );
         }).detach();
     } else {
