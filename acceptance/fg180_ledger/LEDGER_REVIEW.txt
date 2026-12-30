@@ -1,0 +1,15 @@
+FG180 ledger review after the Q4_0 test correction
+branch=codex/genesis-native-push
+commit=994efc62a49c986d53fab2c5b18d71d987f05555
+corrected_file=src/deep2/q4_0_gpu_parity_test.cpp
+build=fresh configure and Release build
+ctest=152 passed, 5 skipped, 0 failed
+q4_0_isolated_repeats=20 passed
+fabric_tests=14/14 matched the frozen output
+FG088=PARTIAL_RUNTIME_EVIDENCE
+certified_gates=0
+PROMOTE=0
+CERTIFIED=0
+RELEASE=HELD
+timing=single-run/cache-sensitive
+skipped=rawrxd_dual_agent_acceptance (external Ollama services unreachable), deep2_h11_prefill_parity, deep2_persistent_kv_smoke, strata_chat_smoke, modelgenie_provider_parity (model configuration absent)

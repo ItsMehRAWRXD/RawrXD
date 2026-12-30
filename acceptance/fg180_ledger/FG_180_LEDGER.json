@@ -1,0 +1,4184 @@
+{
+ "schema": "rawrxd.fg180.ledger.v2",
+ "branch": "codex/genesis-native-push",
+ "commit": "994efc62a49c986d53fab2c5b18d71d987f05555",
+ "worktree_diff_sha256": "0f5ea81522bc0984ed80d1f633179394e670baa2d499927d15409e6e4930e3ec",
+ "modified_tracked_files": [
+  "CMakeLists.txt",
+  "acceptance/nu3200/Invoke-Nu3200BaselineVerify.ps1",
+  "acceptance/nu3200/Invoke-Nu3200GateCheck.ps1",
+  "acceptance/nu3200/Invoke-Nu3200Scan.ps1",
+  "acceptance/nu3200/Test-Nu3200BaselineStatus.ps1",
+  "acceptance/nu3200/Test-Nu3200Manifest.ps1",
+  "acceptance/nu3200/build_nu3200_inventory.py",
+  "acceptance/nu3200/combo_to_tensor_index.py",
+  "acceptance/nu3200/compute_tensor_spans.py",
+  "acceptance/nu_parameter_registry.json",
+  "genesis_conversation_accept.asm",
+  "include/genesis/ramf/genesis_ramf_runtime.hpp",
+  "include/genesis/ramf/logical_arena_100x.hpp",
+  "include/genesis/ramf/ramf_ab_commit.hpp",
+  "src/Deep2Engine.h",
+  "src/agentic/AgentOrchestrator.cpp",
+  "src/agentic/BackendRouter.cpp",
+  "src/agentic/BackendRouter.h",
+  "src/asm/genesis/adapter.asm",
+  "src/asm/genesis/gcf_abstract.asm",
+  "src/asm/genesis/gcf_acceptance.asm",
+  "src/asm/genesis/gcf_associate.asm",
+  "src/asm/genesis/gcf_belief.asm",
+  "src/asm/genesis/gcf_budget.asm",
+  "src/asm/genesis/gcf_consolidate.asm",
+  "src/asm/genesis/gcf_contradiction.asm",
+  "src/asm/genesis/gcf_curiosity.asm",
+  "src/asm/genesis/gcf_dispatch.asm",
+  "src/asm/genesis/gcf_evaluate.asm",
+  "src/asm/genesis/gcf_gap.asm",
+  "src/asm/genesis/gcf_hypothesis.asm",
+  "src/asm/genesis/gcf_novelty.asm",
+  "src/asm/genesis/gcf_ramf.asm",
+  "src/asm/genesis/gcf_reliability.asm",
+  "src/asm/genesis/gcf_skill.asm",
+  "src/asm/genesis/gcf_state.asm",
+  "src/asm/genesis/gcf_state_accept.asm",
+  "src/asm/genesis/gcf_stream.asm",
+  "src/asm/genesis/genesis_batch01_context.asm",
+  "src/asm/genesis/genesis_beaconism_bridge.asm",
+  "src/asm/genesis/genesis_cert_harness.asm",
+  "src/asm/genesis/genesis_conv.asm",
+  "src/asm/genesis/genesis_core.asm",
+  "src/asm/genesis/genesis_creative.asm",
+  "src/asm/genesis/genesis_creative.inc",
+  "src/asm/genesis/genesis_creative_property.asm",
+  "src/asm/genesis/genesis_csr_ramf.asm",
+  "src/asm/genesis/genesis_curriculum.asm",
+  "src/asm/genesis/genesis_exec_graph.asm",
+  "src/asm/genesis/genesis_g19.inc",
+  "src/asm/genesis/genesis_gcf.inc",
+  "src/asm/genesis/genesis_learn.asm",
+  "src/asm/genesis/genesis_main.asm",
+  "src/asm/genesis/genesis_persist.asm",
+  "src/asm/genesis/genesis_print_bridge.asm",
+  "src/asm/genesis/genesis_projection.asm",
+  "src/asm/genesis/genesis_query_certify.asm",
+  "src/asm/genesis/genesis_ramf_v4.asm",
+  "src/asm/genesis/genesis_runtime.asm",
+  "src/asm/genesis/genesis_sparse_indexer.asm",
+  "src/asm/genesis/genesis_unified_bridge.asm",
+  "src/asm/genesis/genesis_unified_sync.asm",
+  "src/asm/genesis/rawr.asm",
+  "src/asm/genesis/registry.asm",
+  "src/backend_preferences.h",
+  "src/cli/rawr_genesis.cpp",
+  "src/deep2/BeaconismResidency.h",
+  "src/deep2/CanonicalTokenizer.hpp",
+  "src/deep2/Deep2Engine.cpp",
+  "src/deep2/Deep2Engine_ModelFit.cpp",
+  "src/deep2/Deep2FabricBridge.cpp",
+  "src/deep2/Deep2FabricBridge.hpp",
+  "src/deep2/GGUFLoader.hpp",
+  "src/deep2/ReapSelfContainedCodec.hpp",
+  "src/deep2/engine_main.cpp",
+  "src/deep2/q4_0_gpu_parity_test.cpp",
+  "src/deep2/runtime_graph_executor.cpp",
+  "src/fabric/fabric_core.asm",
+  "src/fabric/fabric_gpu.asm",
+  "src/fabric/fabric_residency.asm",
+  "src/fabric/fabric_space.h",
+  "src/fabric_infer/DeepseekRuntime.cpp",
+  "src/fabric_infer/DeepseekRuntime.hpp",
+  "src/fabric_infer/GgufModel.cpp",
+  "src/fabric_infer/GgufModel.hpp",
+  "src/fabric_infer/Tokenizer.cpp",
+  "src/fabric_infer/Tokenizer.hpp",
+  "src/reap/reap_byte_exact_reconstruct.cpp",
+  "src/reap/reap_production_cert.cpp",
+  "src/reap/reap_standalone_reconstruct.cpp",
+  "src/reap_cli.cpp",
+  "src/win32app/Win32IDE.cpp",
+  "src/win32app/Win32IDE.h",
+  "src/win32app/Win32IDE_AgentCommands.cpp",
+  "src/win32app/Win32IDE_AgentToolSsot.cpp",
+  "src/win32app/Win32IDE_AgenticBridge.cpp",
+  "src/win32app/Win32IDE_AgenticBridge.h",
+  "src/win32app/Win32IDE_Annotations.cpp",
+  "src/win32app/Win32IDE_CommandIDs.h",
+  "src/win32app/Win32IDE_Commands.cpp",
+  "src/win32app/Win32IDE_ComputerUse.cpp",
+  "src/win32app/Win32IDE_Deep2Bridge.cpp",
+  "src/win32app/Win32IDE_Deep2Bridge.h",
+  "src/win32app/Win32IDE_DiffView.cpp",
+  "src/win32app/Win32IDE_FileOps.cpp",
+  "src/win32app/Win32IDE_GhostText.cpp",
+  "src/win32app/Win32IDE_GhostTextIntegration.cpp",
+  "src/win32app/Win32IDE_LSPClient.cpp",
+  "src/win32app/Win32IDE_LayerEviction.cpp",
+  "src/win32app/Win32IDE_LinkGapHelpers.cpp",
+  "src/win32app/Win32IDE_Minimap.cpp",
+  "src/win32app/Win32IDE_SearchPanel.cpp",
+  "src/win32app/Win32IDE_Settings.cpp",
+  "src/win32app/Win32IDE_Sidebar.cpp",
+  "src/win32app/Win32IDE_SubAgentPanel.cpp",
+  "src/win32app/Win32IDE_VRAM_Bridge.cpp",
+  "src/win32app/Win32IDE_VSCodeUI.cpp",
+  "src/win32app/Win32IDE_lifecycle.cpp",
+  "src/win32app/main_win32.cpp",
+  "tests/agentic/rawrxd_dual_agent_acceptance.cpp",
+  "tests/fabric_core_test.cpp",
+  "tests/fabric_e2e_demo.cpp",
+  "tests/fabric_f1_lifecycle_test.cpp",
+  "tests/fabric_phys_accept.cpp",
+  "tests/fg071_integration_test.cpp",
+  "tests/genesis_generation_persistence_acceptance.asm",
+  "tests/genesis_projection_acceptance.asm",
+  "tests/genesis_projection_transaction_acceptance.asm",
+  "tests/genesis_query_response_acceptance.asm",
+  "tests/genesis_restart_reader.asm",
+  "tests/genesis_restart_writer.asm",
+  "tests/genesis_unified_sync_acceptance.asm",
+  "tools/deep2_debugger/deep2_flight_recorder.hpp",
+  "tools/deep2_debugger/deep2_flight_recorder/deep2_flight_recorder.hpp",
+  "tools/deep2_debugger/deep2_flight_recorder/flight_recorder_smoke.cpp",
+  "tools/deep2_debugger/flight_recorder_smoke.cpp",
+  "tools/fabric_infer_cli.cpp",
+  "tools/nu3200/Invoke-Nu3200HeldSummary.ps1",
+  "tools/nu3200/Test-Nu3200ManifestBudget.ps1",
+  "tools/nu3200/audit_nu3200_blk_symmetry.py",
+  "tools/nu3200/audit_nu3200_shard_completeness.py",
+  "tools/nu3200/build_nu3200_inventory.py",
+  "tools/nu3200/reconcile_nu3200_coverage.py",
+  "tools/nu3200/verify_nu3200_spans.py",
+  "tools/release/bridge_lifecycle_test.cpp"
+ ],
+ "untracked_dependencies": {
+  "acceptance/FG_180_ACCEPTANCE_GATES.md": "e104c999a599c2b125b3f0a9353a1d83113e49556696962cb97764ab4cbc3bb6",
+  "acceptance/GENESIS_CHECKPOINT.ini": "640ef15ec40ebff661f0c840a7ae01633d1d580c668c635149ee96228e3f30fb",
+  "acceptance/UNTRACKED_DEPENDENCIES.txt": "bc2c608e074ec9db93da7b5caa49eac62a3225cc8d57874b7f789c58475c9dc4",
+  "acceptance/WORKTREE_INVENTORY.csv": "e5946827a331ce71d7f60bb59bd0c1099b3b2cb9efa97c45736ae674ae27de72",
+  "acceptance/build_fg180_ledger.py": "b55978a37c25ae52d9e674f7ee305e1717db487af9a7ca61d7e39e9301264bca",
+  "acceptance/build_genesis_receipts.py": "ac38216cdb28adcc5274602683267f861b8127549dee173cda4c72733bc7ba40",
+  "acceptance/fabric/FABRIC_ACCEPTANCE.ini": "8b94a57881f6f5ee5066f8b68dfdd4255581a91a2e69b14f9839f327612c3411",
+  "acceptance/find_untracked_dependencies.py": "1fa2b1c0605249d15fc7334e85d22e2ac28849410766270cce4b57f2cbd93bd3",
+  "acceptance/nu3200/Test-Nu3200ReceiptDigests.ps1": "7734a08b55920915845384dee33355a970d8e02fa34925dcc34baa45b622f1ee",
+  "evidence/GAP_AUDIT_2026-10-13/GATE4_CERTIFICATION_2026-10-13.md": "1a73c5e293bcd11722a22f87295a40c6eeb6f7d1909bd07c264571a60184e231",
+  "evidence/GAP_AUDIT_2026-10-13/GATE4_NATIVE_FORWARD.md": "8ff6c52e1e38f2b4028a5c6a90549018a5fb83d1dbfe395abe13691a9a5f14bc",
+  "evidence/GAP_AUDIT_2026-10-13/GATE6_KVCACHE_CONTEXT.md": "ec44af30959d0b8ac2c05bbf22ca9db06fb3df8e134fdc6f1e52a7a098692c48",
+  "src/asm/genesis/GENESIS_CAPABILITIES.md": "0c65d3fd331458dea74a5a5a84d05bdad8cb355ed186c009ed995eb3a978b747",
+  "src/asm/genesis/candidates/B001_validate.asm": "7b96eb3f74ebd7817fc254e3089578697ba8fdd7730c0510185ad5a9abe8aafc",
+  "src/asm/genesis/candidates/B002_crc.asm": "e7ff06e36135d10a70f893a1db8069fa9670ee6f7aa69430f4dba5ebda3d4280",
+  "src/asm/genesis/candidates/B003_publish.asm": "4edaad052e2de1969977d1ce5c44e1d70287c91625172f03e0ddc805b8a4dc9c",
+  "src/asm/genesis/candidates/B004_rollback.asm": "ba4d3d0d050c075dba46018e59e2a588e57bce9cb1c41b35415149e13798f9ce",
+  "src/asm/genesis/candidates/B005_recovery.asm": "d74ceab9509a34eacf63e09518b0cce17578f7f10f15073928d384f5f563ffff",
+  "src/asm/genesis/candidates/B006_version.asm": "0c9a0f85606ca5b76555b5362316821bd8b2c2fba4c365959b5a049361b34b52",
+  "src/asm/genesis/candidates/B007_equivalence.asm": "5c185a496655b2558f540e524bb78adfea835c06faf4aea8b564c9dec4e84c7d",
+  "src/asm/genesis/candidates/B008_snapshot.asm": "b0a3f1517f9af6105c18debdfe7ef96953149f2f7fa71611aec3bf3828cff36c",
+  "src/asm/genesis/candidates/B010_modes.asm": "523df3098e047a61a2783c28e13500d175183ece063d80f4881b53fdfdb27a0c",
+  "src/asm/genesis/candidates/B011_abi.asm": "4fe094f2395ae2e3aa4ec0ec2206671e7f28c130a6f6d429f4e8ebf8d7179f99",
+  "src/asm/genesis/candidates/B012_registry.asm": "7825eeed5fd1a45e302b06f99a751cc519b316adf3cf3cfd0b48411cea3997d0",
+  "src/asm/genesis/candidates/B013_discovery.asm": "c16c64d557a12a20ba51ae91d239fadcffbf35d8b8dfd2b9118117b07b774588",
+  "src/asm/genesis/candidates/B014_invoke.asm": "2031747ffede103aece2b7d6c126270d017323cf63f17635b9a3ef6dec4ca527",
+  "src/asm/genesis/candidates/B016_identity.asm": "0a20fde5250799b07da7958018c63759eb8fabb31a8f9bcd97dff7ba9c202910",
+  "src/asm/genesis/candidates/B017_change.asm": "d7340af6c5ec223348eac185db795697803c34c5b19ebc78cc146c91697de7ae",
+  "src/asm/genesis/candidates/B018_generation.asm": "356b17bb09fbdc8fc0e1c36b0e7aaaf349e12f1174681a15abcc28f31ac75b2c",
+  "src/asm/genesis/candidates/B019_concept.asm": "791651a97578868854b649bbc0cd440fc03436541c4ea5e90ceb758e10642c75",
+  "src/asm/genesis/candidates/B020_degree.asm": "8ae4c4907b069e0a4b4529bfec2e83b91dd48ddf670b34d631d6e2cb829f9a6a",
+  "src/asm/genesis/candidates/B021_symbol.asm": "c0d55a1340febca7fd2f73c250fe08e61d525ae49368720575c2a9c202b5dd57",
+  "src/asm/genesis/candidates/B022_lines.asm": "c36a6f50dda3e96ed3b3c2eba6d0355ca01887d7d0991cef83a08f328717d864",
+  "src/asm/genesis/candidates/B023_diagnostic.asm": "b1c524d8d74c9b2791f76dec32cc44ad7103452e9b368ce291afa20c1d825c26",
+  "src/asm/genesis/candidates/B024_edit.asm": "ec0a62dc94d9cdd83309e8aa28424f0096c5cf29eff543d8d6e736a0d5df4b73",
+  "src/asm/genesis/candidates/B025_counterexample.asm": "3928cdd5e21fd8ee6b58fc445a11c2c223f980bf9028b7abb8a1a4c40b07b6a1",
+  "src/asm/genesis/candidates/B026_skill.asm": "fba7d8b36333e4607613404c939069bb8fa1bec8f71b100337a836454a5d796e",
+  "src/asm/genesis/candidates/B027_transfer.asm": "e93e6ad58339a28d9a837a763ddf0ed1959fff0f3d2b2cfecc8506dc0b3ea315",
+  "src/asm/genesis/candidates/B028_regression.asm": "3cd109e7179650cb3fd49ac721a9175bf693df735946d88cc9f3fef10c280b6c",
+  "src/asm/genesis/candidates/B029_checkpoint.asm": "8c2b9665f9f5d073451c2e909d61cc0374f6b184ad11240fdad149e14b448e21",
+  "src/asm/genesis/candidates/B030_acceptance.asm": "8e5a4dbbca13e7372fd34a18c048d6ebec6541ef20ba82eb64e9df9ebceb7220",
+  "src/asm/genesis/candidates/B034_candidate_score.asm": "113f35cf3155d659ff66091434e50a21fe0a260fac1bcfe5a4cc07edfe65f0cc",
+  "src/asm/genesis/candidates/B062_hash.asm": "590d08c3f22059645273864bf7e8671f2c2550e84ec7088423fdde40c4384230",
+  "src/asm/genesis/candidates/B063_equal.asm": "b6e776b0756b92cb53a48ff6837cc48c698e42ef4403382be18687fb8ead8f9e",
+  "src/asm/genesis/fixtures/gc01_learn.txt": "cd1610b19bf6ef3c1882cb22794a8d15740933750f9c88d0a0f75d811e13faa5",
+  "src/asm/genesis/fixtures/gcd_corpus.txt": "85bc6d33a40d2bfae8adf83e82f13cf000ec884d4748d9e307b4c1c4150ff427",
+  "src/asm/genesis/fixtures/gcf_positive_fixture.txt": "7922c140de7102cdbfab87ca6675daf8f0bf097e0709841ebfa67faf9ae142c9",
+  "src/asm/genesis/fixtures/genesis_concepts.txt": "fdfa5f321eb912ee45d93037318423851b13a2e7010df47d9d693c3800aae8dc",
+  "src/asm/genesis/fixtures/sg002_heldout.txt": "2a556f2f1910461629695c71995ed1afacf2360dc6668ff8804a2f83d2510092",
+  "src/asm/genesis/fixtures/sg002_witness.txt": "7dd0153eada14b2f350cf99059fe3dd5c35da40222a50dee4738c5633707c49a",
+  "src/asm/genesis/fixtures/veltrin_corpus.txt": "150645b4b33f8a065eb401e812934cc764aae23390bd62e8d9324dc1f5663adf",
+  "src/asm/genesis/genesis_animation.asm": "a272da8a807eb2921c0dacb4c014391e8c858ea6282174524194cad3b298c62e",
+  "src/asm/genesis/genesis_creative_dispatch.asm": "edfc1590bebcbb2d8eff36aff145191fdaae0ec26f2d7be6e3e8cc4ae5ee7e8d",
+  "src/asm/genesis/genesis_creative_memory.asm": "fafade9489671e1de17f7109634b5873c4bf60b4ed9429e7e078bdb35b890617",
+  "src/asm/genesis/genesis_geometry.asm": "804b99802a2374b0a838241d74d3ad0f66c6a100bb0ee539a263032f6be067df",
+  "src/asm/genesis/genesis_html.asm": "018d264bc8ab6ac02964406b4918565e13223f08f64cc40101f73be64498af60",
+  "src/asm/genesis/genesis_scene.asm": "c3c3f52b92f57750800c7222af23446fc1785eea9d03600ec72f063323531dd6",
+  "src/asm/genesis/genesis_spatial.asm": "85988ea2da8ed29c1bbc688cffe5e5bf573a157a73225b6b5ded1b38f273a6f5",
+  "src/asm/genesis/genesis_svg.asm": "9559422f9d908095783046adb53824aac618b44bca4c5b0f10ae2572e06d2f92",
+  "src/asm/genesis/genesis_visual_verify.asm": "11c1d94a8881bbd2cf277e3ef2630cfe2acdf4489bcdd257866ce71436362b42",
+  "src/deep2/Deep2FabricRuntime.cpp": "6af79914399717944f6e12fd88df358c4a35d93a3f469ce59a955fcd15a0b7ef",
+  "src/deep2/Deep2FabricRuntime.hpp": "bae386b81ae7e316d28e9d28c4f84467a314586a268540a211b1330641804e19",
+  "src/deep2/ModelIntegrity.hpp": "01d2c8a93bf1d701befc6577ce9add46eedac19642644a220891eabfa25a58e3",
+  "src/deep2/ReapProductionContracts.hpp": "dc1b3244a3b3b424531d8df99de88d315e535335b6c61bbf1f700e7008752845",
+  "src/deep2/ReapRepetitionAnalysis.hpp": "c1d23c06a1acf57754a13db6009b1917c0aaf372ca8bf9a94266e2b85334a9b7",
+  "src/deep2/ReapRuntimeCompletion.hpp": "f43a3d4b6d2b6af2218620671acf3b822622b2324452c0ea53286267acbd9534",
+  "src/deep2/ReapSemanticMetrics.hpp": "9d01c9675e0edce9aa9e4d7f070a12cf0ae2d3f60d41b12ca66f8354b2b1a875",
+  "src/deep2/ReapTransientBudget.hpp": "e380c61b4514f23f4a8eed6c42678c2e13978cd02c9687ed9132b105729d1076",
+  "src/fabric/FABRIC_BASELINE.md": "89368c1abaea739791178b7c5a934c888d9e22b7991667494c02364b0f9fac2c",
+  "src/fabric/fabric_forward.asm": "b06b6dbf103c4ae491ab3b18499e9293bb517045b53929f543cdc9e793eb5b7e",
+  "src/fabric/fabric_model.asm": "88b93ab02cbe25fc5177258d604f8d3bad48c400312ee1f4aa44674da2578711",
+  "src/fabric/fabric_model.h": "ce48e261902203d646e21c37cb23d518c2c93bf991b4bf30c5db2653ff8b0a77",
+  "src/fabric/fabric_model.inc": "38c1a05514c929faf0cb5ce2a06c93a9c6a8e5fb248482d92c05c2d437186806",
+  "src/fabric/fabric_ops.asm": "2ea639a4615b14b3ad266ba824f1166d97f6c4fcdb265d2de161817021efab34",
+  "src/fabric/fabric_ops.h": "c003e49ce61e78376aa54ee88def5d6d9df22a2614adebe7ede76abdcbec3cbd",
+  "src/fabric/fabric_pool.asm": "1da753eeeb2cba638a349924a00fc625f80c9e93528f06683eba8e5211fcff03",
+  "src/fabric/fabric_pool.h": "9a5a5fe70aaa1f34ca05682d7c9bb671fdf065538aad2f370734306be88fdcf5",
+  "src/fabric/fabric_quant.asm": "4bedb3d845495c55c8653bd50b0a69e00af5975ff7b430a0f65557bd1ec1a784",
+  "src/fabric/fabric_runtime.asm": "bbe2e40f7bd1c23d7e8f448f8e615add3e4182c2eca900c7ebd4bfec17d3c236",
+  "src/fabric/fabric_runtime.h": "949359e6c2f7899b007ac1f6a0c656808eb2aa6a5e8febb1c4e390c61f3e5cd0",
+  "src/fabric/fabric_runtime.inc": "b85eb5c9fb9e8b901404feb599c28640f71b80e636b66f9c904a64807117ea8f",
+  "src/fabric/fabric_shard.h": "23c0411fec108ca100586cf8863189ab847e64c4df165983210d6442d6474c16",
+  "src/fabric/fabric_tokenizer.asm": "26c48dbf9bba1efb339d55a0261b5f7c43ba0c0e0b608cd4b176208b297fd7c6",
+  "src/fabric/fabric_unicode.inc": "88df807f29cd8651d137b5df6ce617e295eca9b2944a1fcfef5e650bf92c0b89",
+  "src/nu/nu_combiner.h": "636c16b914926550b9b83474555f7fdf7dfca4554d9ba63cc2e37b45a07c8850",
+  "src/nu/nu_combiner_aggregate.asm": "06a8198fcf9ab4237eb7063a7c3de0edaf8b483141807c123224426de562760f",
+  "src/nu/nu_combiner_contract.inc": "0d21e98b947c6807e1835156bb75aba60d49810fb5b0be872860baa051a4270e",
+  "src/nu/nu_combiner_dispatch.asm": "e7a79f0f1f31790ce7596ad48b27d95c08924eed6f2908259599d7e503908516",
+  "src/nu/nu_combiner_resolver.asm": "c27456134e711f10611e9c9ecdb536f742d1f40036a1023df8e316aae70af1a3",
+  "src/nu/nu_combiner_router.asm": "f73293b682828d969f1da597d0c6b7ae75bf2743815100b237115c268934d4f0",
+  "src/win32app/IDE_CAPABILITIES.md": "dd9736c0713ffafc08c76b69871d1125a4c898f97acd0da0660d086fecc8fa68",
+  "src/win32app/Win32IDE_LayoutManifest.h": "1eb0fb917e4a5b49d994ff523fe713f6fbc0242a165245faa7e0f485f5c36731",
+  "src/win32app/Win32IDE_LayoutTheme.h": "03c83744e473033d4a886386bcc4ee3265363e0d594d1bef9bc3b4af8e8a6dbc",
+  "tests/deep2_fabric_bridge_test.cpp": "cbd9b062346da5ada535faca0086e5a4247e66ad1e3b6face8ee8f98465a06f2",
+  "tests/deep2_model_gates_test.cpp": "fbb2a4ae3caddb758f7c5314141b6f79481c9ea417cb0941e9d154799d1a50bd",
+  "tests/fabric_abi_probe.asm": "35ae8c429d9ae150b536a00da0f62ae35c2ca64d51179486bfb85b4ab7c51db8",
+  "tests/fabric_boundary_test.cpp": "52b54007921565bc38c411bfb323d7a67a75fd0a1d8a80dea2de9433c5fd08a7",
+  "tests/fabric_model_test.cpp": "adb68aafea2a17af7219f9d19c411251377d66412769cfd530d3a798118498dc",
+  "tests/fabric_ops_test.cpp": "d23d385a24c1e22a86082293cae79fd3c4be3f10bcee4c1a357d184e03d1760b",
+  "tests/fabric_pool_test.cpp": "807b0bea6d8057aa808cb04557483825fbd356942744076fbcda5a8c2d1281e0",
+  "tests/fabric_quant_test.cpp": "e1a35becb3c7a0620f07e2df4c6923fbefe905aac3a9da3f46c7d41d03c239c1",
+  "tests/fabric_runtime_test.cpp": "0465d7abf830c1689c6d0d586145a6184400853738001701524cc767d8400d80",
+  "tests/genesis_beaconism_bridge_test.cpp": "913548e0d45c9e9a6f52493e76437a33bddd1511b85928ce26ca9ed885564c2c",
+  "tests/genesis_curriculum_acceptance.asm": "9ff7b3472c9267cf9edb265e9ead2943653dc7bedbb07793ddabbfbf176c9c87",
+  "tests/genesis_dependency_check.ps1": "081da3088b8ff8783a1e97af4b4fa6e05b160de9094fa7ed49d4892534e8e605",
+  "tests/genesis_sg002_acceptance.asm": "86a0036ad4f336296291c5e6bc8907865755d43356808967a5a5d4be6e8cfbcc",
+  "tests/ide_lifecycle.ps1": "ba2d340aabab0d4bb84083abe43fb4f1e46bcb4de3e157947075f038a9a6e62f",
+  "tests/ide_smoke.ps1": "75ac2f0682a4e00a1d255e83a0edd718b546e6c6fd6c197d705c49759faa9ace",
+  "tests/masm_abi_check.py": "cf9f1390d10a0926b464f6a375e59cdc674dd8a74c7acfd796d984e890098e5f",
+  "tests/reap_production_contracts.cpp": "7fd1cc3c85a11cd7e5c20604e4a1cd3ffdc1050275dd7517739761bfd26d9d01",
+  "tools/fabric_concurrent_cli.cpp": "21c57fb0e41146bac4054da55d79423fc9221a987aa9c06ac35eb421128bab00",
+  "tools/nu3200/Invoke-Nu3200Evidence.ps1": "271b5ad850f835da5723d1a2e734ec71a79451484f5b84fca817a7ff3c371ae4",
+  "tools/nu3200/gguf_3200g_header_dump.cpp": "50e173d6480dbfb921294f495277e3f23ab814a931ad565a320ae85a0b72cd00",
+  "tools/nu3200/nu3200_combiner_oracle.py": "3bb075b57c2e772beb6206013e3904f36765c1e1e4a3b989de76d24da9f02621",
+  "tools/nu3200/nu_combiner_run.cpp": "447d198a65e7fe6dbbe0fef0d5e548130f676ba051f456a0190b95be9e218008",
+  "tools/nu3200/nu_combiner_semantics_oracle.py": "e66797995b8ef0a6952b029bf374413a6336e3a3a7f97b9a6ec06fd2155ef903",
+  "tools/nu3200/test_nu3200_layout.py": "838f439c0894347b6c1d102650ab1f5bed1f579f4b561a8843a30306dab21675",
+  "tools/nu3200/test_nu_combiner.py": "e2c68eb53a7f73afa4028cec70ef04a0feb78702b8dffc46b3038076c88d9f8f"
+ },
+ "definitions_from": "acceptance/FG_180_ACCEPTANCE_GATES.md",
+ "definitions_sha256": "8a28b738c0f94d599e6ab819e0b0cbeed2d8642cfba55ac0a7b73c0e9dea967c",
+ "ctest": {
+  "total": 157,
+  "passed": 152,
+  "failed": 0,
+  "skipped": 5
+ },
+ "gate_summary": {
+  "NO_SOURCE_FOUND": 64,
+  "PARTIAL_RUNTIME_EVIDENCE": 63,
+  "SOURCE_IN_ROOT_BUILD": 27,
+  "SOURCE_PRESENT": 19,
+  "UNSUPPORTED": 7
+ },
+ "release": {
+  "PROMOTE": 0,
+  "CERTIFIED": 0,
+  "RELEASE": "HELD"
+ },
+ "gates": [
+  {
+   "id": "FG001",
+   "title": "Process startup and graceful shutdown",
+   "acceptance": "executable launches, reaches `main`/`WinMain`, returns exit code 0 on `quit`;",
+   "ownership": "`src/rawrxd_cli_main.c`, `src/rawrxd.h`, entry point `WinMain`/`main`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/rawrxd.h",
+    "src/rawrxd_cli_main.c"
+   ],
+   "tests": {
+    "ide_lifecycle": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG002",
+   "title": "Component initialization order and dependency resolution",
+   "acceptance": "each subsystem reports init success/failure; failure of non-critical component does",
+   "ownership": "`src/agentic_engine.cpp`, `src/agent/auto_bootstrap.cpp`, `src/deep2/Deep2Engine.cpp`.",
+   "sources_present": [
+    "src/agent/auto_bootstrap.cpp",
+    "src/agentic_engine.cpp",
+    "src/deep2/Deep2Engine.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG003",
+   "title": "Single-instance enforcement",
+   "acceptance": "second `RawrXD.exe` launch does not create a new process window; exits 0.",
+   "ownership": "`src/rawrxd_core.c`, Win32 mutex/named object.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/rawrxd_core.c"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG004",
+   "title": "Crash handling and minidump capture",
+   "acceptance": "deliberate access violation produces a readable `.dmp` + `.txt` context in evidence.",
+   "ownership": "`src/agent/agentic_failure_detector.cpp`, `src/watchdog_service.cpp`.",
+   "sources_present": [
+    "src/agent/agentic_failure_detector.cpp"
+   ],
+   "sources_missing": [
+    "src/watchdog_service.cpp"
+   ],
+   "tests": {
+    "flight_recorder_smoke_test": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG005",
+   "title": "Update/version reporting",
+   "acceptance": "`RawrXD.exe --version` prints `RawrXD v3.0 (commit 6046a184, Release)`.",
+   "ownership": "`src/rawrxd_version.cpp`, `CMakeLists.txt` `project(... VERSION ...)`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/rawrxd_version.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG006",
+   "title": "Portable path handling (no developer-specific paths)",
+   "acceptance": "copied folder runs on a drive other than the build drive; no `G:/` or `E:/` in product code.",
+   "ownership": "`src/rawrxd_core.c`, `src/settings_persistence.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/rawrxd_core.c",
+    "src/settings_persistence.cpp"
+   ],
+   "tests": {
+    "config_core_test": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG007",
+   "title": "Offline operation",
+   "acceptance": "with network disabled, IDE opens a local file and runs local inference.",
+   "ownership": "`src/cloud_api_client.cpp`, `src/ai_integration_hub.cpp`.",
+   "sources_present": [
+    "src/ai_integration_hub.cpp",
+    "src/cloud_api_client.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG008",
+   "title": "Recover interrupted work",
+   "acceptance": "kill process mid-edit → restart offers to restore the exact buffer state.",
+   "ownership": "`src/agent/rollback.cpp`, `src/rawrxd_state_mmf.cpp`, RAMF.",
+   "sources_present": [
+    "src/agent/rollback.cpp"
+   ],
+   "sources_missing": [
+    "src/rawrxd_state_mmf.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG009",
+   "title": "Resource leak absence over a workday simulation",
+   "acceptance": "100 open/close/generate cycles → handle count and RSS within 5% of baseline.",
+   "ownership": "`src/thread_pool.cpp`, `src/sentinel_watchdog.cpp`, Deep2 residency.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/sentinel_watchdog.cpp",
+    "src/thread_pool.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG010",
+   "title": "Installer / clean-install acceptance",
+   "acceptance": "fresh Windows VM with only runtime VC++ redist + Vulkan RT runs RawrXD.",
+   "ownership": "packaging (not in repo); `Deploy-And-Deploy-Production.ps1`.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG011",
+   "title": "Open an unfamiliar large source file without freezing",
+   "acceptance": "open 100 MB file → first view renders <100 ms; typing responsive.",
+   "ownership": "`src/agentic_ide.cpp`, `src/RichEditEditorEngine.cpp`, `src/webview2/WebView2Container.cpp`.",
+   "sources_present": [
+    "src/agentic_ide.cpp"
+   ],
+   "sources_missing": [
+    "src/RichEditEditorEngine.cpp",
+    "src/webview2/WebView2Container.cpp"
+   ],
+   "tests": {
+    "ide_features": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG012",
+   "title": "Edit and render correctly (syntax-aware)",
+   "acceptance": "after N random edits, buffer content equals expected; caret position valid.",
+   "ownership": "`src/RichEditEditorEngine.cpp`, `src/agentic_text_edit.cpp`.",
+   "sources_present": [
+    "src/agentic_text_edit.cpp"
+   ],
+   "sources_missing": [
+    "src/RichEditEditorEngine.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG013",
+   "title": "Navigation: go-to-definition / find-references",
+   "acceptance": "open 2-file project; go-to-def on symbol → jumps to correct line/file.",
+   "ownership": "`src/symbol_index_impl.cpp`, `src/symbol_table.cpp`, `src/semantic_search_impl.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/semantic_search_impl.cpp",
+    "src/symbol_index_impl.cpp",
+    "src/symbol_table.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG014",
+   "title": "Multiple open files / tabs",
+   "acceptance": "open 3 files, switch, close IDE, reopen → 3 tabs restored with scroll.",
+   "ownership": "`src/agentic_ide.cpp`, `src/view_state.hpp`, `src/workspace_model.cpp`.",
+   "sources_present": [
+    "src/agentic_ide.cpp"
+   ],
+   "sources_missing": [
+    "src/view_state.hpp",
+    "src/workspace_model.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG015",
+   "title": "Undo/redo",
+   "acceptance": "100 edits → 100 undoes → buffer identical to original.",
+   "ownership": "`src/agentic_text_edit.cpp`, `src/transaction_journal.cpp`.",
+   "sources_present": [
+    "src/agentic_text_edit.cpp"
+   ],
+   "sources_missing": [
+    "src/transaction_journal.cpp"
+   ],
+   "tests": {
+    "ide_features": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG016",
+   "title": "Find/replace across buffer",
+   "acceptance": "replace \"foo\"→\"bar\" in buffer → count of \"foo\" becomes 0, \"bar\" count increases.",
+   "ownership": "`src/agentic_text_edit.cpp`, `src/semantic_search_impl.cpp`.",
+   "sources_present": [
+    "src/agentic_text_edit.cpp"
+   ],
+   "sources_missing": [
+    "src/semantic_search_impl.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG017",
+   "title": "Large file scroll performance",
+   "acceptance": "scroll 10k lines → FPS ≥ 30, frame time ≤ 33 ms.",
+   "ownership": "`src/RichEditEditorEngine.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/RichEditEditorEngine.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG018",
+   "title": "Editor theming / fonts",
+   "acceptance": "switch theme → background/text colors change without restart.",
+   "ownership": "`src/agentic_ide.cpp`, styles.",
+   "sources_present": [
+    "src/agentic_ide.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG019",
+   "title": "IME / Unicode input",
+   "acceptance": "input Japanese text → buffer contains correct UTF-8; caret follows composition.",
+   "ownership": "`src/RichEditEditorEngine.cpp`, Win32 `ImmGetContext`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/RichEditEditorEngine.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG020",
+   "title": "Print / export to PDF",
+   "acceptance": "print buffer to default printer → spool job succeeds.",
+   "ownership": "not found; optional feature.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG021",
+   "title": "Open a workspace (folder) and index contents",
+   "acceptance": "open repo root → index starts, completes, symbol count > 0; cancel stops indexing.",
+   "ownership": "`src/workspace_model.cpp`, `src/file_browser.cpp`, `src/symbol_index_impl.cpp`.",
+   "sources_present": [
+    "src/file_browser.cpp"
+   ],
+   "sources_missing": [
+    "src/symbol_index_impl.cpp",
+    "src/workspace_model.cpp"
+   ],
+   "tests": {
+    "ide_features": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG022",
+   "title": "Workspace switch without restart",
+   "acceptance": "open A, open B → B's symbols only; A's symbols not present.",
+   "ownership": "`src/workspace_model.cpp`, `src/UnifiedSessionState.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/UnifiedSessionState.cpp",
+    "src/workspace_model.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG023",
+   "title": "Recent-workspace list",
+   "acceptance": "open workspace → appears in Recent; reopen from Recent → loads.",
+   "ownership": "`src/settings_persistence.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/settings_persistence.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG024",
+   "title": "File watcher / external change detection",
+   "acceptance": "modify open file externally → reload prompt appears; reload updates buffer.",
+   "ownership": "`src/file_browser.cpp`, `src/file_manager.cpp`.",
+   "sources_present": [
+    "src/file_browser.cpp"
+   ],
+   "sources_missing": [
+    "src/file_manager.cpp"
+   ],
+   "tests": {
+    "ide_features": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG025",
+   "title": "Project / build configuration per workspace",
+   "acceptance": "set output dir in workspace → build uses it.",
+   "ownership": "`src/settings_persistence.cpp`, `src/ci_cd_settings.cpp`.",
+   "sources_present": [
+    "src/ci_cd_settings.cpp"
+   ],
+   "sources_missing": [
+    "src/settings_persistence.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG026",
+   "title": "Workspace search (symbol + text)",
+   "acceptance": "search \"Deep2Engine\" → returns definition file top-ranked.",
+   "ownership": "`src/semantic_search_impl.cpp`, `src/vector_index.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/semantic_search_impl.cpp",
+    "src/vector_index.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG027",
+   "title": "Exclude / ignore files (.rawrxdignore)",
+   "acceptance": "add `bin/` to ignore → `bin/*.obj` not indexed.",
+   "ownership": "`src/file_browser.cpp`, `src/symbol_index_impl.cpp`.",
+   "sources_present": [
+    "src/file_browser.cpp"
+   ],
+   "sources_missing": [
+    "src/symbol_index_impl.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG028",
+   "title": "Workspace save / open session",
+   "acceptance": "save session with 2 files open → reopen → same 2 files + layout.",
+   "ownership": "`src/view_state.hpp`, `src/UnifiedSessionState.cpp`, RAMF.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/UnifiedSessionState.cpp",
+    "src/view_state.hpp"
+   ],
+   "tests": {
+    "ide_lifecycle": "PASSED",
+    "ide_features": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG029",
+   "title": "Workspace permissions / read-only mode",
+   "acceptance": "open read-only folder → edit attempt → denied, no write.",
+   "ownership": "`src/workspace_model.cpp`, `src/agentic_text_edit.cpp`.",
+   "sources_present": [
+    "src/agentic_text_edit.cpp"
+   ],
+   "sources_missing": [
+    "src/workspace_model.cpp"
+   ],
+   "tests": {
+    "workspace_path_policy_smoke": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG030",
+   "title": "Workspace close releases all handles",
+   "acceptance": "open/close workspace 10× → handle count stable.",
+   "ownership": "`src/workspace_model.cpp`, Deep2 residency, `rollback.cpp`.",
+   "sources_present": [
+    "src/agent/rollback.cpp"
+   ],
+   "sources_missing": [
+    "src/workspace_model.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG031",
+   "title": "Main window creates and shows",
+   "acceptance": "launch → visible window with title \"RawrXD\"; no Qt DLL dependency.",
+   "ownership": "`~dev/rawrxd/CMakeLists.txt` target `RawrXD-Win32IDE`; `src/agentic_ide.cpp` (`QMainWindow` — Qt, not native Win32).",
+   "sources_present": [
+    "src/agentic_ide.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "ide_lifecycle": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG032",
+   "title": "Menu bar and command dispatch",
+   "acceptance": "click each menu item → corresponding command executes (or shows \"not implemented\").",
+   "ownership": "`src/agentic_ide.cpp`, `src/slash_command_dag.cpp`, `src/unified_command_dispatch.cpp`.",
+   "sources_present": [
+    "src/agentic_ide.cpp"
+   ],
+   "sources_missing": [
+    "src/slash_command_dag.cpp",
+    "src/unified_command_dispatch.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG033",
+   "title": "Sidebar / tool panels",
+   "acceptance": "toggle explorer → hides/shows; state survives restart.",
+   "ownership": "`src/agentic_ide.cpp`, `src/agentic_observability.cpp`.",
+   "sources_present": [
+    "src/agentic_ide.cpp",
+    "src/agentic_observability.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG034",
+   "title": "Status bar (readiness, model, GPU)",
+   "acceptance": "load model → status bar shows model name; GPU available → \"GPU: ready\".",
+   "ownership": "`src/agentic_ide.cpp`, Deep2 residency.",
+   "sources_present": [
+    "src/agentic_ide.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG035",
+   "title": "Notifications / toast",
+   "acceptance": "build finishes → toast appears with pass/fail; auto-dismisses.",
+   "ownership": "`src/agentic_observability.cpp`, `src/sentinel_watchdog.cpp`.",
+   "sources_present": [
+    "src/agentic_observability.cpp"
+   ],
+   "sources_missing": [
+    "src/sentinel_watchdog.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG036",
+   "title": "High DPI / scaling",
+   "acceptance": "at 200% DPI, window and controls render without clipping.",
+   "ownership": "Win32 `CreateWindowEx`; `SetProcessDPIAware`.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG037",
+   "title": "Accessibility (keyboard navigation)",
+   "acceptance": "`Ctrl+O` opens file dialog; `Tab` cycles focus logically.",
+   "ownership": "`src/agentic_ide.cpp`, accelerator tables.",
+   "sources_present": [
+    "src/agentic_ide.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG038",
+   "title": "Theme toggle (dark/light)",
+   "acceptance": "toggle → all panels repaint in new theme.",
+   "ownership": "`src/agentic_ide.cpp`, `styles/`.",
+   "sources_present": [
+    "src/agentic_ide.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG039",
+   "title": "Window state persistence (size/position/maximized)",
+   "acceptance": "resize/move/maximize → restart → same state.",
+   "ownership": "`src/view_state.hpp`, `src/settings_persistence.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/settings_persistence.cpp",
+    "src/view_state.hpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG040",
+   "title": "About / license dialog",
+   "acceptance": "`Help → About` → dialog shows version + MIT/third-party notices.",
+   "ownership": "`src/rawrxd_version.cpp`, `LICENSE`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/rawrxd_version.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG041",
+   "title": "Code completion (LSP or native)",
+   "acceptance": "type `.` after object → suggestions appear <100 ms.",
+   "ownership": "`src/semantic_code_intelligence.cpp`, `src/rawrxd_LSPServer.cpp` (EXCLUDE_FROM_ALL).",
+   "sources_present": [],
+   "sources_missing": [
+    "src/rawrxd_LSPServer.cpp",
+    "src/semantic_code_intelligence.cpp"
+   ],
+   "tests": {
+    "g51_inline_completion_acceptance": "PASSED",
+    "ide_features": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG042",
+   "title": "Diagnostics (errors/warnings inline)",
+   "acceptance": "open file with `#error` → inline squiggle + problems list entry.",
+   "ownership": "`src/static_analysis_engine.cpp`, `src/problem_panel_bridge.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/problem_panel_bridge.cpp",
+    "src/static_analysis_engine.cpp"
+   ],
+   "tests": {
+    "g52_problems_acceptance": "PASSED",
+    "ide_features": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG043",
+   "title": "Hover / symbol info",
+   "acceptance": "hover on `Deep2Engine` → shows class signature + doc.",
+   "ownership": "`src/semantic_code_intelligence.cpp`, `src/symbol_table.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/semantic_code_intelligence.cpp",
+    "src/symbol_table.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG044",
+   "title": "Signature help",
+   "acceptance": "type `func(` → signature hint shown.",
+   "ownership": "`src/semantic_code_intelligence.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/semantic_code_intelligence.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG045",
+   "title": "Rename symbol",
+   "acceptance": "rename `foo`→`bar` → all `foo` references become `bar`; build still passes.",
+   "ownership": "`src/symbol_index_impl.cpp`, `src/semantic_delta_tracker.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/semantic_delta_tracker.cpp",
+    "src/symbol_index_impl.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG046",
+   "title": "Code action / quick fix",
+   "acceptance": "unresolved symbol → quick fix \"add include\" available; applying fixes build.",
+   "ownership": "`src/static_analysis_engine.cpp`, `src/safe_refactor_engine.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/safe_refactor_engine.cpp",
+    "src/static_analysis_engine.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG047",
+   "title": "Refactor: extract method",
+   "acceptance": "extract block → new function created; call site updated; unit tests pass.",
+   "ownership": "`src/safe_refactor_engine.cpp`, `src/refactor_preview.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/refactor_preview.cpp",
+    "src/safe_refactor_engine.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG048",
+   "title": "Formatting",
+   "acceptance": "format unindented code → correct indentation.",
+   "ownership": "`.clang-format` present; no formatter invocation found.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG049",
+   "title": "Inlay hints (type / parameter names)",
+   "acceptance": "`auto x = f();` → hint `: TypeName` shown.",
+   "ownership": "`src/semantic_code_intelligence.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/semantic_code_intelligence.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG050",
+   "title": "Multi-cursor editing",
+   "acceptance": "3 carets → typing inserts at all 3.",
+   "ownership": "`src/RichEditEditorEngine.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/RichEditEditorEngine.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG051",
+   "title": "All mandatory executables build",
+   "acceptance": "`cmake --build .` → zero errors for mandatory targets; each produces `.exe`.",
+   "ownership": "`CMakeLists.txt` (root); `~dev/rawrxd/CMakeLists.txt`.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG052",
+   "title": "No missing mandatory test executables",
+   "acceptance": "`ctest -N` count == count of existing test executables.",
+   "ownership": "`tests/CMakeLists.txt`; `smoke_tests.cmake`.",
+   "sources_present": [
+    "tests/CMakeLists.txt"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG053",
+   "title": "Conditional target audit",
+   "acceptance": "removing an optional source doesn't break build; removing mandatory source fails loudly.",
+   "ownership": "`CMakeLists.txt` ~44 conditional `add_executable` blocks.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG054",
+   "title": "C++ standard consistent (C++20 per README)",
+   "acceptance": "all targets compile with `/std:c++20`; no C++17-only fallback.",
+   "ownership": "`CMakeLists.txt` root says `CXX_STANDARD 17`; README says C++20.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG055",
+   "title": "MASM assembly builds and links",
+   "acceptance": "`asm_add(2,3)` returns 5; linked into `RawrXD.exe`.",
+   "ownership": "`src/asm/*.asm`, `src/asm/genesis/*.asm`, `FindMASM.cmake`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/asm/*.asm",
+    "src/asm/genesis/*.asm"
+   ],
+   "tests": {
+    "fabric_core_test": "PASSED",
+    "genesis_conversation_accept": "PASSED",
+    "genesis_abi_check": "PASSED",
+    "fabric_ops_test": "PASSED",
+    "fabric_model_test": "PASSED",
+    "fabric_runtime_test": "PASSED",
+    "fabric_pool_test": "PASSED",
+    "fabric_nu_combiner": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG056",
+   "title": "Zero-CRT native core builds",
+   "acceptance": "zero-CRT `.exe` runs; `dumpbin /imports` shows no `msvcrt*`.",
+   "ownership": "`src/SimpleCRT.asm`; audit mentions zero-CRT Genesis core.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/SimpleCRT.asm"
+   ],
+   "tests": {
+    "genesis_dependency_check": "PASSED",
+    "genesis_conversation_accept": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG057",
+   "title": "Build reproducibility (same source → same binary)",
+   "acceptance": "build A hash == build B hash (same source).",
+   "ownership": "build scripts; `__git_add.txt`, `__git_commit.txt`.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG058",
+   "title": "Incremental build correctness",
+   "acceptance": "touch `src/foo.cpp` → only `foo` target rebuilds.",
+   "ownership": "CMake dependency scanning.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG059",
+   "title": "Clean build from scratch",
+   "acceptance": "clean build → zero errors.",
+   "ownership": "CMake configuration.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG060",
+   "title": "Build performance acceptable",
+   "acceptance": "clean build ≤ 600 s on reference hardware.",
+   "ownership": "build scripts.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG061",
+   "title": "GGUF model loading and parsing",
+   "acceptance": "load valid GGUF → tensor list correct; truncated GGUF → error, no crash.",
+   "ownership": "`src/deep2/GGUFLoader.hpp`, `src/GGUFLoader.cpp` (root CMake), `src/gguf2rom.cpp`.",
+   "sources_present": [
+    "src/GGUFLoader.cpp",
+    "src/deep2/GGUFLoader.hpp"
+   ],
+   "sources_missing": [
+    "src/gguf2rom.cpp"
+   ],
+   "tests": {
+    "reap_gguf_independent_reader_test": "PASSED",
+    "reap_tensor_bounds_test": "PASSED",
+    "fabric_nu3200_layout": "PASSED",
+    "ide_invalid_model": "PASSED",
+    "fabric_model_test": "PASSED",
+    "fabric_nu_combiner": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG062",
+   "title": "Model inventory and registry",
+   "acceptance": "`models/` scanned → registry populated; `model_list` command shows entries.",
+   "ownership": "`src/deep2/ModelRegistry/`, `src/deep2/Modelgenie`, `src/model_registry_test.cpp`.",
+   "sources_present": [
+    "src/deep2/ModelRegistry",
+    "src/deep2/Modelgenie"
+   ],
+   "sources_missing": [
+    "src/model_registry_test.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG063",
+   "title": "Model quantization support (Q4_K, Q8_0, Q2_K)",
+   "acceptance": "dequantize known tensor → output matches reference within tolerance.",
+   "ownership": "`src/quant_ops.c`, `src/quant_ops.h`, `src/deep2/Deep2B41PackedDot.cpp` etc.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/deep2/Deep2B41PackedDot.cpp",
+    "src/quant_ops.c",
+    "src/quant_ops.h"
+   ],
+   "tests": {
+    "q8k_byte_parity": "PASSED",
+    "kquant_dot_parity": "PASSED",
+    "quant_parity_cert": "PASSED",
+    "reap_quant_range_test": "PASSED",
+    "fabric_quant_test": "PASSED",
+    "fabric_ops_test": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG064",
+   "title": "Model stream / memory-mapped load",
+   "acceptance": "open 8 GB model on 4 GB machine → works via paging; RSS bounded.",
+   "ownership": "`src/streaming_loader.cpp`, `src/streaming_loader.hpp`, `src/rawrxd_model_stream.c`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/rawrxd_model_stream.c",
+    "src/streaming_loader.cpp",
+    "src/streaming_loader.hpp"
+   ],
+   "tests": {
+    "fabric_residency_test": "PASSED",
+    "fabric_deep2_bridge": "PASSED",
+    "fabric_boundary": "PASSED",
+    "rawr_tensor_residency_budget": "PASSED",
+    "ide_fabric": "PASSED",
+    "ide_invalid_budget": "PASSED",
+    "ide_under_budget": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG065",
+   "title": "Model hot-swap / reload without restart",
+   "acceptance": "switch model A→B mid-session → next inference uses B; no crash.",
+   "ownership": "`src/universal_model_hotpatcher.cpp`, `src/universal_model_hotpatcher.h`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/universal_model_hotpatcher.cpp",
+    "src/universal_model_hotpatcher.h"
+   ],
+   "tests": {
+    "ide_bridge_concurrent": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG066",
+   "title": "Model unload releases memory",
+   "acceptance": "load → unload → memory returns to baseline (±2%).",
+   "ownership": "Deep2 residency (`Deep2MultiGpuLayerPlan.hpp`, `ElasticResidencyManager.hpp`).",
+   "sources_present": [
+    "src/deep2/Deep2MultiGpuLayerPlan.hpp",
+    "src/deep2/ElasticResidencyManager.hpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "fabric_f1_lifecycle_test": "PASSED",
+    "ide_bridge_concurrent": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG067",
+   "title": "Model integrity / hash verification",
+   "acceptance": "tampered GGUF → load rejected with hash-mismatch error.",
+   "ownership": "`src/deep2/ModelIntegrity.hpp`, `src/deep2/Deep2Engine.cpp`, `tests/deep2_model_gates_test.cpp`",
+   "sources_present": [
+    "src/deep2/Deep2Engine.cpp",
+    "src/deep2/ModelIntegrity.hpp",
+    "tests/deep2_model_gates_test.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "fg067_model_integrity": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG068",
+   "title": "Model metadata reporting (context, vocab, architecture)",
+   "acceptance": "`model_info` command prints context/vocab/arch/quant.",
+   "ownership": "`src/deep2/Deep2Engine.cpp`, `src/win32app/Win32IDE_AgenticBridge.cpp`, `tests/deep2_model_gates_test.cpp`",
+   "sources_present": [
+    "src/deep2/Deep2Engine.cpp",
+    "src/win32app/Win32IDE_AgenticBridge.cpp",
+    "tests/deep2_model_gates_test.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "fg068_model_metadata": "PASSED",
+    "ide_features": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG069",
+   "title": "Multiple models resident simultaneously",
+   "acceptance": "load 3 models → switch among them without re-reading disk.",
+   "ownership": "Deep2 ModelRegistry, residency managers.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {
+    "ide_bridge_concurrent": "PASSED"
+   },
+   "runtime_evidence": "DeepSeek R1 and Kimi K2 ran concurrently in one FabricSpace",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG070",
+   "title": "Model provenance recording",
+   "acceptance": "load model → `provenance.log` gains entry with hash+timestamp.",
+   "ownership": "`acceptance/EP18_PROVENANCE_AUDIT_20261212.receipt.txt`, `src/Deep2FleetContract.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/Deep2FleetContract.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG071",
+   "title": "Single-token generation (CPU)",
+   "acceptance": "generate token from prompt → token ID matches reference within tolerance.",
+   "ownership": "`src/deep2/Deep2Engine.cpp`, `tests/test_generate_one_token.cpp`, `tests/test_llama_decode.cpp`.",
+   "sources_present": [
+    "src/deep2/Deep2Engine.cpp"
+   ],
+   "sources_missing": [
+    "tests/test_generate_one_token.cpp",
+    "tests/test_llama_decode.cpp"
+   ],
+   "tests": {
+    "deep2_multitoken_decode_parity": "PASSED",
+    "ide_deep2": "PASSED",
+    "fabric_runtime_test": "PASSED"
+   },
+   "runtime_evidence": "DeepSeek R1 and Kimi K2 each generated a first token on CPU through Fabric",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG072",
+   "title": "Multi-token decode loop (CPU)",
+   "acceptance": "128-token generation → matches reference token-for-token.",
+   "ownership": "`tests/test_llama_decode.cpp`, `src/deep2/Sampler.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/deep2/Sampler.cpp",
+    "tests/test_llama_decode.cpp"
+   ],
+   "tests": {
+    "deep2_multitoken_decode_parity": "PASSED",
+    "ide_deep2": "PASSED",
+    "fabric_runtime_test": "PASSED"
+   },
+   "runtime_evidence": "DeepSeek R1 and Kimi K2 each generated four tokens on CPU through Fabric",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG073",
+   "title": "KV-cache correctness",
+   "acceptance": "cached vs uncached generation → identical output.",
+   "ownership": "`src/deep2/KVCache.h`, `src/deep2/sovereign_kv_cache.cpp`.",
+   "sources_present": [
+    "src/deep2/KVCache.h"
+   ],
+   "sources_missing": [
+    "src/deep2/sovereign_kv_cache.cpp"
+   ],
+   "tests": {
+    "deep2_persistent_kv_smoke": "SKIPPED",
+    "fabric_runtime_test": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG074",
+   "title": "24-layer forward pass complete (GPT-OSS)",
+   "acceptance": "24-layer forward → all layers executed; output logits produced.",
+   "ownership": "`src/deep2/Deep2Engine_GpuForward.cpp`, `src/deep2/transformer_layers_avx512.asm`.",
+   "sources_present": [
+    "src/deep2/Deep2Engine_GpuForward.cpp"
+   ],
+   "sources_missing": [
+    "src/deep2/transformer_layers_avx512.asm"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG075",
+   "title": "Token delivery (actual generated tokens returned)",
+   "acceptance": "generate 10 tokens → caller receives all 10 via callback.",
+   "ownership": "`src/deep2/Deep2Engine.cpp`, `src/deep2/streamer/`.",
+   "sources_present": [
+    "src/deep2/Deep2Engine.cpp",
+    "src/deep2/streamer"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": "rawrxd_deep2_engine returned the generated tokens",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG076",
+   "title": "Numerical parity vs independent reference",
+   "acceptance": "max absolute logit diff < 1e-3 vs reference.",
+   "ownership": "`tests/quant_correctness_tests.cpp`, `acceptance/EP18_...receipts`.",
+   "sources_present": [
+    "tests/quant_correctness_tests.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "native_logit_parity_test": "PASSED",
+    "fabric_runtime_test": "PASSED"
+   },
+   "runtime_evidence": "Tokens match llama.cpp; late FFN layers and output head match NumPy within 1e-5",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG077",
+   "title": "Deterministic generation (same seed → same output)",
+   "acceptance": "two runs → identical token IDs.",
+   "ownership": "`src/deep2/Sampler.cpp`, `src/deep2/Deep2Engine.cpp`.",
+   "sources_present": [
+    "src/deep2/Deep2Engine.cpp"
+   ],
+   "sources_missing": [
+    "src/deep2/Sampler.cpp"
+   ],
+   "tests": {
+    "ide_bridge_concurrent": "PASSED",
+    "fabric_pool_test": "PASSED"
+   },
+   "runtime_evidence": "MASM runtime output is bit-identical at 1/2/4/8 threads for DeepSeek R1 and Kimi K2",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG078",
+   "title": "Sampling strategies (top-p, top-k, temperature, greedy)",
+   "acceptance": "top-p sampling → probabilities sum to 1; greedy → argmax selected.",
+   "ownership": "`src/deep2/Sampler.cpp`, `TOP_P_SAMPLING_TECHNICAL_GUIDE.md`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/deep2/Sampler.cpp"
+   ],
+   "tests": {
+    "deep2_argmax_fixtures": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG079",
+   "title": "Prompt tokenization correctness",
+   "acceptance": "encode(decode(ids)) == ids for test corpus.",
+   "ownership": "`src/deep2/Tokenizer.cpp`, `src/deep2/Tokenizer.hpp`, `tests/test_chat_template.cpp`.",
+   "sources_present": [
+    "src/deep2/Tokenizer.hpp"
+   ],
+   "sources_missing": [
+    "src/deep2/Tokenizer.cpp",
+    "tests/test_chat_template.cpp"
+   ],
+   "tests": {
+    "fabric_model_test": "PASSED"
+   },
+   "runtime_evidence": "Prompt token ids match llama.cpp for both models",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG080",
+   "title": "Inference cancellation",
+   "acceptance": "start generation; cancel at token 50 → stops within 500 ms; no crash.",
+   "ownership": "`src/deep2/streamer/`, `src/agent/agentic_failure_detector.cpp`.",
+   "sources_present": [
+    "src/agent/agentic_failure_detector.cpp",
+    "src/deep2/streamer"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "ide_timeout": "PASSED",
+    "ide_bridge_concurrent": "PASSED",
+    "fabric_pool_test": "PASSED",
+    "fabric_runtime_test": "PASSED"
+   },
+   "runtime_evidence": "MASM runtime cancellation released every lease at 1/2/4/8 threads for both models",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG081",
+   "title": "GPU device enumeration",
+   "acceptance": "`gpu_list` → ≥1 device with name+VRAM.",
+   "ownership": "`src/deep2/vulkan_compute.cpp`, `src/deep2/Deep2MultiGpuLayerPlan.hpp`, `src/deep2/Deep2PeerDeviceGroup.hpp`.",
+   "sources_present": [
+    "src/deep2/Deep2MultiGpuLayerPlan.hpp",
+    "src/deep2/vulkan_compute.cpp"
+   ],
+   "sources_missing": [
+    "src/deep2/Deep2PeerDeviceGroup.hpp"
+   ],
+   "tests": {
+    "deep2_gpu_code31_pnp_probe": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG082",
+   "title": "Single-GPU inference",
+   "acceptance": "single-GPU forward → tokens delivered.",
+   "ownership": "`src/deep2/Deep2Engine_GpuForward.cpp`, `src/deep2/VulkanDevice.cpp`.",
+   "sources_present": [
+    "src/deep2/Deep2Engine_GpuForward.cpp"
+   ],
+   "sources_missing": [
+    "src/deep2/VulkanDevice.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG083",
+   "title": "Multi-GPU layer split (dual GPU)",
+   "acceptance": "dual-GPU output == single-GPU output (within tolerance).",
+   "ownership": "`src/deep2/Deep2MultiGpuLayerPlan.hpp`, `src/deep2/Deep2DualGpuRowSplit.cpp`, `src/deep2/Deep2PeerDeviceGroup.hpp`.",
+   "sources_present": [
+    "src/deep2/Deep2MultiGpuLayerPlan.hpp"
+   ],
+   "sources_missing": [
+    "src/deep2/Deep2DualGpuRowSplit.cpp",
+    "src/deep2/Deep2PeerDeviceGroup.hpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG084",
+   "title": "Token delivery on GPU",
+   "acceptance": "GPU generate → caller receives tokens.",
+   "ownership": "`src/deep2/Deep2Engine_GpuForward.cpp`, streamer.",
+   "sources_present": [
+    "src/deep2/Deep2Engine_GpuForward.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG085",
+   "title": "GPU memory residency measurement",
+   "acceptance": "model load → residency reported matches allocation.",
+   "ownership": "`src/deep2/Deep2MultiGpuLayerPlan.hpp`, `ElasticResidencyManager.hpp`.",
+   "sources_present": [
+    "src/deep2/Deep2MultiGpuLayerPlan.hpp",
+    "src/deep2/ElasticResidencyManager.hpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG086",
+   "title": "GPU device lost / reset recovery",
+   "acceptance": "device lost → recovery attempted; if fails, exit with code + log.",
+   "ownership": "`src/deep2/lavapath/GpuDeviceLostReset.cpp`, `tools/deep2_gpu_code31_reset_smoke.cpp`.",
+   "sources_present": [
+    "src/deep2/lavapath/GpuDeviceLostReset.cpp",
+    "tools/deep2_gpu_code31_reset_smoke.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "deep2_lostseq_failure_injection": "PASSED",
+    "quarantine_registry_test": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG087",
+   "title": "No GPU memory leaks",
+   "acceptance": "10 alloc/free cycles → GPU memory delta < 1%.",
+   "ownership": "`src/deep2/VulkanDeviceAllocator.cpp`, `ElasticResidencyManager.hpp`.",
+   "sources_present": [
+    "src/deep2/ElasticResidencyManager.hpp"
+   ],
+   "sources_missing": [
+    "src/deep2/VulkanDeviceAllocator.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG088",
+   "title": "Vulkan compute shader execution",
+   "acceptance": "dispatch GEMM shader → output matches CPU reference.",
+   "ownership": "`src/deep2/shaders/`, `src/deep2/vulkan_compute.cpp`.",
+   "sources_present": [
+    "src/deep2/shaders",
+    "src/deep2/vulkan_compute.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "q4_0_gpu_parity_test": "PASSED",
+    "deep2_q5k_gpu_stress": "PASSED",
+    "deep2_vulkan_gdn_dispatch": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG089",
+   "title": "GPU-CPU synchronization / fence",
+   "acceptance": "every GPU dispatch → fence `VK_SUCCESS`.",
+   "ownership": "`src/deep2/VulkanDevice.cpp`, receipt EP18 fence `FENCE_WAIT_RESULT=VK_SUCCESS`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/deep2/VulkanDevice.cpp"
+   ],
+   "tests": {
+    "deep2_submission_completion_test": "PASSED",
+    "deep2_submission_lifecycle": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG090",
+   "title": "Multi-GPU heterogeneous scheduling",
+   "acceptance": "layer count on fast GPU ≥ slow GPU.",
+   "ownership": "`src/deep2/Deep2MultiGpuLayerPlan.hpp`, `Deep2DualGpuBalancer.cpp`.",
+   "sources_present": [
+    "src/deep2/Deep2MultiGpuLayerPlan.hpp"
+   ],
+   "sources_missing": [
+    "Deep2DualGpuBalancer.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG091",
+   "title": "Integrated terminal launches",
+   "acceptance": "terminal opens; `echo hi` → \"hi\" displayed.",
+   "ownership": "`src/pty_terminal.hpp`, `src/sandboxed_terminal_test.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/pty_terminal.hpp",
+    "src/sandboxed_terminal_test.cpp"
+   ],
+   "tests": {
+    "ide_lifecycle": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG092",
+   "title": "Terminal command execution",
+   "acceptance": "run `dir` → listing appears in terminal.",
+   "ownership": "`src/pty_terminal.hpp`, `src/agentic_observability.cpp`.",
+   "sources_present": [
+    "src/agentic_observability.cpp"
+   ],
+   "sources_missing": [
+    "src/pty_terminal.hpp"
+   ],
+   "tests": {
+    "ide_lifecycle": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG093",
+   "title": "Debugger attach and launch",
+   "acceptance": "debug `test_foo.exe` → breaks at entry; registers visible.",
+   "ownership": "`src/debug_logger.cpp`, `src/win32_kernel_bridge_nomasm.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/debug_logger.cpp",
+    "src/win32_kernel_bridge_nomasm.cpp"
+   ],
+   "tests": {
+    "native_debug_session": "PASSED",
+    "DapService_test": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG094",
+   "title": "Breakpoints set/hit",
+   "acceptance": "BP at line 42 → hit → line 42 shown.",
+   "ownership": "same as FG093.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/debug_logger.cpp",
+    "src/win32_kernel_bridge_nomasm.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG095",
+   "title": "Registers and memory inspection",
+   "acceptance": "read memory → bytes returned; registers populated.",
+   "ownership": "same as FG093.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/debug_logger.cpp",
+    "src/win32_kernel_bridge_nomasm.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG096",
+   "title": "Step over / into / out of",
+   "acceptance": "step over line → advances one source line.",
+   "ownership": "same as FG093.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/debug_logger.cpp",
+    "src/win32_kernel_bridge_nomasm.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG097",
+   "title": "Call stack view",
+   "acceptance": "stopped → call stack shows ≥1 frame with function names.",
+   "ownership": "same as FG093.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/debug_logger.cpp",
+    "src/win32_kernel_bridge_nomasm.cpp"
+   ],
+   "tests": {
+    "CallStackIntegration_test": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG098",
+   "title": "Watch / variable inspection",
+   "acceptance": "watch `x` → current value shown.",
+   "ownership": "same as FG093 + symbol table.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/debug_logger.cpp",
+    "src/win32_kernel_bridge_nomasm.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG099",
+   "title": "Exception notification",
+   "acceptance": "debuggee AV → debugger breaks; exception code shown.",
+   "ownership": "same as FG093 + `watchdog_service.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/debug_logger.cpp",
+    "src/win32_kernel_bridge_nomasm.cpp",
+    "watchdog_service.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG100",
+   "title": "Terminate debug session cleanly",
+   "acceptance": "stop debug → debuggee gone; no leaked handles.",
+   "ownership": "same as FG093.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/debug_logger.cpp",
+    "src/win32_kernel_bridge_nomasm.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG101",
+   "title": "Git status / diff in IDE",
+   "acceptance": "modify file → IDE shows it as modified; diff viewable.",
+   "ownership": "`__git_status.txt`, `__git_diff.txt` scripts; no IDE-integrated git found.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG102",
+   "title": "Git commit from IDE",
+   "acceptance": "stage + commit → `git log` shows new commit.",
+   "ownership": "`__git_commit.txt`, `__git_add.txt` scripts.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG103",
+   "title": "Git push/pull",
+   "acceptance": "push → remote accepts; pull → local updated.",
+   "ownership": "`__git_add.txt`, `__git_commit.txt` scripts; `push_attempt.txt`.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG104",
+   "title": "Branch create/switch",
+   "acceptance": "create `feature/x` → switch works; `git branch` shows it.",
+   "ownership": "`git branch` scripts.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG105",
+   "title": "Merge / conflict detection",
+   "acceptance": "conflicting merge → files marked conflicted.",
+   "ownership": "none found.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG106",
+   "title": "Stash",
+   "acceptance": "stash → working tree clean; pop → changes restored.",
+   "ownership": "none found.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG107",
+   "title": "Gitignore honored",
+   "acceptance": "`build/` file added → not in status list.",
+   "ownership": "`.gitignore` present.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG108",
+   "title": "Remote repository browse",
+   "acceptance": "remotes listed; branches fetchable.",
+   "ownership": "none found.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG109",
+   "title": "Commit history view",
+   "acceptance": "history panel shows commits with messages.",
+   "ownership": "`__git_log.txt` script.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG110",
+   "title": "Collaborative session (live share)",
+   "acceptance": "peer joins → sees cursor/edits (future scope).",
+   "ownership": "`src/webrtc_signaling.cpp`, `src/remote_cluster/`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/remote_cluster",
+    "src/webrtc_signaling.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG111",
+   "title": "Agent task planning",
+   "acceptance": "objective \"fix bug X\" → plan with ≥1 step; each step has tool + args.",
+   "ownership": "`src/agent/planner.cpp`, `src/agent/meta_planner.cpp`, `src/agentic_engine.cpp`.",
+   "sources_present": [
+    "src/agent/meta_planner.cpp",
+    "src/agent/planner.cpp",
+    "src/agentic_engine.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG112",
+   "title": "Agent file edit (apply patch)",
+   "acceptance": "agent edit applied → file parses; if build breaks, auto-rollback.",
+   "ownership": "`src/agent/agent_hot_patcher.cpp`, `src/agent/self_patch.cpp`, `src/agentic_text_edit.cpp`.",
+   "sources_present": [
+    "src/agent/agent_hot_patcher.cpp",
+    "src/agent/self_patch.cpp",
+    "src/agentic_text_edit.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "ide_features": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG113",
+   "title": "Agent build/test invocation",
+   "acceptance": "agent runs build → failure list with file:line:message.",
+   "ownership": "`src/agent/action_executor.cpp`, `src/agent/delegated_agents.cpp`.",
+   "sources_present": [
+    "src/agent/action_executor.cpp",
+    "src/agent/delegated_agents.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "agent_tool_exec_smoke": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG114",
+   "title": "Agent self-test gate",
+   "acceptance": "gate fails → agent reports incomplete, not done.",
+   "ownership": "`src/agent/self_test_gate.cpp`, `src/agent/self_test.hpp`.",
+   "sources_present": [
+    "src/agent/self_test.hpp",
+    "src/agent/self_test_gate.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "agent_acceptance_smoke_negative": "PASSED",
+    "agent_acceptance_smoke_positive": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG115",
+   "title": "Agent rollback on failure",
+   "acceptance": "breaking edit → tests fail → rollback → tests pass again.",
+   "ownership": "`src/agent/rollback.cpp`, `src/agent/agent_hot_patcher.cpp`.",
+   "sources_present": [
+    "src/agent/agent_hot_patcher.cpp",
+    "src/agent/rollback.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "agent_ledger_undo_smoke": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG116",
+   "title": "Agent bounded repair loop",
+   "acceptance": "failing fix attempted 3× → agent stops, reports blocker.",
+   "ownership": "`src/agent/adaptive_retry.cpp`, `src/agent/agentic_failure_detector.cpp`.",
+   "sources_present": [
+    "src/agent/adaptive_retry.cpp",
+    "src/agent/agentic_failure_detector.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG117",
+   "title": "Agent tool authority (sandbox)",
+   "acceptance": "unauthorized tool → denied, logged, no action.",
+   "ownership": "`src/deep2/AgentToolAuthority.cpp`, `src/deep2/AgentToolRegistry.hpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/deep2/AgentToolAuthority.cpp",
+    "src/deep2/AgentToolRegistry.hpp"
+   ],
+   "tests": {
+    "native_tool_protocol_smoke": "PASSED",
+    "workspace_path_policy_smoke": "PASSED",
+    "computer_use_policy_smoke": "PASSED",
+    "ide_features": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG118",
+   "title": "Agent output reviewable",
+   "acceptance": "agent proposes edit → diff shown; user applies or rejects.",
+   "ownership": "`src/agentic_text_edit.cpp`, `src/refactor_preview.cpp`.",
+   "sources_present": [
+    "src/agentic_text_edit.cpp"
+   ],
+   "sources_missing": [
+    "src/refactor_preview.cpp"
+   ],
+   "tests": {
+    "ide_features": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG119",
+   "title": "Agent session persistence",
+   "acceptance": "kill agent mid-task → restart → resumes same task.",
+   "ownership": "`src/agent/agentic_loop_state.cpp`, RAMF.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/agent/agentic_loop_state.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG120",
+   "title": "Agent ↔ IDE integration (commands executed in IDE)",
+   "acceptance": "agent says \"open foo.cpp\" → IDE opens it → agent notified.",
+   "ownership": "`src/agentic_ide.cpp`, `src/agent/ide_agent_bridge.cpp`.",
+   "sources_present": [
+    "src/agent/ide_agent_bridge.cpp",
+    "src/agentic_ide.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "ide_features": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG121",
+   "title": "Copilot chat panel",
+   "acceptance": "user message → assistant response displayed.",
+   "ownership": "`src/ai_model_caller.cpp`, `src/cloud_api_client.cpp`, `src/chat_interface.cpp`.",
+   "sources_present": [
+    "src/ai_model_caller.cpp",
+    "src/chat_interface.cpp",
+    "src/cloud_api_client.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "ide_ollama": "PASSED",
+    "ide_deep2": "PASSED",
+    "ide_fabric": "PASSED",
+    "ide_unknown_backend": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG122",
+   "title": "Copilot context awareness (open file as context)",
+   "acceptance": "ask \"what does this function do?\" → answer references open file.",
+   "ownership": "`src/ai_integration_hub.cpp`, `src/CodebaseContextAnalyzer.h`.",
+   "sources_present": [
+    "src/ai_integration_hub.cpp"
+   ],
+   "sources_missing": [
+    "src/CodebaseContextAnalyzer.h"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG123",
+   "title": "Copilot code suggestion (apply to editor)",
+   "acceptance": "suggest function → diff shown; apply → text inserted at caret.",
+   "ownership": "`src/ai_model_caller.cpp`, `src/agentic_text_edit.cpp`.",
+   "sources_present": [
+    "src/agentic_text_edit.cpp",
+    "src/ai_model_caller.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "ide_features": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG124",
+   "title": "Model selection (switch models without restart)",
+   "acceptance": "switch model A→B → next generation uses B.",
+   "ownership": "`src/deep2/ModelRegistry/`, `src/ai_model_caller.cpp`.",
+   "sources_present": [
+    "src/ai_model_caller.cpp",
+    "src/deep2/ModelRegistry"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG125",
+   "title": "Copilot history / conversation restore",
+   "acceptance": "close IDE with chat → reopen → same messages.",
+   "ownership": "`src/settings_persistence.cpp`, RAMF.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/settings_persistence.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG126",
+   "title": "Copilot rate-limit / quota handling",
+   "acceptance": "429 response → wait, retry, success or user-visible message.",
+   "ownership": "`src/cloud_api_client.cpp`, `src/rate_limiting_engine.cpp`.",
+   "sources_present": [
+    "src/cloud_api_client.cpp"
+   ],
+   "sources_missing": [
+    "src/rate_limiting_engine.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG127",
+   "title": "Copilot streaming response",
+   "acceptance": "generation → text appears token-by-token, not all at once.",
+   "ownership": "`src/ai_model_caller.cpp`, `src/deep2/streamer/`.",
+   "sources_present": [
+    "src/ai_model_caller.cpp",
+    "src/deep2/streamer"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "ide_ollama": "PASSED",
+    "ide_deep2": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG128",
+   "title": "Copilot safety filter",
+   "acceptance": "disallowed request → refusal message, no harmful content.",
+   "ownership": "`src/ai_model_caller.cpp` (not found as safety).",
+   "sources_present": [
+    "src/ai_model_caller.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG129",
+   "title": "Copilot usage telemetry",
+   "acceptance": "enabled → request logged; disabled → nothing logged.",
+   "ownership": "`src/telemetry_collector.cpp`, `src/agent/telemetry_collector.cpp`.",
+   "sources_present": [
+    "src/agent/telemetry_collector.cpp"
+   ],
+   "sources_missing": [
+    "src/telemetry_collector.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG130",
+   "title": "Copilot offline mode (local model only)",
+   "acceptance": "offline + local model → chat works; cloud UI disabled.",
+   "ownership": "`src/ai_model_caller.cpp`, Deep2 local path.",
+   "sources_present": [
+    "src/ai_model_caller.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "ide_deep2": "PASSED",
+    "ide_unavailable_backend": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG131",
+   "title": "Failure detection (crash / exception / hang)",
+   "acceptance": "freeze UI → detector flags hang within threshold.",
+   "ownership": "`src/agent/agentic_failure_detector.cpp`, `src/sentinel_watchdog.cpp`, `src/watchdog_service.cpp`.",
+   "sources_present": [
+    "src/agent/agentic_failure_detector.cpp"
+   ],
+   "sources_missing": [
+    "src/sentinel_watchdog.cpp",
+    "src/watchdog_service.cpp"
+   ],
+   "tests": {
+    "snap_process_guard_test": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG132",
+   "title": "Failure classification",
+   "acceptance": "GPU-lost → classified `GPU_LOST`; AV → `CRASH`.",
+   "ownership": "`src/agent/agentic_failure_detector.cpp`.",
+   "sources_present": [
+    "src/agent/agentic_failure_detector.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG133",
+   "title": "Bounded repair (REAP loop)",
+   "acceptance": "unfixable failure → N attempts → escalate, stop.",
+   "ownership": "`src/agent/adaptive_retry.cpp`, `src/agentic_engine.cpp`.",
+   "sources_present": [
+    "src/agent/adaptive_retry.cpp",
+    "src/agentic_engine.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG134",
+   "title": "Rollback on failed repair",
+   "acceptance": "repair breaks tests → rollback → pre-repair state restored.",
+   "ownership": "`src/agent/rollback.cpp`.",
+   "sources_present": [
+    "src/agent/rollback.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG135",
+   "title": "Transactional recovery",
+   "acceptance": "commit → changes durable; abort → none applied.",
+   "ownership": "`src/transaction_journal.cpp`, `src/agent/rollback.cpp`.",
+   "sources_present": [
+    "src/agent/rollback.cpp"
+   ],
+   "sources_missing": [
+    "src/transaction_journal.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG136",
+   "title": "Failure evidence capture",
+   "acceptance": "crash → bundle dir created with dump + logs.",
+   "ownership": "`src/watchdog_service.cpp`, `src/system_integrity_audit_trail.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/system_integrity_audit_trail.cpp",
+    "src/watchdog_service.cpp"
+   ],
+   "tests": {
+    "flight_recorder_smoke_test": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG137",
+   "title": "Recovery to last known good",
+   "acceptance": "3 consecutive failures → restore to last checkpoint → green.",
+   "ownership": "`src/agent/rollback.cpp`, RAMF checkpoints.",
+   "sources_present": [
+    "src/agent/rollback.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG138",
+   "title": "Failure suppression of noise",
+   "acceptance": "same crash 5× in 1 min → reported once.",
+   "ownership": "`src/agentic_observability.cpp`.",
+   "sources_present": [
+    "src/agentic_observability.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_PRESENT",
+   "certified": false
+  },
+  {
+   "id": "FG139",
+   "title": "Genesis expression dispatch crash (blocker)",
+   "acceptance": "dispatch expression → no AV; result or error returned.",
+   "ownership": "`src/asm/genesis/genesis_expression.asm`, `src/genesis_native_runner.cpp`.",
+   "sources_present": [
+    "src/genesis_native_runner.cpp"
+   ],
+   "sources_missing": [
+    "src/asm/genesis/genesis_expression.asm"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": "genesis_expression.asm is not part of this branch; general expressions are unsupported",
+   "status": "UNSUPPORTED",
+   "certified": false
+  },
+  {
+   "id": "FG140",
+   "title": "Repository-scale ingestion (blocker)",
+   "acceptance": "ingest repo → completes, no crash, memory bounded.",
+   "ownership": "`src/semantic_search_impl.cpp`, `src/vector_index.cpp`, Genesis ingestion.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/semantic_search_impl.cpp",
+    "src/vector_index.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG141",
+   "title": "Genesis cold start / restoration",
+   "acceptance": "teach fact; restart; query → fact recalled.",
+   "ownership": "`src/asm/genesis/genesis_persist.asm`, `src/asm/genesis/genesis_generation.asm`",
+   "sources_present": [
+    "src/asm/genesis/genesis_generation.asm",
+    "src/asm/genesis/genesis_persist.asm"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "genesis_restart_writer": "PASSED",
+    "genesis_restart_reader": "PASSED",
+    "genesis_generation_persistence_acceptance": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG142",
+   "title": "Genesis knowledge acquisition (new subject)",
+   "acceptance": "teach unseen topic → correct answers; unknown → abstain.",
+   "ownership": "`src/asm/genesis/genesis_learn.asm`, `src/asm/genesis/genesis_conv.asm`",
+   "sources_present": [
+    "src/asm/genesis/genesis_conv.asm",
+    "src/asm/genesis/genesis_learn.asm"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "genesis_conversation_accept": "PASSED",
+    "genesis_sg002_acceptance": "PASSED",
+    "genesis_curriculum_acceptance": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG143",
+   "title": "Genesis unknown-subject abstention",
+   "acceptance": "≥90% of unknown queries abstain.",
+   "ownership": "`src/asm/genesis/genesis_query_response.asm`, `src/asm/genesis/genesis_conv.asm`",
+   "sources_present": [
+    "src/asm/genesis/genesis_conv.asm",
+    "src/asm/genesis/genesis_query_response.asm"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "genesis_conversation_accept": "PASSED",
+    "genesis_sg002_acceptance": "PASSED",
+    "genesis_query_response_acceptance": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG144",
+   "title": "Genesis bounded compositional reasoning",
+   "acceptance": "composed answer correct.",
+   "ownership": "`src/asm/genesis/genesis_query_certify.asm`, `src/asm/genesis/genesis_conv.asm`",
+   "sources_present": [
+    "src/asm/genesis/genesis_conv.asm",
+    "src/asm/genesis/genesis_query_certify.asm"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "genesis_conversation_accept": "PASSED",
+    "genesis_sg002_acceptance": "PASSED",
+    "genesis_cli": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG145",
+   "title": "Genesis native code synthesis",
+   "acceptance": "synthesized code compiles and produces correct output.",
+   "ownership": "`src/asm/genesis/genesis_generation.asm`, audit: \"Bounded native code synthesis: Demonstrated\".",
+   "sources_present": [
+    "src/asm/genesis/genesis_generation.asm"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": "code synthesis is outside the Genesis capability boundary",
+   "status": "UNSUPPORTED",
+   "certified": false
+  },
+  {
+   "id": "FG146",
+   "title": "Genesis generated-code correctness",
+   "acceptance": "re-run → 10,064 passing (or corrected count with evidence).",
+   "ownership": "audit reports 10,064 passing checks.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": "code synthesis is outside the Genesis capability boundary",
+   "status": "UNSUPPORTED",
+   "certified": false
+  },
+  {
+   "id": "FG147",
+   "title": "Genesis general expression execution (blocker)",
+   "acceptance": "`2+3*4` → `14`; no AV.",
+   "ownership": "`src/asm/genesis/genesis_expression.asm`; audit: \"General expression execution: Blocked\".",
+   "sources_present": [],
+   "sources_missing": [
+    "src/asm/genesis/genesis_expression.asm"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": "general arithmetic expressions are outside the Genesis capability boundary",
+   "status": "UNSUPPORTED",
+   "certified": false
+  },
+  {
+   "id": "FG148",
+   "title": "Genesis repository-scale ingestion (blocker)",
+   "acceptance": "repo ingested → queryable knowledge.",
+   "ownership": "same as FG140; audit: \"Repository-scale ingestion: Blocked\".",
+   "sources_present": [],
+   "sources_missing": [
+    "src/semantic_search_impl.cpp",
+    "src/vector_index.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": "repository-scale ingestion exceeds the fixed Genesis arenas",
+   "status": "UNSUPPORTED",
+   "certified": false
+  },
+  {
+   "id": "FG149",
+   "title": "Genesis synthesis snapshot export (blocker)",
+   "acceptance": "export → file exists and is valid.",
+   "ownership": "audit: \"Snapshot export: No output file produced — Critical\".",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": "synthesis snapshot export is outside the Genesis capability boundary",
+   "status": "UNSUPPORTED",
+   "certified": false
+  },
+  {
+   "id": "FG150",
+   "title": "Genesis synthesis snapshot replay (blocker)",
+   "acceptance": "replay → identical results to original.",
+   "ownership": "audit: \"Snapshot replay: Not executed — Critical\".",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": "synthesis snapshot replay is outside the Genesis capability boundary",
+   "status": "UNSUPPORTED",
+   "certified": false
+  },
+  {
+   "id": "FG151",
+   "title": "RAMF transactional write",
+   "acceptance": "commit → durable; abort → previous state intact.",
+   "ownership": "`src/asm/genesis/genesis_csr_ramf.asm`, `src/rawrxd_state_mmf.cpp`, `src/shared_memory_manager.cpp` (not found).",
+   "sources_present": [
+    "src/asm/genesis/genesis_csr_ramf.asm"
+   ],
+   "sources_missing": [
+    "src/rawrxd_state_mmf.cpp",
+    "src/shared_memory_manager.cpp"
+   ],
+   "tests": {
+    "fg071_integration": "PASSED",
+    "RwalJournalTest": "PASSED",
+    "genesis_projection_transaction_acceptance": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG152",
+   "title": "RAMF read consistency",
+   "acceptance": "writer commits while readers active → readers see old or new, never torn.",
+   "ownership": "`src/rawrxd_state_mmf.cpp`, `src/genesis_csr_ramf.asm`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/genesis_csr_ramf.asm",
+    "src/rawrxd_state_mmf.cpp"
+   ],
+   "tests": {
+    "fg071_integration": "PASSED",
+    "RampReconTest": "PASSED",
+    "genesis_projection_acceptance": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG153",
+   "title": "RAMF persistence across restart",
+   "acceptance": "restart → data intact.",
+   "ownership": "`src/asm/genesis/genesis_persist.asm`, `src/rawrxd_state_mmf.cpp`.",
+   "sources_present": [
+    "src/asm/genesis/genesis_persist.asm"
+   ],
+   "sources_missing": [
+    "src/rawrxd_state_mmf.cpp"
+   ],
+   "tests": {
+    "RidxPostingStoreTest": "PASSED",
+    "genesis_restart_reader": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG154",
+   "title": "RAMF expert registry (for HexMag/Genesis)",
+   "acceptance": "register expert → lookup by capability returns it.",
+   "ownership": "HexMag `hx_expert_abi.h` (`HX_EXPERT`, `CapabilityMask`); Genesis `genesis_csr_ramf.asm`.",
+   "sources_present": [
+    "src/asm/genesis/genesis_csr_ramf.asm",
+    "src/hexmag/hx_expert_abi.h"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG155",
+   "title": "RAMF skill persistence (Genesis learned skills)",
+   "acceptance": "skill learned → restart → skill executes correctly.",
+   "ownership": "`src/asm/genesis/genesis_learn.asm`, `genesis_persist.asm`.",
+   "sources_present": [
+    "src/asm/genesis/genesis_learn.asm",
+    "src/asm/genesis/genesis_persist.asm"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG156",
+   "title": "RAMF rollback / versioning",
+   "acceptance": "v2 written → rollback to v1 → v1 data readable.",
+   "ownership": "`src/transaction_journal.cpp`, `src/rawrxd_state_mmf.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/rawrxd_state_mmf.cpp",
+    "src/transaction_journal.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG157",
+   "title": "RAMF size bound / eviction",
+   "acceptance": "fill beyond cap → oldest evicted; no OOM.",
+   "ownership": "`src/rawrxd_state_mmf.cpp`, `src/genesis_csr_ramf.asm`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/genesis_csr_ramf.asm",
+    "src/rawrxd_state_mmf.cpp"
+   ],
+   "tests": {
+    "logical_arena_100x": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG158",
+   "title": "RAMF concurrent access safety",
+   "acceptance": "8 threads write/read → no corruption, no crash.",
+   "ownership": "`src/shared_memory_manager.cpp` (not found), `src/thread_pool.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/shared_memory_manager.cpp",
+    "src/thread_pool.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG159",
+   "title": "RAMF corruption recovery",
+   "acceptance": "flip mmf byte → detected; recovery succeeds or safe error.",
+   "ownership": "`src/rawrxd_state_mmf.cpp`, `src/system_integrity_audit_trail.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/rawrxd_state_mmf.cpp",
+    "src/system_integrity_audit_trail.cpp"
+   ],
+   "tests": {
+    "fg071_integration": "PASSED",
+    "genesis_sg002_acceptance": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG160",
+   "title": "RAMF audit trail",
+   "acceptance": "RAMF write → audit entry with timestamp+provenance.",
+   "ownership": "`src/system_integrity_audit_trail.cpp`, `src/transaction_journal.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/system_integrity_audit_trail.cpp",
+    "src/transaction_journal.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG161",
+   "title": "Image input loading",
+   "acceptance": "load PNG → tensor non-null, correct dims.",
+   "ownership": "`src/vision_encoder.cpp`, `src/vision_token_gate.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/vision_encoder.cpp",
+    "src/vision_token_gate.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG162",
+   "title": "Vision encoder forward",
+   "acceptance": "embedding matches reference within tolerance.",
+   "ownership": "`src/vision_encoder.cpp`, `src/vision_quantized_encoder.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/vision_encoder.cpp",
+    "src/vision_quantized_encoder.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG163",
+   "title": "Image-to-text (caption) generation",
+   "acceptance": "image of cat → caption contains \"cat\".",
+   "ownership": "`src/vision_encoder.cpp`, `src/deep2/Deep2Engine.cpp` (text decoder).",
+   "sources_present": [
+    "src/deep2/Deep2Engine.cpp"
+   ],
+   "sources_missing": [
+    "src/vision_encoder.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG164",
+   "title": "Image generation (Sunshine)",
+   "acceptance": "prompt → image file produced.",
+   "ownership": "`feature/sunshine-world-generator` branch; not in current src.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG165",
+   "title": "Video generation",
+   "acceptance": "N/A (deferred).",
+   "ownership": "none found.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG166",
+   "title": "Multimodal input fusion",
+   "acceptance": "text+image → fused embedding non-null.",
+   "ownership": "`src/vision_token_gate.cpp`, `src/vision_kv_isolation.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/vision_kv_isolation.cpp",
+    "src/vision_token_gate.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG167",
+   "title": "Audio input",
+   "acceptance": "WAV → spectrogram tensor correct shape.",
+   "ownership": "`src/voice_assistant_manager.cpp`, `src/voice_chat.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/voice_assistant_manager.cpp",
+    "src/voice_chat.cpp"
+   ],
+   "tests": {
+    "stt_engine_test": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG168",
+   "title": "Audio output (TTS)",
+   "acceptance": "text → WAV file produced.",
+   "ownership": "`src/voice_assistant_manager.cpp`, `src/voice_chat.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/voice_assistant_manager.cpp",
+    "src/voice_chat.cpp"
+   ],
+   "tests": {
+    "tts_engine_test": "PASSED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
+   "certified": false
+  },
+  {
+   "id": "FG169",
+   "title": "Cross-modal retrieval (image ↔ text)",
+   "acceptance": "query \"dog\" → returns dog images ranked.",
+   "ownership": "`src/vector_index.cpp`, `src/semantic_search_impl.cpp`.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/semantic_search_impl.cpp",
+    "src/vector_index.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG170",
+   "title": "Multimodal performance (TPS)",
+   "acceptance": "≥ threshold on reference hardware.",
+   "ownership": "`src/bench/`, Deep2 perf.",
+   "sources_present": [],
+   "sources_missing": [
+    "src/bench"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG171",
+   "title": "Full CTest campaign: zero unexplained failures",
+   "acceptance": "0 unexplained failures; 0 missing mandatory executables.",
+   "ownership": "audit: 127 tests, 46% pass, 69 failures, 2 skips, exit 8.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG172",
+   "title": "Missing test executables resolved",
+   "acceptance": "`ctest -N` count == existing test executables.",
+   "ownership": "`tests/CMakeLists.txt`, `smoke_tests.cmake`.",
+   "sources_present": [
+    "tests/CMakeLists.txt"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG173",
+   "title": "All mandatory production executables build",
+   "acceptance": "release build → all mandatory `.exe` present.",
+   "ownership": "`CMakeLists.txt` root; `~dev/rawrxd/CMakeLists.txt`.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG174",
+   "title": "Release artifact package",
+   "acceptance": "clean Windows machine → install → launch RawrXD.",
+   "ownership": "`Deploy-And-Deploy-Production.ps1`; packaging not in repo.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG175",
+   "title": "Daily-use workflows pass",
+   "acceptance": "complete workflow → no crashes; all steps succeed.",
+   "ownership": "all domains above integrated.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  },
+  {
+   "id": "FG176",
+   "title": "Deep2 end-to-end inference (all 24 layers + tokens)",
+   "acceptance": "generate N tokens → all delivered; 24 layers executed.",
+   "ownership": "`src/deep2/Deep2Engine_GpuForward.cpp`, receipt EP18 layers 0–16.",
+   "sources_present": [
+    "src/deep2/Deep2Engine_GpuForward.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG177",
+   "title": "Multi-GPU execution and teardown",
+   "acceptance": "exit → GPU allocations = 0.",
+   "ownership": "`src/deep2/Deep2MultiGpuLayerPlan.hpp`, `Deep2DualGpuBalancer.cpp`.",
+   "sources_present": [
+    "src/deep2/Deep2MultiGpuLayerPlan.hpp"
+   ],
+   "sources_missing": [
+    "Deep2DualGpuBalancer.cpp"
+   ],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG178",
+   "title": "Agentic engineering acceptance (bounded repair)",
+   "acceptance": "injected bug → agent fixes → tests pass; or rollback within N attempts.",
+   "ownership": "`src/agent/`, `src/agentic_engine.cpp`.",
+   "sources_present": [
+    "src/agent",
+    "src/agentic_engine.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {
+    "rawrxd_dual_agent_acceptance": "SKIPPED"
+   },
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG179",
+   "title": "REAP bounded recovery passes",
+   "acceptance": "crash → recovered to last good within time bound.",
+   "ownership": "`src/agent/agentic_failure_detector.cpp`, `rollback.cpp`, `adaptive_retry.cpp`.",
+   "sources_present": [
+    "src/agent/adaptive_retry.cpp",
+    "src/agent/agentic_failure_detector.cpp",
+    "src/agent/rollback.cpp"
+   ],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "SOURCE_IN_ROOT_BUILD",
+   "certified": false
+  },
+  {
+   "id": "FG180",
+   "title": "Production release certified",
+   "acceptance": "every gate has status + evidence; release = CERTIFIED or explicitly HELD.",
+   "ownership": "this ledger; certification authority R27/R28 held.",
+   "sources_present": [],
+   "sources_missing": [],
+   "tests": {},
+   "runtime_evidence": null,
+   "unsupported_reason": null,
+   "status": "NO_SOURCE_FOUND",
+   "certified": false
+  }
+ ],
+ "tests": {
+  "deep2_gpu_code31_pnp_probe": {
+   "result": "PASSED",
+   "seconds": 0.0471414,
+   "junit": "ctest_all.xml"
+  },
+  "fabric_core_test": {
+   "result": "PASSED",
+   "seconds": 0.0075137,
+   "junit": "ctest_all.xml"
+  },
+  "fabric_f1_lifecycle_test": {
+   "result": "PASSED",
+   "seconds": 0.0112264,
+   "junit": "ctest_all.xml"
+  },
+  "fabric_phys_accept_test": {
+   "result": "PASSED",
+   "seconds": 0.0105745,
+   "junit": "ctest_all.xml"
+  },
+  "fabric_residency_test": {
+   "result": "PASSED",
+   "seconds": 0.12393,
+   "junit": "ctest_all.xml"
+  },
+  "fabric_e2e_demo": {
+   "result": "PASSED",
+   "seconds": 0.0107354,
+   "junit": "ctest_all.xml"
+  },
+  "fabric_nu3200_layout": {
+   "result": "PASSED",
+   "seconds": 0.122888,
+   "junit": "ctest_all.xml"
+  },
+  "fabric_nu_combiner": {
+   "result": "PASSED",
+   "seconds": 0.166744,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_cli": {
+   "result": "PASSED",
+   "seconds": 0.017674,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_conversation_accept": {
+   "result": "PASSED",
+   "seconds": 0.022085,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_cert_harness": {
+   "result": "PASSED",
+   "seconds": 0.0167232,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_creative_codec_test": {
+   "result": "PASSED",
+   "seconds": 0.0168222,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_rawr": {
+   "result": "PASSED",
+   "seconds": 0.0196014,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_gcf_accept": {
+   "result": "PASSED",
+   "seconds": 0.0396561,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_sg002_acceptance": {
+   "result": "PASSED",
+   "seconds": 0.0570692,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_curriculum_acceptance": {
+   "result": "PASSED",
+   "seconds": 0.023141,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_query_response_acceptance": {
+   "result": "PASSED",
+   "seconds": 0.019658,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_projection_acceptance": {
+   "result": "PASSED",
+   "seconds": 0.0160727,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_projection_transaction_acceptance": {
+   "result": "PASSED",
+   "seconds": 0.126269,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_unified_sync_acceptance": {
+   "result": "PASSED",
+   "seconds": 0.0197928,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_generation_persistence_acceptance": {
+   "result": "PASSED",
+   "seconds": 0.0294932,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_restart_writer": {
+   "result": "PASSED",
+   "seconds": 0.0205073,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_restart_reader": {
+   "result": "PASSED",
+   "seconds": 0.0194534,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_dependency_check": {
+   "result": "PASSED",
+   "seconds": 0.41522,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_abi_check": {
+   "result": "PASSED",
+   "seconds": 0.456213,
+   "junit": "ctest_all.xml"
+  },
+  "genesis_beaconism_bridge_test": {
+   "result": "PASSED",
+   "seconds": 0.0199174,
+   "junit": "ctest_all.xml"
+  },
+  "fabric_quant_test": {
+   "result": "PASSED",
+   "seconds": 0.0082671,
+   "junit": "ctest_all.xml"
+  },
+  "fabric_ops_test": {
+   "result": "PASSED",
+   "seconds": 0.0101286,
+   "junit": "ctest_all.xml"
+  },
+  "fabric_model_test": {
+   "result": "PASSED",
+   "seconds": 0.0209111,
+   "junit": "ctest_all.xml"
+  },
+  "fabric_runtime_test": {
+   "result": "PASSED",
+   "seconds": 0.2048,
+   "junit": "ctest_all.xml"
+  },
+  "fabric_pool_test": {
+   "result": "PASSED",
+   "seconds": 0.104438,
+   "junit": "ctest_all.xml"
+  },
+  "rawrxd_native_action_executor_test": {
+   "result": "PASSED",
+   "seconds": 0.0575219,
+   "junit": "ctest_all.xml"
+  },
+  "compression_roundtrip_test": {
+   "result": "PASSED",
+   "seconds": 0.0206491,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_argmax_fixtures": {
+   "result": "PASSED",
+   "seconds": 1.38919,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_gdn_reference_contract": {
+   "result": "PASSED",
+   "seconds": 0.0208882,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_qwen4exp_operator_contract": {
+   "result": "PASSED",
+   "seconds": 0.0334554,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_vulkan_gdn_dispatch": {
+   "result": "PASSED",
+   "seconds": 1.56246,
+   "junit": "ctest_all.xml"
+  },
+  "fabric_deep2_bridge": {
+   "result": "PASSED",
+   "seconds": 0.021074,
+   "junit": "ctest_all.xml"
+  },
+  "fabric_boundary": {
+   "result": "PASSED",
+   "seconds": 0.0970976,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_h11_prefill_parity": {
+   "result": "SKIPPED",
+   "seconds": 0.0338608,
+   "junit": "ctest_all.xml",
+   "note": "no DEEP2_H11_MODEL configured"
+  },
+  "backend_modifiers_smoke": {
+   "result": "PASSED",
+   "seconds": 0.0221513,
+   "junit": "ctest_all.xml"
+  },
+  "workspace_path_policy_smoke": {
+   "result": "PASSED",
+   "seconds": 0.0248938,
+   "junit": "ctest_all.xml"
+  },
+  "agent_acceptance_propagation_smoke": {
+   "result": "PASSED",
+   "seconds": 3.95562,
+   "junit": "ctest_all.xml"
+  },
+  "rawrxd_dual_agent_acceptance": {
+   "result": "SKIPPED",
+   "seconds": 4.09427,
+   "junit": "ctest_all.xml",
+   "note": "BackendRouter could not initialize its dual Ollama endpoints; the endpoint on 127.0.0.1:8000 was not running"
+  },
+  "deep2_lostseq_failure_injection": {
+   "result": "PASSED",
+   "seconds": 0.0225806,
+   "junit": "ctest_all.xml"
+  },
+  "reap_activation_score_regression": {
+   "result": "PASSED",
+   "seconds": 0.224394,
+   "junit": "ctest_all.xml"
+  },
+  "reap_selection_plan_regression": {
+   "result": "PASSED",
+   "seconds": 0.185432,
+   "junit": "ctest_all.xml"
+  },
+  "reap_selection_pipeline_regression": {
+   "result": "PASSED",
+   "seconds": 0.0542257,
+   "junit": "ctest_all.xml"
+  },
+  "reap_budget_selection_regression": {
+   "result": "PASSED",
+   "seconds": 0.176417,
+   "junit": "ctest_all.xml"
+  },
+  "reap_tensor_bounds_test": {
+   "result": "PASSED",
+   "seconds": 0.0196323,
+   "junit": "ctest_all.xml"
+  },
+  "quant_scalar_smoke": {
+   "result": "PASSED",
+   "seconds": 0.0189133,
+   "junit": "ctest_all.xml"
+  },
+  "CompactPostingTest": {
+   "result": "PASSED",
+   "seconds": 31.3664,
+   "junit": "ctest_all.xml"
+  },
+  "RidxPostingStoreTest": {
+   "result": "PASSED",
+   "seconds": 0.0776157,
+   "junit": "ctest_all.xml"
+  },
+  "RwalJournalTest": {
+   "result": "PASSED",
+   "seconds": 0.0533818,
+   "junit": "ctest_all.xml"
+  },
+  "RampReconTest": {
+   "result": "PASSED",
+   "seconds": 0.65452,
+   "junit": "ctest_all.xml"
+  },
+  "reap_production_contracts": {
+   "result": "PASSED",
+   "seconds": 0.0202155,
+   "junit": "ctest_all.xml"
+  },
+  "reap_q4k_to_q2k_test": {
+   "result": "PASSED",
+   "seconds": 0.0184895,
+   "junit": "ctest_all.xml"
+  },
+  "reap_quant_range_test": {
+   "result": "PASSED",
+   "seconds": 0.0196264,
+   "junit": "ctest_all.xml"
+  },
+  "reap_general_encoder": {
+   "result": "PASSED",
+   "seconds": 0.0237438,
+   "junit": "ctest_all.xml"
+  },
+  "reap_writer_general_convert": {
+   "result": "PASSED",
+   "seconds": 0.0463765,
+   "junit": "ctest_all.xml"
+  },
+  "reap_q3k_codec_test": {
+   "result": "PASSED",
+   "seconds": 0.0189533,
+   "junit": "ctest_all.xml"
+  },
+  "reap_mixed_precision_plan_test": {
+   "result": "PASSED",
+   "seconds": 0.0193278,
+   "junit": "ctest_all.xml"
+  },
+  "reap_activation_optimizer_test": {
+   "result": "PASSED",
+   "seconds": 0.0189999,
+   "junit": "ctest_all.xml"
+  },
+  "reap_quant_profile_regression": {
+   "result": "PASSED",
+   "seconds": 0.107196,
+   "junit": "ctest_all.xml"
+  },
+  "reap_export_budget_test": {
+   "result": "PASSED",
+   "seconds": 0.018821,
+   "junit": "ctest_all.xml"
+  },
+  "reap_saliency_accumulator_test": {
+   "result": "PASSED",
+   "seconds": 0.0202048,
+   "junit": "ctest_all.xml"
+  },
+  "reap_calibration_state_test": {
+   "result": "PASSED",
+   "seconds": 0.0254203,
+   "junit": "ctest_all.xml"
+  },
+  "reap_resume_integration_test": {
+   "result": "PASSED",
+   "seconds": 0.020263,
+   "junit": "ctest_all.xml"
+  },
+  "reap_capture_policy_test": {
+   "result": "PASSED",
+   "seconds": 0.0191252,
+   "junit": "ctest_all.xml"
+  },
+  "reap_bank_contract_test": {
+   "result": "PASSED",
+   "seconds": 0.0204868,
+   "junit": "ctest_all.xml"
+  },
+  "reap_transfer_failure_injection_test": {
+   "result": "PASSED",
+   "seconds": 0.0181792,
+   "junit": "ctest_all.xml"
+  },
+  "reap_moe_routing_core_test": {
+   "result": "PASSED",
+   "seconds": 0.0207363,
+   "junit": "ctest_all.xml"
+  },
+  "reap_moerouter_link_test": {
+   "result": "PASSED",
+   "seconds": 0.0199642,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_mla_geometry_test": {
+   "result": "PASSED",
+   "seconds": 0.0183202,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_download_ownership_test": {
+   "result": "PASSED",
+   "seconds": 0.0177307,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_ring_ownership_test": {
+   "result": "PASSED",
+   "seconds": 0.017991,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_oneshot_ownership_test": {
+   "result": "PASSED",
+   "seconds": 0.0223679,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_transfer_preflight_test": {
+   "result": "PASSED",
+   "seconds": 0.0203295,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_submission_completion_test": {
+   "result": "PASSED",
+   "seconds": 0.019888,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_submission_lifecycle": {
+   "result": "PASSED",
+   "seconds": 0.201078,
+   "junit": "ctest_all.xml"
+  },
+  "native_debug_session": {
+   "result": "PASSED",
+   "seconds": 0.0503077,
+   "junit": "ctest_all.xml"
+  },
+  "quarantine_registry_test": {
+   "result": "PASSED",
+   "seconds": 0.0234292,
+   "junit": "ctest_all.xml"
+  },
+  "reap_logit_quality_regression": {
+   "result": "PASSED",
+   "seconds": 0.159768,
+   "junit": "ctest_all.xml"
+  },
+  "reap_cpu_capture_test": {
+   "result": "PASSED",
+   "seconds": 0.0253727,
+   "junit": "ctest_all.xml"
+  },
+  "reap_visit_schedule_test": {
+   "result": "PASSED",
+   "seconds": 0.019614,
+   "junit": "ctest_all.xml"
+  },
+  "reap_partial_loop_graph_test": {
+   "result": "PASSED",
+   "seconds": 0.0374825,
+   "junit": "ctest_all.xml"
+  },
+  "reap_canonical_ir_test": {
+   "result": "PASSED",
+   "seconds": 0.0253664,
+   "junit": "ctest_all.xml"
+  },
+  "reap_graph_compile_test": {
+   "result": "PASSED",
+   "seconds": 0.0352218,
+   "junit": "ctest_all.xml"
+  },
+  "g52_problems_acceptance": {
+   "result": "PASSED",
+   "seconds": 0.0539765,
+   "junit": "ctest_all.xml"
+  },
+  "g51_inline_completion_acceptance": {
+   "result": "PASSED",
+   "seconds": 0.0540494,
+   "junit": "ctest_all.xml"
+  },
+  "agent_ledger_undo_smoke": {
+   "result": "PASSED",
+   "seconds": 0.0508787,
+   "junit": "ctest_all.xml"
+  },
+  "native_tool_protocol_smoke": {
+   "result": "PASSED",
+   "seconds": 0.0207286,
+   "junit": "ctest_all.xml"
+  },
+  "cursor_parity_registry_smoke": {
+   "result": "PASSED",
+   "seconds": 0.0576033,
+   "junit": "ctest_all.xml"
+  },
+  "q8k_edge_tests": {
+   "result": "PASSED",
+   "seconds": 0.0197225,
+   "junit": "ctest_all.xml"
+  },
+  "q8k_byte_parity": {
+   "result": "PASSED",
+   "seconds": 0.0199521,
+   "junit": "ctest_all.xml"
+  },
+  "quant_parity_cert": {
+   "result": "PASSED",
+   "seconds": 0.0184699,
+   "junit": "ctest_all.xml"
+  },
+  "kquant_dot_parity": {
+   "result": "PASSED",
+   "seconds": 0.0179362,
+   "junit": "ctest_all.xml"
+  },
+  "ltt_q4k_gemv_proof": {
+   "result": "PASSED",
+   "seconds": 0.0051026,
+   "junit": "ctest_all.xml"
+  },
+  "gate2_manifest_consistency": {
+   "result": "PASSED",
+   "seconds": 26.1283,
+   "junit": "ctest_all.xml"
+  },
+  "rawr_reap_cli_contract": {
+   "result": "PASSED",
+   "seconds": 0.0236979,
+   "junit": "ctest_all.xml"
+  },
+  "rawr_reap_expert_layout": {
+   "result": "PASSED",
+   "seconds": 0.0209406,
+   "junit": "ctest_all.xml"
+  },
+  "rawr_reap_execution_seal": {
+   "result": "PASSED",
+   "seconds": 0.0214217,
+   "junit": "ctest_all.xml"
+  },
+  "rawr_reap_runtime_plan": {
+   "result": "PASSED",
+   "seconds": 0.0225602,
+   "junit": "ctest_all.xml"
+  },
+  "rawr_reap_autofit_policy": {
+   "result": "PASSED",
+   "seconds": 0.0226015,
+   "junit": "ctest_all.xml"
+  },
+  "rawr_reap_autofit_ir": {
+   "result": "PASSED",
+   "seconds": 0.0208059,
+   "junit": "ctest_all.xml"
+  },
+  "rawr_provider_acceptance_contract": {
+   "result": "PASSED",
+   "seconds": 0.0283631,
+   "junit": "ctest_all.xml"
+  },
+  "rawr_tensor_residency_budget": {
+   "result": "PASSED",
+   "seconds": 0.0352806,
+   "junit": "ctest_all.xml"
+  },
+  "hexmag_reap_live_fail_closed": {
+   "result": "PASSED",
+   "seconds": 0.032903,
+   "junit": "ctest_all.xml"
+  },
+  "reap_moe_transform": {
+   "result": "PASSED",
+   "seconds": 0.424121,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_mla_lifecycle_test": {
+   "result": "PASSED",
+   "seconds": 0.0222158,
+   "junit": "ctest_all.xml"
+  },
+  "reap_gguf_independent_reader_test": {
+   "result": "PASSED",
+   "seconds": 0.0344429,
+   "junit": "ctest_all.xml"
+  },
+  "reap-floor-audit-smoke": {
+   "result": "PASSED",
+   "seconds": 0.0292951,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_attention_geometry_nan_regression": {
+   "result": "PASSED",
+   "seconds": 0.0243985,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_persistent_kv_smoke": {
+   "result": "SKIPPED",
+   "seconds": 0.0388094,
+   "junit": "ctest_all.xml",
+   "note": "no RAWRXD_PERSISTENT_KV_MODEL configured"
+  },
+  "deep2_multitoken_decode_parity": {
+   "result": "PASSED",
+   "seconds": 154.118,
+   "junit": "ctest_all.xml"
+  },
+  "q4_0_gpu_parity_test": {
+   "result": "PASSED",
+   "seconds": 0.794418,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_q5k_gpu_stress": {
+   "result": "PASSED",
+   "seconds": 1.22969,
+   "junit": "ctest_all.xml"
+  },
+  "agent_acceptance_smoke_negative": {
+   "result": "PASSED",
+   "seconds": 0.0475905,
+   "junit": "ctest_all.xml"
+  },
+  "agent_acceptance_smoke_positive": {
+   "result": "PASSED",
+   "seconds": 0.0271113,
+   "junit": "ctest_all.xml"
+  },
+  "logical_arena_100x": {
+   "result": "PASSED",
+   "seconds": 0.240396,
+   "junit": "ctest_all.xml"
+  },
+  "fg071_integration": {
+   "result": "PASSED",
+   "seconds": 0.0257304,
+   "junit": "ctest_all.xml"
+  },
+  "agent_tool_exec_smoke": {
+   "result": "PASSED",
+   "seconds": 19.0362,
+   "junit": "ctest_all.xml"
+  },
+  "native_logit_parity_test": {
+   "result": "PASSED",
+   "seconds": 0.0305574,
+   "junit": "ctest_all.xml"
+  },
+  "DapService_test": {
+   "result": "PASSED",
+   "seconds": 0.0202737,
+   "junit": "ctest_all.xml"
+  },
+  "CallStackIntegration_test": {
+   "result": "PASSED",
+   "seconds": 0.0258083,
+   "junit": "ctest_all.xml"
+  },
+  "markdown_rtf_test": {
+   "result": "PASSED",
+   "seconds": 0.0201555,
+   "junit": "ctest_all.xml"
+  },
+  "strata_chat_smoke": {
+   "result": "SKIPPED",
+   "seconds": 0.0260456,
+   "junit": "ctest_all.xml",
+   "note": "no model argument supplied"
+  },
+  "q8k_dispatch_smoke": {
+   "result": "PASSED",
+   "seconds": 2.05357,
+   "junit": "ctest_all.xml"
+  },
+  "config_core_test": {
+   "result": "PASSED",
+   "seconds": 0.0423549,
+   "junit": "ctest_all.xml"
+  },
+  "tts_engine_test": {
+   "result": "PASSED",
+   "seconds": 0.132351,
+   "junit": "ctest_all.xml"
+  },
+  "stt_engine_test": {
+   "result": "PASSED",
+   "seconds": 10.9192,
+   "junit": "ctest_all.xml"
+  },
+  "modelgenie_provider_parity": {
+   "result": "SKIPPED",
+   "seconds": 0.0218237,
+   "junit": "ctest_all.xml",
+   "note": "no RAWRXD_MODELGENIE_PARITY_MODEL configured"
+  },
+  "physical_backend_tensor_provider": {
+   "result": "PASSED",
+   "seconds": 0.0203302,
+   "junit": "ctest_all.xml"
+  },
+  "ide_lifecycle": {
+   "result": "PASSED",
+   "seconds": 13.4259,
+   "junit": "ctest_all.xml"
+  },
+  "ide_ollama": {
+   "result": "PASSED",
+   "seconds": 19.5196,
+   "junit": "ctest_all.xml"
+  },
+  "ide_deep2": {
+   "result": "PASSED",
+   "seconds": 26.3472,
+   "junit": "ctest_all.xml"
+  },
+  "ide_fabric": {
+   "result": "PASSED",
+   "seconds": 25.8123,
+   "junit": "ctest_all.xml"
+  },
+  "ide_features": {
+   "result": "PASSED",
+   "seconds": 55.4863,
+   "junit": "ctest_all.xml"
+  },
+  "ide_unavailable_backend": {
+   "result": "PASSED",
+   "seconds": 11.62,
+   "junit": "ctest_all.xml"
+  },
+  "ide_invalid_model": {
+   "result": "PASSED",
+   "seconds": 5.53948,
+   "junit": "ctest_all.xml"
+  },
+  "ide_invalid_budget": {
+   "result": "PASSED",
+   "seconds": 5.58088,
+   "junit": "ctest_all.xml"
+  },
+  "ide_under_budget": {
+   "result": "PASSED",
+   "seconds": 7.29128,
+   "junit": "ctest_all.xml"
+  },
+  "ide_unknown_backend": {
+   "result": "PASSED",
+   "seconds": 5.54647,
+   "junit": "ctest_all.xml"
+  },
+  "ide_timeout": {
+   "result": "PASSED",
+   "seconds": 10.6042,
+   "junit": "ctest_all.xml"
+  },
+  "ide_bridge_concurrent": {
+   "result": "PASSED",
+   "seconds": 46.6505,
+   "junit": "ctest_all.xml"
+  },
+  "fg067_model_integrity": {
+   "result": "PASSED",
+   "seconds": 11.655,
+   "junit": "ctest_all.xml"
+  },
+  "fg068_model_metadata": {
+   "result": "PASSED",
+   "seconds": 4.2479,
+   "junit": "ctest_all.xml"
+  },
+  "deep2_snap_test": {
+   "result": "PASSED",
+   "seconds": 0.0206088,
+   "junit": "ctest_all.xml"
+  },
+  "snap_process_guard_test": {
+   "result": "PASSED",
+   "seconds": 1.24683,
+   "junit": "ctest_all.xml"
+  },
+  "flight_recorder_smoke_test": {
+   "result": "PASSED",
+   "seconds": 0.20748,
+   "junit": "ctest_all.xml"
+  },
+  "adaptive_throughput_lock_smoke_test": {
+   "result": "PASSED",
+   "seconds": 0.0228369,
+   "junit": "ctest_all.xml"
+  },
+  "rawr_run_self_test": {
+   "result": "PASSED",
+   "seconds": 0.0345844,
+   "junit": "ctest_all.xml"
+  },
+  "rawr_fuzz_parsers": {
+   "result": "PASSED",
+   "seconds": 0.183669,
+   "junit": "ctest_all.xml"
+  },
+  "rawrxd_production_hardening": {
+   "result": "PASSED",
+   "seconds": 0.0771481,
+   "junit": "ctest_all.xml"
+  },
+  "computer_use_policy_smoke": {
+   "result": "PASSED",
+   "seconds": 0.240423,
+   "junit": "ctest_all.xml"
+  },
+  "computer_use_ide_verify": {
+   "result": "PASSED",
+   "seconds": 0.20746,
+   "junit": "ctest_all.xml"
+  },
+  "agent_esp_test": {
+   "result": "PASSED",
+   "seconds": 0.0198666,
+   "junit": "ctest_all.xml"
+  }
+ },
+ "unmapped_tests": [
+  "CompactPostingTest",
+  "adaptive_throughput_lock_smoke_test",
+  "agent_acceptance_propagation_smoke",
+  "agent_esp_test",
+  "backend_modifiers_smoke",
+  "compression_roundtrip_test",
+  "computer_use_ide_verify",
+  "cursor_parity_registry_smoke",
+  "deep2_attention_geometry_nan_regression",
+  "deep2_download_ownership_test",
+  "deep2_gdn_reference_contract",
+  "deep2_h11_prefill_parity",
+  "deep2_mla_geometry_test",
+  "deep2_mla_lifecycle_test",
+  "deep2_oneshot_ownership_test",
+  "deep2_qwen4exp_operator_contract",
+  "deep2_ring_ownership_test",
+  "deep2_snap_test",
+  "deep2_transfer_preflight_test",
+  "fabric_e2e_demo",
+  "fabric_phys_accept_test",
+  "gate2_manifest_consistency",
+  "genesis_beaconism_bridge_test",
+  "genesis_cert_harness",
+  "genesis_creative_codec_test",
+  "genesis_gcf_accept",
+  "genesis_rawr",
+  "genesis_unified_sync_acceptance",
+  "hexmag_reap_live_fail_closed",
+  "ltt_q4k_gemv_proof",
+  "markdown_rtf_test",
+  "modelgenie_provider_parity",
+  "physical_backend_tensor_provider",
+  "q8k_dispatch_smoke",
+  "q8k_edge_tests",
+  "quant_scalar_smoke",
+  "rawr_fuzz_parsers",
+  "rawr_provider_acceptance_contract",
+  "rawr_reap_autofit_ir",
+  "rawr_reap_autofit_policy",
+  "rawr_reap_cli_contract",
+  "rawr_reap_execution_seal",
+  "rawr_reap_expert_layout",
+  "rawr_reap_runtime_plan",
+  "rawr_run_self_test",
+  "rawrxd_native_action_executor_test",
+  "rawrxd_production_hardening",
+  "reap-floor-audit-smoke",
+  "reap_activation_optimizer_test",
+  "reap_activation_score_regression",
+  "reap_bank_contract_test",
+  "reap_budget_selection_regression",
+  "reap_calibration_state_test",
+  "reap_canonical_ir_test",
+  "reap_capture_policy_test",
+  "reap_cpu_capture_test",
+  "reap_export_budget_test",
+  "reap_general_encoder",
+  "reap_graph_compile_test",
+  "reap_logit_quality_regression",
+  "reap_mixed_precision_plan_test",
+  "reap_moe_routing_core_test",
+  "reap_moe_transform",
+  "reap_moerouter_link_test",
+  "reap_partial_loop_graph_test",
+  "reap_production_contracts",
+  "reap_q3k_codec_test",
+  "reap_q4k_to_q2k_test",
+  "reap_quant_profile_regression",
+  "reap_resume_integration_test",
+  "reap_saliency_accumulator_test",
+  "reap_selection_pipeline_regression",
+  "reap_selection_plan_regression",
+  "reap_transfer_failure_injection_test",
+  "reap_visit_schedule_test",
+  "reap_writer_general_convert",
+  "strata_chat_smoke"
+ ],
+ "validation": {
+  "build": "fresh configure and Release build of source_manifest.json",
+  "source_manifest_sha256": "70c7ffce11ef0da8e2c1090e0ed672d4a23a8b160483073af99d86d4d282958d",
+  "q4_0_source_sha256": "a2b1dbae0c000eadcd740e5a49d80e66bfd5b923195953143d5377efba29046d",
+  "ctest_all_sha256": "f364b88fc94341940708cb247069327c0750575cfce815e769c37739f64a7c5e",
+  "fabric_ctest_sha256": "941eef4e249f381ac1265d06b387a8d466ba18b9af8452914d637b62c0a39d58",
+  "q4_isolated_repeats": 20,
+  "base_freeze_sha256": "58430d0aa71c0e6197af47e54b6262f24d9b33d59e3ec8a2f4621720c0377991",
+  "correction_sha256": "9d99d7995d3fe641824f19b4eb4a61ab63e3d5d47b0dacaa518c75163ce9d32d"
+ }
+}
