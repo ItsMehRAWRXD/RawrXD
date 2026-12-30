@@ -1,0 +1,227 @@
+UpdateCTestConfiguration  from :E:/rawrxd_clone_20261229/build/DartConfiguration.tcl
+Test project E:/rawrxd_clone_20261229/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 113
+    Start 113: source_debug_breakpoints
+
+113: Test command: E:\rawrxd_clone_20261229\build\Release\source_debug_test.exe "breakpoints" "E:/rawrxd_clone_20261229/build/Release/source_debuggee.exe" "E:/rawrxd_clone_20261229/tests/debugger/source_debuggee.cpp"
+113: Working Directory: E:/rawrxd_clone_20261229/build
+113: Test timeout computed to be: 120
+113: PASS fixture statement is on line 42
+113: PASS breakpoint at line 42 stops at line 42  breakpoint:source_debuggee.cpp:42 crash E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:42
+113: PASS breakpoint stops on its source line  breakpoint:source_debuggee.cpp:26 middle E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:26
+113: PASS stop reason names the line  breakpoint:source_debuggee.cpp:26
+113: PASS line without code is rejected
+113: PASS unknown file is rejected
+113: PASS breakpoint added while paused
+113: PASS second breakpoint hit  breakpoint:source_debuggee.cpp:33 recurse E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:33
+113: PASS breakpoint re-armed after continue  breakpoint:source_debuggee.cpp:33 recurse E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:33
+113: PASS second hit is the next call  1
+113: PASS hit count recorded
+113: PASS breakpoint removed
+113: PASS removed breakpoint no longer stops
+113: PASS breakpoint survives restart  breakpoint:source_debuggee.cpp:26 middle E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:26
+113: PASS break on entry  entry main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:57
+113: PASS missing executable fails to launch
+113: SOURCE_DEBUG_breakpoints=PASS failures=0
+1/8 Test #113: source_debug_breakpoints .........   Passed    0.26 sec
+test 114
+    Start 114: source_debug_memory
+
+114: Test command: E:\rawrxd_clone_20261229\build\Release\source_debug_test.exe "memory" "E:/rawrxd_clone_20261229/build/Release/source_debuggee.exe" "E:/rawrxd_clone_20261229/tests/debugger/source_debuggee.cpp"
+114: Working Directory: E:/rawrxd_clone_20261229/build
+114: Test timeout computed to be: 120
+114: PASS stopped  breakpoint:source_debuggee.cpp:75 main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
+114: PASS all general registers present
+114: PASS rip and rsp match
+114: PASS memory bytes read
+114: PASS planted breakpoints hidden from reads
+114: PASS unmapped memory read fails
+114: PASS register resolves as address
+114: SOURCE_DEBUG_memory=PASS failures=0
+2/8 Test #114: source_debug_memory ..............   Passed    0.05 sec
+test 115
+    Start 115: source_debug_stepping
+
+115: Test command: E:\rawrxd_clone_20261229\build\Release\source_debug_test.exe "stepping" "E:/rawrxd_clone_20261229/build/Release/source_debuggee.exe" "E:/rawrxd_clone_20261229/tests/debugger/source_debuggee.cpp"
+115: Working Directory: E:/rawrxd_clone_20261229/build
+115: Test timeout computed to be: 120
+115: PASS stopped  breakpoint:source_debuggee.cpp:75 main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
+115: PASS step into enters callee  step middle E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:25
+115: PASS step over advances one line  step middle E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:26
+115: PASS step over skips a call  step middle E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:27
+115: PASS skipped call executed  107
+115: PASS step out returns to caller  step main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
+115: PASS step over after step out  step main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:76
+115: PASS stopped in recursion  breakpoint:source_debuggee.cpp:33 recurse E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:33
+115: PASS step to recursive call  step recurse E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:34
+115: PASS step over recursion stays in frame  step recurse E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:35
+115: PASS step out of recursion  step main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:76
+115: PASS program completes after stepping
+115: SOURCE_DEBUG_stepping=PASS failures=0
+3/8 Test #115: source_debug_stepping ............   Passed    0.23 sec
+test 116
+    Start 116: source_debug_stack
+
+116: Test command: E:\rawrxd_clone_20261229\build\Release\source_debug_test.exe "stack" "E:/rawrxd_clone_20261229/build/Release/source_debuggee.exe" "E:/rawrxd_clone_20261229/tests/debugger/source_debuggee.cpp"
+116: Working Directory: E:/rawrxd_clone_20261229/build
+116: Test timeout computed to be: 120
+116: PASS stopped  breakpoint:source_debuggee.cpp:19 leaf E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:19
+116: PASS at least three frames  6
+116: PASS frame 0  leaf
+116: PASS frame 1  middle:26
+116: PASS frame 2  main:75
+116: PASS module name  source_debuggee.exe
+116: SOURCE_DEBUG_stack=PASS failures=0
+4/8 Test #116: source_debug_stack ...............   Passed    0.05 sec
+test 117
+    Start 117: source_debug_watches
+
+117: Test command: E:\rawrxd_clone_20261229\build\Release\source_debug_test.exe "watches" "E:/rawrxd_clone_20261229/build/Release/source_debuggee.exe" "E:/rawrxd_clone_20261229/tests/debugger/source_debuggee.cpp"
+117: Working Directory: E:/rawrxd_clone_20261229/build
+117: Test timeout computed to be: 120
+117: PASS stopped  breakpoint:source_debuggee.cpp:75 main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
+117: PASS locals listed
+117: PASS x  50
+117: PASS ratio  1.5
+117: PASS pt.y  9
+117: PASS ptr->x  4
+117: PASS items[1]  20
+117: PASS items  [10, 20, 30]
+117: PASS pt  {x=4, y=9}
+117: PASS g_total  5
+117: PASS x * 2 + 1  101
+117: PASS x == 50 && pt.x < 5  1
+117: PASS string contents  0x7FF72A933304 "rawrxd"
+117: PASS unknown name rejected
+117: PASS division by zero rejected
+117: PASS reached callee
+117: PASS v  51
+117: PASS doubled  102
+117: PASS g_total  107
+117: SOURCE_DEBUG_watches=PASS failures=0
+5/8 Test #117: source_debug_watches .............   Passed    0.08 sec
+test 118
+    Start 118: source_debug_exceptions
+
+118: Test command: E:\rawrxd_clone_20261229\build\Release\source_debug_test.exe "exceptions" "E:/rawrxd_clone_20261229/build/Release/source_debuggee.exe" "E:/rawrxd_clone_20261229/tests/debugger/source_debuggee.cpp"
+118: Working Directory: E:/rawrxd_clone_20261229/build
+118: Test timeout computed to be: 120
+118: PASS stopped on exception  exception=0xC0000005 crash E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:42
+118: PASS access violation reported  exception=0xC0000005
+118: PASS fault detail  writing address 0x10
+118: PASS exception located on source line  exception=0xC0000005 crash E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:42
+118: PASS unhandled exception returns as second chance  exception=0xC0000005
+118: PASS process ends with the exception code
+118: PASS stopped before handler
+118: PASS exception passed to the program's handler
+118: PASS handled C++ exception does not stop
+118: SOURCE_DEBUG_exceptions=PASS failures=0
+6/8 Test #118: source_debug_exceptions ..........   Passed    2.25 sec
+test 119
+    Start 119: source_debug_terminate
+
+119: Test command: E:\rawrxd_clone_20261229\build\Release\source_debug_test.exe "terminate" "E:/rawrxd_clone_20261229/build/Release/source_debuggee.exe" "E:/rawrxd_clone_20261229/tests/debugger/source_debuggee.cpp"
+119: Working Directory: E:/rawrxd_clone_20261229/build
+119: Test timeout computed to be: 120
+119: PASS stopped  breakpoint:source_debuggee.cpp:75 main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
+119: PASS stop ends a paused process
+119: PASS commands refused after stop
+119: PASS launched spinner
+119: PASS running process paused  pause ZwDelayExecution :0
+119: PASS resumed
+119: PASS stop ends a running process
+119: PASS stopped  breakpoint:source_debuggee.cpp:75 main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
+119: PASS detached process runs to completion  42
+119: PASS no handle leak over 5 sessions  102 -> 102
+119: SOURCE_DEBUG_terminate=PASS failures=0
+7/8 Test #119: source_debug_terminate ...........   Passed    0.62 sec
+test 189
+    Start 189: ide_source_debug
+
+189: Test command: C:\Users\Garrett\AppData\Local\Microsoft\WindowsApps\pwsh.exe "-NoProfile" "-ExecutionPolicy" "Bypass" "-File" "E:/rawrxd_clone_20261229/tests/ide_source_debug.ps1" "-Exe" "E:/rawrxd_clone_20261229/build/bin/Release/RawrXD-Win32IDE-Native.exe" "-WorkDir" "E:/rawrxd_clone_20261229/build/ide_tests" "-Debuggee" "E:/rawrxd_clone_20261229/build/Release/source_debuggee.exe" "-Source" "E:/rawrxd_clone_20261229/tests/debugger/source_debuggee.cpp"
+189: Working Directory: E:/rawrxd_clone_20261229/build
+189: Test timeout computed to be: 300
+189: OPEN=PASS 
+189: MENU=PASS 
+189: NO_SESSION=PASS 
+189: MISSING_TARGET=PASS 
+189: FG094_LINE_42=PASS 
+189: BP_SET_CRASH=PASS 
+189: FG094_HIT=PASS 
+189: FG094_SHOWN=PASS *p = 1;                            // @crash
+189: FG094_LISTED=PASS 
+189: FG099_BREAK=PASS 
+189: FG099_SHOWN=PASS 
+189: FG099_UNHANDLED=PASS 
+189: FG099_EXIT=PASS 
+189: BP_CLEARED=PASS 
+189: TARGET_DEFAULT=PASS 
+189: BP_SET_MAIN_CALL=PASS 
+189: HIT_MAIN=PASS 
+189: FG098_LOCALS=PASS 
+189: FG098_PREFILLED=PASS 
+189: FG098_WATCH=PASS 
+189: FG098_GLOBAL=PASS 
+189: FG098_EXPRESSION=PASS 
+189: FG098_UNKNOWN=PASS 
+189: FG098_VARIABLES=PASS 
+189: FG095_REGISTERS=PASS 
+189: FG095_ALL_REGISTERS=PASS 
+189: FG095_RIP_SET=PASS 
+189: FG095_MEMORY=PASS 
+189: FG095_UNMAPPED=PASS 
+189: FG096_INTO=PASS 
+189: FG096_INTO_SHOWN=PASS 
+189: FG096_OVER=PASS 
+189: FG096_OVER_SHOWN=PASS 
+189: FG096_OVER_CALL=PASS 
+189: FG098_WATCH_UPDATES=PASS 
+189: FG096_OUT=PASS 
+189: FG096_OVER_MENU=PASS 
+189: WATCHES_CLEARED=PASS 
+189: BP_SET_RECURSE_BODY=PASS 
+189: HIT_RECURSE=PASS 
+189: FG097_STACK=PASS 
+189: FG097_TOP=PASS 
+189: FG097_PICKER=PASS #0 recurse at source_debuggee.cpp:33 | #1 main at source_debuggee.cpp:76
+189: FG097_NAVIGATES=FAIL volatile int here = n;             // @recurse_body
+189: BP_CLEARED_LIVE=PASS 
+189: EXIT_CODE=PASS 
+189: PROGRAM_OUTPUT=PASS 
+189: ENTRY=PASS 
+189: FG100_RUNNING=PASS 
+189: FG100_STOPPED=PASS 
+189: FG100_GONE=PASS 
+189: FG100_CLOSED=PASS 
+189: TARGET_SPIN=PASS 
+189: BP_SET_MAIN_AFTER=PASS 
+189: SPIN_STARTED=PASS 
+189: PAUSED=PASS 
+189: FG100_STOPPED_RUNNING=PASS 
+189: FG100_GONE_RUNNING=PASS 
+189: SIDEBAR_START=PASS 
+189: CHILD_RUNNING=PASS 
+189: IDE_EXIT=FAIL 
+189: FG100_IDE_EXIT_ENDS_CHILD=PASS 
+189: IDE_SOURCE_DEBUG failures=2
+8/8 Test #189: ide_source_debug .................***Failed   57.11 sec
+
+88% tests passed, 1 tests failed out of 8
+
+Label Time Summary:
+ide             =  57.11 sec*proc (1 test)
+source_debug    =  60.64 sec*proc (8 tests)
+
+Total Test time (real) =  60.66 sec
+
+The following tests FAILED:
+	189 - ide_source_debug (Failed)                         ide source_debug
+Errors while running CTest
+Output from these tests are in: E:/rawrxd_clone_20261229/build/Testing/Temporary/LastTest.log
+Use "--rerun-failed --output-on-failure" to re-run the failed cases verbosely.

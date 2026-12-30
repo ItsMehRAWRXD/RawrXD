@@ -1,19 +1,19 @@
 # FG180 ledger
 
 - Branch: `codex/genesis-native-push`
-- Commit: `9ca7c4e9b4ab537a2158559c7e846b031b10cc70`
+- Commit: `b457e54e21a204ddc42b6f813c1bdc2b241dfc38`
 - Uncommitted changes: 0 tracked files, diff SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
 - Untracked dependencies: 0 files (SHA-256 in FG_180_LEDGER.json)
 - Gate definitions: `acceptance/FG_180_ACCEPTANCE_GATES.md` SHA-256 `8a28b738c0f94d599e6ab819e0b0cbeed2d8642cfba55ac0a7b73c0e9dea967c`
-- CTest: 188 passed, 0 failed, 5 skipped of 193
+- CTest: 196 passed, 0 failed, 5 skipped of 201
 - Release: PROMOTE=0 CERTIFIED=0 RELEASE=HELD
 
 No gate is certified. `PARTIAL_RUNTIME_EVIDENCE` means at least one mapped test or runtime run exercised part of the gate; it does not mean the full acceptance criterion was met.
 
 | Status | Gates |
 |---|---|
-| NO_SOURCE_FOUND | 60 |
-| PARTIAL_RUNTIME_EVIDENCE | 79 |
+| NO_SOURCE_FOUND | 54 |
+| PARTIAL_RUNTIME_EVIDENCE | 85 |
 | SOURCE_IN_ROOT_BUILD | 22 |
 | SOURCE_PRESENT | 19 |
 
@@ -112,13 +112,13 @@ No gate is certified. `PARTIAL_RUNTIME_EVIDENCE` means at least one mapped test 
 | FG091 | Integrated terminal launches | PARTIAL_RUNTIME_EVIDENCE | ide_lifecycle=PASSED | src/pty_terminal.hpp, src/sandboxed_terminal_test.cpp |
 | FG092 | Terminal command execution | PARTIAL_RUNTIME_EVIDENCE | ide_lifecycle=PASSED | src/pty_terminal.hpp |
 | FG093 | Debugger attach and launch | PARTIAL_RUNTIME_EVIDENCE | native_debug_session=PASSED, DapService_test=PASSED | src/debug_logger.cpp, src/win32_kernel_bridge_nomasm.cpp |
-| FG094 | Breakpoints set/hit | NO_SOURCE_FOUND |  | src/debug_logger.cpp, src/win32_kernel_bridge_nomasm.cpp |
-| FG095 | Registers and memory inspection | NO_SOURCE_FOUND |  | src/debug_logger.cpp, src/win32_kernel_bridge_nomasm.cpp |
-| FG096 | Step over / into / out of | NO_SOURCE_FOUND |  | src/debug_logger.cpp, src/win32_kernel_bridge_nomasm.cpp |
-| FG097 | Call stack view | PARTIAL_RUNTIME_EVIDENCE | CallStackIntegration_test=PASSED | src/debug_logger.cpp, src/win32_kernel_bridge_nomasm.cpp |
-| FG098 | Watch / variable inspection | NO_SOURCE_FOUND |  | src/debug_logger.cpp, src/win32_kernel_bridge_nomasm.cpp |
-| FG099 | Exception notification | NO_SOURCE_FOUND |  | src/debug_logger.cpp, src/win32_kernel_bridge_nomasm.cpp, watchdog_service.cpp |
-| FG100 | Terminate debug session cleanly | NO_SOURCE_FOUND |  | src/debug_logger.cpp, src/win32_kernel_bridge_nomasm.cpp |
+| FG094 | Breakpoints set/hit | PARTIAL_RUNTIME_EVIDENCE | source_debug_breakpoints=PASSED, ide_source_debug=PASSED |  |
+| FG095 | Registers and memory inspection | PARTIAL_RUNTIME_EVIDENCE | source_debug_memory=PASSED, ide_source_debug=PASSED |  |
+| FG096 | Step over / into / out of | PARTIAL_RUNTIME_EVIDENCE | source_debug_stepping=PASSED, ide_source_debug=PASSED |  |
+| FG097 | Call stack view | PARTIAL_RUNTIME_EVIDENCE | source_debug_stack=PASSED, ide_source_debug=PASSED, CallStackIntegration_test=PASSED |  |
+| FG098 | Watch / variable inspection | PARTIAL_RUNTIME_EVIDENCE | source_debug_watches=PASSED, ide_source_debug=PASSED |  |
+| FG099 | Exception notification | PARTIAL_RUNTIME_EVIDENCE | source_debug_exceptions=PASSED, ide_source_debug=PASSED |  |
+| FG100 | Terminate debug session cleanly | PARTIAL_RUNTIME_EVIDENCE | source_debug_terminate=PASSED, ide_source_debug=PASSED |  |
 | FG101 | Git status / diff in IDE | NO_SOURCE_FOUND |  |  |
 | FG102 | Git commit from IDE | NO_SOURCE_FOUND |  |  |
 | FG103 | Git push/pull | NO_SOURCE_FOUND |  |  |

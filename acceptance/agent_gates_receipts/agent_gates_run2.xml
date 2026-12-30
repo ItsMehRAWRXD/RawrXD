@@ -5,10 +5,10 @@
 	disabled="0"
 	skipped="0"
 	hostname=""
-	time="112"
-	timestamp="2026-12-30T14:40:49"
+	time="115"
+	timestamp="2026-12-30T16:15:31"
 	>
-	<testcase name="agent_planner_controller" classname="agent_planner_controller" time="0.0703461" status="run">
+	<testcase name="agent_planner_controller" classname="agent_planner_controller" time="0.0883473" status="run">
 		<properties/>
 		<system-out>
 == valid plan and prompt ==
@@ -147,7 +147,7 @@ FG111_CHECKS=115
 FG111_FAILURES=0
 </system-out>
 	</testcase>
-	<testcase name="agent_planner_live" classname="agent_planner_live" time="51.4945" status="run">
+	<testcase name="agent_planner_live" classname="agent_planner_live" time="52.8597" status="run">
 		<properties>
 			<property name="cmake_labels" value="external_service"/>
 		</properties>
@@ -225,7 +225,7 @@ FG111_CHECKS=17
 FG111_FAILURES=0
 </system-out>
 	</testcase>
-	<testcase name="agent_repair_loop_controller" classname="agent_repair_loop_controller" time="0.833131" status="run">
+	<testcase name="agent_repair_loop_controller" classname="agent_repair_loop_controller" time="0.908423" status="run">
 		<properties/>
 		<system-out>
 == unfixable bug stops after 3 attempts ==
@@ -305,7 +305,7 @@ FG116_FAILURES=0
 [StreamEngine] Shutdown
 </system-out>
 	</testcase>
-	<testcase name="agent_repair_loop_live" classname="agent_repair_loop_live" time="60.2141" status="run">
+	<testcase name="agent_repair_loop_live" classname="agent_repair_loop_live" time="61.7326" status="run">
 		<properties>
 			<property name="cmake_labels" value="external_service"/>
 		</properties>

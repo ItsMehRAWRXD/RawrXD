@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="(empty)"
+	tests="8"
+	failures="1"
+	disabled="0"
+	skipped="0"
+	hostname=""
+	time="60"
+	timestamp="2026-12-30T16:11:15"
+	>
+	<testcase name="source_debug_breakpoints" classname="source_debug_breakpoints" time="0.261727" status="run">
+		<properties>
+			<property name="cmake_labels" value="source_debug"/>
+		</properties>
+		<system-out>PASS fixture statement is on line 42
+PASS breakpoint at line 42 stops at line 42  breakpoint:source_debuggee.cpp:42 crash E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:42
+PASS breakpoint stops on its source line  breakpoint:source_debuggee.cpp:26 middle E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:26
+PASS stop reason names the line  breakpoint:source_debuggee.cpp:26
+PASS line without code is rejected
+PASS unknown file is rejected
+PASS breakpoint added while paused
+PASS second breakpoint hit  breakpoint:source_debuggee.cpp:33 recurse E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:33
+PASS breakpoint re-armed after continue  breakpoint:source_debuggee.cpp:33 recurse E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:33
+PASS second hit is the next call  1
+PASS hit count recorded
+PASS breakpoint removed
+PASS removed breakpoint no longer stops
+PASS breakpoint survives restart  breakpoint:source_debuggee.cpp:26 middle E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:26
+PASS break on entry  entry main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:57
+PASS missing executable fails to launch
+SOURCE_DEBUG_breakpoints=PASS failures=0
+</system-out>
+	</testcase>
+	<testcase name="source_debug_memory" classname="source_debug_memory" time="0.0529242" status="run">
+		<properties>
+			<property name="cmake_labels" value="source_debug"/>
+		</properties>
+		<system-out>PASS stopped  breakpoint:source_debuggee.cpp:75 main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
+PASS all general registers present
+PASS rip and rsp match
+PASS memory bytes read
+PASS planted breakpoints hidden from reads
+PASS unmapped memory read fails
+PASS register resolves as address
+SOURCE_DEBUG_memory=PASS failures=0
+</system-out>
+	</testcase>
+	<testcase name="source_debug_stepping" classname="source_debug_stepping" time="0.226325" status="run">
+		<properties>
+			<property name="cmake_labels" value="source_debug"/>
+		</properties>
+		<system-out>PASS stopped  breakpoint:source_debuggee.cpp:75 main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
+PASS step into enters callee  step middle E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:25
+PASS step over advances one line  step middle E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:26
+PASS step over skips a call  step middle E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:27
+PASS skipped call executed  107
+PASS step out returns to caller  step main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
+PASS step over after step out  step main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:76
+PASS stopped in recursion  breakpoint:source_debuggee.cpp:33 recurse E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:33
+PASS step to recursive call  step recurse E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:34
+PASS step over recursion stays in frame  step recurse E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:35
+PASS step out of recursion  step main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:76
+PASS program completes after stepping
+SOURCE_DEBUG_stepping=PASS failures=0
+</system-out>
+	</testcase>
+	<testcase name="source_debug_stack" classname="source_debug_stack" time="0.0509123" status="run">
+		<properties>
+			<property name="cmake_labels" value="source_debug"/>
+		</properties>
+		<system-out>PASS stopped  breakpoint:source_debuggee.cpp:19 leaf E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:19
+PASS at least three frames  6
+PASS frame 0  leaf
+PASS frame 1  middle:26
+PASS frame 2  main:75
+PASS module name  source_debuggee.exe
+SOURCE_DEBUG_stack=PASS failures=0
+</system-out>
+	</testcase>
+	<testcase name="source_debug_watches" classname="source_debug_watches" time="0.0751779" status="run">
+		<properties>
+			<property name="cmake_labels" value="source_debug"/>
+		</properties>
+		<system-out>PASS stopped  breakpoint:source_debuggee.cpp:75 main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
+PASS locals listed
+PASS x  50
+PASS ratio  1.5
+PASS pt.y  9
+PASS ptr-&gt;x  4
+PASS items[1]  20
+PASS items  [10, 20, 30]
+PASS pt  {x=4, y=9}
+PASS g_total  5
+PASS x * 2 + 1  101
+PASS x == 50 &amp;&amp; pt.x &lt; 5  1
+PASS string contents  0x7FF72A933304 "rawrxd"
+PASS unknown name rejected
+PASS division by zero rejected
+PASS reached callee
+PASS v  51
+PASS doubled  102
+PASS g_total  107
+SOURCE_DEBUG_watches=PASS failures=0
+</system-out>
+	</testcase>
+	<testcase name="source_debug_exceptions" classname="source_debug_exceptions" time="2.25491" status="run">
+		<properties>
+			<property name="cmake_labels" value="source_debug"/>
+		</properties>
+		<system-out>PASS stopped on exception  exception=0xC0000005 crash E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:42
+PASS access violation reported  exception=0xC0000005
+PASS fault detail  writing address 0x10
+PASS exception located on source line  exception=0xC0000005 crash E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:42
+PASS unhandled exception returns as second chance  exception=0xC0000005
+PASS process ends with the exception code
+PASS stopped before handler
+PASS exception passed to the program's handler
+PASS handled C++ exception does not stop
+SOURCE_DEBUG_exceptions=PASS failures=0
+</system-out>
+	</testcase>
+	<testcase name="source_debug_terminate" classname="source_debug_terminate" time="0.616366" status="run">
+		<properties>
+			<property name="cmake_labels" value="source_debug"/>
+		</properties>
+		<system-out>PASS stopped  breakpoint:source_debuggee.cpp:75 main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
+PASS stop ends a paused process
+PASS commands refused after stop
+PASS launched spinner
+PASS running process paused  pause ZwDelayExecution :0
+PASS resumed
+PASS stop ends a running process
+PASS stopped  breakpoint:source_debuggee.cpp:75 main E:\rawrxd_clone_20261229\tests\debugger\source_debuggee.cpp:75
+PASS detached process runs to completion  42
+PASS no handle leak over 5 sessions  102 -&gt; 102
+SOURCE_DEBUG_terminate=PASS failures=0
+</system-out>
+	</testcase>
+	<testcase name="ide_source_debug" classname="ide_source_debug" time="57.1052" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="ide;source_debug"/>
+		</properties>
+		<system-out>OPEN=PASS 
+MENU=PASS 
+NO_SESSION=PASS 
+MISSING_TARGET=PASS 
+FG094_LINE_42=PASS 
+BP_SET_CRASH=PASS 
+FG094_HIT=PASS 
+FG094_SHOWN=PASS *p = 1;                            // @crash
+FG094_LISTED=PASS 
+FG099_BREAK=PASS 
+FG099_SHOWN=PASS 
+FG099_UNHANDLED=PASS 
+FG099_EXIT=PASS 
+BP_CLEARED=PASS 
+TARGET_DEFAULT=PASS 
+BP_SET_MAIN_CALL=PASS 
+HIT_MAIN=PASS 
+FG098_LOCALS=PASS 
+FG098_PREFILLED=PASS 
+FG098_WATCH=PASS 
+FG098_GLOBAL=PASS 
+FG098_EXPRESSION=PASS 
+FG098_UNKNOWN=PASS 
+FG098_VARIABLES=PASS 
+FG095_REGISTERS=PASS 
+FG095_ALL_REGISTERS=PASS 
+FG095_RIP_SET=PASS 
+FG095_MEMORY=PASS 
+FG095_UNMAPPED=PASS 
+FG096_INTO=PASS 
+FG096_INTO_SHOWN=PASS 
+FG096_OVER=PASS 
+FG096_OVER_SHOWN=PASS 
+FG096_OVER_CALL=PASS 
+FG098_WATCH_UPDATES=PASS 
+FG096_OUT=PASS 
+FG096_OVER_MENU=PASS 
+WATCHES_CLEARED=PASS 
+BP_SET_RECURSE_BODY=PASS 
+HIT_RECURSE=PASS 
+FG097_STACK=PASS 
+FG097_TOP=PASS 
+FG097_PICKER=PASS #0 recurse at source_debuggee.cpp:33 | #1 main at source_debuggee.cpp:76
+FG097_NAVIGATES=FAIL volatile int here = n;             // @recurse_body
+BP_CLEARED_LIVE=PASS 
+EXIT_CODE=PASS 
+PROGRAM_OUTPUT=PASS 
+ENTRY=PASS 
+FG100_RUNNING=PASS 
+FG100_STOPPED=PASS 
+FG100_GONE=PASS 
+FG100_CLOSED=PASS 
+TARGET_SPIN=PASS 
+BP_SET_MAIN_AFTER=PASS 
+SPIN_STARTED=PASS 
+PAUSED=PASS 
+FG100_STOPPED_RUNNING=PASS 
+FG100_GONE_RUNNING=PASS 
+SIDEBAR_START=PASS 
+CHILD_RUNNING=PASS 
+IDE_EXIT=FAIL 
+FG100_IDE_EXIT_ENDS_CHILD=PASS 
+IDE_SOURCE_DEBUG failures=2
+</system-out>
+	</testcase>
+</testsuite>

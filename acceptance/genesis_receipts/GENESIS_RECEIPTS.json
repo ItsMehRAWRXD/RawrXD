@@ -1,10 +1,10 @@
 {
  "schema": "rawrxd.genesis.receipts.v1",
  "branch": "codex/genesis-native-push",
- "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+ "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
  "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
  "config": "Release",
- "captured_utc": "2026-12-30T19:31:55.786884+00:00",
+ "captured_utc": "2026-12-30T20:58:47.646647+00:00",
  "ctest_exit": 0,
  "passed": 38,
  "total": 38,
@@ -194,12 +194,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.156707,
+   "seconds": 0.158951,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_frontier_b01_test",
@@ -214,12 +214,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0180551,
+   "seconds": 0.0065908,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_frontier_b02_test",
@@ -234,12 +234,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0318048,
+   "seconds": 0.0104075,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_frontier_b03_test",
@@ -254,12 +254,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0166092,
+   "seconds": 0.0304362,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_frontier_b04_test",
@@ -274,12 +274,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0167605,
+   "seconds": 0.0070353,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_epistemic_persist_harness",
@@ -294,12 +294,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0260324,
+   "seconds": 0.0134418,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_side_tables_harness",
@@ -314,12 +314,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0173407,
+   "seconds": 0.009178,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "test_revision",
@@ -336,12 +336,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.137134,
+   "seconds": 0.0109064,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_cli",
@@ -366,12 +366,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0050632,
+   "seconds": 0.0055547,
    "output": "GENESIS_ENTRY\nMODULE_BASE_HI=32758MODULE_BASE_LO=2515927040Genesis B19 Native Engine (x64 MASM64 Zero-CRT)\nARGV_ALLOCATED\nPARSE_OK\nARGV_PARSED\nPARSE_OK\nCONTEXT_CREATE_BEGIN\nCONTEXT_CREATE_END\n[DBG] after Genesis_Create\nMODE_DISPATCH_BEGIN\nVERIFY_BEGIN\nVERIFY_END\nINSPECT_BEGIN\nConcepts: 5 / 8192\nEdges: 6 / 16384\nTriples: 6\nProvenance: 1\nLexicon: 70\nINSPECT_END\nPROOF=DERIVED\nRESULT_CLASS=2\nSOURCE_ID=0\nINTERMEDIATE_ID=1\nTARGET_ID=2\nPROOF_DEPTH=2\nEVIDENCE_MASK=3\nTRIPLE_INDEX1=1\nTRIPLE_INDEX2=3\nPROVENANCE1=0\nPROVENANCE2=0\nGENERATION_LO=1\n[DBG] before Genesis_Certify\nCERTIFY_BEGIN\nCERTIFY OK\nCERTIFY_END\n[OK] Genesis pipeline completed cleanly.\nARGV_RELEASED\nPROCESS_EXIT\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_conversation_accept",
@@ -393,12 +393,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0109619,
+   "seconds": 0.0138037,
    "output": "=== Genesis Native Conversational Acceptance Test ===\n[PASS] Genesis_Create\n[PASS] ComputeSha256\n[PASS] Genesis_LearnText\n[PASS] Genesis_CompactCsr\nLOAD_ARGS_OK\nLOAD_OPEN_CALL\nLOAD_OPEN_OK\nLOAD_SIZE_OK\nHDR_MAGIC_OK\nHDR_VERSION_OK\nHDR_SECTION_COUNT_OK\nHDR_READ_OK\nHDR_CONCEPTS=13\nHDR_BOUNDS_OK\nHDR_COUNTS_OK\nDIR_READ_BEGIN\nDIR_READ_OK\nDIR_VALIDATION_OK\nRECONSTRUCTION_BEGIN\nSEC_COPY_BEGIN\nSEC_CRC_OK\nSEC_CRC_OK\nSEC_CRC_OK\nSEC_CRC_OK\nSEC_CRC_OK\nSEC_CRC_OK\nLOAD_COMMIT\n13\n[PASS] Genesis_Save/Genesis_Load\n[PASS] GenesisConvSessionCreate\n[PASS] flash mode\nveltrin norvak -> veltrin is wind. veltrin belongs to norvak. norvak belongs to selmar. wind is movement, air.\nnorvak wind -> norvak belongs to selmar. wind is movement, air.\nveltrin wind -> veltrin is wind. veltrin belongs to norvak. wind is movement, air. norvak belongs to selmar.\nWhat is a veltrin? -> veltrin is wind. veltrin belongs to norvak. wind is movement, air. norvak belongs to selmar.\nWhat is wind? -> wind is movement, air.\nWhat does Veltrin indirectly belong to? -> veltrin belongs to norvak. norvak belongs to selmar.\nWhat color is a veltrin? -> I don't know.\nWhat is GCD? -> gcd is greatest, common, divisor.\n[PASS] query\n[PASS] flash mode depth\n[PASS] GenesisConvGetCapabilities\n[PASS] GenesisConvGetMetrics\n[PASS] GenesisConvCancel\n[PASS] GenesisConvSessionDestroy\n[PASS] Genesis_LearnSource\n[PASS] Genesis_Destroy\n=== All tests complete ===\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_cert_harness",
@@ -413,12 +413,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0062001,
+   "seconds": 0.0068706,
    "output": "=== GENESIS CT01 sparse ingestion ===\n=== ALL CT01 CHECKS PASSED ===\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_creative_codec_test",
@@ -434,12 +434,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0077667,
+   "seconds": 0.0088168,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_rawr",
@@ -457,12 +457,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0062225,
+   "seconds": 0.0061095,
    "output": "rawr run genesis \u2014 native candidate dispatch\nCTX_CREATE_OK\nSKILL_REGISTRY_OK\nSKILL_REG_OK\nPHASE2_START\nGETCMD_OK\nOBJECTIVE: list your skills\n  - GB_Validate\n  - GB_FileCRC\n  - GB_PublishPrepared\n  - GB_RestoreBytes\n  - GB_DiscardOwnedTemp\n  - GB_Version\n  - GB_EqualBytes\n  - GB_Snapshot\n  - GB_CheckModes\n  - GB_ABIVersion\n  - GB_Register\n  - GB_Discover\n  - GB_Invoke\n  - GwsHashBytes\n  - GwsFirstDifference\n  - GwsGeneration\n  - GwsConcept\n  - GwsDegree\n  - GwsFindSymbol\n  - GwsFindByte\n  - GwsApplyEqualEdit\n  - GwsFindSkill\n  - GwsIntersectCount\n  - GwsAllPassed\n  - GwsCopyCheckpoint\n  - GwsCountFailures\nRAWR_DONE\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_gcf_accept",
@@ -478,12 +478,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0411712,
+   "seconds": 0.0317395,
    "output": "[GCF] PASS 1\n[GCF] PASS 2\n[GCF] PASS 3\n[GCF] PASS 4\n[GCF] PASS 5\n[GCF] PASS 6\n[GCF] PASS 7\n[GCF] PASS 8\n[GCF] PASS 9\n[GCF] PASS 10\n[GCF] PASS 11\n[GCF] PASS 12\n[GCF] PASS 13\n[GCF] PASS 14\n[GCF] PASS 15\n[GCF] PASS 16\n[GCF] PASS 17\n[GCF] PASS 18\n[GCF] PASS 19\n[GCF] PASS 20\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_sg002_acceptance",
@@ -503,12 +503,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0528981,
+   "seconds": 0.0531392,
    "output": "=== Genesis SG002 acceptance ===\n[PASS] null context rejection\n[PASS] SG002 witness validation\n[PASS] SG002 derived publication\n[PASS] save/reload concept and edge persistence\n[PASS] corrupted and partial state recovery\n[PASS] SG002 held-out inference\n[PASS] normalization\n[PASS] indirect relationships\n[PASS] color and attribute reasoning\n[PASS] missing-answer behavior\n[PASS] deterministic output\n[PASS] creative generation\n[PASS] RAMF v4 round trip\n[PASS] large input limits\n[PASS] candidate adapters\n[PASS] VEH diagnostics propagate faults\n[PASS] shutdown and cleanup\n=== Genesis SG002 acceptance complete ===\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_curriculum_acceptance",
@@ -525,12 +525,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0086938,
+   "seconds": 0.0099129,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_query_response_acceptance",
@@ -547,12 +547,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0088494,
+   "seconds": 0.0105996,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_projection_acceptance",
@@ -569,12 +569,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0078781,
+   "seconds": 0.0086229,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_projection_transaction_acceptance",
@@ -591,12 +591,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.090843,
+   "seconds": 0.0809755,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_unified_sync_acceptance",
@@ -611,12 +611,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0084482,
+   "seconds": 0.008688,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_generation_persistence_acceptance",
@@ -633,12 +633,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0165285,
+   "seconds": 0.0174345,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_restart_writer",
@@ -655,12 +655,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0188953,
+   "seconds": 0.0183835,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_restart_reader",
@@ -678,12 +678,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.005949,
+   "seconds": 0.0069546,
    "output": "",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_dependency_check",
@@ -707,12 +707,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.39553,
+   "seconds": 0.527029,
    "output": "[PASS] genesis_cert_harness.exe imports KERNEL32.dll\n[PASS] genesis_closure_test.exe imports KERNEL32.dll\n[PASS] genesis_conversation_accept.exe imports KERNEL32.dll\n[PASS] genesis_creative_codec_test.exe imports KERNEL32.dll\n[PASS] genesis_curriculum_acceptance.exe imports KERNEL32.dll\n[PASS] genesis_epistemic_persist_harness.exe imports KERNEL32.dll\n[PASS] genesis_frontier_b01_test.exe imports KERNEL32.dll\n[PASS] genesis_frontier_b02_test.exe imports KERNEL32.dll\n[PASS] genesis_frontier_b03_test.exe imports KERNEL32.dll\n[PASS] genesis_frontier_b04_test.exe imports KERNEL32.dll\n[PASS] genesis_gcf_accept.exe imports KERNEL32.dll\n[PASS] genesis_generation_persistence_acceptance.exe imports KERNEL32.dll\n[PASS] genesis_projection_acceptance.exe imports KERNEL32.dll\n[PASS] genesis_projection_transaction_acceptance.exe imports KERNEL32.dll\n[PASS] genesis_query_response_acceptance.exe imports KERNEL32.dll\n[PASS] genesis_rawr.exe imports KERNEL32.dll\n[PASS] genesis_restart_reader.exe imports KERNEL32.dll\n[PASS] genesis_restart_writer.exe imports KERNEL32.dll\n[PASS] genesis_sg002_acceptance.exe imports KERNEL32.dll\n[PASS] genesis_side_tables_harness.exe imports KERNEL32.dll\n[PASS] genesis_unified_sync_acceptance.exe imports KERNEL32.dll\n[PASS] genesis.exe imports KERNEL32.dll\n[PASS] rawrxd_genesis_ext.dll imports KERNEL32.dll\n[PASS] rawrxd_genesis_v3_api.dll imports KERNEL32.dll\n[PASS] test_revision.exe imports KERNEL32.dll\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_abi_check",
@@ -736,12 +736,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 1.34094,
+   "seconds": 0.797575,
    "output": "files=150 procedures=914 public=597 failures=0\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_sg002_oracle",
@@ -765,12 +765,12 @@
     "E:/rawrxd_clone_20261229/build/genesis/Release/genesis.exe": "9ec70f4b83170043409a62278f7a69c2ee898995933e3a76c6cea741cc73fdfc"
    },
    "result": "PASSED",
-   "seconds": 0.356745,
+   "seconds": 0.400079,
    "output": "checked=223 direct=33 derived=22 abstain=168 unknown=120 unknown_abstained=120 failures=0\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_v3_engines",
@@ -795,12 +795,12 @@
     "E:/rawrxd_clone_20261229/build/genesis/Release/rawrxd_genesis_v3_api.dll": "58cf1eec4b1f0ee497005f154da19c9a19e13c710688fe7dd635c360cf6ecc91"
    },
    "result": "PASSED",
-   "seconds": 2.29088,
+   "seconds": 2.31939,
    "output": "[PASS] expressions\n[PASS] synthesis\n[PASS] skills\n[PASS] abstraction\n[PASS] neural\n[PASS] crc64\n[PASS] semantics\n[PASS] truth\n[PASS] checkpoint\n[PASS] inquiry\n[PASS] world\n[PASS] causal\n[PASS] counterfactual\n[PASS] mapping\n[PASS] routing\n[PASS] depth\n[PASS] language\n[PASS] ngram\n[PASS] executive\n[PASS] frontier1\n[PASS] frontier2\n[PASS] frontier3\n[PASS] frontier4\n[PASS] side_tables\n[PASS] epistemic\n[PASS] sha256\n[PASS] ramf_versions\n[PASS] ramf_experts\n[PASS] ramf_threads\n[PASS] ramf_recovery\nengines passed=30/30\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_v3_expr",
@@ -832,12 +832,12 @@
     "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/link.exe": "ca11e6c45debd34bf652dfe984c5360a531a005ed78bf72852330c9c2590cf0d"
    },
    "result": "PASSED",
-   "seconds": 0.437811,
+   "seconds": 0.503307,
    "output": "expr evaluated=334 rejected=71\nexpr: failures=0\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_v3_synth",
@@ -870,12 +870,12 @@
     "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/link.exe": "ca11e6c45debd34bf652dfe984c5360a531a005ed78bf72852330c9c2590cf0d"
    },
    "result": "PASSED",
-   "seconds": 0.626659,
+   "seconds": 0.820985,
    "output": "legacy host: GENERATED_CHECKS=10064\nfmin: 10064/10064\nfmax: 10064/10064\nfadd: 10064/10064\nfsub: 10064/10064\nfmul: 10064/10064\nfstep: 10064/10064\nsynth: failures=0\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_v3_snapshot",
@@ -909,12 +909,12 @@
     "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/link.exe": "ca11e6c45debd34bf652dfe984c5360a531a005ed78bf72852330c9c2590cf0d"
    },
    "result": "PASSED",
-   "seconds": 0.256801,
+   "seconds": 0.25341,
    "output": "snapshot skills=6 results=14 rejected=13\nsnapshot: failures=0\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_v3_ingest",
@@ -945,12 +945,12 @@
     "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/link.exe": "ca11e6c45debd34bf652dfe984c5360a531a005ed78bf72852330c9c2590cf0d"
    },
    "result": "PASSED",
-   "seconds": 0.997127,
+   "seconds": 1.31273,
    "output": "ingest tree ok\ningest: failures=0\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_v3_repo",
@@ -981,12 +981,12 @@
     "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/link.exe": "ca11e6c45debd34bf652dfe984c5360a531a005ed78bf72852330c9c2590cf0d"
    },
    "result": "PASSED",
-   "seconds": 32.7343,
-   "output": "INGEST_FILES=9353\nINGEST_BYTES=117498044\nINGEST_DEFINES=121118\nINGEST_CALLS=415151\nINGEST_REFERENCES=866502\nINGEST_SHARDS=9\nINGEST_PAGES=2180\nINGEST_TRUNCATED_LINES=163\nSKIPPED_GIT=1\nSKIPPED_BUILD=10\nSKIPPED_WORKTREE=0\nSKIPPED_DEPENDENCIES=0\nSKIPPED_REPARSE=0\nSKIPPED_BINARY=143\nSKIPPED_NONSOURCE=3777\nSKIPPED_UNREADABLE=0\nSKIPPED_TOO_DEEP=0\nINGEST_BUFFER_BYTES=5854072\nINGEST_PEAK_BYTES=11268096\nGenesis_LearnText: defines=3 calls=16 pages=2\nGenesis_QueryProof: defines=1 calls=1 pages=3\ngv3_eval: defines=1 calls=1 pages=1\nrepo: failures=0\n",
+   "seconds": 7.9434,
+   "output": "INGEST_FILES=9359\nINGEST_BYTES=117600971\nINGEST_DEFINES=121283\nINGEST_CALLS=416105\nINGEST_REFERENCES=867013\nINGEST_SHARDS=9\nINGEST_PAGES=2183\nINGEST_TRUNCATED_LINES=163\nSKIPPED_GIT=1\nSKIPPED_BUILD=10\nSKIPPED_WORKTREE=0\nSKIPPED_DEPENDENCIES=0\nSKIPPED_REPARSE=0\nSKIPPED_BINARY=143\nSKIPPED_NONSOURCE=3780\nSKIPPED_UNREADABLE=0\nSKIPPED_TOO_DEEP=0\nINGEST_BUFFER_BYTES=5854072\nINGEST_PEAK_BYTES=11264000\nGenesis_LearnText: defines=3 calls=16 pages=2\nGenesis_QueryProof: defines=1 calls=1 pages=3\ngv3_eval: defines=1 calls=1 pages=1\nrepo: failures=0\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_v3_e2e",
@@ -1018,12 +1018,12 @@
     "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/link.exe": "ca11e6c45debd34bf652dfe984c5360a531a005ed78bf72852330c9c2590cf0d"
    },
    "result": "PASSED",
-   "seconds": 0.248602,
+   "seconds": 0.279369,
    "output": "e2e ok\ne2e: failures=0\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_v3_ramf",
@@ -1058,12 +1058,12 @@
     "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/link.exe": "ca11e6c45debd34bf652dfe984c5360a531a005ed78bf72852330c9c2590cf0d"
    },
    "result": "PASSED",
-   "seconds": 0.948499,
+   "seconds": 1.00948,
    "output": "ramf ok\nramf: failures=0\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_v3_engine",
@@ -1094,12 +1094,12 @@
     "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/link.exe": "ca11e6c45debd34bf652dfe984c5360a531a005ed78bf72852330c9c2590cf0d"
    },
    "result": "PASSED",
-   "seconds": 0.327345,
+   "seconds": 0.398193,
    "output": "engine ok\nengine: failures=0\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_v3_durable",
@@ -1136,12 +1136,12 @@
     "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/link.exe": "ca11e6c45debd34bf652dfe984c5360a531a005ed78bf72852330c9c2590cf0d"
    },
    "result": "PASSED",
-   "seconds": 3.8202,
-   "output": "FG151 before=bf0740fca54d2d06 after=bb957c69e39babf6\nFG152 consistent_reads=150\nFG153 value=kept\nFG155 fmul(6,7)=42 after restart\nFG157 retained_bytes=6036 limit=10000 versions=1\nFG159 recovered=4 rejected=1\ndurable: failures=0\n",
+   "seconds": 3.90004,
+   "output": "FG151 before=75e3e36157063ee1 after=9c7dfa34f6c7cd13\nFG152 consistent_reads=150\nFG153 value=kept\nFG155 fmul(6,7)=42 after restart\nFG157 retained_bytes=6036 limit=10000 versions=1\nFG159 recovered=4 rejected=1\ndurable: failures=0\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_v3_session",
@@ -1176,12 +1176,12 @@
     "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/link.exe": "ca11e6c45debd34bf652dfe984c5360a531a005ed78bf72852330c9c2590cf0d"
    },
    "result": "PASSED",
-   "seconds": 0.621532,
+   "seconds": 0.654899,
    "output": "session ok\nsession: failures=0\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   },
   {
    "ctest": "genesis_beaconism_bridge_test",
@@ -1197,12 +1197,12 @@
    ],
    "driven_binaries": {},
    "result": "PASSED",
-   "seconds": 0.0106488,
+   "seconds": 0.0102796,
    "output": "genesis_beaconism_bridge_test PASS\n",
    "branch": "codex/genesis-native-push",
-   "commit": "9ca7c4e9b4ab537a2158559c7e846b031b10cc70",
+   "commit": "b457e54e21a204ddc42b6f813c1bdc2b241dfc38",
    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "captured_utc": "2026-12-30T19:31:55.786884+00:00"
+   "captured_utc": "2026-12-30T20:58:47.646647+00:00"
   }
  ],
  "release": {
