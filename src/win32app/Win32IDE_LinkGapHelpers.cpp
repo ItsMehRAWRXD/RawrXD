@@ -1,4 +1,8 @@
 ﻿#include "Win32IDE.h"
+#include "Win32IDE_LayoutManifest.h"
+#include "Win32IDE_LayoutTheme.h"
+#include "ProductExtensionRuntime.hpp"
+#include <filesystem>
 #include "Win32NativeDebugBackend.h"
 
 #include <algorithm>
@@ -240,38 +244,92 @@ void Win32IDE::createPrimarySidebar(HWND hwndParent) {
     createFileExplorer();
 }
 void Win32IDE::setSidebarView(SidebarView view) {
+    using namespace rawrxd::layout;
     m_currentSidebarView = view;
     if (!m_hwndSidebar) {
         createFileExplorer();
     }
     if (!m_hwndSidebar) return;
+    m_sidebarVisible = true;
 
+    const char* title = "File Explorer";
     if (view == SidebarView::Search) {
+        title = "Search";
         if (!m_hwndSearchInput) createSearchPanel();
-        if (m_hwndFileTree) ShowWindow(m_hwndFileTree, SW_HIDE);
-        if (m_hwndFileExplorer) ShowWindow(m_hwndFileExplorer, SW_HIDE);
-        if (m_hwndSearchInput) ShowWindow(m_hwndSearchInput, SW_SHOW);
-        if (m_hwndSearchResults) ShowWindow(m_hwndSearchResults, SW_SHOW);
-        if (m_hwndSearchStatus) ShowWindow(m_hwndSearchStatus, SW_SHOW);
-    } else if (view == SidebarView::Explorer) {
+    } else if (view == SidebarView::SourceControl || view == SidebarView::RunDebug ||
+               view == SidebarView::Extensions) {
+        auto make = [&](int id, const char* cls, DWORD style) {
+            HWND h = GetDlgItem(m_hwndSidebar, id);
+            if (!h) {
+                h = CreateWindowExA(0, cls, "", WS_CHILD | style, 0, 0, 10, 10, m_hwndSidebar,
+                                    menuId(id), m_hInstance, nullptr);
+                if (h) SendMessageA(h, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
+                if (h && std::strcmp(cls, "BUTTON") == 0) themeControl(h, kButton);
+            }
+            return h;
+        };
+        HWND summary = make(kViewSummaryId, "STATIC", SS_LEFT | SS_NOPREFIX);
+        HWND list = make(kViewListId, "LISTBOX", WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT);
+        HWND a1 = make(kViewAction1Id, "BUTTON", BS_PUSHBUTTON);
+        HWND a2 = make(kViewAction2Id, "BUTTON", BS_PUSHBUTTON);
+        SendMessageA(list, LB_RESETCONTENT, 0, 0);
+        auto row = [&](const std::string& text) {
+            SendMessageA(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(text.c_str()));
+        };
+        std::string info;
+        if (view == SidebarView::SourceControl) {
+            title = "Source Control";
+            SetWindowTextA(a1, "Git status");
+            SetWindowTextA(a2, "Commit");
+            if (isGitRepository()) {
+                updateGitStatus();
+                info = "Branch: " + m_gitStatus.branch + "\nModified " + std::to_string(m_gitStatus.modified) +
+                       ", added " + std::to_string(m_gitStatus.added) + ", untracked " +
+                       std::to_string(m_gitStatus.untracked);
+                for (const auto& file : getGitChangedFiles()) row(std::string(1, file.status) + "  " + file.path);
+            } else {
+                info = "No Git repository is open.";
+            }
+            EnableWindow(a2, isGitRepository());
+        } else if (view == SidebarView::RunDebug) {
+            title = "Run and Debug";
+            SetWindowTextA(a1, "Start");
+            SetWindowTextA(a2, "Stop");
+            EnableWindow(a2, TRUE);
+            info = "Breakpoints: " + std::to_string(m_breakpoints.size());
+            for (const auto& bp : m_breakpoints) {
+                row(std::filesystem::path(bp.file).filename().string() + ":" + std::to_string(bp.line));
+            }
+        } else {
+            title = "Extensions";
+            SetWindowTextA(a1, "Refresh");
+            SetWindowTextA(a2, "Enable/disable");
+            char exe[MAX_PATH]{};
+            GetModuleFileNameA(nullptr, exe, MAX_PATH);
+            std::error_code ec;
+            ProductExtensionRuntime::SetRoots(std::filesystem::current_path(ec).string(),
+                                              std::filesystem::path(exe).parent_path().string());
+            ProductExtensionRuntime::Scan();
+            const auto records = ProductExtensionRuntime::ListRecords();
+            info = std::to_string(records.size()) + " extension(s) found";
+            for (const auto& rec : records) {
+                row((rec.name.empty() ? rec.id : rec.name) + " " + rec.version + (rec.enabled ? "" : " (disabled)"));
+            }
+            EnableWindow(a2, !records.empty());
+        }
+        SetWindowTextA(summary, info.c_str());
+    } else {
         createFileExplorer();
-        if (m_hwndSearchInput) ShowWindow(m_hwndSearchInput, SW_HIDE);
-        if (m_hwndSearchResults) ShowWindow(m_hwndSearchResults, SW_HIDE);
-        if (m_hwndSearchStatus) ShowWindow(m_hwndSearchStatus, SW_HIDE);
-        if (m_hwndFileExplorer) ShowWindow(m_hwndFileExplorer, SW_SHOW);
-        if (m_hwndFileTree) ShowWindow(m_hwndFileTree, SW_SHOW);
         refreshFileExplorer();
-    } else if (view == SidebarView::SourceControl) {
-        refreshGitPanel();
     }
-    ShowWindow(m_hwndSidebar, SW_SHOW);
-    InvalidateRect(m_hwndSidebar, nullptr, TRUE);
+    if (m_hwndFileExplorer) SetWindowTextA(m_hwndFileExplorer, title);
+    RECT rc{};
+    if (m_hwndMain && GetClientRect(m_hwndMain, &rc)) onSize(rc.right, rc.bottom);
 }
 void Win32IDE::toggleSidebar() {
     m_sidebarVisible = !m_sidebarVisible;
-    if (m_hwndSidebar) {
-        ShowWindow(m_hwndSidebar, m_sidebarVisible ? SW_SHOW : SW_HIDE);
-    }
+    RECT rc{};
+    if (m_hwndMain && GetClientRect(m_hwndMain, &rc)) onSize(rc.right, rc.bottom);
 }
 void Win32IDE::startDebugging() {
     appendToOutput("[Debug] startDebugging\n", "Debug", OutputSeverity::Info);

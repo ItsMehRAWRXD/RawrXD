@@ -343,7 +343,7 @@ FormatInt64 ENDP
 ;
 ; Request-local single-lifespan execution. All state on stack. Fails closed
 ; (returns 0, writes empty string) on any parse error, overflow, or failed
-; assertion. RBP preserved. Frame: rbp = entry_rsp - 8; locals from rbp-2236.
+; assertion. RBP preserved. Frame: rbp = entry_rsp - 8; locals from rbp - 2300.
 ; ------------------------------------------------------------------------------
 GenesisCompileAndRun PROC FRAME
     push    rbp
@@ -364,19 +364,19 @@ GenesisCompileAndRun PROC FRAME
     .pushreg r14
     push    r15
     .pushreg r15
-    sub     rsp, 2248
-    .allocstack 2248
+    sub     rsp, 2312
+    .allocstack 2312
     .endprolog
 
     ; Locals:
-    ;   [rbp - 2236] out_buf
-    ;   [rbp - 2228] max_len
-    ;   [rbp - 2220] tok_ptr
-    ;   [rbp - 2212] tok_len
-    ;   [rbp - 2204] is_reg
-    ;   [rbp - 2200] val
-    ;   [rbp - 2176] regs[16]      (128 bytes, ends rbp-2049)
-    ;   [rbp - 2048] graph[64]     (2048 bytes, ends rbp-1)
+    ;   [rbp - 2300] out_buf
+    ;   [rbp - 2292] max_len
+    ;   [rbp - 2284] tok_ptr
+    ;   [rbp - 2276] tok_len
+    ;   [rbp - 2268] is_reg
+    ;   [rbp - 2264] val
+    ;   [rbp - 2240] regs[16]      (128 bytes, ends rbp - 2113)
+    ;   [rbp - 2112] graph[64]     (2048 bytes, ends rbp - 65)
 
     test    rcx, rcx
     jz      @@fail_silent
@@ -388,10 +388,10 @@ GenesisCompileAndRun PROC FRAME
     mov     BYTE PTR [r8], 0
     mov     rbx, rcx
     mov     rsi, rdx
-    mov     QWORD PTR [rbp - 2236], r8
-    mov     QWORD PTR [rbp - 2228], r9
+    mov     QWORD PTR [rbp - 2300], r8
+    mov     QWORD PTR [rbp - 2292], r9
 
-    lea     rdi, [rbp - 2176]
+    lea     rdi, [rbp - 2240]
     xor     eax, eax
     mov     ecx, 16
     rep     stosq
@@ -408,16 +408,16 @@ GenesisCompileAndRun PROC FRAME
     mov     rcx, rbx
     mov     rdx, rsi
     mov     r8,  r12
-    lea     r9,  [rbp - 2220]
-    lea     rax, [rbp - 2212]
+    lea     r9,  [rbp - 2284]
+    lea     rax, [rbp - 2276]
     mov     QWORD PTR [rsp + 32], rax
     call    ParseNextToken
     mov     r12, rax
 
-    mov     rdx, QWORD PTR [rbp - 2212]
+    mov     rdx, QWORD PTR [rbp - 2276]
     test    rdx, rdx
     jz      @@phase2_execute
-    mov     rcx, QWORD PTR [rbp - 2220]
+    mov     rcx, QWORD PTR [rbp - 2284]
     call    ClassifyOpcode
     test    eax, eax
     jz      @@fail_silent
@@ -425,7 +425,7 @@ GenesisCompileAndRun PROC FRAME
 
     mov     rdi, r13
     shl     rdi, 5
-    lea     rdi, [rbp - 2048 + rdi]
+    lea     rdi, [rbp - 2112 + rdi]
     mov     DWORD PTR [rdi + GRAPH_NODE.opcode], r14d
     mov     DWORD PTR [rdi + GRAPH_NODE.verified_flag], 0
 
@@ -433,22 +433,22 @@ GenesisCompileAndRun PROC FRAME
     mov     rcx, rbx
     mov     rdx, rsi
     mov     r8,  r12
-    lea     r9,  [rbp - 2220]
-    lea     rax, [rbp - 2212]
+    lea     r9,  [rbp - 2284]
+    lea     rax, [rbp - 2276]
     mov     QWORD PTR [rsp + 32], rax
     call    ParseNextToken
     mov     r12, rax
 
-    mov     rcx, QWORD PTR [rbp - 2220]
-    mov     rdx, QWORD PTR [rbp - 2212]
-    lea     r8,  [rbp - 2204]
-    lea     r9,  [rbp - 2200]
+    mov     rcx, QWORD PTR [rbp - 2284]
+    mov     rdx, QWORD PTR [rbp - 2276]
+    lea     r8,  [rbp - 2268]
+    lea     r9,  [rbp - 2264]
     call    ParseOperandClean
     test    eax, eax
     jz      @@fail_silent
-    cmp     DWORD PTR [rbp - 2204], 1
+    cmp     DWORD PTR [rbp - 2268], 1
     jne     @@fail_silent
-    mov     eax, DWORD PTR [rbp - 2200]
+    mov     eax, DWORD PTR [rbp - 2264]
     mov     DWORD PTR [rdi + GRAPH_NODE.dst_reg], eax
     mov     DWORD PTR [rdi + GRAPH_NODE.src1_reg], eax
 
@@ -459,32 +459,32 @@ GenesisCompileAndRun PROC FRAME
     mov     rcx, rbx
     mov     rdx, rsi
     mov     r8,  r12
-    lea     r9,  [rbp - 2220]
-    lea     rax, [rbp - 2212]
+    lea     r9,  [rbp - 2284]
+    lea     rax, [rbp - 2276]
     mov     QWORD PTR [rsp + 32], rax
     call    ParseNextToken
     mov     r12, rax
 
-    mov     rcx, QWORD PTR [rbp - 2220]
-    mov     rdx, QWORD PTR [rbp - 2212]
-    lea     r8,  [rbp - 2204]
-    lea     r9,  [rbp - 2200]
+    mov     rcx, QWORD PTR [rbp - 2284]
+    mov     rdx, QWORD PTR [rbp - 2276]
+    lea     r8,  [rbp - 2268]
+    lea     r9,  [rbp - 2264]
     call    ParseOperandClean
     test    eax, eax
     jz      @@fail_silent
 
     cmp     r14d, OP_SET
     jne     @@op2_reg
-    cmp     DWORD PTR [rbp - 2204], 0
+    cmp     DWORD PTR [rbp - 2268], 0
     jne     @@fail_silent
-    mov     rax, QWORD PTR [rbp - 2200]
+    mov     rax, QWORD PTR [rbp - 2264]
     mov     QWORD PTR [rdi + GRAPH_NODE.imm_val], rax
     jmp     @@node_committed
 
 @@op2_reg:
-    cmp     DWORD PTR [rbp - 2204], 1
+    cmp     DWORD PTR [rbp - 2268], 1
     jne     @@fail_silent
-    mov     eax, DWORD PTR [rbp - 2200]
+    mov     eax, DWORD PTR [rbp - 2264]
     mov     DWORD PTR [rdi + GRAPH_NODE.src2_reg], eax
 
 @@node_committed:
@@ -494,7 +494,7 @@ GenesisCompileAndRun PROC FRAME
 @@phase2_execute:
     test    r13, r13
     jz      @@fail_silent
-    lea     rsi, [rbp - 2176]
+    lea     rsi, [rbp - 2240]
     xor     r12, r12
     xor     r14d, r14d
     xor     r15, r15
@@ -504,7 +504,7 @@ GenesisCompileAndRun PROC FRAME
     jae     @@phase3_emit
     mov     rdi, r12
     shl     rdi, 5
-    lea     rdi, [rbp - 2048 + rdi]
+    lea     rdi, [rbp - 2112 + rdi]
     mov     eax, DWORD PTR [rdi + GRAPH_NODE.opcode]
     mov     ecx, DWORD PTR [rdi + GRAPH_NODE.dst_reg]
     mov     edx, DWORD PTR [rdi + GRAPH_NODE.src1_reg]
@@ -595,20 +595,20 @@ GenesisCompileAndRun PROC FRAME
     test    r14d, r14d
     jz      @@fail_silent
     mov     rcx, r15
-    mov     rdx, QWORD PTR [rbp - 2236]
-    mov     r8,  QWORD PTR [rbp - 2228]
+    mov     rdx, QWORD PTR [rbp - 2300]
+    mov     r8,  QWORD PTR [rbp - 2292]
     call    FormatInt64
     jmp     @@exit
 
 @@fail_silent:
-    mov     rax, QWORD PTR [rbp - 2236]
+    mov     rax, QWORD PTR [rbp - 2300]
     test    rax, rax
     jz      @@ret_zero
     mov     BYTE PTR [rax], 0
 @@ret_zero:
     xor     eax, eax
 @@exit:
-    add     rsp, 2248
+    add     rsp, 2312
     pop     r15
     pop     r14
     pop     r13

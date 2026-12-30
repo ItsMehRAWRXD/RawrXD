@@ -4,7 +4,7 @@ EXTERN Genesis_QueryResponse:PROC
 EXTERN Genesis_ResponseBytes:PROC
 EXTERN Fnv1a64Hash:PROC
 
-PUBLIC gc01_start
+PUBLIC mainCRTStartup
 
 GR_STRUCT       EQU 0
 GR_STATUS       EQU 4
@@ -425,7 +425,7 @@ ENDM
 ; Native executable entry.
 ; ============================================================
 
-gc01_start PROC FRAME
+mainCRTStartup PROC FRAME
 
     push rbx
     .pushreg rbx
@@ -756,7 +756,7 @@ gc_exit:
 
     ret
 
-gc01_start ENDP
+mainCRTStartup ENDP
 
 END
 
@@ -824,7 +824,7 @@ $exe = Join-Path $build "gc01_acceptance.exe"
 & link /nologo /nodefaultlib `
     /machine:x64 `
     /subsystem:console `
-    /entry:gc01_start `
+    /entry:mainCRTStartup `
     "/out:$exe" `
     $harness $objects kernel32.lib
 

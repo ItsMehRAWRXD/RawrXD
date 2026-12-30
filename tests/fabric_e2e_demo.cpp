@@ -19,29 +19,19 @@
 #include <vector>
 #include <windows.h>
 #include <bcrypt.h>
+#include "fabric_space.h"
+
+#include "fabric_shard.h"
 
 extern "C" {
     // Capacity / range
-    uint64_t FabricGetCapacity();
-    int FabricValidateRange(uint64_t offset, uint64_t length);
 
     // Shard table
-    int FabricShardTableInit();
-    int64_t FabricShardTableOpen(const wchar_t* path);
-    int FabricShardTableReadAt(int64_t slot, uint64_t offset, void* dest, uint32_t length, uint64_t* bytes_read);
-    int FabricShardTableClose(int64_t slot);
-    int FabricShardTableGetSize(int64_t slot, uint64_t* size_out);
-    int FabricShardTableShutdown();
 
     // Manifest
-    int FabricManifestValidate(void* manifest_base, uint64_t buffer_bytes);
-    int FabricManifestGetTensor(void* manifest_base, uint32_t desc_index, void* out_descriptor_64);
 
     // Paging
     int FabricPageTableInit(uint32_t page_count, uint64_t initial_cursor);
-    uint64_t FabricPageAcquire(uint32_t page_id, uint32_t shard_slot, uint64_t shard_offset, uint32_t length);
-    int FabricPageRelease(uint32_t page_id);
-    int FabricPageEvict(uint32_t page_id);
     int FabricPageTableShutdown();
 
     // Integrity
@@ -52,19 +42,18 @@ extern "C" {
     // GPU
     int FabricGpuInit(uint32_t backend_id);
     uint64_t FabricGpuAllocate(uint64_t bytes);
-    int FabricGpuUpload(uint64_t handle, const void* src, uint32_t bytes);
-    int FabricGpuDownload(uint64_t handle, void* dst, uint32_t bytes);
+    int FabricGpuUpload(uint64_t handle, const void* src, uint64_t bytes);
+    int FabricGpuDownload(uint64_t handle, void* dst, uint64_t bytes);
     int FabricGpuResidencyQuery(uint64_t handle, uint64_t* bytes_resident);
     int FabricGpuFree(uint64_t handle);
     int FabricGpuShutdown();
 }
 
 // Manifest constants (must match fabric_manifest.asm)
-static const uint64_t MF_MAGIC = 0x5241574641423031ULL; // "RAWFAB01" LE
+static const uint64_t MF_MAGIC = 0x3130424146574152ULL; // "RAWFAB01" LE
 static const uint32_t MF_VERSION = 1;
 static const uint32_t MF_HEADER_SIZE = 64;
 static const uint32_t MF_RECORD_SIZE = 64;
-static const uint32_t MF_MAX_TENSORS = 1000000;
 static const uint64_t FABRIC_CAPACITY = 0x0000032000000000ULL; // 3,200 GiB
 
 // Manifest header offsets
@@ -94,7 +83,6 @@ static const uint32_t GPU_BACKEND_CPU = 1;
 // Tensor size (small enough for a clean demo, large enough to be meaningful)
 static const uint32_t TENSOR_SIZE = 256;
 static const uint32_t PAGE_ID = 0;
-static const uint32_t SHARD_SLOT = 0;
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -115,12 +103,13 @@ static bool compute_sha256(const uint8_t* data, uint32_t len, uint8_t out[32]) {
     BCRYPT_HASH_HANDLE hHash = nullptr;
     NTSTATUS status;
     DWORD hashLen = 0;
+    DWORD resultLen = 0;
     bool ok = false;
 
     status = BCryptOpenAlgorithmProvider(&hAlg, BCRYPT_SHA256_ALGORITHM, nullptr, 0);
     if (status != 0) goto done;
 
-    status = BCryptGetProperty(hAlg, BCRYPT_HASH_LENGTH, (PBYTE)&hashLen, sizeof(DWORD), nullptr, 0);
+    status = BCryptGetProperty(hAlg, BCRYPT_HASH_LENGTH, (PBYTE)&hashLen, sizeof(DWORD), &resultLen, 0);
     if (status != 0 || hashLen != 32) goto done;
 
     status = BCryptCreateHash(hAlg, &hHash, nullptr, 0, nullptr, 0, 0);
@@ -211,16 +200,17 @@ int main() {
     *(uint64_t*)(manifest.data() + MF_HEADER_SIZE + MFT_ID) = 1;
     *(uint64_t*)(manifest.data() + MF_HEADER_SIZE + MFT_LOGICAL_OFFSET) = 0;
     *(uint64_t*)(manifest.data() + MF_HEADER_SIZE + MFT_LENGTH) = TENSOR_SIZE;
-    *(uint64_t*)(manifest.data() + MF_HEADER_SIZE + MFT_SHARD_ID) = 0;
+    *(uint32_t*)(manifest.data() + MF_HEADER_SIZE + MFT_SHARD_ID) = 0;
     *(uint32_t*)(manifest.data() + MF_HEADER_SIZE + MFT_DTYPE) = 1;
     *(uint64_t*)(manifest.data() + MF_HEADER_SIZE + MFT_SHARD_OFFSET) = 0;
-    *(uint32_t*)(manifest.data() + MF_HEADER_SIZE + MFT_FLAGS) = 0;
+    *(uint64_t*)(manifest.data() + MF_HEADER_SIZE + MFT_FLAGS) = 0;
     *(uint64_t*)(manifest.data() + MF_HEADER_SIZE + MFT_HASH_OFFSET) = MF_HEADER_SIZE + MF_RECORD_SIZE; // hash appended after descriptor
-    *(uint32_t*)(manifest.data() + MF_HEADER_SIZE + MFT_HASH_LENGTH) = 32;
+    *(uint64_t*)(manifest.data() + MF_HEADER_SIZE + MFT_HASH_LENGTH) = 32;
 
     // Append SHA-256 digest after the descriptor (at manifest offset 128)
     manifest.resize(MF_HEADER_SIZE + MF_RECORD_SIZE + 32);
     memcpy(manifest.data() + MF_HEADER_SIZE + MF_RECORD_SIZE, expected_digest, 32);
+    *(uint64_t*)(manifest.data() + MFH_MANIFEST_BYTES) = manifest.size();
 
     int manifest_rc = FabricManifestValidate(manifest.data(), manifest.size());
     CHECK(manifest_rc == 1, "Manifest validates successfully");
@@ -278,8 +268,11 @@ int main() {
     int page_init_rc = FabricPageTableInit(64, 0);
     CHECK(page_init_rc == 0, "FabricPageTableInit returns success (0)");
 
-    uint64_t fabric_addr = FabricPageAcquire(PAGE_ID, (uint32_t)slot, 0, TENSOR_SIZE);
-    CHECK(fabric_addr != 0, "FabricPageAcquire returns non-zero fabric address");
+    CHECK(FabricLeaseInit(1u << 20) == 1, "FabricLeaseInit returns success");
+    uint64_t generation = 0;
+    uint64_t fabric_addr = (uint64_t)FabricLeaseAcquireEx(PAGE_ID, (uint32_t)slot, 0, TENSOR_SIZE, &generation);
+    CHECK(fabric_addr != 0 && generation != 0, "FabricLeaseAcquireEx returns a leased fabric address");
+    if (!fabric_addr) return 1;
     printf("  Fabric address: 0x%llx\n",
            static_cast<unsigned long long>(fabric_addr));
 
@@ -297,6 +290,10 @@ int main() {
 
     int verify_rc = FabricPageVerifySHA256(PAGE_ID, expected_digest);
     CHECK(verify_rc == 1, "FabricPageVerifySHA256: digest matches");
+    uint8_t wrong_digest[32];
+    memcpy(wrong_digest, expected_digest, 32);
+    wrong_digest[0] ^= 1;
+    CHECK(FabricPageVerifySHA256(PAGE_ID, wrong_digest) == 0, "FabricPageVerifySHA256 rejects a wrong digest");
     printf("  Page SHA-256 verified against manifest digest\n");
 
     // ========================================================================
@@ -340,11 +337,14 @@ int main() {
     // ========================================================================
     printf("\nStep 8: Cleanup and shutdown\n");
 
-    int release_rc = FabricPageRelease(PAGE_ID);
-    CHECK(release_rc == 1, "FabricPageRelease returns success");
+    CHECK(FabricLeaseEvict(PAGE_ID, generation) == 0, "Pinned lease cannot be evicted");
+    int release_rc = FabricLeaseRelease(PAGE_ID, generation);
+    CHECK(release_rc == 1, "FabricLeaseRelease returns success");
 
-    int evict_rc = FabricPageEvict(PAGE_ID);
-    CHECK(evict_rc == 1, "FabricPageEvict returns success");
+    int evict_rc = FabricLeaseEvict(PAGE_ID, generation);
+    CHECK(evict_rc == 1, "FabricLeaseEvict returns success");
+    CHECK(FabricLeaseRelease(PAGE_ID, generation) == 0, "Stale lease generation is rejected");
+    CHECK(FabricLeaseShutdown() == 1, "FabricLeaseShutdown returns success");
 
     int gpu_free_rc = FabricGpuFree(gpu_handle);
     CHECK(gpu_free_rc == 1, "FabricGpuFree returns success");

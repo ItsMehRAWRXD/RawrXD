@@ -1,0 +1,200 @@
+ModelInterface|=========== SYN
+executeOnGCP|Intelligent routing
+CLASS::TimingResult|
+FSGSBASE|
+_guard|
+MLA_QaCrit_NoteUpload|
+ggml_sycl_op_swiglu|
+Send|
+handleFoldAll|============================================================
+updatePanelContent|show-only four-panel dock
+EvidenceEmitRequestAccepted|
+CLASS::ToolArgSpec|
+compressBrutal|
+newKey|Re-encrypt all stored credentials with new key
+ParseTensors|namespace RawrXD
+clearDiagnostics|
+writer|
+CLASS::Deep2LocalServer|
+DownloadBufIsolated|byte offsets, records all copies into a single command buf
+ggml_threadpool_chunk_set|TODO: move to ggml-threading
+FileExists|
+detectAndCorrectFailure|Code transformation (refactor
+cpu_oracle|---- CPU FP32 oracle --------------------------------------------------------
+SetUseTitanAssembly|Performance settings
+gemvQ4K|
+ggml_cl_can_mul_mat|TODO: find the optimal values for these
+editExact|
+onQuickFixApplied|
+EvidenceEmitTestComplete|
+growContext|Cooperative cancel for generate / generateStream (checked each decode step)
+ggml_vk_fuse_multi_add|
+FloatingPanelProc|Git/Module panel helpers
+handleFileCommand|IDM_AI_EDIT=2060 � deterministic T15 repair or optional model edit.
+LivePath_NoteNvmeAbsence|namespace Deep2
+setParentFrame|Content
+CLASS::Allocation|
+ggml_backend_vk_guid|
+RecentEditBuffer|============================================================================
+gatherContextFiles|
+showAuditDashboard|Static Analysis command IDs
+handleTerminalCommand|Command routing
+unBlock_gguf_q4k|qs[128] @ 16 (4-bit nibble-packed quants)
+acquire_compile_slot|16 is an arbitrary limit, the goal is to avoid "failed to create pipe" errors.
+LogitsLineage_CommitFreezeSample|
+expandFolder|Explorer View
+CircuitBreaker|true = model disabled
+optimizationsFound|
+EvidenceEmitGitComplete|
+CLASS::ggml_cgraph|
+CLASS::vk_mat_vec_p021_push_constants|
+QuantizeRowQ8K|Mirrors quantize_row_q8_K_ref line for line. `out` must hold (k/256) blocks.
+setProjectRoot|
+CLASS::D3D10EffectPass|
+refreshSubAgentList|I4/C1 build output -> Problems (Win32IDE_BuildParser.cpp).
+consoleRequested|Model router adapter signals
+testFlowPauseResume|
+drainEvents|
+updateGhostText|namespace RawrXD::UX
+CLASS::QTreeWidget|
+setLogDirectory|
+dlsym|
+CLASS::ModelInvoker|
+Calculate-Percentiles|
+RunWeightHostRoundTrip|No cache
+handleHelpCommand|Command routing
+vec_padd_s16|
+canCache|Test generation helpers
+CancelBlockShared|completes them into device-resident leases, and adapts the target from the
+ggml_backend_sycl_device_event_new|
+demo1_ResponseParsing|E
+WaitTimelineDownload|========== Async command ring ==
+ggml_cann_clamp|
+K2LiveCache_SetBudget|Shrink-to
+WaitQ4KResidentAsync|
+CLASS::ProfilingInfo|
+FeedForward|
+CLASS::HardwareDeviceInfo|
+requestHover|
+getPowershieldPath|
+d2g_quant_dispatch|
+CLASS::Readable|
+permitTestWrite|
+repack_q4_k_to_q4_1_16_bl|
+Aperture_InitCPUFeatures|Aperture API
+FreeAllSsmConvHistories|unsuccessful exit.
+DoRequest|Shared WinHTTP request. urlPath overrides the endpoint path when non-empty.
+LogitsLineage_NoteNameRelookup|
+DualStickImbalanceObserveExpert|
+get_fa_num_small_rows|
+expandTreeNode|File Explorer
+CLASS::CrashFrame|
+processNextTask|
+ggml_compute_forward_rwkv_wkv6_f32|ggml_compute_forward_rwkv_wkv6
+ReadMotd|configured policy file itself and returns exactly the bytes it hashed.
+degraded|everything, so full-coverage detection still happens before serv
+discardMessage|
+ExecuteShadow|
+evictLRU|Statistics
+HandleWin32IDECommand|
+concat_T_sycl_non_cont|non-contiguous kernel (slow)
+dma_queue_flush|but those do not seem to always compiler properly.
+verifyAll|Verify all patches are still in place (detect corruption)
+NoteVkResult|
+ggml_hexagon_supported_rope|
+stepStarting|
+ggml_backend_amx_desired_wsize|
+startPowerShell|running session. Retur
+subtract|
+createD2DResources|Wave rendering
+CLASS::ExtensionInfo|
+LivePath_SampleThermal|namespace
+ggml_metal_set_n_cb|
+connect|Vision / multimodal inference (OpenAI-compatible provider).
+registerDebug|
+StickGpuCommit|
+CLASS::VkDeviceSize|
+ggml_sycl_op_log|
+stepStarted|
+FP16_TO_FP32_VEC|horizontal reduce
+hvx_vec_i16_from_hf_rnd_sat|convert to qf32, multiplying by 1.0 in the process.
+ReapPhysicalBankClear|
+exportCSV|Header
+ggml_cl_im2col|src0 - filter, src1 - input
+ggml_cann_type_mapping|Deleter for acl objects.
+aclnn_index_fill_tensor|
+Deep2_HasAVX2|Real Q4_K GEMV from sovereign_q4k_gemv.asm (NOT a stub).
+HandleIDERequest|Optional: Set a reference to the inference engine for LLM calls
+ggml_vec_xl_u8x4|
+GDNQkvWidth|reuse this Qwen-specific width helper.
+AVX2|
+setAutoScaling|Cloud switching
+CIPipelineManager|Pipeline configuration
+ParseAgentResponse|
+testFP32GEMV|Reference
+generateUuid|===== PRIVATE HELPERS =====
+softmax_inplace|Based on "FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness"
+hasTelemetryPreference|namespace RawrXD
+runInteractiveChat|
+SortByWeightDesc|
+LoadSession|Command Handlers
+debug_dump_tensor|Debug helper to dump raw float tensors to disk for Python verification
+openRecentFile|showing the open dialog). Returns false if the file cannot be read.
+ReduceParts|namespace
+ggml_compute_forward_out_prod_f32|ggml_compute_forward_out_prod
+testOptimizeFlow|
+unpack_row_q8x4x2|8x __fp16
+HeaderCallback|==================
+CLASS::TaskResult|
+hasUnresolvedPronounObject|Space-prefixed pronouns catch "fix it" / "repair this" / "make them".
+ggml_e8m0_to_fp32_half|For x >= 2: normalized exponent adjustment
+ApplyManifestToSandbox|
+ropeNeoX|K2MLA_PathB_Attn.cpp — Everything: device Q→pack→attn; host KV = oracle
+registerProvider|---- Diagnostic Management ----
+CLASS::OllamaHttpCancelSlots|
+recordChainStart|
+TrainingJob|
+ggml_backend_metal_buffer_type_shared_is_host|
+min_prec|
+EnterLayer|
+merged_section_rva|
+ggml_metal_library_free|
+setInferenceConfig|COMCTL discovery flush or Request B admission (T05 CRASH_B).
+HandleMessage|
+ggml_metal_device_get|id<MTLCommandQueue>
+ggml_vk_argmax|
+CLASS::VariableDisplayNode|
+ggml_backend_tensor_get|
+appendTopChat|Chat panel composite bottom (legacy - kept for compatibility)
+CLASS::SectionInfo|
+paramObj|============================================================================
+RunIteration|Pre
+ggml_vec_dot_q2_K_q8_K_generic|
+setAPIKey|API key management
+closeGitDiffViewer|
+buildAuto|Helper to run external process
+updateLatencyChart|Refresh timer
+StreamerEmitPostGenerate|
+registerDefaultTools|Main agentic processing loop
+SpawnPowerShellProcess|gap 9 model path
+saveCheckpointReal|Internal helpers implemented in checkpoint_manager_impl.cpp
+ggml_opt_result_init|====== Optimization Result ======
+onValidationResults|
+testMigrationFlow|
+analyzeCodebaseRequirements|Model management
+NotePrefetchHit|
+LogitsSplit_Emit|
+CLASS::BrowserInPlaceFrame|
+ggml_backend_graph_plan_create|
+watch|
+K2MoEStickEndDevice|
+test_unified_task_submission|Submit with extension context
+ApplyRoPE|SwiGLU activation: output = silu(gate) * up
+CLASS::MoEConfig|
+onSnapshotCaptured|Model management slots
+EvidenceEmitAgentResume|
+TestNullWindowHandle|Exception caught as expected
+approved|
+CLASS::SnippetSession|
+MLA_FusedQ4KT_Ops|
+SelectQ4KBatchTile|

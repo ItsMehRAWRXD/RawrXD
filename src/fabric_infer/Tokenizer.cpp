@@ -1,6 +1,7 @@
 #include "Tokenizer.hpp"
 
 #include "GgufModel.hpp"
+#include "fabric_model.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -174,7 +175,28 @@ void splitKimi(const std::vector<uint32_t>& c, std::vector<Span>& out) {
 
 }  // namespace
 
+Tokenizer::~Tokenizer() { FabricTokenizerFree(static_cast<FabricTokenizer*>(native_)); }
+
 bool Tokenizer::load(const GgufModel& m, std::string& error) {
+    if (m.native()) {
+        uint32_t code = 0;
+        FabricTokenizer* t = FabricTokenizerLoad(static_cast<const FabricModel*>(m.native()), &code);
+        if (!t) {
+            static const char* const names[] = {"", "unsupported tokenizer model", "unsupported pre-tokenizer",
+                                                "incomplete tokenizer metadata", "out of memory"};
+            error = code < std::size(names) ? names[code] : "tokenizer load failed";
+            return false;
+        }
+        FabricTokenizerFree(static_cast<FabricTokenizer*>(native_));
+        native_ = t;
+        FabricTokenizerInfoBlock info{};
+        FabricTokenizerInfo(t, &info);
+        nativeVocab_ = size_t(info.vocab_size);
+        pre_ = info.pre;
+        bos_ = info.bos;
+        eos_ = info.eos;
+        return true;
+    }
     if (m.str("tokenizer.ggml.model") != "gpt2") { error = "unsupported tokenizer model"; return false; }
     pre_ = m.str("tokenizer.ggml.pre");
     if (pre_ != "deepseek-v3" && pre_ != "kimi-k2") { error = "unsupported pre-tokenizer " + pre_; return false; }
@@ -212,7 +234,10 @@ bool Tokenizer::load(const GgufModel& m, std::string& error) {
     return true;
 }
 
-bool Tokenizer::isStop(int32_t id) const { return std::find(stops_.begin(), stops_.end(), id) != stops_.end(); }
+bool Tokenizer::isStop(int32_t id) const {
+    if (native_) return FabricTokenizerIsStop(static_cast<const FabricTokenizer*>(native_), id) != 0;
+    return std::find(stops_.begin(), stops_.end(), id) != stops_.end();
+}
 
 void Tokenizer::bpe(const std::string& word, std::vector<int32_t>& out) const {
     std::vector<std::string> parts;
@@ -256,6 +281,13 @@ void Tokenizer::encodePlain(const std::string& text, std::vector<int32_t>& out) 
 
 std::vector<int32_t> Tokenizer::encode(const std::string& text) const {
     std::vector<int32_t> out;
+    if (native_) {
+        out.resize(text.size() + 1);
+        const uint64_t n = FabricTokenizerEncode(static_cast<const FabricTokenizer*>(native_), text.data(),
+                                                 text.size(), out.data());
+        out.resize(n == UINT64_MAX ? 0 : size_t(n));
+        return out;
+    }
     if (addBos_ && bos_ >= 0) out.push_back(bos_);
     size_t pos = 0;
     while (pos < text.size()) {
@@ -274,6 +306,12 @@ std::vector<int32_t> Tokenizer::encode(const std::string& text) const {
 }
 
 std::string Tokenizer::decode(int32_t id) const {
+    if (native_) {
+        const auto* t = static_cast<const FabricTokenizer*>(native_);
+        std::string s(size_t(FabricTokenizerDecode(t, id, nullptr, 0)), '\0');
+        FabricTokenizerDecode(t, id, s.data(), s.size());
+        return s;
+    }
     if (id < 0 || size_t(id) >= tokens_.size()) return {};
     if (types_[id] == 3 || types_[id] == 4) return tokens_[id];
     std::string out;

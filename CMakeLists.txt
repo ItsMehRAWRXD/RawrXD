@@ -1,7 +1,7 @@
-﻿cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.20)
 project(RawrXD-ModelLoader VERSION 1.0.13)
 
-# Batch 311 — dependency-free compiler normalization. Validate inherited flag
+# Batch 311 - dependency-free compiler normalization. Validate inherited flag
 # strings (stale checkout paths, cross-compiler include flags) and expose a
 # single native-target configuration helper. Fail closed at configure time.
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/RawrCompilerContract.cmake")
@@ -20,7 +20,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ReapWeightQ4KComplete.cmake")
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ReapWeightQ4KComplete.cmake")
 endif()
 
-# DEEP2_GPU_CODE31_RESET_001 — inject VK lost / Win32 code 31; assert reset seq.
+# DEEP2_GPU_CODE31_RESET_001 - inject VK lost / Win32 code 31; assert reset seq.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_gpu_code31_reset_smoke.cpp" AND
    EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/lavapath/GpuDeviceLostReset.cpp")
     add_executable(deep2_gpu_code31_reset_smoke
@@ -52,7 +52,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/gpu_code31_reset_probe.cpp" AND
              COMMAND deep2_gpu_code31_pnp_probe)
 endif()
 
-# AGGREGATE_DECODE_E2E_001 â€” single/multi aggregate decode smokes (Ollama live;
+# AGGREGATE_DECODE_E2E_001 �?" single/multi aggregate decode smokes (Ollama live;
 # Deep2Engine optional via AGGREGATE_DECODE_USE_DEEP2). CERTIFIED=0 PROMOTE=0.
 # Deep2 link applied after deep2_engine_lib (see AGGREGATE_DECODE_DEEP2 block).
 option(AGGREGATE_DECODE_USE_DEEP2
@@ -98,10 +98,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # ============================================================
 enable_language(ASM_MASM)
 set(CMAKE_ASM_MASM_FLAGS "/nologo /W3 /Cx /Zi")
-message(STATUS "ÃŽâ€œÃ‚Â£ÃƒÂ´ MASM assembler enabled for custom ZLIB compression")
+message(STATUS "�Z�?o�,£�f´ MASM assembler enabled for custom ZLIB compression")
 
 # ============================================================
-# RawrXD Fabric — 3,200 GiB logical tensor memory (MASM)
+# RawrXD Fabric - 3,200 GiB logical tensor memory (MASM)
 # ============================================================
 # Dependency-free native x64 MASM implementation. Provides logical address
 # validation, file-backed shard access, manifest validation, and page-granular
@@ -115,6 +115,13 @@ add_library(rawrxd_fabric STATIC
     src/fabric/fabric_integrity.asm
     src/fabric/fabric_gpu.asm
     src/fabric/fabric_physical.asm
+    src/fabric/fabric_quant.asm
+    src/fabric/fabric_ops.asm
+    src/fabric/fabric_model.asm
+    src/fabric/fabric_tokenizer.asm
+    src/fabric/fabric_runtime.asm
+    src/fabric/fabric_forward.asm
+    src/fabric/fabric_pool.asm
 )
 target_include_directories(rawrxd_fabric PUBLIC
     ${CMAKE_SOURCE_DIR}/include
@@ -129,9 +136,18 @@ set_source_files_properties(${CMAKE_SOURCE_DIR}/src/fabric/fabric_core.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_integrity.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_gpu.asm
     ${CMAKE_SOURCE_DIR}/src/fabric/fabric_physical.asm
+    ${CMAKE_SOURCE_DIR}/src/fabric/fabric_quant.asm
+    ${CMAKE_SOURCE_DIR}/src/fabric/fabric_ops.asm
+    ${CMAKE_SOURCE_DIR}/src/fabric/fabric_model.asm
+    ${CMAKE_SOURCE_DIR}/src/fabric/fabric_tokenizer.asm
+    ${CMAKE_SOURCE_DIR}/src/fabric/fabric_runtime.asm
+    ${CMAKE_SOURCE_DIR}/src/fabric/fabric_forward.asm
+    ${CMAKE_SOURCE_DIR}/src/fabric/fabric_pool.asm
     PROPERTIES LANGUAGE ASM_MASM)
 target_link_libraries(rawrxd_fabric PUBLIC bcrypt.lib kernel32.lib)
 message(STATUS "rawrxd_fabric: 3,200 GiB logical tensor fabric (MASM x64) enabled")
+add_library(fabric_abi_probe OBJECT ${CMAKE_SOURCE_DIR}/tests/fabric_abi_probe.asm)
+set_source_files_properties(${CMAKE_SOURCE_DIR}/tests/fabric_abi_probe.asm PROPERTIES LANGUAGE ASM_MASM)
 
 # Fabric runtime verification test
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/fabric_core_test.cpp")
@@ -187,23 +203,213 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/fabric_residency_test.cpp")
     add_test(NAME fabric_residency_test COMMAND fabric_residency_test)
 endif()
 
-# Fabric-backed DeepSeek R1 / Kimi K2 reference runtime.
-if(EXISTS "${CMAKE_SOURCE_DIR}/tools/fabric_infer_cli.cpp")
-    add_library(fabric_infer STATIC
-        src/fabric_infer/QuantKernels.cpp
-        src/fabric_infer/GgufModel.cpp
-        src/fabric_infer/Tokenizer.cpp
-        src/fabric_infer/DeepseekRuntime.cpp)
-    target_include_directories(fabric_infer PUBLIC ${CMAKE_SOURCE_DIR}/src/fabric_infer)
-    target_link_libraries(fabric_infer PUBLIC rawrxd_fabric)
-    add_executable(fabric_infer_cli tools/fabric_infer_cli.cpp)
-    target_link_libraries(fabric_infer_cli PRIVATE fabric_infer)
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/fabric_e2e_demo.cpp")
+    add_executable(fabric_e2e_demo tests/fabric_e2e_demo.cpp)
+    target_link_libraries(fabric_e2e_demo PRIVATE rawrxd_fabric)
+    target_include_directories(fabric_e2e_demo PRIVATE ${CMAKE_SOURCE_DIR}/src/fabric)
+    target_compile_features(fabric_e2e_demo PRIVATE cxx_std_20)
     if(MSVC)
-        foreach(_fi fabric_infer fabric_infer_cli)
-            target_compile_options(${_fi} PRIVATE /EHsc /arch:AVX2 /utf-8)
-            target_compile_definitions(${_fi} PRIVATE _CRT_SECURE_NO_WARNINGS)
-        endforeach()
+        target_compile_options(fabric_e2e_demo PRIVATE /EHsc)
     endif()
+    add_test(NAME fabric_e2e_demo COMMAND fabric_e2e_demo)
+endif()
+
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/nu3200/gguf_3200g_header_dump.cpp")
+    add_executable(gguf_3200g_header_dump tools/nu3200/gguf_3200g_header_dump.cpp)
+    target_link_libraries(gguf_3200g_header_dump PRIVATE rawrxd_fabric psapi)
+    target_include_directories(gguf_3200g_header_dump PRIVATE ${CMAKE_SOURCE_DIR}/src/fabric)
+    target_compile_features(gguf_3200g_header_dump PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(gguf_3200g_header_dump PRIVATE /EHsc /W4 /utf-8)
+    endif()
+    find_program(RAWRXD_NU3200_PYTHON NAMES python py)
+    if(RAWRXD_NU3200_PYTHON AND EXISTS "${CMAKE_SOURCE_DIR}/tools/nu3200/test_nu3200_layout.py")
+        add_test(NAME fabric_nu3200_layout COMMAND ${RAWRXD_NU3200_PYTHON}
+            ${CMAKE_SOURCE_DIR}/tools/nu3200/test_nu3200_layout.py $<TARGET_FILE:gguf_3200g_header_dump>)
+    endif()
+endif()
+
+set(_nu_combiner_sources
+    ${CMAKE_SOURCE_DIR}/src/nu/nu_combiner_resolver.asm
+    ${CMAKE_SOURCE_DIR}/src/nu/nu_combiner_router.asm
+    ${CMAKE_SOURCE_DIR}/src/nu/nu_combiner_dispatch.asm
+    ${CMAKE_SOURCE_DIR}/src/nu/nu_combiner_aggregate.asm)
+set_source_files_properties(${_nu_combiner_sources} PROPERTIES LANGUAGE ASM_MASM)
+add_library(rawrxd_combiner STATIC ${_nu_combiner_sources})
+target_include_directories(rawrxd_combiner PUBLIC ${CMAKE_SOURCE_DIR}/src/nu)
+target_link_libraries(rawrxd_combiner PUBLIC rawrxd_fabric)
+add_executable(nu_combiner_run tools/nu3200/nu_combiner_run.cpp)
+target_link_libraries(nu_combiner_run PRIVATE rawrxd_combiner)
+target_compile_features(nu_combiner_run PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(nu_combiner_run PRIVATE /EHsc /W4 /utf-8)
+endif()
+find_program(RAWRXD_NU3200_PYTHON NAMES python py)
+if(RAWRXD_NU3200_PYTHON)
+    add_test(NAME fabric_nu_combiner COMMAND ${RAWRXD_NU3200_PYTHON}
+        ${CMAKE_SOURCE_DIR}/tools/nu3200/test_nu_combiner.py $<TARGET_FILE:nu_combiner_run>)
+endif()
+
+# Genesis native x64 MASM runtime. Every module under src/asm/genesis is wired
+# explicitly; configuration fails if a module is missing or left unwired.
+if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+    enable_testing()
+    set(_genesis_dir ${CMAKE_SOURCE_DIR}/src/asm/genesis)
+    set(_genesis_run ${CMAKE_BINARY_DIR}/genesis_run)
+    set(_genesis_out ${CMAKE_BINARY_DIR}/genesis)
+
+    set(_genesis_core_mods
+        genesis_core genesis_runtime genesis_learn genesis_csr_ramf genesis_persist
+        genesis_query_certify genesis_query_response genesis_unified_bridge genesis_generation
+        genesis_projection genesis_unified_sync genesis_print_bridge genesis_conv
+        genesis_creative genesis_creative_property genesis_exec_graph genesis_sparse_indexer
+        genesis_ramf_v4 genesis_b009_adapter genesis_curriculum genesis_batch01_context
+        ds001_veh adapter registry
+        genesis_creative_dispatch genesis_scene genesis_creative_memory genesis_geometry
+        genesis_spatial genesis_svg genesis_html genesis_animation genesis_visual_verify)
+    set(_gcf_mods
+        gcf_state gcf_ramf gcf_stream gcf_novelty gcf_curiosity gcf_gap gcf_associate
+        gcf_abstract gcf_contradiction gcf_reliability gcf_belief gcf_consolidate
+        gcf_hypothesis gcf_skill gcf_budget gcf_evaluate gcf_dispatch gcf_acceptance)
+    set(_genesis_exe_mods genesis_main genesis_cert_harness test_creative_codec rawr gcf_state_accept)
+    set(_genesis_cand_mods
+        B001_validate B002_crc B003_publish B004_rollback B005_recovery
+        B006_version B007_equivalence B008_snapshot B010_modes B011_abi
+        B012_registry B013_discovery B014_invoke B016_identity B017_change
+        B018_generation B019_concept B020_degree B021_symbol B022_lines
+        B023_diagnostic B024_edit B025_counterexample B026_skill B027_transfer
+        B028_regression B029_checkpoint B030_acceptance B034_candidate_score B062_hash
+        B063_equal)
+
+    set(_genesis_all_mods ${_genesis_core_mods} ${_gcf_mods} ${_genesis_exe_mods} genesis_beaconism_bridge)
+    file(GLOB _genesis_present RELATIVE ${_genesis_dir} ${_genesis_dir}/*.asm)
+    foreach(_g IN LISTS _genesis_present)
+        string(REGEX REPLACE "\\.asm$" "" _g "${_g}")
+        if(NOT _g IN_LIST _genesis_all_mods)
+            message(FATAL_ERROR "Genesis module ${_g}.asm is not wired into the root build")
+        endif()
+    endforeach()
+    file(GLOB _genesis_present RELATIVE ${_genesis_dir}/candidates ${_genesis_dir}/candidates/*.asm)
+    foreach(_g IN LISTS _genesis_present)
+        string(REGEX REPLACE "\\.asm$" "" _g "${_g}")
+        if(NOT _g IN_LIST _genesis_cand_mods)
+            message(FATAL_ERROR "Genesis candidate ${_g}.asm is not wired into the root build")
+        endif()
+    endforeach()
+
+    set(_genesis_sources)
+    foreach(_g IN LISTS _genesis_core_mods)
+        list(APPEND _genesis_sources ${_genesis_dir}/${_g}.asm)
+    endforeach()
+    foreach(_g IN LISTS _genesis_cand_mods)
+        list(APPEND _genesis_sources ${_genesis_dir}/candidates/${_g}.asm)
+    endforeach()
+    set(_gcf_sources)
+    foreach(_g IN LISTS _gcf_mods)
+        list(APPEND _gcf_sources ${_genesis_dir}/${_g}.asm)
+    endforeach()
+    foreach(_src IN LISTS _genesis_sources _gcf_sources)
+        if(NOT EXISTS "${_src}")
+            message(FATAL_ERROR "Missing Genesis source ${_src}")
+        endif()
+    endforeach()
+
+    function(_genesis_asm target)
+        set_source_files_properties(${ARGN} PROPERTIES LANGUAGE ASM_MASM)
+        target_include_directories(${target} PRIVATE ${_genesis_dir})
+        target_compile_options(${target} PRIVATE /W3 /WX)
+        set_target_properties(${target} PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${_genesis_out}"
+            ARCHIVE_OUTPUT_DIRECTORY "${_genesis_out}")
+    endfunction()
+
+    function(_genesis_exe target src)
+        add_executable(${target} ${src})
+        _genesis_asm(${target} ${src})
+        target_link_libraries(${target} PRIVATE ${ARGN} rawrxd_genesis kernel32.lib)
+        set_target_properties(${target} PROPERTIES
+            LINKER_LANGUAGE CXX
+            LINK_FLAGS "/MACHINE:X64 /SUBSYSTEM:CONSOLE /ENTRY:mainCRTStartup /NODEFAULTLIB /INCREMENTAL:NO")
+        set_property(GLOBAL APPEND PROPERTY GENESIS_TARGETS ${target})
+    endfunction()
+
+    function(_genesis_test name target)
+        add_test(NAME ${name} COMMAND ${target} ${ARGN} WORKING_DIRECTORY ${_genesis_run})
+        set_tests_properties(${name} PROPERTIES LABELS genesis TIMEOUT 120 RESOURCE_LOCK genesis_run)
+    endfunction()
+
+    add_library(rawrxd_genesis STATIC ${_genesis_sources})
+    _genesis_asm(rawrxd_genesis ${_genesis_sources})
+    add_library(rawrxd_gcf STATIC ${_gcf_sources})
+    _genesis_asm(rawrxd_gcf ${_gcf_sources})
+
+    # Link every library module into one image so no unresolved symbol hides.
+    add_library(rawrxd_genesis_ext SHARED ${_genesis_sources} ${_gcf_sources})
+    _genesis_asm(rawrxd_genesis_ext ${_genesis_sources} ${_gcf_sources})
+    target_link_libraries(rawrxd_genesis_ext PRIVATE kernel32.lib)
+    set_target_properties(rawrxd_genesis_ext PROPERTIES
+        LINKER_LANGUAGE CXX
+        LINK_FLAGS "/MACHINE:X64 /NOENTRY /NODEFAULTLIB /INCREMENTAL:NO")
+
+    file(MAKE_DIRECTORY ${_genesis_run}/build/genesis)
+    foreach(_fx gcd_corpus.txt veltrin_corpus.txt genesis_concepts.txt sg002_witness.txt sg002_heldout.txt)
+        configure_file(${_genesis_dir}/fixtures/${_fx} ${_genesis_run}/acceptance/runtime/${_fx} COPYONLY)
+    endforeach()
+    configure_file(${_genesis_dir}/fixtures/gcf_positive_fixture.txt ${_genesis_run}/acceptance/gcf_positive_fixture.txt COPYONLY)
+    configure_file(${_genesis_dir}/fixtures/gc01_learn.txt ${_genesis_run}/gc01_learn.txt COPYONLY)
+
+    _genesis_exe(genesis ${_genesis_dir}/genesis_main.asm)
+    _genesis_test(genesis_cli genesis --learn acceptance/runtime/sg002_witness.txt --prove "is-a sparrow animal" --verify --inspect --certify)
+    set_tests_properties(genesis_cli PROPERTIES PASS_REGULAR_EXPRESSION "RESULT_CLASS=2.*Genesis pipeline completed cleanly")
+
+    _genesis_exe(genesis_conversation_accept ${CMAKE_SOURCE_DIR}/genesis_conversation_accept.asm)
+    _genesis_test(genesis_conversation_accept genesis_conversation_accept)
+    _genesis_exe(genesis_cert_harness ${_genesis_dir}/genesis_cert_harness.asm)
+    _genesis_test(genesis_cert_harness genesis_cert_harness)
+    _genesis_exe(genesis_creative_codec_test ${_genesis_dir}/test_creative_codec.asm)
+    _genesis_test(genesis_creative_codec_test genesis_creative_codec_test)
+    _genesis_exe(genesis_rawr ${_genesis_dir}/rawr.asm)
+    _genesis_test(genesis_rawr genesis_rawr run genesis "list your skills")
+    set_tests_properties(genesis_rawr PROPERTIES PASS_REGULAR_EXPRESSION "GwsCountFailures.*RAWR_DONE" FAIL_REGULAR_EXPRESSION "FAIL")
+    _genesis_exe(genesis_gcf_accept ${_genesis_dir}/gcf_state_accept.asm rawrxd_gcf)
+    _genesis_test(genesis_gcf_accept genesis_gcf_accept)
+
+    foreach(_t genesis_sg002_acceptance genesis_curriculum_acceptance genesis_query_response_acceptance
+               genesis_projection_acceptance genesis_projection_transaction_acceptance
+               genesis_unified_sync_acceptance genesis_generation_persistence_acceptance
+               genesis_restart_writer genesis_restart_reader)
+        _genesis_exe(${_t} ${CMAKE_SOURCE_DIR}/tests/${_t}.asm)
+        _genesis_test(${_t} ${_t})
+    endforeach()
+    set_tests_properties(genesis_restart_writer PROPERTIES FIXTURES_SETUP genesis_restart)
+    set_tests_properties(genesis_restart_reader PROPERTIES FIXTURES_REQUIRED genesis_restart)
+
+    find_program(RAWRXD_GENESIS_POWERSHELL NAMES pwsh powershell)
+    if(NOT RAWRXD_GENESIS_POWERSHELL)
+        message(FATAL_ERROR "PowerShell is required for the Genesis dependency check")
+    endif()
+    add_test(NAME genesis_dependency_check COMMAND ${RAWRXD_GENESIS_POWERSHELL} -NoProfile -ExecutionPolicy Bypass
+        -File ${CMAKE_SOURCE_DIR}/tests/genesis_dependency_check.ps1 -Directory $<TARGET_FILE_DIR:genesis>)
+    set_tests_properties(genesis_dependency_check PROPERTIES LABELS genesis TIMEOUT 120)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME genesis_abi_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/masm_abi_check.py
+        "src/asm/genesis/*.asm" "src/asm/genesis/candidates/*.asm" "tests/genesis_*.asm"
+        genesis_conversation_accept.asm "src/fabric/*.asm")
+    set_tests_properties(genesis_abi_check PROPERTIES LABELS genesis TIMEOUT 120 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
+    # The beaconism bridge adapts the C++ Deep2 residency scheduler, so this one
+    # target links the C++ runtime and is kept out of the zero-CRT output directory.
+    add_executable(genesis_beaconism_bridge_test
+        ${CMAKE_SOURCE_DIR}/tests/genesis_beaconism_bridge_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/deep2/beaconism_residency.cpp
+        ${_genesis_dir}/genesis_beaconism_bridge.asm)
+    set_source_files_properties(${_genesis_dir}/genesis_beaconism_bridge.asm PROPERTIES LANGUAGE ASM_MASM COMPILE_OPTIONS "/W3;/WX")
+    target_include_directories(genesis_beaconism_bridge_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${_genesis_dir})
+    target_link_libraries(genesis_beaconism_bridge_test PRIVATE rawrxd_genesis kernel32.lib)
+    _genesis_test(genesis_beaconism_bridge_test genesis_beaconism_bridge_test)
+
+    get_property(_genesis_targets GLOBAL PROPERTY GENESIS_TARGETS)
+    add_custom_target(genesis_tests DEPENDS rawrxd_genesis_ext genesis_beaconism_bridge_test ${_genesis_targets})
 endif()
 
 # ============================================================
@@ -399,6 +605,50 @@ else()
     add_compile_definitions(RAWRXD_HARDENING=0)
 endif()
 
+# Fabric-backed DeepSeek R1 / Kimi K2 reference runtime.
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/fabric_infer_cli.cpp")
+    add_library(fabric_infer STATIC
+        src/fabric_infer/QuantKernels.cpp
+        src/fabric_infer/GgufModel.cpp
+        src/fabric_infer/Tokenizer.cpp
+        src/fabric_infer/DeepseekRuntime.cpp)
+    target_include_directories(fabric_infer PRIVATE ${CMAKE_SOURCE_DIR}/src/fabric_infer)
+    target_link_libraries(fabric_infer PUBLIC rawrxd_fabric)
+    add_executable(fabric_infer_cli tools/fabric_infer_cli.cpp)
+    target_include_directories(fabric_infer_cli PRIVATE ${CMAKE_SOURCE_DIR}/src/fabric_infer)
+    target_link_libraries(fabric_infer_cli PRIVATE fabric_infer)
+    if(MSVC)
+        foreach(_fi fabric_infer fabric_infer_cli)
+            target_compile_options(${_fi} PRIVATE /EHsc /arch:AVX2 /utf-8)
+            target_compile_definitions(${_fi} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        endforeach()
+        add_executable(fabric_quant_test tests/fabric_quant_test.cpp)
+        target_include_directories(fabric_quant_test PRIVATE ${CMAKE_SOURCE_DIR}/src/fabric_infer)
+        target_link_libraries(fabric_quant_test PRIVATE fabric_infer)
+        target_compile_options(fabric_quant_test PRIVATE /EHsc /arch:AVX2)
+        add_test(NAME fabric_quant_test COMMAND fabric_quant_test)
+        add_executable(fabric_ops_test tests/fabric_ops_test.cpp $<TARGET_OBJECTS:fabric_abi_probe>)
+        target_include_directories(fabric_ops_test PRIVATE ${CMAKE_SOURCE_DIR}/src/fabric_infer)
+        target_link_libraries(fabric_ops_test PRIVATE fabric_infer)
+        target_compile_options(fabric_ops_test PRIVATE /EHsc /arch:AVX2)
+        add_test(NAME fabric_ops_test COMMAND fabric_ops_test)
+        add_executable(fabric_model_test tests/fabric_model_test.cpp)
+        target_include_directories(fabric_model_test PRIVATE ${CMAKE_SOURCE_DIR}/src/fabric_infer)
+        target_link_libraries(fabric_model_test PRIVATE fabric_infer)
+        target_compile_options(fabric_model_test PRIVATE /EHsc /arch:AVX2 /utf-8)
+        add_test(NAME fabric_model_test COMMAND fabric_model_test)
+        add_executable(fabric_runtime_test tests/fabric_runtime_test.cpp)
+        target_include_directories(fabric_runtime_test PRIVATE ${CMAKE_SOURCE_DIR}/src/fabric_infer)
+        target_link_libraries(fabric_runtime_test PRIVATE fabric_infer)
+        target_compile_options(fabric_runtime_test PRIVATE /EHsc /arch:AVX2 /utf-8)
+        add_test(NAME fabric_runtime_test COMMAND fabric_runtime_test)
+        add_executable(fabric_pool_test tests/fabric_pool_test.cpp)
+        target_link_libraries(fabric_pool_test PRIVATE rawrxd_fabric)
+        target_compile_options(fabric_pool_test PRIVATE /EHsc /utf-8)
+        add_test(NAME fabric_pool_test COMMAND fabric_pool_test)
+    endif()
+endif()
+
 # ============================================================
 # PRODUCTION RELEASE OPTIMIZATION FLAGS
 # ============================================================
@@ -499,7 +749,7 @@ set(RAWRXD_QT_TARGETS "")
 if(RAWRXD_BUILD_TESTS)
     enable_testing()
     include(CTest)
-    message(STATUS "ÃŽâ€œÃ‚Â£ÃƒÂ´ CTest infrastructure enabled - tests will be discoverable")
+    message(STATUS "�Z�?o�,£�f´ CTest infrastructure enabled - tests will be discoverable")
 endif()
 
 # ZLIB Configuration - optional compression library
@@ -516,7 +766,7 @@ if(ZLIB_FOUND)
 elseif(USE_ZLIB_FETCHCONTENT)
     # Auto-fetch zlib if not found on system
     include(FetchContent)
-    message(STATUS "ÃŽâ€œÃƒÂ¤Ã¢â€¢Â£ ZLIB not found - attempting to auto-download from GitHub...")
+    message(STATUS "�Z�?o�f¤â�?�£ ZLIB not found - attempting to auto-download from GitHub...")
     
     FetchContent_Declare(zlib
         URL https://github.com/madler/zlib/archive/refs/tags/v1.3.tar.gz
@@ -527,14 +777,14 @@ elseif(USE_ZLIB_FETCHCONTENT)
     set(ZLIB_FOUND TRUE)
     set(HAVE_ZLIB 1)
     set(HAVE_COMPRESSION 1)
-    message(STATUS "ÃŽâ€œÃ‚Â£ÃƒÂ´ ZLIB auto-downloaded and built successfully")
+    message(STATUS "�Z�?o�,£�f´ ZLIB auto-downloaded and built successfully")
 else()
     # Auto-fetch zlib if not found on system (optional - can be enabled with FETCHCONTENT_ZLIB=ON)
     option(FETCHCONTENT_ZLIB "Auto-download and build zlib if not found" OFF)
     
     if(FETCHCONTENT_ZLIB)
         include(FetchContent)
-        message(STATUS "ÃŽâ€œÃƒÂ¤Ã¢â€¢Â£ ZLIB not found - attempting to auto-download from GitHub...")
+        message(STATUS "�Z�?o�f¤â�?�£ ZLIB not found - attempting to auto-download from GitHub...")
         
         FetchContent_Declare(zlib
             URL https://github.com/madler/zlib/archive/refs/tags/v1.3.tar.gz
@@ -544,9 +794,9 @@ else()
         set(ZLIB_FOUND TRUE)
         set(HAVE_ZLIB 1)
         set(HAVE_COMPRESSION 1)
-        message(STATUS "ÃŽâ€œÃ‚Â£ÃƒÂ´ ZLIB auto-downloaded and built successfully")
+        message(STATUS "�Z�?o�,£�f´ ZLIB auto-downloaded and built successfully")
     else()
-        message(STATUS "ÃŽâ€œÃƒÂ¤Ã¢â€¢Â£ ZLIB not installed - Using built-in MASM-based compression (BrutalGzip/Deflate)")
+        message(STATUS "�Z�?o�f¤â�?�£ ZLIB not installed - Using built-in MASM-based compression (BrutalGzip/Deflate)")
         message(STATUS "  MASM Compression Engines: BrutalGzip (MASM optimized), Deflate (fallback)")
         message(STATUS "  To use native zlib compression:")
         message(STATUS "    Option 1: vcpkg install zlib:x64-windows")
@@ -945,7 +1195,7 @@ if(WIN32)
         message(STATUS "rawrxd_production_hardening EXCLUDED: src/production not present")
     endif()
 
-    # Native Computer Use (Win32 C++20) â€” new candidate IDE path only.
+    # Native Computer Use (Win32 C++20) �?" new candidate IDE path only.
     if(EXISTS "${CMAKE_SOURCE_DIR}/src/computer_use/CMakeLists.txt")
         add_subdirectory(src/computer_use)
     else()
@@ -953,13 +1203,13 @@ if(WIN32)
     endif()
 
     add_subdirectory(src/workflow)
-    # Deep2 AutoTune â€” native C++20 tuning core (Windows-only, no Qt)
+    # Deep2 AutoTune �?" native C++20 tuning core (Windows-only, no Qt)
     if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_autotune/CMakeLists.txt")
         add_subdirectory(tools/deep2_autotune)
     else()
         message(STATUS "deep2_autotune EXCLUDED: tools/deep2_autotune/CMakeLists.txt not present")
     endif()
-    # Agent ESP â€” native C++20 event telemetry (Windows-only, no Qt)
+    # Agent ESP �?" native C++20 event telemetry (Windows-only, no Qt)
     if(EXISTS "${CMAKE_SOURCE_DIR}/tools/agent_esp/rawrxd_agent_esp/CMakeLists.txt")
         add_subdirectory(tools/agent_esp/rawrxd_agent_esp)
     else()
@@ -1073,7 +1323,7 @@ else()
     message(STATUS "deep2_token_profiler EXCLUDED: profiler source or Vulkan SDK not available")
 endif()
 
-# Gate 4 â€” native forward dispatch audit.
+# Gate 4 �?" native forward dispatch audit.
 #
 # Registered inside the SAME Vulkan guard as deep2_token_profiler, with the same
 # conventions, because this auditor had no CMake target at all: its source exists
@@ -1355,7 +1605,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_production_generate_verify.cpp")
     endif()
 endif()
 
-# D03-F F05-G3 numerical-summary argmax fixtures (N01â€“N20).
+# D03-F F05-G3 numerical-summary argmax fixtures (N01�?"N20).
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_argmax_summary_fixtures.cpp")
     add_executable(deep2_argmax_summary_fixtures
         tests/deep2_argmax_summary_fixtures.cpp
@@ -2229,6 +2479,7 @@ if(GLSLC_EXECUTABLE)
     # source|output|flags so a fresh clone produces every runtime shader.
     set(_rawrxd_runtime_shader_specs
         "src/deep2/shaders/deep2_ops.comp|src/deep2/shaders/deep2_ops.spv|"
+        "src/backend/gemv_q4k_dump.comp|src/deep2/shaders/gemv_q4k_dump.spv|-O,--target-env=vulkan1.3"
         "src/deep2/shaders/deep2_argmax.comp|src/deep2/shaders/deep2_argmax.spv|"
         "src/deep2/shaders/deep2_b33_splitkv_partial.comp|src/deep2/shaders/deep2_b33_splitkv_partial.spv|"
         "src/deep2/shaders/deep2_b34_splitkv_reduce.comp|src/deep2/shaders/deep2_b34_splitkv_reduce.spv|"
@@ -2270,6 +2521,18 @@ if(GLSLC_EXECUTABLE)
     add_custom_target(rawrxd_runtime_shaders ALL
         DEPENDS ${_rawrxd_runtime_shader_outputs})
     add_dependencies(deep2_resident_qgemv_shader rawrxd_runtime_shaders)
+endif()
+# Every shader target must be built whenever a GPU consumer is built, including
+# builds that name individual targets instead of ALL_BUILD.
+if(TARGET deep2_resident_qgemv_shader)
+    foreach(_shader_target deep2_qwen4exp_gdn_shader deep2_qgemv_accum_shader deep2_argmax_summary_shader
+            deep2_qwen35_gated_shader deep2_ssm_conv1d_shader deep2_tiled4x_qgemv_shader
+            deep2_entropy_decode_shader deep2_spec_ops_shader deep2_quant_specialized_shaders
+            deep2_qwen4exp_operator_shaders)
+        if(TARGET ${_shader_target})
+            add_dependencies(deep2_resident_qgemv_shader ${_shader_target})
+        endif()
+    endforeach()
 endif()
 
 # CPU operator contract harness. It exercises the exact Qwen4Exp geometry for
@@ -2451,7 +2714,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_enterprise_manifest.cpp")
     message(STATUS "deep2_enterprise_manifest enabled (source-to-parity closure receipt)")
 endif()
 
-# Gate 7 D1 â€” batched multi-token prefill full-logit parity.
+# Gate 7 D1 �?" batched multi-token prefill full-logit parity.
 # RAWRXD_DEEP2_D1_PREFILL_PARITY verifies Executor::PrefillBatch against the
 # serial ExecuteToken path: full-logit BIT_EXACT over a prefix sweep + causal
 # KV via continued decode. Same source set as deep2_parity_trace so the
@@ -2517,7 +2780,7 @@ else()
     message(STATUS "deep2_d1_prefill_parity EXCLUDED: tool source or Vulkan SDK unavailable")
 endif()
 
-# Gate 8 â€” Speculative Verification Benchmark (RAWRXD_DEEP2_SPEC_VERIFY_001).
+# Gate 8 �?" Speculative Verification Benchmark (RAWRXD_DEEP2_SPEC_VERIFY_001).
 #
 # Measures Deep2 native batched speculative verification against the serial
 # greedy decode path on a REAL GGUF, with per-workload (code/prose) acceptance
@@ -2590,7 +2853,7 @@ else()
     message(STATUS "deep2_spec_bench EXCLUDED: tool source or Vulkan SDK unavailable")
 endif()
 
-# HEXMAG_PARALLEL_WORKTREE_001 â€” HexMag parallel swarm execution certification.
+# HEXMAG_PARALLEL_WORKTREE_001 �?" HexMag parallel swarm execution certification.
 # Requires MASM (RAWR_HAS_MASM) and HexMag runtime sources.
 # Note: hexmag_finalize_policy is header-only (inline); hexmag_client is not yet implemented.
 if(FALSE AND EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/tests/hexmag_repeat_tuner_cert.cpp" AND
@@ -2697,7 +2960,7 @@ else()
     message(STATUS "HexMag cert targets EXCLUDED: required sources not found")
 endif()
 
-# Gate 11 â€” Long-Context KV Correctness (DEEP2_CONTEXT_SCALING_001).
+# Gate 11 �?" Long-Context KV Correctness (DEEP2_CONTEXT_SCALING_001).
 # Progress through 4K, 32K, 128K, 512K, and 1M where supported.
 # Verify KV contents, memory residency, position handling, and measured decode scaling.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_context_scaling.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
@@ -2762,7 +3025,7 @@ else()
     message(STATUS "deep2_context_scaling EXCLUDED: tool source or Vulkan SDK unavailable")
 endif()
 
-# Gate 9 â€” GGUF Lifecycle Certification (DEEP2_GGUF_LIFECYCLE_001).
+# Gate 9 �?" GGUF Lifecycle Certification (DEEP2_GGUF_LIFECYCLE_001).
 # Tests load, generate, cancel, unload, reload, and corrupted GGUF handling
 # with memory accounting and fail-closed architecture dispatch.
 # Uses the same minimal source set as deep2_spec_bench.
@@ -2900,7 +3163,7 @@ else()
     message(STATUS "gpu_quant_dot_realweights EXCLUDED: source or Vulkan SDK unavailable")
 endif()
 
-# Gate 9 â€” Fused Speculative LM-Head Runtime (DEEP2_SPEC_FUSED_RUNTIME_001).
+# Gate 9 �?" Fused Speculative LM-Head Runtime (DEEP2_SPEC_FUSED_RUNTIME_001).
 # Verifies that DispatchGemvQ4KBatch is reached by the real speculative
 # verification path, with correct per-position logits and measured launch
 # reduction. Uses the same Vulkan guard as deep2_spec_bench.
@@ -2951,7 +3214,7 @@ else()
     message(STATUS "deep2_fused_lmhead_verify EXCLUDED: test source or Vulkan SDK unavailable")
 endif()
 
-# deep2_benchmark â€” production Deep2Engine benchmark (REAP/Deep2 matrix Aâ€“G).
+# deep2_benchmark �?" production Deep2Engine benchmark (REAP/Deep2 matrix A�?"G).
 # Drives the REAL engine (no simplified inference): GGUF load, Vulkan device
 # selection, warmup/prefill/decode timing, GPU dispatch + MoE counters, JSON.
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2_benchmark.cpp" AND Vulkan_FOUND AND
@@ -2963,7 +3226,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2_benchmark.cpp" AND Vulkan_FOUND AND
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/KVCache.cpp
         src/deep2/vulkan_compute.cpp
-        # MoE timing counters (Deep2Bench_Moe* accessors) â€” standalone, no ggml.
+        # MoE timing counters (Deep2Bench_Moe* accessors) �?" standalone, no ggml.
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/gguf_loader.cpp
@@ -3003,7 +3266,7 @@ else()
     message(STATUS "deep2_benchmark EXCLUDED: source or Vulkan SDK unavailable")
 endif()
 
-# RAWRXD_POLYMORPHIC_NATIVE_EXECUTION_005 â€” native blackboard acceptance (Deep2).
+# RAWRXD_POLYMORPHIC_NATIVE_EXECUTION_005 �?" native blackboard acceptance (Deep2).
 if(EXISTS "${CMAKE_SOURCE_DIR}/contracts/blackboard_native_execution_test.cpp" AND Vulkan_FOUND AND
    _rawrxd_vk_sdk_inc)
     add_executable(deep2_blackboard_native
@@ -3049,7 +3312,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/contracts/blackboard_native_execution_test.cpp" A
     message(STATUS "deep2_blackboard_native enabled (native polymorphic blackboard; Deep2Engine)")
 endif()
 
-# Gate 10 â€” Q6_K Row-Level Differential Test
+# Gate 10 �?" Q6_K Row-Level Differential Test
 # Verifies Q6_K GEMV kernel produces identical results for direct call vs row-sliced call
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/q6k_row_differential_test.cpp")
     add_executable(q6k_row_differential_test
@@ -3135,7 +3398,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         src/utils/input_sanitizer.cpp
         src/utils/secure_buffer.cpp
         src/utils/crash_handler.cpp
-        # Cloud API client (Qt-free, WinHTTP native) â€” required by
+        # Cloud API client (Qt-free, WinHTTP native) �?" required by
         # tools/deep2_agentic_loop.cpp CloudApiClient path (LNK2019 if omitted).
         src/universal_model_router.cpp
         src/cloud_api_client.cpp
@@ -4281,6 +4544,8 @@ endforeach()
             ${CMAKE_SOURCE_DIR}/src/reap/ReapPhysicalReduceExport.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/ReapPhysicalBank.cpp
             ${CMAKE_SOURCE_DIR}/src/deep2/Deep2CLIBridge.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/Deep2FabricBridge.cpp
+            ${CMAKE_SOURCE_DIR}/src/deep2/Deep2FabricRuntime.cpp
             # Shared lifecycle-managed Deep2 service used by AgentOrchestrator
             # and IDE/agent bridges.  Keep the implementation in the same
             # library as its public header so static-link extraction cannot
@@ -4317,6 +4582,8 @@ endforeach()
             ${CMAKE_SOURCE_DIR}/3rdparty/ggml/src
         )
         target_link_libraries(deep2_engine_lib PUBLIC
+            rawrxd_fabric
+            fabric_infer
             rawrxd_gpu_compute
             ggml
             Vulkan::Vulkan
@@ -4363,6 +4630,26 @@ endforeach()
 
 message(STATUS "deep2_engine_lib enabled (static library; rawrxd_deep2_engine executable enabled)")
 
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_fabric_bridge_test.cpp")
+    add_executable(deep2_fabric_bridge_test tests/deep2_fabric_bridge_test.cpp)
+    target_link_libraries(deep2_fabric_bridge_test PRIVATE deep2_engine_lib)
+    target_compile_options(deep2_fabric_bridge_test PRIVATE /EHsc /std:c++20)
+    target_compile_definitions(deep2_fabric_bridge_test PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    add_test(NAME fabric_deep2_bridge COMMAND deep2_fabric_bridge_test)
+endif()
+
+add_executable(fabric_boundary_test tests/fabric_boundary_test.cpp)
+target_link_libraries(fabric_boundary_test PRIVATE deep2_engine_lib)
+target_compile_options(fabric_boundary_test PRIVATE /EHsc /std:c++20)
+target_compile_definitions(fabric_boundary_test PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+add_test(NAME fabric_boundary COMMAND fabric_boundary_test)
+
+add_executable(fabric_concurrent_cli tools/fabric_concurrent_cli.cpp)
+target_link_libraries(fabric_concurrent_cli PRIVATE deep2_engine_lib)
+target_include_directories(fabric_concurrent_cli PRIVATE ${CMAKE_SOURCE_DIR}/src/deep2)
+target_compile_options(fabric_concurrent_cli PRIVATE /EHsc /std:c++20)
+target_compile_definitions(fabric_concurrent_cli PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+
 # QG20 / SPRINT 01 -- canonical engine linkage for the full-model certifier.
 # deep2_engine_lib is defined above, so it can now be linked as a real target.
 # This resolves the transitive production symbols the certifier needs (for
@@ -4389,7 +4676,7 @@ endif()
     endif()
 endif()
 
-# AGGREGATE_DECODE_DEEP2_RUNTIME_001 â€” wire Deep2 after engine lib exists.
+# AGGREGATE_DECODE_DEEP2_RUNTIME_001 �?" wire Deep2 after engine lib exists.
 # Subdir configures before deep2_engine_lib; late link closes the residual.
 # CERTIFIED=0 PROMOTE=0; SOURCE_WIRED != RUNTIME_REACHED until smoke.
 if(TARGET aggregate_decode_lib AND TARGET deep2_engine_lib AND AGGREGATE_DECODE_USE_DEEP2)
@@ -4404,7 +4691,7 @@ endif()
 # Deep2 OpenAI-compatible HTTP server (documented native port 11436).
 # Sources recovered from orphan worktree onto tip; fail-closed if engine lib
 # is not configured (RAWRXD_BUILD_DEEP2_ENGINE=ON required for this target).
-# PROMOTE=0 â€” wiring/build != generation PASS.
+# PROMOTE=0 �?" wiring/build != generation PASS.
 # ---------------------------------------------------------------------------
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/deep2_openai_server.cpp"
    AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/deep2_openai_server_main.cpp"
@@ -4508,7 +4795,7 @@ endif()
 # ---------------------------------------------------------------------------
 # H11 prefill parity gate (H11-P1..P4).  Runs the real engine on a real GGUF
 # and compares the chunked-causal prefill against the faithful serial path for
-# chunk sizes 1, 2, 16 and 128 â€” KV bytes and logits.
+# chunk sizes 1, 2, 16 and 128 �?" KV bytes and logits.
 #
 # This gate exists to make GPU command fusion (H11-P5) safe: submission-count
 # optimisation must not land while any parity gate fails, because a fused path
@@ -4547,7 +4834,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_h11_prefill_parity.cpp" AND TARGET de
         SKIP_RETURN_CODE 77)
 endif()
 
-# Gate 8 â€” GPU Decode Roofline Profiling (DEEP2_GPU_DECODE_ROOFLINE_001).
+# Gate 8 �?" GPU Decode Roofline Profiling (DEEP2_GPU_DECODE_ROOFLINE_001).
 # Measures kernel execution, launch overhead, memory bandwidth, synchronization,
 # KV reads, and LM-head costs per token. Optimizes the largest measured bottleneck.
 # Now placed AFTER deep2_engine_lib definition so target_link_libraries can resolve it.
@@ -4585,7 +4872,7 @@ else()
     message(STATUS "deep2_gpu_decode_roofline EXCLUDED: deep2_engine_lib not available or test source/Vulkan SDK unavailable")
 endif()
 
-# Gate 10 diagnostic â€” uneven tensor-parallel GEMV microbenchmark. This proves
+# Gate 10 diagnostic �?" uneven tensor-parallel GEMV microbenchmark. This proves
 # only shard math and Vulkan timing on the local AMD devices; it is not a real
 # Deep2 tensor-parallel inference certification.
 if(TARGET rawrxd_gpu_compute AND TARGET deep2_engine_lib AND Vulkan_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/tools/gpu_profiler/deep2_uneven_tp_gemv.cpp")
@@ -4702,7 +4989,8 @@ src/win32app/Win32IDE_Logger.cpp
         src/win32app/Win32TerminalManager.cpp
         src/win32app/Win32IDE_FileOps.cpp
 src/win32app/Win32IDE_Commands.cpp
-        src/win32app/Win32IDE_Core.cpp
+        # Win32IDE_Core.cpp targets a different Win32IDE class layout and duplicates
+        # the lifecycle methods implemented in Win32IDE_lifecycle.cpp.
         src/win32app/Win32IDE_lifecycle.cpp
         src/win32app/Win32IDE_Debugger.cpp
         src/win32app/Win32NativeDebugBackend.cpp
@@ -4806,6 +5094,30 @@ src/win32app/Win32IDE_Commands.cpp
         src/win32app/Win32IDE_Settings.h
         src/win32app/Win32IDE_Git.cpp
         src/win32app/Win32IDE_Git.h
+        src/win32app/TransparentRenderer.cpp
+        src/win32app/AnnotationOverlay.cpp
+        src/win32app/Win32IDE_Themes.cpp
+        src/win32app/Win32IDE_VRAM_Bridge.cpp
+        src/win32app/Win32IDE_LayerEviction.cpp
+        src/win32app/Win32IDE_Collab.cpp
+        src/collab/cursor_widget.cpp
+        src/collab/crdt_buffer.cpp
+        src/collab/websocket_hub.cpp
+        src/win32app/ScreenPilotCapture.cpp
+        src/win32app/ScreenPilotLoopback.cpp
+        src/marketplace/extension_package_local.cpp
+        src/win32app/ProductExtensionRuntime_State.cpp
+        src/win32app/ProductExtensionRuntime_Util.cpp
+        src/win32app/ProductExtensionRuntime_Scan.cpp
+        src/win32app/ProductExtensionRuntime_Manifest.cpp
+        src/win32app/ProductExtensionRuntime_Host.cpp
+        src/win32app/ProductExtensionRuntime_Activate.cpp
+        src/win32app/ProductExtensionRuntime_Toggles.cpp
+        src/win32app/ProductExtensionRuntime_Api.cpp
+        src/win32app/ProductExtensionRuntime_Probe.cpp
+        src/win32app/ProductExtensionRuntime_MasmProbe.cpp
+        src/cpu_inference_engine_impl.cpp
+        src/GGUFLoader.cpp
     )
     # Deep2-dependent sources - only add when deep2_engine_lib is available
     if(TARGET deep2_engine_lib)
@@ -4860,7 +5172,6 @@ src/win32app/Win32IDE_Commands.cpp
                 src/deep2/runtime_graph_executor.cpp
                 src/deep2/modelgenie/universal_gguf.cpp
                 src/deep2/moe_timing.cpp
-                src/deep2/moe_timing_graph.cpp
                 src/deep2/moe_timing_graph.cpp)
         else()
             message(STATUS "RawrXD-Win32IDE-Native: Deep2 engine sources EXCLUDED (deep2_engine_lib not available)")
@@ -5082,7 +5393,7 @@ src/win32app/Win32IDE_Commands.cpp
         add_dependencies(debug_backend_verify debuggee_fixture)
 
         # ------------------------------------------------------------------
-        # Product ExtensionHost worker (BATCH_22) â€” NOT Native-Ext OUTPUT_NAME,
+        # Product ExtensionHost worker (BATCH_22) �?" NOT Native-Ext OUTPUT_NAME,
         # NOT SmokeE2EIPC EXCLUDE_FROM_ALL companion. Link-safe: kernel32 only.
         # Side-by-side with RawrXD-Win32IDE-Native.exe as RawrXD-ExtensionHost.exe.
         # ------------------------------------------------------------------
@@ -5117,7 +5428,7 @@ src/win32app/Win32IDE_Commands.cpp
         endif()
 
         # ------------------------------------------------------------------
-        # tip_ext_host_001 lane â€” separate full-feature ExtensionHost target.
+        # tip_ext_host_001 lane �?" separate full-feature ExtensionHost target.
         # Default OFF keeps slim RawrXD-Win32IDE-Native identical to A4F lineage.
         # NEVER writes to package\RawrXD-Win32IDE-Native.exe (immutable A4F).
         # ------------------------------------------------------------------
@@ -5263,7 +5574,7 @@ src/win32app/Win32IDE_Commands.cpp
                 endif()
                 # H01 / Issue #49: AgentSession is compiled into Ext sources
                 # (see RAWRXD_NATIVE_IDE_EXT_SOURCES). Do not also link
-                # rawrxd_agentic_backend here â€” that duplicates AgentSession.
+                # rawrxd_agentic_backend here �?" that duplicates AgentSession.
                 target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE
                     RAWRXD_HAS_AGENT_SESSION=1)
                 message(STATUS "RawrXD-Win32IDE-Native-Ext: AgentSession compiled into Ext (Issue #49 H57)")
@@ -6073,9 +6384,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/agentic/rawrxd_dual_agent_acceptance.cpp")
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
     enable_testing()
     add_test(NAME rawrxd_dual_agent_acceptance COMMAND rawrxd_dual_agent_acceptance)
+    set_tests_properties(rawrxd_dual_agent_acceptance PROPERTIES SKIP_RETURN_CODE 77 LABELS external_service)
 endif()
 
-# Deep2 device-loss quarantine state machine â€” CPU-only failure-injection
+# Deep2 device-loss quarantine state machine �?" CPU-only failure-injection
 # (no physical Vulkan device). Certifies GpuLost::Seq Mark/RunReset/fail_closed.
 if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/deep2_lostseq_failure_injection.cpp"
    AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/lavapath/GpuDeviceLostReset.cpp")
@@ -6158,7 +6470,7 @@ enable_testing()
 add_test(NAME reap_tensor_bounds_test COMMAND reap_tensor_bounds_test)
 add_test(NAME quant_scalar_smoke COMMAND quant_scalar_smoke)
 
-# FG064 — Compact Associative Postings + Verification Harness
+# FG064 - Compact Associative Postings + Verification Harness
 add_executable(CompactPostingTest
     src/reap/CompactPosting.cpp
     tests/CompactPostingTest.cpp)
@@ -6173,7 +6485,7 @@ else()
 endif()
 add_test(NAME CompactPostingTest COMMAND CompactPostingTest)
 
-# FG065 — RidxPostingStore: Persistent Disk-Backed Associative Index over fabric_physical
+# FG065 - RidxPostingStore: Persistent Disk-Backed Associative Index over fabric_physical
 add_library(rawrxd_ridx STATIC
     src/reap/RidxPostingStore.cpp)
 target_include_directories(rawrxd_ridx PUBLIC src/reap)
@@ -6196,7 +6508,7 @@ else()
 endif()
 add_test(NAME RidxPostingStoreTest COMMAND RidxPostingStoreTest)
 
-# FG069 — RwalJournal: Write-Ahead Logging Sector Journal over fabric_physical
+# FG069 - RwalJournal: Write-Ahead Logging Sector Journal over fabric_physical
 add_library(rawrxd_rwal STATIC
     src/reap/RwalJournal.cpp)
 target_include_directories(rawrxd_rwal PUBLIC src/reap)
@@ -6219,7 +6531,7 @@ else()
 endif()
 add_test(NAME RwalJournalTest COMMAND RwalJournalTest)
 
-# FG066 — Rambridge: 3,200 GiB logical address mapping (rambridge_3200GiB.S port)
+# FG066 - Rambridge: 3,200 GiB logical address mapping (rambridge_3200GiB.S port)
 add_library(rawrxd_rambridge STATIC
     src/reap/Rambridge.cpp)
 target_include_directories(rawrxd_rambridge PUBLIC src/reap)
@@ -6230,7 +6542,7 @@ else()
     target_compile_options(rawrxd_rambridge PUBLIC -Wall -Wextra)
 endif()
 
-# FG066 — RampRecon: Bounded RIDX Reconstruction from RAMF Pages
+# FG066 - RampRecon: Bounded RIDX Reconstruction from RAMF Pages
 add_library(rawrxd_ramprecon STATIC
     src/reap/RampRecon.cpp)
 target_include_directories(rawrxd_ramprecon PUBLIC src/reap)
@@ -6498,7 +6810,7 @@ endif()
 enable_testing()
 add_test(NAME deep2_transfer_preflight_test COMMAND deep2_transfer_preflight_test)
 
-# Centralized submission-completion decision (ReapSubmissionCompletion.hpp) â€”
+# Centralized submission-completion decision (ReapSubmissionCompletion.hpp) �?"
 # CPU-only certification of the reclaim/retain/terminal-teardown contract.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/deep2_submission_completion_test.cpp")
     add_executable(deep2_submission_completion_test
@@ -6517,7 +6829,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/deep2_submission_completion_test.cpp"
     add_test(NAME deep2_submission_completion_test COMMAND deep2_submission_completion_test)
 endif()
 
-# Deep2 submission lifecycle state machine â€” CPU-only adversarial controls.
+# Deep2 submission lifecycle state machine �?" CPU-only adversarial controls.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/submission_lifecycle_test.cpp")
     add_executable(deep2_submission_lifecycle_test
         tests/deep2/submission_lifecycle_test.cpp)
@@ -6555,7 +6867,7 @@ if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/tests/debugger/native_debug_session_tes
     set_tests_properties(native_debug_session PROPERTIES TIMEOUT 45)
 endif()
 
-# Owned submission-quarantine registry (QuarantineRegistry.hpp) â€” CPU-only
+# Owned submission-quarantine registry (QuarantineRegistry.hpp) �?" CPU-only
 # certification of transitive resource ownership across all resource kinds.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/quarantine_registry_test.cpp")
     add_executable(quarantine_registry_test
@@ -6922,7 +7234,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
         src/core/crash_minidump.cpp
         src/win32app/context/context_mention_parser.cpp
         src/win32app/Win32NativeDebugBackend.cpp
-        # C43 product ExtensionHost runtime â€” same TUs as Native GUI
+        # C43 product ExtensionHost runtime �?" same TUs as Native GUI
         src/win32app/ProductExtensionRuntime.hpp
         src/win32app/ProductExtensionRuntime_Internal.hpp
         src/win32app/ProductExtensionRuntime_State.cpp
@@ -7423,7 +7735,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_replay_cli.cpp" AND TARGET deep2_engine_
   set_target_properties(rawr-reap-replay PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
 endif()
 
-# REAP structural floor auditor â€” standalone C++20, no third-party dependencies.
+# REAP structural floor auditor �?" standalone C++20, no third-party dependencies.
 # Reads a TSV tensor inventory (exported from existing GGUFLoader) and computes
 # structural size bounds. Fail-closed: never authorizes a rewrite.
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_floor.cpp")
@@ -7467,7 +7779,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_reference_receipt.cpp")
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc")
 endif()
 
-# REAP independent reference extractor â€” standalone C++20, no GGUFLoader dependency.
+# REAP independent reference extractor �?" standalone C++20, no GGUFLoader dependency.
 # Parses GGUF v3 shard manually and extracts packed expert slices using an
 # independently implemented stride calculation. Used to certify the production
 # writer byte-for-byte.
@@ -7482,7 +7794,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_ref_extract.cpp")
     set_target_properties(reap-ref-extract PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc")
 endif()
 
-# REAP tensor name enumerator â€” uses existing GGUFLoader to list tensor names
+# REAP tensor name enumerator �?" uses existing GGUFLoader to list tensor names
 # and geometry from a shard. Metadata-only: no tensor payloads read.
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_tensor_enum.cpp")
     add_executable(reap-tensor-enum src/reap/reap_tensor_enum.cpp)
@@ -7513,7 +7825,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_cert_parity.cpp")
     set_target_properties(reap-cert-parity PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc")
 endif()
 
-# REAP tokenizer metadata inspector â€” uses existing GGUFLoader to read
+# REAP tokenizer metadata inspector �?" uses existing GGUFLoader to read
 # tokenizer metadata keys from a GGUF shard.
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_tok_inspect.cpp")
     add_executable(reap-tok-inspect src/reap/reap_tok_inspect.cpp)
@@ -7529,7 +7841,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_tok_inspect.cpp")
     set_target_properties(reap-tok-inspect PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc")
 endif()
 
-# CPU engine E2E test â€” links against all required GGML components via deep2_engine_lib
+# CPU engine E2E test �?" links against all required GGML components via deep2_engine_lib
 if(EXISTS "${CMAKE_SOURCE_DIR}/build_ide/cpu_engine_e2e.cpp")
     add_executable(cpu_engine_e2e
         build_ide/cpu_engine_e2e.cpp
@@ -7805,7 +8117,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_n02_numerical_correctness.cpp" AND TA
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/$<CONFIG>")
 endif()
 
-# N03 session isolation (â‰¥2 Deep2Engine instances; CERTIFIED=0).
+# N03 session isolation (�?�2 Deep2Engine instances; CERTIFIED=0).
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_n03_session_isolation.cpp" AND TARGET deep2_engine_lib)
     add_executable(deep2_n03_session_isolation
         tests/deep2_n03_session_isolation.cpp)
@@ -8254,7 +8566,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/config/AppPaths.cpp")
 endif()
 
 # ===========================================================================
-# rawrxd_tts â€” native Windows SAPI text-to-speech (no external deps, no Qt)
+# rawrxd_tts �?" native Windows SAPI text-to-speech (no external deps, no Qt)
 # ===========================================================================
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/win32app/tts/tts_sapi.cpp")
     add_library(rawrxd_tts STATIC src/win32app/tts/tts_sapi.cpp)
@@ -8317,3 +8629,114 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/physical_backend_tensor_provider.cpp")
     add_test(NAME physical_backend_tensor_provider COMMAND physical_backend_tensor_provider)
 endif()
 
+
+# REAP Batch 1 package tools. Each takes a .reapsc package on the command line.
+if(TARGET deep2_engine_lib)
+    add_custom_target(reap_batch1_tools)
+    foreach(_reap_tool IN ITEMS
+            reap_package_inventory reap_tensor_metadata_validate reap_entropy_decode
+            reap_byte_exact_reconstruct reap_quantization_preserve reap_retain_all
+            reap_compress_reconstruct reap_multi_shard reap_memoryless reap_memoryless_test
+            reap_bounded_memory reap_bounded_memory_test reap_standalone_reconstruct
+            reap_corruption_test reap_model_load_test reap_coherent_inference_test
+            reap_production_cert reap_package_diag)
+        add_executable(${_reap_tool} src/reap/${_reap_tool}.cpp)
+        target_link_libraries(${_reap_tool} PRIVATE deep2_engine_lib)
+        target_include_directories(${_reap_tool} PRIVATE
+            ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src/deep2)
+        target_compile_features(${_reap_tool} PRIVATE cxx_std_20)
+        if(MSVC)
+            target_compile_options(${_reap_tool} PRIVATE /EHsc /std:c++20 /utf-8)
+            target_compile_definitions(${_reap_tool} PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+        endif()
+        set_target_properties(${_reap_tool} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc")
+        add_dependencies(reap_batch1_tools ${_reap_tool})
+    endforeach()
+endif()
+
+# REAP-only build and CTest selection:
+#   cmake --build <dir> --config Release --target reap_tests
+#   ctest --test-dir <dir> -C Release -L reap
+set(_reap_suite_targets
+    fabric_core_test fabric_f1_lifecycle_test fabric_phys_accept_test fabric_residency_test
+    fabric_e2e_demo gguf_3200g_header_dump deep2_fabric_bridge_test fabric_boundary_test fabric_quant_test fabric_ops_test fabric_model_test fabric_runtime_test fabric_pool_test nu_combiner_run
+    reap_activation_score reap_activation_score_fixture reap_selection_plan reap_logit_quality
+    reap_tensor_bounds_test quant_scalar_smoke
+    CompactPostingTest RidxPostingStoreTest RwalJournalTest RampReconTest
+    reap_production_contracts reap_q4k_to_q2k_test reap_quant_range_test
+    reap_general_encoder_test reap_writer_general_convert_test reap_q3k_codec_test
+    reap_mixed_precision_plan_test reap_activation_optimizer_test reap_export_budget_test
+    reap_saliency_accumulator_test reap_calibration_state_test reap_resume_integration_test
+    reap_capture_policy_test reap_bank_contract_test reap_transfer_failure_injection_test
+    reap_moe_routing_core_test reap_moerouter_link_test reap_cpu_capture_test
+    reap_visit_schedule_test reap_partial_loop_graph_test reap_canonical_ir_test
+    reap_graph_compile_test
+    rawr-reap-cli-contract-test rawr-reap-expert-layout-test rawr-reap-execution-seal-test
+    rawr-reap-runtime-plan-test rawr-reap-autofit-policy-test rawr-reap-autofit-ir-test
+    rawr-provider-acceptance-contract-test rawr-tensor-residency-budget-test
+    hexmag-reap-live-test reap-moe-transform-test reap_gguf_independent_reader_test
+    reap-floor-audit logical_arena_100x_test fg071_integration_test)
+add_custom_target(reap_tests)
+foreach(_reap_target IN LISTS _reap_suite_targets)
+    if(TARGET ${_reap_target})
+        add_dependencies(reap_tests ${_reap_target})
+    endif()
+endforeach()
+get_property(_reap_all_tests DIRECTORY PROPERTY TESTS)
+foreach(_reap_case IN LISTS _reap_all_tests)
+    if(_reap_case MATCHES "^(reap|rawr_reap|hexmag_reap|fabric_)" OR
+       _reap_case MATCHES "^(quant_scalar_smoke|CompactPostingTest|RidxPostingStoreTest|RwalJournalTest|RampReconTest|rawr_provider_acceptance_contract|rawr_tensor_residency_budget|logical_arena_100x|fg071_integration)$")
+        set_property(TEST ${_reap_case} APPEND PROPERTY LABELS reap)
+    endif()
+endforeach()
+
+# Native Win32 IDE acceptance. Each case launches the IDE built from this tree.
+if(TARGET RawrXD-Win32IDE-Native AND TARGET deep2_bridge_lifecycle_test)
+    find_program(RAWRXD_IDE_POWERSHELL NAMES pwsh powershell REQUIRED)
+    set(RAWRXD_IDE_TEST_MODEL "${CMAKE_SOURCE_DIR}/models/tinyllama.gguf" CACHE FILEPATH "GGUF model for IDE acceptance")
+    set(_ide_work "${CMAKE_BINARY_DIR}/ide_tests")
+    file(MAKE_DIRECTORY "${_ide_work}")
+    set(_ide_ps ${RAWRXD_IDE_POWERSHELL} -NoProfile -ExecutionPolicy Bypass -File)
+    function(_ide_case name)
+        add_test(NAME ide_${name} COMMAND ${_ide_ps} ${CMAKE_SOURCE_DIR}/tests/ide_smoke.ps1
+            -Exe $<TARGET_FILE:RawrXD-Win32IDE-Native> -WorkDir ${_ide_work} -Case ${name} ${ARGN})
+        set_tests_properties(ide_${name} PROPERTIES LABELS ide TIMEOUT 600 SKIP_RETURN_CODE 77 RESOURCE_LOCK ide_gui)
+    endfunction()
+    add_test(NAME ide_lifecycle COMMAND ${_ide_ps} ${CMAKE_SOURCE_DIR}/tests/ide_lifecycle.ps1
+        -Exe $<TARGET_FILE:RawrXD-Win32IDE-Native> -WorkDir ${_ide_work} -Model ${RAWRXD_IDE_TEST_MODEL})
+    set_tests_properties(ide_lifecycle PROPERTIES LABELS ide TIMEOUT 300 RESOURCE_LOCK ide_gui)
+    _ide_case(ollama -Backend ollama -Model tinyllama:latest -RequireOllama)
+    _ide_case(deep2 -Backend deep2 -Model ${RAWRXD_IDE_TEST_MODEL})
+    _ide_case(fabric -Backend fabric -Model ${RAWRXD_IDE_TEST_MODEL} -FabricBudgetMb 2048)
+    _ide_case(features -Backend fabric -Model ${RAWRXD_IDE_TEST_MODEL} -FabricBudgetMb 2048 -Features -TimeoutS 400)
+    _ide_case(unavailable_backend -Backend ollama -Model tinyllama:latest -OllamaUrl http://127.0.0.1:1 -Expect fail -TimeoutS 60 -ExpectDetail CHAT_OLLAMA)
+    _ide_case(invalid_model -Backend deep2 -Model ${_ide_work}/missing.gguf -Expect fail -TimeoutS 60)
+    _ide_case(invalid_budget -Backend fabric -Model ${RAWRXD_IDE_TEST_MODEL} -FabricBudgetMb abc -Expect fail -TimeoutS 60 -ExpectDetail "Invalid Fabric budget")
+    _ide_case(under_budget -Backend fabric -Model ${RAWRXD_IDE_TEST_MODEL} -FabricBudgetMb 64 -Expect fail -TimeoutS 60)
+    _ide_case(unknown_backend -Backend bogus -Model tinyllama:latest -Expect fail -TimeoutS 60)
+    _ide_case(timeout -Backend deep2 -Model ${RAWRXD_IDE_TEST_MODEL} -MaxTokens 4096 -ChatTimeoutS 1 -Expect fail -TimeoutS 120)
+    add_test(NAME ide_bridge_concurrent COMMAND ${RAWRXD_IDE_POWERSHELL} -NoProfile -Command
+        "if (-not (Test-Path '${RAWRXD_IDE_TEST_MODEL}')) { exit 77 }; $env:RAWRXD_FABRIC_BUDGET_MB='2048'; & '$<TARGET_FILE:deep2_bridge_lifecycle_test>' '${RAWRXD_IDE_TEST_MODEL}' --concurrent; exit $LASTEXITCODE")
+    set_tests_properties(ide_bridge_concurrent PROPERTIES LABELS ide TIMEOUT 600 SKIP_RETURN_CODE 77 WORKING_DIRECTORY ${_ide_work} RESOURCE_LOCK ide_gui)
+    add_custom_target(ide_tests DEPENDS RawrXD-Win32IDE-Native deep2_bridge_lifecycle_test)
+    if(TARGET RawrXD-CLI-V2 AND TARGET quant_parity_cert)
+        add_custom_target(gate2_manifest_deps DEPENDS RawrXD-CLI-V2 quant_parity_cert)
+        add_dependencies(ide_tests gate2_manifest_deps)
+    endif()
+endif()
+
+# FG067 model integrity and FG068 model metadata.
+if(TARGET deep2_engine_lib)
+    if(NOT DEFINED RAWRXD_IDE_TEST_MODEL)
+        set(RAWRXD_IDE_TEST_MODEL "${CMAKE_SOURCE_DIR}/models/tinyllama.gguf" CACHE FILEPATH "GGUF model for IDE acceptance")
+    endif()
+    add_executable(deep2_model_gates_test tests/deep2_model_gates_test.cpp)
+    target_link_libraries(deep2_model_gates_test PRIVATE deep2_engine_lib)
+    target_compile_options(deep2_model_gates_test PRIVATE /EHsc /std:c++20)
+    target_compile_definitions(deep2_model_gates_test PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/model_gates")
+    add_test(NAME fg067_model_integrity COMMAND deep2_model_gates_test integrity "${CMAKE_BINARY_DIR}/model_gates" "${RAWRXD_IDE_TEST_MODEL}")
+    add_test(NAME fg068_model_metadata COMMAND deep2_model_gates_test metadata "${CMAKE_BINARY_DIR}/model_gates" "${RAWRXD_IDE_TEST_MODEL}")
+    set_tests_properties(fg067_model_integrity fg068_model_metadata PROPERTIES LABELS model_gates TIMEOUT 600
+        SKIP_RETURN_CODE 77 WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/model_gates")
+endif()

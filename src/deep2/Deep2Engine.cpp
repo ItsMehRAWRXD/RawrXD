@@ -28,6 +28,7 @@
 #include "ElasticDynamicBudget.hpp"
 #include "FusedLiveController.hpp"
 #include "GGUFLoader.hpp"
+#include "Deep2FabricRuntime.hpp"
 #include "deep2/modelgenie/Deep2QuantRangePlan.hpp"
 #include "deep2/modelgenie/Deep2RowTilePlan.hpp"
 #include "GGUFTokenizerLoad.hpp"
@@ -35,6 +36,7 @@
 #include "K2GlobalTensorIndex.hpp"
 #include "reap/ReapSelectionIdentity.hpp"
 #include "deep2/deep2_sha256.hpp"
+#include "deep2/ModelIntegrity.hpp"
 #include "K2GpuStreamCopy.hpp"
 #include "K2LivePolicy.hpp"
 #include "K2MLA_GpuGemv.hpp"
@@ -2593,6 +2595,87 @@ bool Deep2Engine::loadModel(const std::string& ggufPath)
 
     printf("[Deep2Engine] Loading model from: %s\n", ggufPath.c_str());
     lap("entry");
+    {
+        std::string integrityError;
+        if (!deep2::verifyModelIntegrity(ggufPath, integrityError))
+        {
+            printf("[Deep2Engine] ERROR: model integrity check failed: %s\n", integrityError.c_str());
+            return false;
+        }
+    }
+
+    // Opt-in Fabric backing. An invalid budget or a failed registration
+    // refuses the load instead of falling back to conventional file access.
+    if (!Deep2::fabric::EnableFromEnvironment())
+    {
+        printf("[Deep2Engine] Fabric enable failed; check RAWRXD_FABRIC_BUDGET_MB\n");
+        return false;
+    }
+    fabricRuntime_.reset();
+    if (Deep2::fabric::Enabled())
+    {
+        Deep2::fabric::ManifestReport fabricReport;
+        if (!Deep2::fabric::RegisterModel(ggufPath, false, fabricReport))
+        {
+            printf("[Deep2Engine] Fabric registration failed: %s\n", fabricReport.error.c_str());
+            return false;
+        }
+        printf("[Deep2Engine] Fabric registered shards=%llu tensors=%llu bytes=%llu\n",
+               (unsigned long long)fabricReport.shards, (unsigned long long)fabricReport.tensors,
+               (unsigned long long)fabricReport.tensorBytes);
+
+        if (fabricReport.architecture == "deepseek2")
+        {
+            // DeepSeek/Kimi on Fabric run on the leased-view runtime. The
+            // conventional multi-shard loader is not entered.
+            auto runtime = std::make_shared<Deep2::fabric::Runtime>();
+            std::string error;
+            const uint32_t context = config.maxSeqLen ? static_cast<uint32_t>(config.maxSeqLen) : 0u;
+            if (!runtime->load(fabricReport.firstShard, context, error))
+            {
+                printf("[Deep2Engine] Fabric runtime load failed: %s\n", error.c_str());
+                return false;
+            }
+            GGUFLoadOptions options;
+            options.loadTensors = false;
+            options.metadataOnly = true;
+            options.mmap = false;
+            ggufResult = GGUFLoader::Load(fabricReport.firstShard.c_str(), options);
+            if (!ggufResult.success)
+            {
+                printf("[Deep2Engine] ERROR: Failed to load GGUF metadata: %s\n", ggufResult.error.c_str());
+                return false;
+            }
+            const auto& meta = ggufResult.metadata;
+            modelWeights.architecture = meta.architecture;
+            modelWeights.hiddenDim = meta.hiddenSize;
+            modelWeights.numLayers = meta.numLayers;
+            modelWeights.numHeads = meta.numHeads;
+            modelWeights.numKVHeads = meta.numKeyValueHeads;
+            modelWeights.vocabSize = meta.vocabSize;
+            modelWeights.intermediateDim = meta.intermediateSize;
+            modelWeights.numExperts = meta.numExperts;
+            modelWeights.numExpertsPerToken = meta.numExpertsPerToken;
+            modelWeights.useMLA = true;
+            config.hiddenDim = meta.hiddenSize;
+            config.numLayers = meta.numLayers;
+            config.numHeads = meta.numHeads;
+            config.numKVHeads = meta.numKeyValueHeads;
+            config.vocabSize = meta.vocabSize;
+            config.intermediateDim = meta.intermediateSize;
+            config.maxSeqLen = runtime->maxContext();
+            strncpy_s(config.modelPath, fabricReport.firstShard.c_str(), _TRUNCATE);
+            isMultiShard_ = fabricReport.shards > 1;
+            modelDir_ = std::filesystem::path(fabricReport.firstShard).parent_path();
+            printf("[Deep2Engine] Fabric runtime: %s\n", runtime->describe().c_str());
+            std::fprintf(stderr, "[FABRIC_RUNTIME] backend=%s\n", runtime->backend());
+            std::fflush(stderr);
+            fabricRuntime_ = std::move(runtime);
+            modelWeights.loaded = true;
+            initialized = true;
+            return true;
+        }
+    }
 
     // Certification witnesses belong to one model-load/generation lifecycle.
     // Reset before admission so a previous model cannot lend its MLA seal to
@@ -5760,6 +5843,11 @@ bool Deep2Engine::loadWeights(const void* weightData, size_t weightSize)
 // ============================================================================
 std::vector<int> Deep2Engine::tokenize(const std::string& text)
 {
+    if (fabricRuntime_)
+    {
+        const auto ids = fabricRuntime_->encode(text);
+        return std::vector<int>(ids.begin(), ids.end());
+    }
     if (tokenizer)
     {
         return tokenizer->Encode(text);
@@ -5774,6 +5862,12 @@ std::vector<int> Deep2Engine::tokenize(const std::string& text)
 
 std::string Deep2Engine::detokenize(const std::vector<int>& tokens)
 {
+    if (fabricRuntime_)
+    {
+        std::string out;
+        for (int t : tokens) out += fabricRuntime_->decode(t);
+        return out;
+    }
     if (tokenizer)
     {
         return tokenizer->Decode(tokens);
@@ -8390,6 +8484,12 @@ void Deep2Engine::unloadModel()
     }
 
     releaseStandardMultiShardWeights();
+    if (fabricRuntime_)
+    {
+        fabricRuntime_.reset();
+        ggufResult = GGUFLoadResult{};
+        isMultiShard_ = false;
+    }
 
     std::fprintf(stderr, "[LIFE] unloadModel clear weight aliases (no alignedFree) layers=%zu\n",
                  modelWeights.layers.size());
@@ -8415,6 +8515,8 @@ void Deep2Engine::unloadModel()
     }
     ggufResult.tensors.clear();
     ggufResult.success = false;
+    // Return any Fabric lease held by the loader.
+    if (Deep2::fabric::Enabled()) ggufResult.loader.reset();
 
     std::fprintf(stderr, "[LIFE] unloadModel reset kvCache\n");
     std::fflush(stderr);
@@ -8509,6 +8611,26 @@ bool Deep2Engine::growContext(size_t newMaxSeqLen)
 // ============================================================================
 // Model Metadata Access
 // ============================================================================
+std::string Deep2Engine::describeModel() const
+{
+    if (!isModelLoaded()) return "no model";
+    const auto& meta = ggufResult.metadata;
+    std::map<uint32_t, uint64_t> bytesByType;
+    for (const auto& t : ggufResult.tensors) bytesByType[t.type] += t.size;
+    uint32_t dominant = 0;
+    uint64_t most = 0;
+    for (const auto& [type, bytes] : bytesByType) if (bytes > most) { most = bytes; dominant = type; }
+    static const std::map<uint32_t, const char*> names = {
+        {0, "F32"}, {1, "F16"}, {2, "Q4_0"}, {3, "Q4_1"}, {6, "Q5_0"}, {7, "Q5_1"}, {8, "Q8_0"},
+        {10, "Q2_K"}, {11, "Q3_K"}, {12, "Q4_K"}, {13, "Q5_K"}, {14, "Q6_K"}, {30, "BF16"}};
+    const auto it = names.find(dominant);
+    const std::string quant = most == 0 ? "unknown" : it != names.end() ? it->second : "type" + std::to_string(dominant);
+    const size_t vocab = meta.vocabSize ? meta.vocabSize : meta.vocab.size();
+    return "architecture=" + meta.architecture + " context=" + std::to_string(meta.maxPositionEmbeddings) +
+           " vocab=" + std::to_string(vocab) + " quant=" + quant + " layers=" + std::to_string(meta.numLayers) +
+           " hidden=" + std::to_string(meta.hiddenSize);
+}
+
 const ModelMetadata& Deep2Engine::getModelMetadata() const
 {
     return ggufResult.metadata;
@@ -9062,6 +9184,113 @@ size_t Deep2Engine::generate(const int* promptTokens, size_t promptLen, int* out
     {
         m_generationStop = GenerationStopReason::EMPTY_PROMPT;
         return 0;
+    }
+
+    if (fabricRuntime_)
+    {
+        clearCancel();
+        Deep2::fabric::Runtime& rt = *fabricRuntime_;
+        rt.reset();
+        if (sampler) sampler->Reset();
+        if (promptLen >= rt.maxContext())
+        {
+            m_generationStop = GenerationStopReason::NO_CONTEXT_LEFT;
+            return 0;
+        }
+        const auto started = std::chrono::steady_clock::now();
+        auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(); };
+        rt.setLayerCallback([&](uint32_t layer, uint32_t layers) {
+            if ((layer + 1) % 10 == 0 || layer + 1 == layers)
+            {
+                std::fprintf(stderr, "[FABRIC_RUNTIME] pos=%u layer=%u/%u elapsed=%.1fs\n", rt.position(), layer + 1,
+                             layers, elapsed());
+                std::fflush(stderr);
+            }
+            return !isCancelRequested();
+        });
+        std::vector<int32_t> next(promptTokens, promptTokens + promptLen);
+        std::vector<float> logits;
+        std::string error;
+        size_t produced = 0;
+        const char* traceDir = std::getenv("RAWRXD_FABRIC_TRACE_DIR");
+        const bool tracing = traceDir && *traceDir;
+        if (tracing)
+        {
+            std::ofstream f(std::string(traceDir) + "/tokens.txt");
+            for (int32_t t : next) f << t << ' ';
+            f << '\n';
+        }
+        double prefillSeconds = 0, decodeSeconds = 0;
+        size_t decodes = 0;
+        while (produced < maxOutputLen)
+        {
+            const double t0 = elapsed();
+            if (!rt.forward(next, logits, error))
+            {
+                m_generationStop = isCancelRequested() ? GenerationStopReason::CANCELLED
+                                                       : GenerationStopReason::FORWARD_FAULT;
+                std::fprintf(stderr, "[FABRIC_RUNTIME] forward stopped: %s\n", error.c_str());
+                break;
+            }
+            if (produced == 0) prefillSeconds = elapsed() - t0;
+            else { decodeSeconds += elapsed() - t0; ++decodes; }
+            if (tracing && produced < 4)
+            {
+                std::ofstream f(std::string(traceDir) + "/logits" + std::to_string(produced) + ".bin", std::ios::binary);
+                f.write(reinterpret_cast<const char*>(logits.data()), std::streamsize(logits.size() * sizeof(float)));
+            }
+            int token = 0;
+            if (sampler)
+            {
+                token = sampler->Sample(logits);
+                sampler->AcceptToken(token);
+            }
+            else
+            {
+                token = static_cast<int>(std::max_element(logits.begin(), logits.end()) - logits.begin());
+            }
+            if (rt.isStop(token))
+            {
+                m_generationStop = GenerationStopReason::EOS;
+                break;
+            }
+            outputTokens[produced++] = token;
+            if (tracing) std::ofstream(std::string(traceDir) + "/tokens.txt", std::ios::app) << token << '\n';
+            std::fprintf(stderr, "[FABRIC_RUNTIME] token=%d index=%zu elapsed=%.1fs\n", token, produced - 1, elapsed());
+            std::fflush(stderr);
+            if (onToken && !onToken(token))
+            {
+                m_generationStop = GenerationStopReason::CANCELLED;
+                break;
+            }
+            if (isCancelRequested())
+            {
+                m_generationStop = GenerationStopReason::CANCELLED;
+                break;
+            }
+            if (produced < maxOutputLen && rt.position() >= rt.maxContext())
+            {
+                m_generationStop = GenerationStopReason::NO_CONTEXT_LEFT;
+                break;
+            }
+            next.assign(1, token);
+        }
+        if (m_generationStop == GenerationStopReason::NONE) m_generationStop = GenerationStopReason::COMPLETED;
+        rt.setLayerCallback(nullptr);
+        std::fprintf(stderr, "[FABRIC_RUNTIME] %s\n", rt.stats().c_str());
+        const Deep2::fabric::Stats fs = Deep2::fabric::Snapshot();
+        std::fprintf(stderr,
+                     "[FABRIC_ACCEPTANCE] whole_shard_resolves=%llu leased_read_bytes=%llu peak_view_bytes=%llu "
+                     "budget_bytes=%llu lease_rejects=%llu "
+                     "kv_cache_bytes=%llu activation_bytes=%llu generated_tokens=%zu prefill_s=%.2f "
+                     "decode_tokens_per_second=%.4f stop=%s\n",
+                     (unsigned long long)fs.wholeShardViews, (unsigned long long)rt.leasedBytes(),
+                     (unsigned long long)fs.peakViewBytes, (unsigned long long)fs.viewBudget,
+                     (unsigned long long)fs.leaseRejects, (unsigned long long)rt.kvBytes(),
+                     (unsigned long long)rt.activationBytes(), produced, prefillSeconds,
+                     decodes ? double(decodes) / decodeSeconds : 0.0, GenerationStopReasonName(m_generationStop));
+        std::fflush(stderr);
+        return produced;
     }
 
     try
@@ -14960,6 +15189,11 @@ void Deep2Engine::setSampler(std::unique_ptr<rawrxd::sampling::ISampler> s)
 // ============================================================================
 void Deep2Engine::setNumThreads(size_t numThreads)
 {
+    if (fabricRuntime_ && numThreads)
+    {
+        fabricRuntime_->setThreads(static_cast<unsigned>(numThreads));
+        return;
+    }
     if (threadPool)
     {
         threadPool->waitAll();
@@ -15180,15 +15414,15 @@ void Deep2Engine::enableElasticResidency(bool enable)
                                     enc, encBytes, dec, decBytes);
                             });
                         std::fprintf(stderr,
-                                     "[REAPSELF_ENTROPY] synchronous_gpu=enabled opt_in=1\\n");
+                                     "[REAPSELF_ENTROPY] synchronous_gpu=enabled opt_in=1\n");
                     } else {
                         std::fprintf(stderr,
-                                     "[REAPSELF_ENTROPY] synchronous_gpu=disabled staging=cpu_exact opt_in=0\\n");
+                                     "[REAPSELF_ENTROPY] synchronous_gpu=disabled staging=cpu_exact opt_in=0\n");
                     }
                 // G07: device-resident async path -> device lease for direct
                 // quantized-kernel consumption (no mandatory host readback).
                 pkg->reader().setGpuDecoderAsync(
-                    [pickBackend](const uint8_t *enc, size_t encBytes,
+                    [pickBackend](uint64_t /*recordId*/, const uint8_t *enc, size_t encBytes,
                            size_t decBytes) -> int {
                         auto *backend = pickBackend();
                         if (!backend) return -1;
@@ -15197,6 +15431,12 @@ void Deep2Engine::enableElasticResidency(bool enable)
                         if (ticket < 0) return -1;
                         return backend->CompleteEntropyTicketToLease(
                             ticket, 30000000000ull);
+                    });
+                pkg->reader().setGpuLeaseRelease(
+                    [pickBackend](int lease) {
+                        if (lease < 0) return;
+                        if (auto* backend = pickBackend())
+                            backend->ReleaseDeviceLease(lease);
                     });
                 // PDR04: mixed-codec contiguous ranges REQUIRE the bounded upload
                 // callback (ReapSelfContainedCodec decodeRangeToDevice mixedCodec

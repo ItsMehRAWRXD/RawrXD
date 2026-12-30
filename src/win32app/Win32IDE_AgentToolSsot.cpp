@@ -7,6 +7,7 @@
 #include <atomic>
 #if defined(RAWRXD_HAS_COMPUTER_USE)
 #include "ComputerUseBridge.h"
+#include "ExtensionSandboxManager.h"
 #endif
 
 namespace {
@@ -17,6 +18,18 @@ void DeleteToolBridge(void* p) {
     delete static_cast<RawrXD::Agent::ToolCallBridge*>(p);
 }
 std::atomic<uint64_t> g_ideDispatchTurn{1};
+
+// Prefer the nearest enclosing directory that carries the workspace policy.
+std::filesystem::path policyRoot(std::filesystem::path dir) {
+    std::error_code ec;
+    for (auto p = dir; !p.empty(); p = p.parent_path()) {
+        const auto rules = p / ".cursor" / "rules";
+        if (std::filesystem::is_regular_file(rules / "PassiveRoleNotRoleplay.md", ec) ||
+            std::filesystem::is_regular_file(rules / "PassiveRoleNotRoleplay.mdc", ec)) return p;
+        if (p == p.parent_path()) break;
+    }
+    return dir;
+}
 }  // namespace
 
 RawrXD::Agent::ToolCallBridge* Win32IDE::agentToolCallBridge() {
@@ -63,6 +76,32 @@ Win32IDE::dispatchAgentTool(const RawrXD::Agent::ToolCall& call) {
         fail.success = false;
         fail.content = "DENIED: IDE ToolCallBridge SSOT not initialized";
         return fail;
+    }
+
+    // The registry is often created during startup, before any workspace exists.
+    if (auto* reg = agentToolsRegistry()) {
+        rawrxd::tools::Tool existing;
+        if (!reg->find("readFile", existing)) {
+            std::filesystem::path ws;
+            const auto roots = listWorkspaceRoots();
+            if (!roots.empty()) ws = roots.front();
+            else if (!m_currentExplorerPath.empty()) ws = m_currentExplorerPath;
+            else if (!m_currentFile.empty()) ws = std::filesystem::path(m_currentFile).parent_path();
+            std::error_code ec;
+            if (!ws.empty() && std::filesystem::is_directory(ws, ec)) {
+                ws = policyRoot(std::filesystem::absolute(ws, ec));
+                try {
+                    rawrxd::tools::register_workspace_tools(*reg, ws);
+                    bridge->SetWorkspaceRoot(ws);
+#if defined(RAWRXD_HAS_COMPUTER_USE)
+                    ExtensionSandbox::ExtensionSandboxManager::Instance().AddWorkspaceRoot(ws.string());
+#endif
+                    RawrXD::Agent::IdeSsot::Evidence("IDE_TOOL_WORKSPACE_BOUND workspace=" + ws.string());
+                } catch (const std::exception& e) {
+                    LOG_WARNING(std::string("Workspace tools registration failed: ") + e.what());
+                }
+            }
+        }
     }
 
     // IDE AgentCommands-originated dispatch: open turn + ACK MOTD so

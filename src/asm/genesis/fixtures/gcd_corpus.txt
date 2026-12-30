@@ -1,0 +1,2 @@
+GCD is the greatest common divisor.
+The Euclidean algorithm calculates GCD.

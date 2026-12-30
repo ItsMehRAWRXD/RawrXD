@@ -1,9 +1,12 @@
 #include "Deep2FabricBridge.hpp"
 
 #include "GGUFLoader.hpp"
+#include "../fabric/fabric_shard.h"
 #include "../fabric/fabric_space.h"
 
 #include <algorithm>
+#include <atomic>
+#include <cwctype>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -12,11 +15,6 @@
 #include <shared_mutex>
 #include <unordered_map>
 #include <vector>
-
-extern "C" {
-int FabricManifestValidate(const void* manifest, uint64_t bytes);
-int FabricManifestGetTensor(const void* manifest, uint64_t index, void* out);
-}
 
 namespace Deep2 {
 namespace fabric {
@@ -67,8 +65,6 @@ bool mapShard(const std::string& path, uint64_t& base, uint64_t& size) {
     return true;
 }
 
-const void* resolve(uint64_t logical, uint64_t length) { return FabricSpaceResolve(logical, length); }
-
 const void* acquire(uint64_t logical, uint64_t length, Lease& lease) {
     FabricSpaceLease l{};
     const void* p = FabricSpaceAcquire(logical, length, &l);
@@ -81,7 +77,7 @@ bool release(const Lease& lease) { return FabricSpaceRelease(lease.id, lease.gen
 
 bool read(uint64_t logical, void* dst, uint64_t length) { return FabricSpaceRead(logical, dst, length) == 1; }
 
-Hooks g_hooks{mapShard, resolve, acquire, release, read};
+Hooks g_hooks{mapShard, acquire, release, read};
 
 #pragma pack(push, 1)
 struct ManifestHeader {
@@ -114,6 +110,10 @@ static_assert(sizeof(ManifestHeader) == 64 && sizeof(ManifestTensor) == 64, "man
 bool Enable(uint64_t viewBudgetBytes) {
     if (active()) return true;
     if (!FabricSpaceInit(viewBudgetBytes)) return false;
+    if (!FabricSpaceForbidResolve()) {
+        FabricSpaceDestroy();
+        return false;
+    }
     hookSlot() = &g_hooks;
     return true;
 }
@@ -123,7 +123,7 @@ bool EnableFromEnvironment() {
     if (!v || !*v) return true;
     char* end = nullptr;
     const unsigned long long mb = std::strtoull(v, &end, 10);
-    if (!end || *end || mb == 0) return false;
+    if (!end || *end || mb == 0 || mb > (1ull << 20)) return false;
     return Enable(static_cast<uint64_t>(mb) << 20);
 }
 
@@ -157,7 +157,19 @@ Stats Snapshot() {
     s.hits = b.hits;
     s.evictions = b.evictions;
     s.readBytes = b.read_bytes;
+    s.leaseRejects = FabricSpaceRejects();
+    s.wholeShardViews = FabricSpaceWholeShardViews();
     return s;
+}
+
+bool ShardId(const std::string& path, uint64_t& id) {
+    uint64_t base = 0, size = 0;
+    if (!active() || !mapShard(path, base, size)) return false;
+    std::shared_lock<std::shared_mutex> lk(g_mu);
+    auto it = g_byPath.find(path);
+    if (it == g_byPath.end()) return false;
+    id = it->second.id;
+    return true;
 }
 
 bool RegisterModel(const std::string& modelPath, bool verifyBytes, ManifestReport& report) {
@@ -166,11 +178,27 @@ bool RegisterModel(const std::string& modelPath, bool verifyBytes, ManifestRepor
         report.error = "Fabric is not enabled";
         return false;
     }
+    std::string entry = modelPath;
+    std::error_code ec;
+    if (std::filesystem::is_directory(modelPath, ec)) {
+        std::vector<std::string> files;
+        for (const auto& e : std::filesystem::directory_iterator(modelPath, ec))
+            if (e.is_regular_file(ec) && e.path().extension() == ".gguf") files.push_back(e.path().string());
+        if (files.empty()) {
+            report.error = "no .gguf files in " + modelPath;
+            return false;
+        }
+        std::sort(files.begin(), files.end());
+        entry = files.front();
+    }
     GGUFLoader loader;
-    if (!loader.load(modelPath)) {
+    // Metadata only: registering a model leases no tensor payloads.
+    if (!loader.load(entry, true)) {
         report.error = loader.error();
         return false;
     }
+    report.architecture = loader.getMetaString("general.architecture", "");
+    report.firstShard = loader.shardPath(0);
     std::vector<ShardEntry> shards(loader.shardCount());
     for (uint32_t s = 0; s < loader.shardCount(); ++s) {
         const std::string p = loader.shardPath(s);
@@ -227,7 +255,9 @@ bool RegisterModel(const std::string& modelPath, bool verifyBytes, ManifestRepor
     std::vector<uint8_t> a, b;
     for (size_t i = 0; i < names.size(); ++i) {
         ManifestTensor m{};
-        if (!FabricManifestGetTensor(manifest.data(), i, &m) || !FabricSpaceResolve(m.logicalOffset, m.length)) {
+        uint64_t base = 0, size = 0;
+        if (!FabricManifestGetTensor(manifest.data(), i, &m) || !FabricSpaceShardInfo(m.shardId, &base, &size) ||
+            m.logicalOffset != base + m.shardOffset || m.shardOffset > size || m.length > size - m.shardOffset) {
             report.error = "cannot resolve tensor " + names[i];
             return false;
         }

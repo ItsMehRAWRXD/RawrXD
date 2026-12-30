@@ -1,0 +1,3 @@
+A sparrow is a bird.
+A bird is an animal.
+A rock is a mineral.

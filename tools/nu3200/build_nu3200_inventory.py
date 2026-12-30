@@ -35,6 +35,9 @@ BLOCKS={
     27:(1,8),  # I64
     28:(1,8),  # F64
     30:(1,2),  # BF16
+    16:(256,66), 17:(256,74), 18:(256,98), 19:(256,50), 20:(32,18), 21:(256,110),
+    22:(256,82), 23:(256,136), 29:(256,56), 34:(256,54), 35:(256,66), 39:(32,17),
+    40:(64,36), 41:(128,18),
 }
 
 class Reader:
@@ -45,7 +48,11 @@ class Reader:
     def value(self,t):
         if t==8:return self.string()
         if t==9:
-            et=self.u('I'); n=self.u('Q'); return [self.value(et) for _ in range(n)]
+            et=self.u('I'); n=self.u('Q')
+            sizes={0:1,1:1,2:2,3:2,4:4,5:4,6:4,7:1,10:8,11:8,12:8}
+            if et in sizes: self.f.seek(sizes[et]*n,1); return None
+            for _ in range(n): self.value(et)
+            return None
         fmts={0:'B',1:'b',2:'H',3:'h',4:'I',5:'i',6:'f',7:'?',10:'Q',11:'q',12:'d'}
         return self.u(fmts[t])
 
@@ -64,16 +71,18 @@ def inspect(path, sid):
         version=r.u('I'); count=r.u('Q'); kvcount=r.u('Q'); kv={}
         for _ in range(kvcount):
             key=r.string(); typ=r.u('I'); kv[key]=r.value(typ)
-        alignment=int(kv.get('general.alignment',32)); data_offset=align(f.tell(),alignment); rows=[]
+        alignment=int(kv.get('general.alignment',32)); rows=[]
         for _ in range(count):
             name=r.string(); nd=r.u('I'); dims=[r.u('Q') for _ in range(nd)]; typ=r.u('I'); off=r.u('Q'); n=tensor_bytes(dims,typ)
-            rows.append({'name':name,'dims':dims,'type':typ,'offset':data_offset+off,'nbytes':n,'shard_id':sid,'backend':None,'data_offset':data_offset,'unknown_qtype':n is None})
+            rows.append({'name':name,'dims':dims,'type':typ,'offset':off,'nbytes':n,'shard_id':sid,'backend':None,'data_offset':0,'unknown_qtype':n is None})
+        data_offset=align(f.tell(),alignment)
+        for row in rows: row['offset']+=data_offset; row['data_offset']=data_offset
         return {'path':str(path),'shard_id':sid,'bytes':path.stat().st_size,'version':version,'n_tensors':count,'n_kv':kvcount,'alignment':alignment,'data_offset':data_offset,'metadata':{k:v for k,v in kv.items() if isinstance(v,(str,int,float,bool))}},rows
 
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('--manifest',required=True); ap.add_argument('--out',required=True, help='tensor_index.jsonl output path'); a=ap.parse_args(); index=Path(a.out); index.parent.mkdir(parents=True,exist_ok=True); spans=[]; headers=[]
     errors=[]
-    for line_no, line in enumerate(Path(a.manifest).read_text(encoding='utf-8').splitlines(),1):
+    for line_no, line in enumerate(Path(a.manifest).read_text(encoding='utf-8-sig').splitlines(),1):
         if not line.strip():continue
         m=json.loads(line); p=Path(m['path']); sid=str(m.get('shard_id',''))
         try:

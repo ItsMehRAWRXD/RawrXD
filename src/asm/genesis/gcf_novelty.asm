@@ -1,299 +1,186 @@
-; ==============================================================================
-; gcf_novelty.asm — GCF Semantic Novelty Detection & Concept Extraction (DS002, DS003)
-; Pure x64 MASM | Zero-CRT | Kernel32 Only
-; Integrates with: genesis_g19.inc, genesis_gcf.inc, genesis_core.asm
-; ==============================================================================
+; gcf_novelty.asm - DS002/DS003 novelty and concept extraction
+; Pure x64 MASM | Zero-CRT | Kernel32 only
 
 INCLUDE genesis_gcf.inc
-
 OPTION CASEMAP:NONE
 
-PUBLIC GCF_NoveltyScore
-PUBLIC GCF_IsNovel
-PUBLIC GCF_ExtractConcepts
-PUBLIC GCF_Deduplicate
-
 EXTERNDEF GenesisDictIntern:PROC
-EXTERNDEF GenesisDictLookup:PROC
 EXTERNDEF GenesisEdgeAdd:PROC
-EXTERNDEF PrintA:PROC
-
-.CONST
-GCF_NOVELTY_THRESHOLD   EQU 4000h   ; 0.25 in Q16 — above this is "novel"
-GCF_REDUNDANCY_THRESHOLD EQU 0C000h   ; 0.75 in Q16 — above this is "redundant"
-
-szNoveltyOk   BYTE "[GCF] Novelty evaluated",13,10,0
-szNovelNew    BYTE "[GCF] Novel concept detected",13,10,0
-szNovelKnown  BYTE "[GCF] Concept already known",13,10,0
-szNewline     BYTE 13,10,0
 
 .CODE
 
-; ------------------------------------------------------------------------------
-; GCF_NoveltyScore(RCX = pState, RDX = concept_id) -> RAX = novelty_q16 / err
-; Returns novelty score in Q16.16 fixed-point: 0 = fully known, CONF_FULL = novel
-; ==============================================================================
-GCF_NoveltyScore PROC FRAME
-    push    rbx
-    .PUSHREG rbx
-    push    rsi
-    .PUSHREG rsi
-    sub     rsp, 32
-    .ALLOCSTACK 32
-    .ENDPROLOG
-
-    mov     rbx, rcx                 ; rbx = pState
-
-    cmp     DWORD PTR [rbx], GCF_MAGIC
-    jne     @@fail_args
-
-    cmp     edx, GCF_CAP_SOURCES
-    jae     @@fail_args
-
-    ; Check if concept exists in novelty table
-    mov     rsi, QWORD PTR [rbx + 18h] ; pNoveltyTable
-    test    rsi, rsi
-    jz      @@nov_not_tracked
-
-    ; Linear scan for concept_id (small table, acceptable)
-    xor     rax, rax
-@@nov_scan:
-    mov     ecx, DWORD PTR [rbx + 44h] ; novelty_count
-    cmp     rax, rcx
-    jae     @@nov_not_tracked
-
-    ; Compute slot offset: rax * 24
-    mov     r8, rax
-    imul    r8, 24                     ; r8 = rax * sizeof(GCF_NOVELTY_REC)
-    cmp     DWORD PTR [rsi + r8], edx ; concept_id match
-    je      @@nov_found
-
-    inc     rax
-    jmp     @@nov_scan
-
-@@nov_not_tracked:
-    ; Concept not in novelty table — assume fully novel (max novelty)
-    mov     eax, CONF_FULL
-    jmp     @@nov_done
-
-@@nov_found:
-    mov     eax, DWORD PTR [rsi + r8 + 4] ; novelty_q16 (r8 still holds offset)
-    jmp     @@nov_done
-
-@@fail_args:
-    mov     eax, GCF_ERR_ARGS
-    jmp     @@nov_done
-
-@@nov_done:
-    add     rsp, 32
-    pop     rsi
-    pop     rbx
+; GCF_FindNovelty: RCX = pState, EDX = concept -> RAX = record or 0
+PUBLIC GCF_FindNovelty
+GCF_FindNovelty PROC
+    mov     rax, [rcx].GCF_STATE.pNoveltyTable
+    mov     r8d, [rcx].GCF_STATE.novelty_count
+fn_loop:
+    test    r8d, r8d
+    jz      fn_none
+    cmp     [rax].GCF_NOVELTY_REC.concept_id, edx
+    je      fn_ret
+    add     rax, SIZEOF GCF_NOVELTY_REC
+    dec     r8d
+    jmp     fn_loop
+fn_none:
+    xor     eax, eax
+fn_ret:
     ret
-GCF_NoveltyScore ENDP
+GCF_FindNovelty ENDP
 
-; ------------------------------------------------------------------------------
-; GCF_IsNovel(RCX = pState, RDX = concept_id) -> RAX = 1 (novel) / 0 (known) / err
-; ==============================================================================
-GCF_IsNovel PROC FRAME
-    push    rbx
-    .PUSHREG rbx
-    sub     rsp, 40
-    .ALLOCSTACK 40
+; GCF_NextWord: RCX = text, EDX = len, R8D = cursor -> EAX = start, EDX = end
+PUBLIC GCF_NextWord
+GCF_NextWord PROC FRAME
+    sub     rsp, 28h
+    .ALLOCSTACK 28h
     .ENDPROLOG
+nw_skip:
+    cmp     r8d, edx
+    jae     nw_end
+    movzx   eax, BYTE PTR [rcx + r8]
+    call    nw_is
+    jnz     nw_start
+    inc     r8d
+    jmp     nw_skip
+nw_start:
+    mov     r9d, r8d
+nw_scan:
+    inc     r8d
+    cmp     r8d, edx
+    jae     nw_done
+    movzx   eax, BYTE PTR [rcx + r8]
+    call    nw_is
+    jnz     nw_scan
+nw_done:
+    mov     eax, r9d
+    mov     edx, r8d
+    add     rsp, 28h
+    ret
+nw_end:
+    mov     eax, edx
+    add     rsp, 28h
+    ret
+nw_is:
+    or      eax, 20h
+    cmp     eax, 'a'
+    jb      nw_dig
+    cmp     eax, 'z'
+    jbe     nw_yes
+nw_dig:
+    cmp     eax, '0'
+    jb      nw_no
+    cmp     eax, '9'
+    jbe     nw_yes
+nw_no:
+    xor     r10d, r10d
+    ret
+nw_yes:
+    mov     r10d, 1
+    test    r10d, r10d
+    ret
+GCF_NextWord ENDP
 
-    mov     rbx, rcx
+; GCF_NoveltyScore(pState, concept_id) -> novelty_q16
+GCF_ENTER GCF_NoveltyScore
+mov     rcx, rbx
+    mov     edx, esi
+    call    GCF_FindNovelty
+    test    rax, rax
+    jz      ns_new
+    movzx   eax, WORD PTR [rax].GCF_NOVELTY_REC.novelty_q16
+    jmp     GCF_NoveltyScore_done
+ns_new:
+    mov     eax, GCF_Q_FULL
+GCF_LEAVE GCF_NoveltyScore
 
-    cmp     DWORD PTR [rbx], GCF_MAGIC
-    jne     @@fail_args2
-
+; GCF_IsNovel(pState, concept_id) -> 1/0
+GCF_ENTER GCF_IsNovel
+mov     rcx, rbx
+    mov     edx, esi
     call    GCF_NoveltyScore
-    test    eax, eax
-    js      @@done3    ; error propagated
+    cmp     eax, CONF_LOW
+    seta    al
+    movzx   eax, al
+GCF_LEAVE GCF_IsNovel
 
-    cmp     eax, GCF_NOVELTY_THRESHOLD
-    jb      @@not_novel
-    mov     eax, 1
-    jmp     @@done3
+; GCF_Deduplicate(pState, concept_id) -> 1 if already seen
+GCF_ENTER GCF_Deduplicate
+mov     rcx, rbx
+    mov     edx, esi
+    call    GCF_FindNovelty
+    test    rax, rax
+    setnz   al
+    movzx   eax, al
+GCF_LEAVE GCF_Deduplicate
 
-@@not_novel:
-    xor     eax, eax
-    jmp     @@done3
-
-@@fail_args2:
-    mov     eax, GCF_ERR_ARGS
-@@done3:
-    add     rsp, 40
-    pop     rbx
-    ret
-GCF_IsNovel ENDP
-
-; ------------------------------------------------------------------------------
-; GCF_ExtractConcepts(RCX = pState, RDX = text, R8D = textLen) -> RAX = count / err
-; Tokenizes text and interns each unique concept via GenesisDictIntern
-; ==============================================================================
-GCF_ExtractConcepts PROC FRAME
-    push    rbx
-    .PUSHREG rbx
-    push    rsi
-    .PUSHREG rsi
-    push    rdi
-    .PUSHREG rdi
-    push    r12
-    .PUSHREG r12
-    push    r13
-    .PUSHREG r13
-    sub     rsp, 40
-    .ALLOCSTACK 40
-    .ENDPROLOG
-
-    mov     rbx, rcx                 ; rbx = pState
-    mov     rsi, rdx                 ; rsi = pText
-    mov     r12d, r8d                ; r12d = textLen
-
-    cmp     DWORD PTR [rbx], GCF_MAGIC
-    jne     @@fail_args3
-
+; GCF_ExtractConcepts(pState, text, len) -> number of concepts interned
+GCF_ENTER GCF_ExtractConcepts
+GCF_CORE GCF_ExtractConcepts, r13
     test    rsi, rsi
-    jz      @@fail_args3
-    test    r12d, r12d
-    jz      @@fail_args3
-
-    ; Get pCtx for GenesisDictIntern
-    mov     rcx, QWORD PTR [rbx + 8] ; pCtx
-    test    rcx, rcx
-    jz      @@fail_no_ctx
-
-    xor     r13, r13                 ; r13 = concept count
-    xor     rax, rax                 ; rax = cursor
-
-@@tok_scan:
-    cmp     rax, r12
-    jae     @@tok_done
-
-    ; Skip whitespace
-    movzx   eax, BYTE PTR [rsi + rax]
-    cmp     al, ' '
-    je      @@tok_skip
-    cmp     al, 9
-    je      @@tok_skip
-    cmp     al, 10
-    je      @@tok_skip
-    cmp     al, 13
-    je      @@tok_skip
-    jmp     @@tok_start
-
-@@tok_skip:
-    inc     rax
-    jmp     @@tok_scan
-
-@@tok_start:
-    mov     rdi, rax                 ; rdi = token start
-@@tok_scan_end:
-    cmp     rax, r12
-    jae     @@tok_commit
-    mov     r9, rax                  ; save cursor position before loading byte
-    movzx   eax, BYTE PTR [rsi + rax]
-    cmp     al, ' '
-    je      @@tok_commit
-    cmp     al, 9
-    je      @@tok_commit
-    cmp     al, 10
-    je      @@tok_commit
-    cmp     al, 13
-    je      @@tok_commit
-    inc     rax
-    jmp     @@tok_scan_end
-
-@@tok_commit:
-    cmp     rax, rdi
-    je      @@tok_skip               ; zero-length token
-
-    ; Intern token via GenesisDictIntern
-    mov     rcx, QWORD PTR [rbx + 8] ; pCtx
-    mov     rdx, rsi                 ; pText
-    lea     rdx, [rsi + rdi]         ; token start pointer
-    mov     r8d, r9d                 ; token length = cursor - start
-    sub     r8d, edi
+    jz      GCF_ExtractConcepts_fail
+    test    edi, edi
+    jz      GCF_ExtractConcepts_fail
+    xor     r12d, r12d
+    xor     r14d, r14d
+    mov     r15d, -1
+ec_loop:
+    mov     rcx, rsi
+    mov     edx, edi
+    mov     r8d, r12d
+    call    GCF_NextWord
+    cmp     eax, edi
+    jae     ec_end
+    mov     r12d, edx
+    mov     rcx, r13
+    lea     rdx, [rsi + rax]
+    mov     r8d, r12d
+    sub     r8d, eax
     call    GenesisDictIntern
-    test    eax, eax
-    jns     @@tok_interned
-    jmp @@tok_skip
-
-@@tok_interned:
-    inc     r13                      ; increment concept count
-    jmp @@tok_skip
-
-@@tok_done:
-    mov     eax, r13d                ; return concept count
-    jmp     @@done4
-
-@@fail_args3:
-    mov     eax, GCF_ERR_ARGS
-    jmp     @@done4
-
-@@fail_no_ctx:
-    mov     eax, GCF_ERR_NOT_READY
-    jmp     @@done4
-
-@@done4:
-    add     rsp, 40
-    pop     r13
-    pop     r12
-    pop     rdi
-    pop     rsi
-    pop     rbx
-    ret
-GCF_ExtractConcepts ENDP
-
-; ------------------------------------------------------------------------------
-; GCF_Deduplicate(RCX = pState, RDX = concept_id) -> RAX = 1 (is duplicate) / 0 (unique) / err
-; ==============================================================================
-GCF_Deduplicate PROC FRAME
-    push    rbx
-    .PUSHREG rbx
-    sub     rsp, 40
-    .ALLOCSTACK 40
-    .ENDPROLOG
-
-    mov     rbx, rcx
-
-    cmp     DWORD PTR [rbx], GCF_MAGIC
-    jne     @@fail_args4
-
-    ; Check novelty table for this concept
-    mov     rsi, QWORD PTR [rbx + 18h] ; pNoveltyTable
-    test    rsi, rsi
-    jz      @@dedup_not_dup
-
-    xor     rax, rax
-@@dedup_scan:
-    mov     ecx, DWORD PTR [rbx + 44h] ; novelty_count
-    cmp     rax, rcx
-    jae     @@dedup_not_dup
-
-    ; Compute slot offset: rax * 24
-    mov     r8, rax
-    imul    r8, 24                     ; r8 = rax * sizeof(GCF_NOVELTY_REC)
-    cmp     DWORD PTR [rsi + r8], edx ; concept_id match
-    je      @@dedup_is_dup
-
-    inc     rax
-    jmp     @@dedup_scan
-
-@@dedup_is_dup:
-    mov     eax, 1
-    jmp     @@done5
-
-@@dedup_not_dup:
-    xor     eax, eax
-    jmp     @@done5
-
-@@fail_args4:
-    mov     eax, GCF_ERR_ARGS
-@@done5:
-    add     rsp, 40
-    pop     rbx
-    ret
-GCF_Deduplicate ENDP
+    cmp     rax, -1
+    je      ec_end
+    mov     DWORD PTR [rsp + GCF_SCRATCH], eax
+    mov     rcx, rbx
+    mov     edx, eax
+    call    GCF_FindNovelty
+    mov     edx, DWORD PTR [rsp + GCF_SCRATCH]
+    test    rax, rax
+    jz      ec_new
+    movzx   ecx, WORD PTR [rax].GCF_NOVELTY_REC.novelty_q16
+    shr     ecx, 1
+    mov     WORD PTR [rax].GCF_NOVELTY_REC.novelty_q16, cx
+    not     ecx
+    mov     WORD PTR [rax].GCF_NOVELTY_REC.redundancy_q16, cx
+    jmp     ec_seen
+ec_new:
+    mov     ecx, [rbx].GCF_STATE.novelty_count
+    cmp     ecx, GCF_CAP_NOVELTY
+    jae     ec_end
+    imul    rax, rcx, SIZEOF GCF_NOVELTY_REC
+    add     rax, [rbx].GCF_STATE.pNoveltyTable
+    mov     [rax].GCF_NOVELTY_REC.concept_id, edx
+    mov     WORD PTR [rax].GCF_NOVELTY_REC.novelty_q16, GCF_Q_FULL
+    mov     WORD PTR [rax].GCF_NOVELTY_REC.redundancy_q16, 0
+    mov     DWORD PTR [rax].GCF_NOVELTY_REC.association_count, 0
+    mov     DWORD PTR [rax].GCF_NOVELTY_REC.novelty_flags, GCF_FLAG_NOVEL_CONCEPT
+    inc     DWORD PTR [rbx].GCF_STATE.novelty_count
+ec_seen:
+    mov     rcx, [rbx].GCF_STATE.generation
+    mov     [rax].GCF_NOVELTY_REC.last_seen_gen, rcx
+    inc     r14d
+    mov     ecx, r15d
+    mov     r15d, edx
+    cmp     ecx, -1
+    je      ec_loop
+    cmp     ecx, edx
+    je      ec_loop
+    mov     r8d, edx
+    mov     edx, ecx
+    mov     rcx, r13
+    mov     r9d, 1
+    call    GenesisEdgeAdd
+    jmp     ec_loop
+ec_end:
+    mov     eax, r14d
+GCF_LEAVE GCF_ExtractConcepts
 
 END

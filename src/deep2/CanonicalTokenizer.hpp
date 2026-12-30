@@ -64,13 +64,13 @@ inline TokenizerBundle LoadTokenizerFromGGUF(const char* path) {
     if (!path || !*path) { b.error = "empty path"; return b; }
 
     GGUFLoader loader;
-    std::fprintf(stderr,"[REAP_TOKENIZER] loader_begin\\n");
-    if (!loader.load(std::string(path))) {
+    std::fprintf(stderr,"[REAP_TOKENIZER] loader_begin\n");
+    if (!loader.load(std::string(path), Deep2::fabric::active() != nullptr)) {
         b.error = "GGUFLoader failed for " + std::string(path);
         return b;
     }
     ReapTokenizerTrace("load.gguf.ok");
-    std::fprintf(stderr,"[REAP_TOKENIZER] loader_ok\\n");
+    std::fprintf(stderr,"[REAP_TOKENIZER] loader_ok\n");
 
     if (!loader.getMetaStringArray("tokenizer.ggml.tokens", b.vocab) ||
         b.vocab.empty()) {
@@ -78,11 +78,11 @@ inline TokenizerBundle LoadTokenizerFromGGUF(const char* path) {
         return b;
     }
     ReapTokenizerTrace("load.vocab.ok");
-    std::fprintf(stderr,"[REAP_TOKENIZER] vocab=%zu\\n",b.vocab.size());
+    std::fprintf(stderr,"[REAP_TOKENIZER] vocab=%zu\n",b.vocab.size());
 
     b.model = loader.getMetaString("tokenizer.ggml.model", b.model);
     (void)loader.getMetaStringArray("tokenizer.ggml.merges", b.merges);
-    std::fprintf(stderr,"[REAP_TOKENIZER] merges=%zu\\n",b.merges.size());
+    std::fprintf(stderr,"[REAP_TOKENIZER] merges=%zu\n",b.merges.size());
 
     // Scores are floats in GGUF. Some models ship them all zero (the header
     // note in Tokenizer.hpp records this), so absence is not an error - the
@@ -113,7 +113,7 @@ inline TokenizerBundle LoadTokenizerFromGGUF(const char* path) {
         b.special.unkId = static_cast<int>(loader.getMetaInt("tokenizer.ggml.unknown_token_id", b.special.unkId));
 
     b.vocabSizeFromMeta = b.vocab.size();
-    std::fprintf(stderr,"[REAP_TOKENIZER] bundle_ready\\n");
+    std::fprintf(stderr,"[REAP_TOKENIZER] bundle_ready\n");
     b.ok = true;
     return b;
 }
@@ -123,18 +123,18 @@ inline TokenizerBundle LoadTokenizerFromGGUF(const char* path) {
 inline bool ApplyTokenizerBundle(BPETokenizer& tok, const TokenizerBundle& b) {
     ReapTokenizerTrace("apply.begin");
     if (!b.ok || b.vocab.empty()) return false;
-    std::fprintf(stderr,"[REAP_TOKENIZER] apply_vocab_begin\\n");
+    std::fprintf(stderr,"[REAP_TOKENIZER] apply_vocab_begin\n");
     if (!tok.LoadVocab(b.vocab)) return false;
     ReapTokenizerTrace("apply.vocab.ok");
-    std::fprintf(stderr,"[REAP_TOKENIZER] apply_vocab_ok\\n");
+    std::fprintf(stderr,"[REAP_TOKENIZER] apply_vocab_ok\n");
     if (!b.scores.empty() && b.scores.size() == tok.VocabSize()) {
         (void)tok.LoadScores(b.scores);
     }
     if (!b.merges.empty()) {
-        std::fprintf(stderr,"[REAP_TOKENIZER] apply_merges_begin\\n");
+        std::fprintf(stderr,"[REAP_TOKENIZER] apply_merges_begin\n");
         (void)tok.LoadMergesAsScores(b.merges);
     }
-    std::fprintf(stderr,"[REAP_TOKENIZER] apply_merges_ok\\n");
+    std::fprintf(stderr,"[REAP_TOKENIZER] apply_merges_ok\n");
     if (!b.model.empty()) tok.SetTokenizerModel(b.model);
     else tok.InferTokenizerFamily();     // detects gpt2 vs llama from the vocab
     tok.SetSpecialTokens(b.special);

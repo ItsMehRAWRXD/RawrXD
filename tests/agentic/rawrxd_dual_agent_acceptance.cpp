@@ -24,6 +24,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -304,6 +305,7 @@ static void testCancellation() {
 
     OllamaBackend* primary = router.GetPrimaryOllamaBackend();
     CHECK(primary != nullptr, "Primary backend available");
+    if (!primary) return;
 
     // Start a streaming generation
     std::vector<ChatMessage> messages;
@@ -547,10 +549,15 @@ static void testRevisionIdentity() {
         // Wait for worker to process (identity check runs in workerLoop)
         CandidateRevision out;
         int waitMs = 0;
-        while (!orchestrator.verificationStatus(revId, out)) {
+        bool done = orchestrator.verificationStatus(revId, out);
+        while (!done && waitMs <= 30000) {
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
             waitMs += 50;
-            if (waitMs > 10000) break;  // 10s timeout
+            done = orchestrator.verificationStatus(revId, out);
+        }
+        if (!done) {
+            std::cerr << "  (verification timed out for " << revId.substr(0, 16) << "...)" << std::endl;
+            return false;
         }
 
         bool actualMatch = out.revision_matches;
@@ -754,11 +761,8 @@ static void testAggregateThroughput() {
         double verifierTps = verifier ? verifier->GetAvgTokensPerSec() : 0.0;
 
         // Count actual generated tokens from revision metadata
-        uint64_t totalTokens = 0;
-        for (const auto& rev : result.revisions) {
-            // Each revision represents at least one generation + verification cycle
-            totalTokens += 512;  // Conservative: 512 tokens per revision cycle
-        }
+        // Each revision represents at least one generation + verification cycle.
+        const uint64_t totalTokens = 512ull * result.revisions.size();  // Conservative: 512 tokens per revision cycle
 
         double aggregateTps = (sharedWallSec > 0.0) ? (static_cast<double>(totalTokens) / sharedWallSec) : 0.0;
 
@@ -787,7 +791,29 @@ static void testAggregateThroughput() {
 // ---------------------------------------------------------------------------
 // main
 // ---------------------------------------------------------------------------
+// DA006 needs two live Ollama services. When either is absent the suite is
+// reported as skipped, unless RAWRXD_REQUIRE_DUAL_AGENT=1 makes it mandatory.
+static bool externalServicesPresent() {
+    RouterConfig cfg;
+    cfg.mode = BackendMode::Ollama;
+    cfg.primary_ollama_endpoint = "http://127.0.0.1:8000";
+    cfg.primary_ollama_model = CONTROL_MODEL;
+    cfg.fallback_endpoint = "http://127.0.0.1:11434";
+    cfg.fallback_model = CONTROL_MODEL;
+    BackendRouter router;
+    const bool ok = router.Initialize(cfg) && router.CheckPrimaryOllamaHealth() &&
+                    router.CheckVerificationOllamaHealth();
+    router.Shutdown();
+    return ok;
+}
+
 int main() {
+    const char* required = std::getenv("RAWRXD_REQUIRE_DUAL_AGENT");
+    if (!(required && required[0] == '1') && !externalServicesPresent()) {
+        std::cout << "DA006: SKIPPED external Ollama services on 127.0.0.1:8000 and "
+                     "127.0.0.1:11434 are not both reachable" << std::endl;
+        return 77;
+    }
     std::cout << "=============================================" << std::endl;
     std::cout << "DA006 Native Orchestration Acceptance" << std::endl;
     std::cout << "rawrxd_dual_agent_acceptance" << std::endl;

@@ -34,6 +34,7 @@ SKILL_ARG_PTR       EQU 00000008h
 SKILL_RET_STATUS    EQU 0
 BATCH_B_FOUNDATION  EQU 1
 SKILL_FLAG_READ_ONLY EQU 00000001h
+SKILL_FLAG_INVOKE   EQU 00000002h
 
 ; ------------------------------------------------------------------------------
 ; Data section
@@ -88,47 +89,47 @@ szParseOk           DB "PARSE_OK", 13, 10, 0
 szWideOk            DB "WIDE_OK", 13, 10, 0
 
 ; Complete null-terminated response strings
-szGreetingResp      DB "Hello. I am Genesis, RawrXD's native intelligence layer.", 13, 10, 0
-                    DB "I can audit your workspace, explain the build system,", 13, 10, 0
-                    DB "list my skills, and help find unfinished implementations.", 13, 10, 0
+szGreetingResp      DB "Hello. I am Genesis, RawrXD's native intelligence layer.", 13, 10
+                    DB "I can list my registered skills and", 13, 10
+                    DB "explain how Genesis is built.", 13, 10, 0
 
-szCapabilitiesResp  DB "Genesis native capabilities:", 13, 10, 0
-                    DB "  - Validate RAMF v4 structural integrity", 13, 10, 0
-                    DB "  - Invoke registered candidate skills", 13, 10, 0
-                    DB "  - Classify natural-language objectives", 13, 10, 0
-                    DB "  - Discover and enumerate workspace source files", 13, 10, 0
+szCapabilitiesResp  DB "Genesis native capabilities:", 13, 10
+                    DB "  - Validate RAMF v4 structural integrity", 13, 10
+                    DB "  - Invoke registered candidate skills", 13, 10
+                    DB "  - Classify natural-language objectives", 13, 10
+                    DB "  - Enumerate registered skills", 13, 10, 0
 
 szListSkillsHeader  DB "Registered skills:", 13, 10, 0
 szNoSkills          DB "No skills registered yet.", 13, 10, 0
 szSkillEntryPrefix  DB "  - ", 0
 
-szUnknownResp       DB "I do not yet support that objective. Try: 'hello', 'what can you do?',", 13, 10, 0
-                    DB "'list your skills', 'audit the IDE', 'explain the build system',", 13, 10, 0
+szUnknownResp       DB "I do not yet support that objective. Try: 'hello', 'what can you do?',", 13, 10
+                    DB "'list your skills', 'audit the IDE', 'explain the build system',", 13, 10
                     DB "'find unfinished implementations'.", 13, 10, 0
 
-szAuditHeader       DB "Workspace audit — scanning F:\rawrxd source tree:", 13, 10, 0
+szAuditHeader       DB "Workspace audit is not implemented in this host.", 13, 10, 0
 
-szBuildExplain      DB "RawrXD build system:", 13, 10, 0
-                    DB "  - Canonical build: CMakeLists.txt at repo root", 13, 10, 0
-                    DB "  - Genesis MASM modules assemble via ml64.exe (/W3 /WX)", 13, 10, 0
-                    DB "  - Objects link via link.exe into genesis.exe", 13, 10, 0
-                    DB "  - Candidate library: genesis_candidates_clean.lib (224 objects)", 13, 10, 0
+szBuildExplain      DB "RawrXD build system:", 13, 10
+                    DB "  - Canonical build: CMakeLists.txt at repo root", 13, 10
+                    DB "  - Genesis MASM modules assemble via ml64.exe (/W3 /WX)", 13, 10
+                    DB "  - Objects link via link.exe into genesis.exe", 13, 10
+                    DB "  - Candidate library: src/asm/genesis/candidates", 13, 10
                     DB "  - Entry point: rawr.exe (this binary)", 13, 10, 0
 
-szUnfinishedHeader  DB "Unfinished implementations — acceptance pending:", 13, 10, 0
-                    DB "  - IC019: Runtime skill registry (implemented, awaiting verification)", 13, 10, 0
-                    DB "  - IC021: Command-line routing (this build)", 13, 10, 0
-                    DB "  - IC022: Objective classification (this build)", 13, 10, 0
-                    DB "  - IC023–IC030: Workspace discovery, ingestion, retrieval, reasoning,", 13, 10, 0
+szUnfinishedHeader  DB "Unfinished implementations — acceptance pending:", 13, 10
+                    DB "  - IC019: Runtime skill registry (implemented, awaiting verification)", 13, 10
+                    DB "  - IC021: Command-line routing (this build)", 13, 10
+                    DB "  - IC022: Objective classification (this build)", 13, 10
+                    DB "  - IC023–IC030: Workspace discovery, ingestion, retrieval, reasoning,", 13, 10
                     DB "    response generation, persistence, autonomous execution, acceptance", 13, 10, 0
 
-szRememberResp      DB "Findings recorded in session context. Persistent workspace memory", 13, 10, 0
+szRememberResp      DB "Nothing was recorded. Persistent workspace memory", 13, 10
                     DB "requires IC028 (RAMF v4 transactional persistence) — not yet implemented.", 13, 10, 0
 
 szMkDone            DB "RAWR_DONE", 13, 10, 0
 
 szErrCreate         DB "CTX_CREATE_FAIL", 13, 10, 0
-szErrNoArgs         DB "No objective provided. Usage: rawr.exe <objective text>", 13, 10, 0
+szErrNoArgs         DB "No objective provided. Usage: rawr.exe run genesis <objective text>", 13, 10, 0
 
 szNewlineStr        DB 13, 10, 0
 
@@ -162,6 +163,7 @@ ALIGN 8
 g_ArgCount    DWORD ?
 g_ArgVector   QWORD ?
 g_ObjectiveW  QWORD ?
+g_ObjectiveA  BYTE 272 DUP(?)
 
 .CODE
 
@@ -202,7 +204,7 @@ pa_write:
     jz      pa_exit
 
     mov     QWORD PTR [rsp + 20h], 0      ; lpOverlapped = NULL
-    mov     DWORD PTR [rsp + 30h], 0      ; lpNumberOfBytesWritten storage
+    mov     QWORD PTR [rsp + 28h], 0      ; lpNumberOfBytesWritten storage
     lea     r9, [rsp + 30h]               ; lpNumberOfBytesWritten
     mov     rcx, rbx                      ; hFile
     mov     rdx, rsi                      ; lpBuffer
@@ -222,66 +224,30 @@ PrintA ENDP
 ; RCX = pWideSrc, RDX = pAsciiDst, R8 = maxBytes
 ; Returns RAX = bytes written (excl. NUL)
 ; ------------------------------------------------------------------------------
-WideToAscii PROC FRAME
-    push    rsi
-    .pushreg rsi
-    push    rdi
-    .pushreg rdi
-    push    r10
-    .pushreg r10
-    push    r11
-    .pushreg r11
-    sub     rsp, 20h
-    .allocstack 20h
-    .endprolog
-
-    mov     rsi, rcx                      ; rsi = pWideSrc
-    mov     rdi, rdx                      ; rdi = pAsciiDst
-    xor     r10, r10                      ; r10 = read index (wide char index)
-    xor     r11, r11                      ; r11 = write index (byte index)
-    xor     rax, rax                      ; rax = loaded character
-
-@@loop:
-    movzx   eax, WORD PTR [rsi + r10*2]   ; load wide char (2 bytes)
+WideToAscii PROC
+    xor     r9d, r9d
+    xor     r10d, r10d
+w2a_loop:
+    movzx   eax, WORD PTR [rcx + r9*2]
     test    eax, eax
-    jz      @@done
-    cmp     r11, r8                       ; check max bytes
-    jae     @@done
-    ; Skip leading quote character (only at write index 0)
-    cmp     r11, 0                        ; at start of output?
-    je      @@check_leading_quote
-    ; Already past leading quote, store normally
-    jmp @@store_char
-@@check_leading_quote:
-    cmp     al, 22h                       ; is it a double quote?
-    je      @@skip_leading_quote          ; skip it (advance read only)
-    jmp @@store_char                      ; first non-quote char, store it
-@@skip_leading_quote:
-    inc     r10                           ; skip this quote (read index only)
-    jmp     @@loop
-@@store_char:
-    mov     BYTE PTR [rdi + r11], al      ; store ASCII char at write index
-    inc     r11                           ; advance write index
-    inc     r10                           ; advance read index
-    jmp     @@loop
-
-@@done:
-    ; Strip trailing quote if present
-    cmp     r11, 0
-    je      @@no_trailing_quote
-    dec     r11                           ; point to last char
-    cmp     BYTE PTR [rdi + r11], 22h     ; is it a quote?
-    jne     @@no_trailing_quote
-    mov     BYTE PTR [rdi + r11], 0       ; replace quote with null
-    dec     r11                           ; don't count the quote
-@@no_trailing_quote:
-    mov     BYTE PTR [rdi + r11], 0       ; NUL terminate
-    mov     rax, r11                      ; return byte count
-    add     rsp, 20h
-    pop     r11
-    pop     r10
-    pop     rdi
-    pop     rsi
+    jz      w2a_done
+    inc     r9d
+    cmp     eax, 22h
+    je      w2a_loop
+    cmp     r10, r8
+    jae     w2a_done
+    cmp     eax, 'A'
+    jb      w2a_put
+    cmp     eax, 'Z'
+    ja      w2a_put
+    add     eax, 20h
+w2a_put:
+    mov     BYTE PTR [rdx + r10], al
+    inc     r10d
+    jmp     w2a_loop
+w2a_done:
+    mov     BYTE PTR [rdx + r10], 0
+    mov     eax, r10d
     ret
 WideToAscii ENDP
 
@@ -408,8 +374,6 @@ EXTERNDEF ExitProcess:PROC
 EXTERNDEF GetStdHandle:PROC
 EXTERNDEF WriteFile:PROC
 EXTERNDEF GetCommandLineW:PROC
-EXTERNDEF CommandLineToArgvW:PROC
-EXTERNDEF LocalFree:PROC
 
 ; Batch 1 candidate symbols (B002–B014)
 EXTERNDEF GB_FileCRC:PROC           ; (RCX=ptr, RDX=size) -> EAX
@@ -449,56 +413,44 @@ Rawr_ParseObjective PROC FRAME
     sub     rsp, 28h
     .allocstack 28h
     .endprolog
-
-    mov     rcx, r12
-    lea     rdx, szParseStep1
-    call    PrintA
-
     call    GetCommandLineW
     test    rax, rax
     jz      parse_fail
-
-    mov     rcx, r12
-    lea     rdx, szParseStep2
-    call    PrintA
-
-    ; Manual parse: skip 3 whitespace-delimited tokens (rawr.exe run genesis)
-    ; remainder is objective text
-    mov     rcx, rax                      ; pCmdLine
-    xor     rdx, rdx                      ; token count
-    xor     r8, r8                        ; byte index
-@@next_token:
-    ; Skip leading whitespace
-@@skip_ws:
-    cmp     WORD PTR [rcx + r8*2], 0
-    je      parse_fail                    ; end of string, not enough tokens
-    cmp     WORD PTR [rcx + r8*2], ' '
-    je      @@found_ws
-    inc     r8
-    jmp     @@skip_ws
-@@found_ws:
-    inc     rdx                           ; found a space (end of token)
-    inc     r8                            ; skip the space
-    cmp     rdx, 3                        ; found 3 spaces (4 tokens)?
-    je      @@objective_start             ; yes, remainder is objective
-    jmp     @@skip_ws                     ; skip more whitespace
-@@objective_start:
-    cmp     WORD PTR [rcx + r8*2], 0
-    je      parse_fail                    ; nothing after 3rd space
-    ; Save objective pointer: rcx + r8*2 (wide char byte offset)
-    mov     rdx, rcx                      ; pWideSrc base
-    shl     r8, 1                         ; r8 = byte offset
-    add     rdx, r8                       ; rdx = pointer to objective
-    mov     g_ObjectiveW, rdx             ; save objective pointer
-    mov     rcx, r12
-    lea     rdx, szParseOk
-    call    PrintA
-    xor     eax, eax                      ; success
+    mov     rcx, rax
+    xor     edx, edx
+po_token:
+    cmp     WORD PTR [rcx], ' '
+    jne     po_start
+    add     rcx, 2
+    jmp     po_token
+po_start:
+    cmp     WORD PTR [rcx], 0
+    je      parse_fail
+    cmp     edx, 3
+    je      po_found
+    xor     r8d, r8d
+po_scan:
+    movzx   eax, WORD PTR [rcx]
+    test    eax, eax
+    jz      parse_fail
+    add     rcx, 2
+    cmp     eax, 22h
+    jne     po_space
+    xor     r8d, 1
+    jmp     po_scan
+po_space:
+    cmp     eax, ' '
+    jne     po_scan
+    test    r8d, r8d
+    jnz     po_scan
+    inc     edx
+    jmp     po_token
+po_found:
+    mov     g_ObjectiveW, rcx
+    xor     eax, eax
     jmp     parse_done
-
 parse_fail:
-    mov     eax, 1                        ; failure
-
+    mov     eax, 1
 parse_done:
     add     rsp, 28h
     ret
@@ -548,7 +500,6 @@ mainCRTStartup PROC FRAME
     mov     rdi, rbx
     rep     stosq                         ; Zero entire context
     mov     QWORD PTR [rbx].GENESIS_CTX.hStdOut, r12
-    mov     QWORD PTR [rbx].GENESIS_CTX.last_error, 0
     xor     eax, eax                      ; GEN_OK
     test    eax, eax
     jnz     @@fail_create
@@ -577,17 +528,14 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGBValidateName         ; pName
     mov     r8, OFFSET Genesis_CandidateValidate  ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR + SKILL_ARG_SIZE   ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 1                      ; module_id (B001)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 1                      ; module_id (B001)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY + SKILL_FLAG_INVOKE ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
-
-    mov     rcx, r12
-    lea     rdx, szSkillRegOk
 
     ; ----------------------------------------------------------
     ; Register B002 — GB_FileCRC
@@ -596,11 +544,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGBFileCRCName          ; pName
     mov     r8, OFFSET GB_FileCRC         ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR + SKILL_ARG_SIZE   ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 2                      ; module_id (B002)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 2                      ; module_id (B002)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -612,11 +560,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGBPublishPreparedName  ; pName
     mov     r8, OFFSET GB_PublishPrepared ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR + SKILL_ARG_SIZE   ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 3                      ; module_id (B003)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 3                      ; module_id (B003)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -628,11 +576,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGBRestoreBytesName     ; pName
     mov     r8, OFFSET GB_RestoreBytes    ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR + SKILL_ARG_PTR    ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 4                      ; module_id (B004)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 4                      ; module_id (B004)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -644,11 +592,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGBDiscardOwnedTempName ; pName
     mov     r8, OFFSET GB_DiscardOwnedTemp; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR + SKILL_ARG_SIZE   ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 5                      ; module_id (B005)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 5                      ; module_id (B005)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -660,11 +608,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGBVersionName          ; pName
     mov     r8, OFFSET GB_Version         ; pProc
     mov     r9d, SKILL_ARG_CTX            ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 6                      ; module_id (B006)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 6                      ; module_id (B006)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -676,11 +624,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGBEqualBytesName       ; pName
     mov     r8, OFFSET GB_EqualBytes      ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR + SKILL_ARG_SIZE   ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 7                      ; module_id (B007)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 7                      ; module_id (B007)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -692,11 +640,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGBSnapshotName         ; pName
     mov     r8, OFFSET GB_Snapshot        ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR + SKILL_ARG_PTR    ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 8                      ; module_id (B008)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 8                      ; module_id (B008)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -708,11 +656,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGBCheckModesName       ; pName
     mov     r8, OFFSET GB_CheckModes      ; pProc
     mov     r9d, SKILL_ARG_CTX            ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 10                     ; module_id (B010)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 10                     ; module_id (B010)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -724,11 +672,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGBABIVersionName       ; pName
     mov     r8, OFFSET GB_ABIVersion      ; pProc
     mov     r9d, SKILL_ARG_CTX            ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 11                     ; module_id (B011)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 11                     ; module_id (B011)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -740,11 +688,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGBRegisterName         ; pName
     mov     r8, OFFSET GB_Register        ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR + SKILL_ARG_PTR    ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 12                     ; module_id (B012)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 12                     ; module_id (B012)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -756,11 +704,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGBDiscoverName         ; pName
     mov     r8, OFFSET GB_Discover        ; pProc
     mov     r9d, SKILL_ARG_CTX            ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 13                     ; module_id (B013)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 13                     ; module_id (B013)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -772,11 +720,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGBInvokeName           ; pName
     mov     r8, OFFSET GB_Invoke          ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR + SKILL_ARG_PTR + SKILL_ARG_SIZE   ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 14                     ; module_id (B014)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 14                     ; module_id (B014)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -788,11 +736,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGwsHashBytesName       ; pName
     mov     r8, OFFSET GwsHashBytes       ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR + SKILL_ARG_SIZE   ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 16                     ; module_id (B016)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 16                     ; module_id (B016)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -804,11 +752,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGwsFirstDifferenceName   ; pName
     mov     r8, OFFSET GwsFirstDifference   ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR + SKILL_ARG_SIZE   ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 17                     ; module_id (B017)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 17                     ; module_id (B017)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -820,11 +768,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGwsGenerationName        ; pName
     mov     r8, OFFSET GwsGeneration        ; pProc
     mov     r9d, SKILL_ARG_CTX            ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 18                     ; module_id (B018)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 18                     ; module_id (B018)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -836,11 +784,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGwsConceptName           ; pName
     mov     r8, OFFSET GwsConcept           ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR    ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 19                     ; module_id (B019)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 19                     ; module_id (B019)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -852,11 +800,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGwsDegreeName            ; pName
     mov     r8, OFFSET GwsDegree            ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR    ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 20                     ; module_id (B020)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 20                     ; module_id (B020)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -868,11 +816,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGwsFindSymbolName        ; pName
     mov     r8, OFFSET GwsFindSymbol        ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR    ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 21                     ; module_id (B021)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 21                     ; module_id (B021)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -884,11 +832,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGwsFindByteName          ; pName
     mov     r8, OFFSET GwsFindByte          ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR + SKILL_ARG_SIZE   ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 22                     ; module_id (B022)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 22                     ; module_id (B022)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -900,11 +848,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGwsApplyEqualEditName    ; pName
     mov     r8, OFFSET GwsApplyEqualEdit    ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR    ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 24                     ; module_id (B024)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 24                     ; module_id (B024)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -916,11 +864,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGwsFindSkillName         ; pName
     mov     r8, OFFSET GwsFindSkill         ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR    ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 26                     ; module_id (B026)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 26                     ; module_id (B026)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -932,11 +880,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGwsIntersectCountName    ; pName
     mov     r8, OFFSET GwsIntersectCount    ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR + SKILL_ARG_SIZE   ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 27                     ; module_id (B027)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 27                     ; module_id (B027)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -948,11 +896,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGwsAllPassedName         ; pName
     mov     r8, OFFSET GwsAllPassed         ; pProc
     mov     r9d, SKILL_ARG_CTX            ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 28                     ; module_id (B028)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 28                     ; module_id (B028)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -964,11 +912,11 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGwsCopyCheckpointName    ; pName
     mov     r8, OFFSET GwsCopyCheckpoint    ; pProc
     mov     r9d, SKILL_ARG_CTX + SKILL_ARG_STR    ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 29                     ; module_id (B029)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 29                     ; module_id (B029)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
@@ -980,15 +928,26 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGwsCountFailuresName     ; pName
     mov     r8, OFFSET GwsCountFailures     ; pProc
     mov     r9d, SKILL_ARG_CTX            ; arg_signature
-    mov     DWORD PTR [rsp + 28h], SKILL_RET_STATUS       ; ret_type
-    mov     DWORD PTR [rsp + 30h], 0                      ; context_type
-    mov     DWORD PTR [rsp + 38h], BATCH_B_FOUNDATION     ; batch_id
-    mov     DWORD PTR [rsp + 40h], 30                     ; module_id (B030)
-    mov     DWORD PTR [rsp + 48h], SKILL_FLAG_READ_ONLY   ; flags
+    mov     QWORD PTR [rsp + 20h], SKILL_RET_STATUS       ; ret_type
+    mov     QWORD PTR [rsp + 28h], 0                      ; context_type
+    mov     QWORD PTR [rsp + 30h], BATCH_B_FOUNDATION     ; batch_id
+    mov     QWORD PTR [rsp + 38h], 30                     ; module_id (B030)
+    mov     QWORD PTR [rsp + 40h], SKILL_FLAG_READ_ONLY   ; flags
     call    Genesis_SkillRegister
     test    eax, eax
     jz      @@skill_reg_fail
+    mov     rcx, r12
+    lea     rdx, szSkillRegOk
     call    PrintA
+
+    ; Exercise the registry through its invocation path.
+    mov     rcx, rbx
+    xor     edx, edx
+    lea     r8, g_TestBuffer
+    mov     r9d, 448
+    call    Genesis_SkillInvoke
+    test    eax, eax
+    jnz     @@skill_reg_fail
 
     ; ----------------------------------------------------------
     ; Phase 2: Parse command-line arguments (IC021)
@@ -1005,36 +964,28 @@ mainCRTStartup PROC FRAME
     lea     rdx, szGetCmdOk
     call    PrintA
 
-    ; Convert wide objective to ASCII buffer on stack
-    sub     rsp, 264                      ; objective_ascii[256] + 8 alignment
-    mov     rcx, g_ObjectiveW             ; pWideSrc
-    mov     rdx, rsp                      ; pAsciiDst
-    mov     r8d, 255                      ; maxBytes
-    call    WideToAscii                   ; RAX = bytes written
-
-    mov     rcx, r12
-    lea     rdx, szWideOk
-    call    PrintA
-
-    test    rax, rax
+    lea     rdi, g_ObjectiveA
+    xor     eax, eax
+    mov     ecx, 34
+    rep     stosq
+    mov     rcx, g_ObjectiveW
+    lea     rdx, g_ObjectiveA
+    mov     r8d, 255
+    call    WideToAscii
+    test    eax, eax
     jz      @@no_objective
-
-    mov     rcx, rsp                      ; pAsciiObjective
-    call    ClassifyObjective             ; RAX = OBJ_* code
-    mov     r14d, eax                     ; save classification
-
-    ; Print the objective
+    lea     rcx, g_ObjectiveA
+    call    ClassifyObjective
+    mov     r14d, eax
     mov     rcx, r12
     lea     rdx, szObjHeader
     call    PrintA
     mov     rcx, r12
-    mov     rdx, rsp                      ; print ASCII objective
+    lea     rdx, g_ObjectiveA
     call    PrintA
     mov     rcx, r12
     lea     rdx, szNewlineStr
     call    PrintA
-
-    add     rsp, 264                      ; free objective buffer
 
     jmp @@dispatch_objective
 
@@ -1094,8 +1045,7 @@ mainCRTStartup PROC FRAME
 @@handle_list_skills:
     mov     rcx, rbx                      ; pCtx
     call    Genesis_SkillEnumerate
-    test    eax, eax
-    jnz     @@cleanup
+    mov     r13d, eax
     jmp @@cleanup
 
 @@handle_workspace_audit:
@@ -1133,30 +1083,12 @@ mainCRTStartup PROC FRAME
     lea     rdx, szMkDone
     call    PrintA
 
-    ; Restore stack to entry state so ret pops loader's return address
-    add     rsp, 58h                      ; Undo sub rsp, 58h
-    pop     r14
-    pop     r13
-    pop     r12
-    pop     rdi
-    pop     rsi
-    pop     rbx
-    xor     eax, eax                      ; Exit code 0
-    ret                                   ; Return to OS loader
+    mov     ecx, r13d
+    call    ExitProcess
 
 @@fail_create:
-    mov     rcx, r12
-    lea     rdx, szErrCreate
-    call    PrintA
-    add     rsp, 58h
-    pop     r14
-    pop     r13
-    pop     r12
-    pop     rdi
-    pop     rsi
-    pop     rbx
-    mov     eax, 1
-    ret
+    mov     r13d, 1
+    jmp     @@cleanup
 
 mainCRTStartup ENDP
 

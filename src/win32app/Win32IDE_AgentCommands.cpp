@@ -110,7 +110,10 @@ void Win32IDE::initializeAgenticBridge() {
         
         // Set output callback to send agent responses to Copilot Chat
         m_agenticBridge->SetOutputCallback([this](const std::string& title, const std::string& content) {
-            appendToOutput(title + ":\n" + content + "\n", "Output", OutputSeverity::Info);
+            const bool isTool = title.rfind("tool:", 0) == 0;
+            const bool toolOk = !isTool || m_agenticBridge->ToolOutputSucceeded();
+            appendToOutput(title + ":\n" + content + "\n", toolOk ? "Output" : "Errors",
+                           toolOk ? OutputSeverity::Info : OutputSeverity::Error);
             
             // Also send to Copilot Chat if available
             std::string lower = title + " " + content;
@@ -136,10 +139,10 @@ void Win32IDE::initializeAgenticBridge() {
                          << " bytes=" << formatted.size() << std::endl;
                 }
             }
-            if (psHint) {
+            if (isTool) {
+                m_agentStepTimeline.addTool(title.substr(5), content, toolOk ? 0 : 1, toolOk);
+            } else if (psHint) {
                 m_agentStepTimeline.addChip("powershell", title.empty() ? content : title);
-            } else if (lower.find("tool") != std::string::npos) {
-                m_agentStepTimeline.addTool(title.empty() ? "tool" : title, content, 0, true);
             } else if (lower.find("explor") != std::string::npos || lower.find("read") != std::string::npos ||
                        lower.find("glob") != std::string::npos || lower.find("grep") != std::string::npos) {
                 m_agentStepTimeline.addExplored(title.empty() ? content : title);
@@ -157,9 +160,7 @@ void Win32IDE::initializeAgenticBridge() {
         } else {
             LOG_ERROR("Failed to initialize Agentic Bridge");
             appendToOutput(" Failed to initialize Agentic Framework\n", "Errors", OutputSeverity::Error);
-            MessageBoxA(m_hwndMain, 
-                "Failed to initialize Agentic Framework.\nMake sure Agentic-Framework.ps1 is in the Powershield folder.", 
-                "Agent Error", MB_OK | MB_ICONERROR);
+            std::fprintf(stderr, "[IDE_STARTUP] agentic_bridge=unavailable\n");
         }
     }
 }
@@ -873,6 +874,7 @@ void Win32IDE::initializeDeep2Bridge() {
                 if (*forcedModel) defaultModel = forcedModel;
             }
         }
+        if (defaultModel.empty()) defaultModel = m_settings.aiModelPath;
         if (defaultModel.empty() && !m_loadedModelPath.empty()) {
             defaultModel = m_loadedModelPath;
         }
@@ -884,6 +886,8 @@ void Win32IDE::initializeDeep2Bridge() {
             m_deep2Bridge->Initialize(defaultModel)) {
             LOG_INFO("Deep2 Bridge initialized successfully with model: " + defaultModel);
             appendToOutput(" Deep2 Engine initialized: " + defaultModel + "\n", "Output", OutputSeverity::Info);
+        } else if (!m_deep2Bridge->LastError().empty()) {
+            appendToOutput(" Deep2 Engine failed: " + m_deep2Bridge->LastError() + "\n", "Errors", OutputSeverity::Error);
         } else if (lazyProbe) {
             LOG_INFO("Deep2 bridge initialized without model (probe lazy-load)");
         } else {
@@ -923,6 +927,7 @@ void Win32IDE::onDeep2LoadModel() {
         // Run in background thread
         std::thread([this, modelPath]() {
             if (m_deep2Bridge->LoadModel(modelPath)) {
+                m_settings.aiModelPath = modelPath;
                 std::string info = m_deep2Bridge->GetModelInfo();
                 appendToOutput(" Model loaded successfully:\n" + info + "\n", "Output", OutputSeverity::Info);
             } else {
@@ -2229,14 +2234,13 @@ void Win32IDE::onBackendSelectionChanged()
 
     // Persist through the shared resolver so both frontends agree and the
     // preference lands in the portable application-state directory.
-    rawrxd::prefs::savePersisted(pref);
+    rawrxd::prefs::saveIdePreference(pref);
+    rawrxd::prefs::applyChatBackend(pref);
 
     // Selection is retained even when the runtime is unavailable; only routing
     // changes, so the GUI matches the CLI contract.
     if (pref == "deep2") {
-        SetEnvironmentVariableA("RAWRXD_CHAT_BACKEND", "deep2");
     } else if (pref == "strata") {
-        SetEnvironmentVariableA("RAWRXD_CHAT_BACKEND", "strata");
         // Authoritative readiness (same source of truth as the CLI router):
         // genuine MoE metadata, not file presence. Actionable message when not
         // routable; Deep2 is never silently substituted.
@@ -2263,9 +2267,6 @@ void Win32IDE::onBackendSelectionChanged()
         // Colibri: OpenAI-compatible local provider. Selection is persisted;
         // ordinary text routes through StreamChat, vision through SendVision
         // only when the selected model is vision-capable (never substituted).
-        SetEnvironmentVariableA("RAWRXD_CHAT_BACKEND", "colibri");
-    } else {
-        SetEnvironmentVariableA("RAWRXD_CHAT_BACKEND", nullptr);
     }
     appendCopilotChatUtf8(std::string("\n[backend] ") + pref +
                           (pref == "strata" ? " (unavailable)" : "") + "\n");

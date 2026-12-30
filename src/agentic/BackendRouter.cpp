@@ -97,7 +97,7 @@ bool BackendRouter::Initialize(const RouterConfig& config) {
     if (!m_ollama_primary->Initialize(primary_ollama_cfg)) {
         CliTrace("Initialize:ollama-primary-failed");
         m_ollama_primary.reset();
-        return false;
+        if (config.require_primary_ollama) return false;
     }
     CliTrace("Initialize:ollama-primary-initialized");
 

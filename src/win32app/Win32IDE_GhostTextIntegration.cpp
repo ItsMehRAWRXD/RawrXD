@@ -1,4 +1,6 @@
 #include "Win32IDE.h"
+#include "Win32IDE_Deep2Bridge.h"
+#include <algorithm>
 #include <richedit.h>
 #include <chrono>
 #include <memory>
@@ -42,6 +44,23 @@ void AppendGhostRuntimeEvidence(const std::string& line)
 }
 
 std::atomic<uint64_t> g_nextGhostRuntimeRequest{1};
+
+std::string ghostEnv(const char* name) {
+    const char* v = std::getenv(name);
+    return v ? std::string(v) : std::string();
+}
+
+// Autocomplete follows an explicit Deep2 or Fabric selection.
+bool deep2GhostRoute(const ChatModelEntry& chat, std::string& model) {
+    const std::string backend = ghostEnv("RAWRXD_CHAT_BACKEND");
+    const bool fabric = !ghostEnv("RAWRXD_FABRIC_BUDGET_MB").empty();
+    const bool local = chat.source == ChatModelEntry::Source::LocalFile && !chat.identifier.empty();
+    if (!(backend == "deep2" || backend == "fabric" || (fabric && backend.empty() && local))) return false;
+    model = ghostEnv("RAWRXD_MODEL_PATH");
+    if (model.empty()) model = ghostEnv("RAWRXD_DEEP2_PROBE_MODEL");
+    if (model.empty() && local) model = chat.identifier;
+    return true;
+}
 }
 
 void Win32IDE::initializeNativeGhostText() {
@@ -63,7 +82,12 @@ void Win32IDE::initializeNativeGhostText() {
                 return reject("DISABLED");
             }
             ChatModelEntry route;
-            if (m_ghostTextMode == GhostTextMode::Independent) {
+            std::string deep2Model;
+            if (m_ghostTextMode != GhostTextMode::Independent && deep2GhostRoute(m_selectedChatModel, deep2Model)) {
+                if (deep2Model.empty()) return reject("NO_ROUTE");
+                route.source = ChatModelEntry::Source::LocalFile;
+                route.identifier = deep2Model;
+            } else if (m_ghostTextMode == GhostTextMode::Independent) {
                 // The independent selector stores an identifier across async
                 // catalog refreshes. Resolve it against the current catalog
                 // before dispatching so a stale row can never silently fall
@@ -235,9 +259,10 @@ void Win32IDE::runNativeCodexPrompt(const std::string& prompt) {
         appendNativeDebugOutput("[Codex] select or enter code first.\n");
         return;
     }
-    generateResponseAsync(prompt, [this](const std::string& result, bool done, bool) {
-        if (!done) return;
-        appendNativeDebugOutput("[Codex]\n" + result + "\n");
+    auto streamed = std::make_shared<std::string>();
+    generateResponseAsync(prompt, [this, streamed](const std::string& result, bool done, bool success) {
+        if (!done) { *streamed += result; return; }
+        appendNativeDebugOutput("[Codex]\n" + (success ? *streamed + result : result) + "\n", !success);
     });
 }
 
@@ -254,6 +279,58 @@ NativeGhostTextController::RequestCancel Win32IDE::requestNativeGhostText(
     // reads m_pendingInferenceModel to consume the resolved route; exchanging
     // it here would discard the route and force fallback to m_selectedChatModel.
     ChatModelEntry ghostRoute = m_pendingInferenceModel;
+    std::string deep2Model;
+    if (ghostRoute.source == ChatModelEntry::Source::LocalFile && deep2GhostRoute(ghostRoute, deep2Model)) {
+        m_pendingInferenceModel = ChatModelEntry{};
+        auto refuse = [&callback](const char* reason) -> NativeGhostTextController::RequestCancel {
+            NativeGhostTextController::Response r;
+            r.done = true;
+            r.failureReason = reason;
+            if (callback) callback(r);
+            return {};
+        };
+        if (ghostEnv("RAWRXD_CHAT_BACKEND") == "fabric" && ghostEnv("RAWRXD_FABRIC_BUDGET_MB").empty())
+            return refuse("FABRIC_BUDGET_MISSING");
+        Deep2Bridge* bridge = deep2Bridge();
+        if (!bridge) return refuse("NO_BRIDGE");
+        // Autocomplete yields to chat on the single Deep2 engine.
+        if (m_inferenceRunning.load(std::memory_order_acquire) || bridge->IsGenerating() || !bridge->BeginBackground())
+            return refuse("BUSY");
+        const int configured = std::atoi(ghostEnv("RAWRXD_CHAT_MAX_TOKENS").c_str());
+        const int maxTokens = configured > 0 ? (std::min)(configured, 32) : 32;
+        const uint64_t requestId = g_nextGhostRuntimeRequest.fetch_add(1, std::memory_order_relaxed);
+        auto cancelled = std::make_shared<std::atomic<bool>>(false);
+        std::thread([bridge, deep2Model, prompt, maxTokens, requestId, cancelled, callback = std::move(callback)]() {
+            const auto start = std::chrono::steady_clock::now();
+            AppendGhostRuntimeEvidence("GHOSTTEXT_RUNTIME request_started request_id=" + std::to_string(requestId) +
+                                       " model=" + deep2Model + " backend=deep2");
+            NativeGhostTextController::Response gr;
+            gr.done = true;
+            std::string response, error;
+            if ((bridge->GetCurrentModel() != deep2Model || !bridge->IsModelLoaded()) && !bridge->LoadModel(deep2Model)) {
+                error = bridge->LastError().empty() ? "LOAD_FAILED" : bridge->LastError();
+            } else if (cancelled->load()) {
+                error = "CANCELLED";
+            } else if (bridge->GenerateStreamBlocking(prompt, [cancelled](const std::string&) { return !cancelled->load(); },
+                                                      maxTokens, response, error, true)) {
+                gr.success = !cancelled->load();
+                if (gr.success) gr.text = response;
+                else error = "CANCELLED";
+            }
+            bridge->EndBackground();
+            gr.failureReason = gr.success ? std::string() : error;
+            gr.elapsedMs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - start).count());
+            AppendGhostRuntimeEvidence("GHOSTTEXT_RUNTIME response request_id=" + std::to_string(requestId) +
+                " model=" + deep2Model + " backend=deep2 success=" + (gr.success ? "1" : "0") +
+                " elapsed_ms=" + std::to_string(gr.elapsedMs) + " response_bytes=" + std::to_string(gr.text.size()) +
+                " failure_reason=" + (gr.failureReason.empty() ? "NONE" : gr.failureReason));
+            if (callback) callback(gr);
+        }).detach();
+        return [cancelled, bridge]() {
+            if (!cancelled->exchange(true)) bridge->CancelBackground();
+        };
+    }
     if (ghostRoute.source == ChatModelEntry::Source::Ollama &&
         !ghostRoute.identifier.empty()) {
         m_pendingInferenceModel = ChatModelEntry{};
@@ -352,20 +429,26 @@ NativeGhostTextController::RequestCancel Win32IDE::requestNativeGhostText(
     // Non-Ollama routes (native GGUF / cloud) share the chat inference lane,
     // which has its own generation-based admission. Adapt its 3-argument
     // callback to the GhostText response contract.
+    auto streamedAny = std::make_shared<bool>(false);
+    auto generation = std::make_shared<uint64_t>(0);
     generateResponseAsync(prompt,
-        [callback = std::move(callback)](
+        [callback = std::move(callback), streamedAny](
             const std::string& text, bool done, bool success) mutable {
+            if (!done && success && !text.empty()) *streamedAny = true;
             NativeGhostTextController::Response gr;
             gr.done = done;
-            gr.text = text;
-            gr.success = success && !text.empty();
+            gr.text = success ? text : std::string();
+            gr.success = success && (!text.empty() || (done && *streamedAny));
             if (!gr.success) {
                 gr.failureReason = text.empty()
                     ? "INFERENCE_UNAVAILABLE" : "INFERENCE_FAILED";
             }
             if (callback) callback(gr);
-        });
-    return {};
+        }, generation.get());
+    return [this, generation]() {
+        if (*generation && m_activeInferenceGeneration.load(std::memory_order_acquire) == *generation)
+            stopInference();
+    };
 }
 
 void Win32IDE::appendNativeDebugOutput(const std::string& text, bool error)

@@ -113,10 +113,8 @@ int main(int argc, char** argv) {
 
     std::vector<std::string> receiptPaths;
     for (const auto& name : requiredReceipts) {
-        fs::path p = fs::path(receiptsDir) / name;
-        if (fs::exists(p, ec)) {
-            receiptPaths.push_back(p.string());
-        }
+        // A missing receipt stays in the list and is counted as a failure.
+        receiptPaths.push_back((fs::path(receiptsDir) / name).string());
     }
 
     std::sort(receiptPaths.begin(), receiptPaths.end());
@@ -140,7 +138,7 @@ int main(int argc, char** argv) {
     // Get current git commit
     std::string commitHash = "unknown";
     // Try to get from environment or git
-    FILE* pipe = _popen("git rev-parse --short HEAD 2>/dev/null", "r");
+    FILE* pipe = _popen("git rev-parse --short HEAD 2>NUL", "r");
     if (pipe) {
         char buffer[128];
         if (fgets(buffer, sizeof(buffer), pipe)) {
@@ -155,7 +153,7 @@ int main(int argc, char** argv) {
     std::ostringstream json;
     json << "{\n";
     json << "  \"schema\": \"rawrxd.reap.production_certification.v1\",\n";
-    json << "  \"receipts_dir\": \"" << receiptsDir << "\",\n";
+    json << "  \"receipts_dir\": \"" << jsonEscape(receiptsDir) << "\",\n";
     json << "  \"gate\": \"B1_G15_production_certification\",\n";
     json << "  \"pass\": " << (gatePass ? "true" : "false") << ",\n";
     json << "  \"source_commit\": \"" << jsonEscape(commitHash) << "\",\n";

@@ -253,8 +253,8 @@ FabricReadAt PROC FRAME
     ; +5Ch = OVERLAPPED.OffsetHigh (4 bytes) high 32 bits of file offset
     ; +60h = OVERLAPPED.hEvent (8 bytes)  NULL = synchronous
     ; +68h = local handle copy
-    sub rsp, 80h
-    .allocstack 80h
+    sub rsp, 88h
+    .allocstack 88h
     .endprolog
 
     mov qword ptr [rsp+20h], rcx
@@ -353,7 +353,7 @@ fra_unlock_success:
     call ReleaseSRWLockExclusive
 
     mov eax, 1
-    add rsp, 80h
+    add rsp, 88h
     ret
 
 fra_unlock_fail:
@@ -369,7 +369,7 @@ fra_fail:
 
 fra_fail_return:
     xor eax, eax
-    add rsp, 80h
+    add rsp, 88h
     ret
 
 fra_zero_length:
@@ -381,7 +381,7 @@ fra_zero_length:
 
 fra_zero_return:
     mov eax, 1
-    add rsp, 80h
+    add rsp, 88h
     ret
 
 FabricReadAt ENDP

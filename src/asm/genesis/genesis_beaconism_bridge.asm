@@ -329,31 +329,8 @@ GenesisBeacon_EvaluateDemand ENDP
 ; [RSP+48]=elapsedEpochs, [RSP+56]=limit, [RSP+64]=out   (2 pushes = 16B offset)
 ; ============================================================================
 ALIGN 16
-GenesisBeacon_RetirementCandidates PROC FRAME
-    push    rbx
-    .pushreg rbx
-    push    rsi
-    .pushreg rsi
-    sub     rsp, 30h
-    .allocstack 30h
-    .endprolog
-
-    ; rcx=sched, rdx=packageId, r8=first, r9=count (register args, untouched)
-    ; Copy caller stack args 5+ into our shadow space for the callee:
-    ;   callee arg5=[RSP+32], arg6=[RSP+40], arg7=[RSP+48]
-    mov     rax, [rsp + 104]          ; caller arg5 = elapsedEpochs
-    mov     [rsp + 32], rax           ; callee arg5
-    mov     rax, [rsp + 112]          ; caller arg6 = limit
-    mov     [rsp + 40], rax           ; callee arg6
-    mov     rax, [rsp + 120]          ; caller arg7 = out
-    mov     [rsp + 48], rax           ; callee arg7
-
-    call    beaconism_retirement_candidates
-
-    add     rsp, 30h
-    pop     rsi
-    pop     rbx
-    ret
+GenesisBeacon_RetirementCandidates PROC
+    jmp     beaconism_retirement_candidates
 GenesisBeacon_RetirementCandidates ENDP
 
 ; ============================================================================
@@ -481,20 +458,15 @@ GenesisBeacon_EvictBeaconStepCoordinated PROC FRAME
     .allocstack 28h
     .endprolog
 
-    mov     rbx, rcx                      ; RBX = sched
     mov     rsi, rdx                      ; RSI = pIndexState
-
-    ; Step 1: Beaconism eviction
-    mov     rcx, rbx
+    mov     ebx, r9d                      ; EBX = index budget
     mov     edx, r8d
     call    beaconism_evict_step
-    mov     [rsp + 32], eax               ; [rsp+32] = beacon evictions (shadow slot)
-
-    ; Step 2: Sparse index eviction (heat-based cursor)
+    mov     DWORD PTR [rsp + 20h], eax
     mov     rcx, rsi
-    mov     edx, r9d
+    mov     edx, ebx
     call    GenesisIdx_EvictBeaconStep
-    add     eax, [rsp + 32]               ; total = index + beacon evictions
+    add     eax, DWORD PTR [rsp + 20h]
 
     add     rsp, 28h
     pop     rsi

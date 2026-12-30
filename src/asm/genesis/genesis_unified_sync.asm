@@ -44,6 +44,8 @@ EXTERN Genesis_UnifiedProjectionPublish:PROC
 ; Builds the candidate dictionary from exact authoritative lexicon bytes.
 ; No active projection fields are modified.  Lengths over the cognitive
 ; dictionary limit are rejected rather than truncated.
+; Locals: [rsp+20h] edge end, [rsp+24h] provenance, [rsp+28h] relation,
+;         [rsp+30h] generation.
 Genesis_UnifiedSync PROC FRAME
     push rbx
     .pushreg rbx
@@ -68,65 +70,59 @@ Genesis_UnifiedSync PROC FRAME
     jz us_bad
     test rdi, rdi
     jz us_bad
+    cmp DWORD PTR [rbx+18h], 1
+    jne us_bad
     mov rsi, [rbx+UB_G19]
     test rsi, rsi
     jz us_bad
-    cmp QWORD PTR [rsi+G19_GENERATION], 0
-    je us_stale
     mov rax, [rsi+G19_GENERATION]
+    test rax, rax
+    jz us_stale
     mov [rsp+30h], rax
+    cmp DWORD PTR [rsi+74h], 0
+    jne us_integrity
     mov rcx, rdi
     call Genesis_UnifiedProjectionValidate
     test eax, eax
     jz us_bad
-    mov r12, [rdi+P_ARENA]
-    mov rcx, r12
+    mov rcx, [rdi+P_ARENA]
     call GenesisInit
     cmp eax, 1
     jne us_bad
     mov r13d, [rsi+G19_CONCEPT_COUNT]
-    mov rax, [rsi+G19_CONCEPTS]
-    mov [rsp], rax
-    mov rax, [rsi+G19_LEXICON]
-    mov [rsp+8], rax
+    cmp r13d, 1024
+    ja us_capacity
+    xor ecx, ecx
+    mov r8, [rdi+P_MAPF]
+    mov r9, [rdi+P_MAPR]
+us_clear:
+    mov DWORD PTR [r8+rcx*4], 0FFFFFFFFh
+    mov DWORD PTR [r9+rcx*4], 0FFFFFFFFh
+    inc ecx
+    cmp ecx, 1024
+    jb us_clear
     xor r12d, r12d
 us_concept_loop:
     cmp r12d, r13d
     jae us_commit_candidate
-    mov rax, [rsp]
-    mov r11, r12
-    imul r11, CR_SIZE
-    mov [rsp+10h], r11
-    add rax, r11
-    mov ecx, DWORD PTR [rax+CR_CONCEPT_ID]
-    cmp ecx, 1024
-    jae us_capacity
-    movzx edx, WORD PTR [rax+CR_LEX_LEN]
-    cmp edx, 31
+    mov rax, r12
+    shl rax, 5
+    add rax, [rsi+G19_CONCEPTS]
+    cmp DWORD PTR [rax+CR_CONCEPT_ID], r12d
+    jne us_integrity
+    movzx r8d, WORD PTR [rax+CR_LEX_LEN]
+    cmp r8d, 31
     ja us_unsupported
-    mov r8d, DWORD PTR [rax+CR_LEX_OFFSET]
-    mov rax, [rsp+8]
-    add rax, r8
-    mov r8, rax
+    mov edx, DWORD PTR [rax+CR_LEX_OFFSET]
+    add rdx, [rsi+G19_LEXICON]
     mov rcx, [rdi+P_ARENA]
-    mov rdx, r8
-    mov r8d, edx
-    ; Reload the length after pointer arithmetic; the source record remains
-    ; authoritative and cannot be inferred from the candidate hash.
-    mov rax, [rsp]
-    mov r11, [rsp+10h]
-    movzx r8d, WORD PTR [rax+r11+CR_LEX_LEN]
     call GenesisDictIntern
     cmp rax, -1
     je us_capacity
     mov rdx, [rdi+P_MAPF]
-    mov rcx, [rsp]
-    ; Store by authoritative concept id; exact identity is preserved.
-    mov r11, [rsp+10h]
-    mov r8d, DWORD PTR [rcx+r11+CR_CONCEPT_ID]
-    mov DWORD PTR [rdx+r8*4], eax
+    mov DWORD PTR [rdx+r12*4], eax
     mov rdx, [rdi+P_MAPR]
-    mov DWORD PTR [rdx+rax*4], r8d
+    mov DWORD PTR [rdx+rax*4], r12d
     inc r12d
     jmp us_concept_loop
 us_commit_candidate:
@@ -143,35 +139,28 @@ us_source_loop:
     ja us_integrity
     cmp edx, DWORD PTR [rsi+G19_EDGE_COUNT]
     ja us_integrity
-    mov DWORD PTR [rsp+18h], edx
+    mov DWORD PTR [rsp+20h], edx
     mov r15d, ecx
 us_edge_loop:
-    cmp r15d, DWORD PTR [rsp+18h]
+    cmp r15d, DWORD PTR [rsp+20h]
     jae us_next_source
     mov rax, [rsi+G19_EDGES]
     test rax, rax
     jz us_integrity
-    mov r11, r15
-    imul r11, 24
+    imul r11, r15, 24
     add rax, r11
     mov ecx, DWORD PTR [rax]
     cmp ecx, r13d
     jae us_integrity
-    mov r8d, DWORD PTR [rax+8]
-    mov r9d, DWORD PTR [rax+4]
-    mov DWORD PTR [rsp+1Ch], r9d
+    movzx r9d, WORD PTR [rax+4]
+    mov DWORD PTR [rsp+28h], r9d
     mov r9d, DWORD PTR [rax+0Ch]
     mov DWORD PTR [rsp+24h], r9d
+    mov r9d, DWORD PTR [rax+8]
     mov r10, [rdi+P_MAPF]
-    mov r11d, DWORD PTR [r10+r14*4]
-    cmp r11d, 0FFFFFFFFh
-    je us_integrity
-    mov r10d, DWORD PTR [r10+rcx*4]
-    cmp r10d, 0FFFFFFFFh
-    je us_integrity
+    mov edx, DWORD PTR [r10+r14*4]
+    mov r8d, DWORD PTR [r10+rcx*4]
     mov rcx, [rdi+P_ARENA]
-    mov rdx, r11
-    mov r8, r10
     call GenesisEdgeAdd
     cmp rax, -1
     je us_capacity
@@ -180,13 +169,15 @@ us_edge_loop:
     jz us_integrity
     cmp rax, [rdi+P_EDGEPROVCOUNT]
     jae us_capacity
+    mov r11, [rdi+P_ARENA]
+    imul r8, rax, 12
+    cmp DWORD PTR [r11+r8+43072+8], 0
+    jne us_edge_next
     mov r9d, DWORD PTR [rsp+24h]
     mov DWORD PTR [r10+rax*4], r9d
-    mov r11, [rdi+P_ARENA]
-    imul rax, 12
-    add r11, 43072
-    mov r9d, DWORD PTR [rsp+1Ch]
-    mov WORD PTR [r11+rax+8], r9w
+    mov r9d, DWORD PTR [rsp+28h]
+    mov DWORD PTR [r11+r8+43072+8], r9d
+us_edge_next:
     inc r15d
     jmp us_edge_loop
 us_next_source:
@@ -196,14 +187,11 @@ us_integrity:
     mov eax, -5
     jmp us_done
 us_publish_candidate:
-    ; Build and validate provenance before taking the short publication lock.
     mov rax, [rsi+G19_GENERATION]
     cmp rax, [rsp+30h]
-    jne us_unlock_stale
-    mov [rsp+20h], rdi
-    mov [rsp+28h], rsi
+    jne us_stale
     mov eax, DWORD PTR [rsi+G19_PROV_COUNT]
-    imul rax, 64
+    shl rax, 6
     cmp rax, [rdi+P_PROVBYTES]
     ja us_capacity
     test rax, rax
@@ -212,21 +200,14 @@ us_publish_candidate:
     test r11, r11
     jz us_integrity
     mov r10, [rdi+P_PROV]
-    test r10, r10
-    jz us_integrity
-    mov rcx, r10
-    mov rdx, r11
-    mov r8, rax
-    mov rdi, rcx
-    mov rsi, rdx
-    mov rcx, r8
-    cld
-    rep movsb
-    mov rdi, [rsp+20h]
-    mov rsi, [rsp+28h]
+    xor ecx, ecx
+us_copy:
+    mov rdx, [r11+rcx]
+    mov [r10+rcx], rdx
+    add rcx, 8
+    cmp rcx, rax
+    jb us_copy
 us_provenance_done:
-    mov rdi, [rsp+20h]
-    mov rsi, [rsp+28h]
     mov eax, DWORD PTR [rsi+78h]
     test eax, GENERATION_TX_LOCK
     jnz us_stale
@@ -245,12 +226,7 @@ us_provenance_done:
     cmp eax, 1
     jne us_unlock_done
 us_sync_complete:
-    and DWORD PTR [rsi+78h], 7FFFFFFFh
     mov eax, 1
-    jmp us_done
-us_unlock_stale:
-    and DWORD PTR [rsi+78h], 7FFFFFFFh
-    jmp us_stale
 us_unlock_done:
     and DWORD PTR [rsi+78h], 7FFFFFFFh
     jmp us_done
@@ -267,10 +243,10 @@ us_bad:
     mov eax, -1
 us_done:
     add rsp, 40h
-    pop r13
-    pop r12
     pop r15
     pop r14
+    pop r13
+    pop r12
     pop rdi
     pop rsi
     pop rbx

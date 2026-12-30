@@ -21,7 +21,8 @@ UB_MAPF      EQU 20h
 UB_MAPR      EQU 28h
 UB_MAPCAP    EQU 30h
 UB_GENERATION EQU 34h
-UB_TOTAL     EQU 40h
+UB_ACTIVE    EQU 40h
+UB_TOTAL     EQU 48h
 
 EXTERN GenesisSize:PROC
 EXTERN GenesisInit:PROC
@@ -31,7 +32,7 @@ EXTERN GenesisDictIntern:PROC
 .code
 
 Genesis_UnifiedSize PROC
-    mov eax, UB_BYTES
+    mov eax, UB_TOTAL
     ret
 Genesis_UnifiedSize ENDP
 
@@ -54,6 +55,11 @@ Genesis_UnifiedInit PROC FRAME
     mov [rbx+UB_COREBYTES], r9d
     mov DWORD PTR [rbx+UB_FLAGS], 0
     mov DWORD PTR [rbx+UB_STATUS], 0
+    xor eax, eax
+    mov [rbx+UB_MAPF], rax
+    mov [rbx+UB_MAPR], rax
+    mov [rbx+UB_MAPCAP], rax
+    mov [rbx+UB_ACTIVE], rax
     mov rcx, rdx
     call Genesis_Create
     test eax, eax
@@ -83,38 +89,33 @@ ub_done:
     ret
 Genesis_UnifiedInit ENDP
 
-Genesis_UnifiedValidate PROC
+Genesis_UnifiedValidate PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    xor eax, eax
     test rcx, rcx
-    jz ub_validate_bad
+    jz ub_validate_done
     cmp DWORD PTR [rcx+UB_FLAGS], 1
-    jne ub_validate_bad
-    cmp QWORD PTR [rcx+UB_G19], 0
-    je ub_validate_bad
-    cmp QWORD PTR [rcx+UB_CORE], 0
-    je ub_validate_bad
-    mov rdx, [rcx+UB_G19]
-    mov rcx, rdx
+    jne ub_validate_done
+    mov rcx, [rcx+UB_G19]
     call Genesis_Verify
     test eax, eax
-    jnz ub_validate_bad
-    mov eax, 1
-    ret
-ub_validate_bad:
-    xor eax, eax
+    setz al
+    movzx eax, al
+ub_validate_done:
+    add rsp, 28h
     ret
 Genesis_UnifiedValidate ENDP
 
+; RCX = unified owner, RDX = UTF-16 query, R8D = code units, R9 = GenesisResponse
 Genesis_UnifiedRespond PROC
-    ; RCX = unified owner, RDX = UTF-16 query, R8D = code units,
-    ; R9 = GenesisResponse.  Response production remains the GC01 API.
     test rcx, rcx
     jz ub_respond_bad
     cmp DWORD PTR [rcx+UB_FLAGS], 1
     jne ub_respond_bad
-    mov r10, rcx
-    mov rcx, [r10+UB_G19]
-    call Genesis_QueryResponse
-    ret
+    mov rcx, [rcx+UB_G19]
+    jmp Genesis_QueryResponse
 ub_respond_bad:
     mov eax, -1
     ret
@@ -181,7 +182,6 @@ Genesis_UnifiedMapConcept PROC FRAME
     mov rbx, rcx
     mov esi, edx
     mov rdi, r8
-    mov DWORD PTR [rsp], r9d
     test rbx, rbx
     jz ub_mapc_bad
     cmp DWORD PTR [rbx+UB_FLAGS], 1
@@ -198,7 +198,7 @@ Genesis_UnifiedMapConcept PROC FRAME
     jne ub_mapc_done
     mov rcx, [rbx+UB_CORE]
     mov rdx, rdi
-    mov r8d, DWORD PTR [rsp]
+    mov r8d, r9d
     call GenesisDictIntern
     cmp rax, -1
     je ub_mapc_bad
@@ -223,17 +223,23 @@ ub_mapc_exit:
     ret
 Genesis_UnifiedMapConcept ENDP
 
-Genesis_UnifiedDestroy PROC
-    test rcx, rcx
+Genesis_UnifiedDestroy PROC FRAME
+    push rbx
+    .pushreg rbx
+    sub rsp, 20h
+    .allocstack 20h
+    .endprolog
+    mov rbx, rcx
+    test rbx, rbx
     jz ub_destroy_done
-    cmp DWORD PTR [rcx+UB_FLAGS], 1
+    cmp DWORD PTR [rbx+UB_FLAGS], 1
     jne ub_destroy_done
-    mov r10, rcx
-    mov rdx, [r10+UB_G19]
-    mov rcx, rdx
+    mov rcx, [rbx+UB_G19]
     call Genesis_Destroy
-    mov DWORD PTR [r10+UB_FLAGS], 0
+    mov DWORD PTR [rbx+UB_FLAGS], 0
 ub_destroy_done:
+    add rsp, 20h
+    pop rbx
     ret
 Genesis_UnifiedDestroy ENDP
 

@@ -19,8 +19,8 @@ PrintA PROC FRAME
     .PUSHREG rbx
     push    rsi
     .PUSHREG rsi
-    sub     rsp, 40h
-    .ALLOCSTACK 40h
+    sub     rsp, 48h
+    .ALLOCSTACK 48h
     .ENDPROLOG
 
     mov     QWORD PTR [rsp + 30h], rax
@@ -54,7 +54,7 @@ pa_write:
 
 pa_exit:
     mov     rax, QWORD PTR [rsp + 30h]
-    add     rsp, 40h
+    add     rsp, 48h
     pop     rsi
     pop     rbx
     ret

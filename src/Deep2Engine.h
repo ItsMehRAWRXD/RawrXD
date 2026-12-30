@@ -84,6 +84,7 @@
 
 namespace Deep2
 {
+    namespace fabric { class Runtime; }
 
     // Forward declarations
     class ReverseIntegration;
@@ -486,6 +487,8 @@ namespace Deep2
 
         // Dynamic model metadata from GGUF
         const ModelMetadata &getModelMetadata() const;
+        // One-line summary of context, vocabulary, architecture and quantization.
+        std::string describeModel() const;
 
         // Public bridge for the extern "C" Deep2_Forward C-API to drive a single
         // transformer layer forward pass without exposing internal buffers.
@@ -1142,6 +1145,7 @@ namespace Deep2
         // Multi-shard support (K2-002+)
         std::unique_ptr<GlobalTensorIndex> globalIndex_;
         std::unique_ptr<gguf_shard_cache::TensorResidencyCache> residencyCache_;
+        std::shared_ptr<fabric::Runtime> fabricRuntime_;
         std::filesystem::path modelDir_;
         bool isMultiShard_ = false;
         bool k2ShardIndexOpen_ = false;

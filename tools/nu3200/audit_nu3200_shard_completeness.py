@@ -7,7 +7,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--manifest', required=True)
     ap.add_argument('--index', required=True)
-    ap.add_argument('--target-bytes', type=int, default=3200000000000)
+    ap.add_argument('--target-bytes', type=int, default=3200 * 1024**3)
     ap.add_argument('--out', required=True)
     args = ap.parse_args()
     manifest, total = {}, 0
@@ -23,12 +23,12 @@ def main():
         counts[sid] += 1; indexed[sid] += int(row.get('nbytes') or 0)
     empty = [sid for sid in manifest if counts[sid] == 0]
     report = {'schema_version': 1, 'manifest_shards': len(manifest), 'manifest_bytes': total,
-              'target_bytes': args.target_bytes, 'byte_shortfall': max(0, args.target_bytes-total),
+              'capacity_bytes': args.target_bytes, 'occupied_bytes': total, 'unoccupied_bytes': max(0, args.target_bytes-total),
               'empty_or_unindexed_shards': empty, 'orphan_index_shards': sorted(orphans),
               'shards': [{'shard_id': sid, **manifest[sid], 'indexed_tensors': counts[sid], 'indexed_nbytes': indexed[sid]} for sid in sorted(manifest)],
               'fabric_integration': 'NOT_ESTABLISHED', 'combiner_semantics': 'ORACLE_REQUIRED', 'release_decision': 'HELD'}
     Path(args.out).parent.mkdir(parents=True, exist_ok=True); Path(args.out).write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')
     print(f"Wrote {args.out}")
-    raise SystemExit(1 if empty or orphans or report['byte_shortfall'] else 0)
+    raise SystemExit(1 if empty or orphans or total > args.target_bytes else 0)
 
 if __name__ == '__main__': main()

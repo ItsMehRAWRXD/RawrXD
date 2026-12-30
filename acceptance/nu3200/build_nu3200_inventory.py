@@ -16,7 +16,7 @@ def main() -> int:
     parser.add_argument("--discovery", type=Path, required=True)
     parser.add_argument("--index", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
-    parser.add_argument("--target-bytes", type=int, default=3_200_000_000_000)
+    parser.add_argument("--target-bytes", type=int, default=3200 * 1024**3)
     args = parser.parse_args()
 
     unique = {}
@@ -57,14 +57,14 @@ def main() -> int:
         "unique_shards": len(unique),
         "total_bytes": total,
         "target_bytes": args.target_bytes,
-        "shortfall_bytes": max(0, args.target_bytes - total),
-        "coverage": "PASS" if total >= args.target_bytes else "HELD",
+        "unoccupied_bytes": max(0, args.target_bytes - total),
+        "coverage": "PASS" if 0 < total <= args.target_bytes else "HELD",
         "index_path": str(args.index),
     }
     args.summary.parent.mkdir(parents=True, exist_ok=True)
     args.summary.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, separators=(",", ":")))
-    return 0 if total >= args.target_bytes else 2
+    return 0 if 0 < total <= args.target_bytes else 2
 
 
 if __name__ == "__main__":

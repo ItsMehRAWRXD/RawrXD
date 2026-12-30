@@ -259,6 +259,34 @@ public:
 
     size_t tensorCount() const { return tensors_.size(); }
 
+    // Visits a tensor range in budget-sized Fabric windows. Each window is
+    // leased, handed to fn(offsetInTensor, bytes, length) and released.
+    template <typename Fn>
+    bool forEachTensorWindow(const GGUFTensor& t, uint64_t offset, uint64_t length, uint64_t window, Fn&& fn) const {
+#ifdef _WIN32
+        const Deep2::fabric::Hooks* fh = Deep2::fabric::active();
+        if (!fh || t.shardId >= maps_.size() || !maps_[t.shardId]->fabricBacked) return false;
+        window &= ~uint64_t(0xFFFF);
+        if (offset > t.sizeBytes || length > t.sizeBytes - offset || window == 0) return false;
+        const uint64_t start = maps_[t.shardId]->fabricBase + t.fileOffset;
+        for (uint64_t done = 0; done < length;) {
+            const uint64_t logical = start + offset + done;
+            const uint64_t n = (std::min)(length - done, window - (logical & 0xFFFF));
+            Deep2::fabric::Lease lease;
+            const auto* p = static_cast<const uint8_t*>(fh->acquire(logical, n, lease));
+            if (!p) return false;
+            const bool ok = fn(offset + done, p, n);
+            fh->release(lease);
+            if (!ok) return false;
+            done += n;
+        }
+        return true;
+#else
+        (void)t; (void)offset; (void)length; (void)window; (void)fn;
+        return false;
+#endif
+    }
+
     std::string shardPath(uint32_t shardId) const {
         return shardId < maps_.size() ? maps_[shardId]->path : std::string();
     }
@@ -592,6 +620,9 @@ private:
         HANDLE file = INVALID_HANDLE_VALUE;
         HANDLE mapping = nullptr;
         bool fabricBacked = false;
+        uint64_t fabricBase = 0;
+        Deep2::fabric::Lease fabricLease;
+        bool fabricLeased = false;
 #else
         int fd = -1;
 #endif
@@ -602,9 +633,120 @@ private:
         MappedFile& operator=(const MappedFile&) = delete;
         MappedFile() = default;
 
+#ifdef _WIN32
+        // Copies the GGUF header and tensor table through budgeted Fabric
+        // reads, growing the prefix only as far as the header extends.
+        bool readFabricHeader(const Deep2::fabric::Hooks* fh) {
+            constexpr uint64_t kStep = 1ull << 20;
+            constexpr uint64_t kLimit = 1ull << 30;
+            uint64_t pos = 0;
+            bool ok = true;
+            auto need = [&](uint64_t n) {
+                if (!ok || n > fileSize - pos || pos + n > kLimit) return ok = false;
+                while (ownedPrefix.size() < pos + n) {
+                    const uint64_t have = ownedPrefix.size();
+                    const uint64_t take = (std::min<uint64_t>)(kStep, fileSize - have);
+                    ownedPrefix.resize(static_cast<size_t>(have + take));
+                    if (!fh->read(fabricBase + have, ownedPrefix.data() + have, take)) return ok = false;
+                }
+                return true;
+            };
+            auto get = [&](auto& v) {
+                if (!need(sizeof(v))) return false;
+                std::memcpy(&v, ownedPrefix.data() + pos, sizeof(v));
+                pos += sizeof(v);
+                return true;
+            };
+            auto skip = [&](uint64_t n) {
+                if (!need(n)) return false;
+                pos += n;
+                return true;
+            };
+            auto skipStr = [&]() {
+                uint64_t n = 0;
+                return get(n) && skip(n);
+            };
+            auto width = [](uint32_t t) -> uint64_t {
+                switch (t) {
+                    case 0: case 1: case 7: return 1;
+                    case 2: case 3: return 2;
+                    case 4: case 5: case 6: return 4;
+                    case 10: case 11: case 12: return 8;
+                    default: return 0;
+                }
+            };
+            auto skipValueAt = [&](auto&& self, uint32_t t, uint32_t depth) -> bool {
+                if (depth > kMaxArrayDepth) return false;
+                if (t == 8) return skipStr();
+                if (t == 9) {
+                    uint32_t et = 0;
+                    uint64_t n = 0;
+                    if (!get(et) || !get(n)) return false;
+                    if (const uint64_t w = width(et)) return n <= fileSize / w && skip(n * w);
+                    for (uint64_t i = 0; i < n; ++i)
+                        if (!self(self, et, depth + 1)) return false;
+                    return true;
+                }
+                const uint64_t w = width(t);
+                return w && skip(w);
+            };
+            uint32_t magic = 0, version = 0;
+            uint64_t tensors = 0, kvs = 0, alignment = kDefaultAlignment;
+            if (!get(magic) || !get(version) || !get(tensors) || !get(kvs)) return false;
+            if (magic != kMagic || tensors > kMaxTensors || kvs > kMaxMetadata) return true;
+            for (uint64_t i = 0; i < kvs; ++i) {
+                uint64_t n = 0;
+                if (!get(n) || n > 65535 || !need(n)) return false;
+                const bool isAlign = n == 17 && std::memcmp(ownedPrefix.data() + pos, "general.alignment", 17) == 0;
+                pos += n;
+                uint32_t t = 0;
+                if (!get(t)) return false;
+                if (isAlign && t == 4) {
+                    uint32_t a = 0;
+                    if (!get(a)) return false;
+                    alignment = a;
+                } else if (!skipValueAt(skipValueAt, t, 0)) {
+                    return false;
+                }
+            }
+            for (uint64_t i = 0; i < tensors; ++i) {
+                uint32_t dims = 0;
+                if (!skipStr() || !get(dims) || dims > kMaxDims || !skip(8ull * dims + 12)) return false;
+            }
+            const uint64_t end = alignUp(pos, alignment);
+            if (end > pos && end <= fileSize && !need(end - pos)) return false;
+            return true;
+        }
+
+        bool leaseFabricPayload(uint64_t begin, uint64_t end, const uint8_t*& out) {
+            const Deep2::fabric::Hooks* fh = Deep2::fabric::active();
+            if (!fh || end <= begin) return false;
+            out = static_cast<const uint8_t*>(fh->acquire(fabricBase + begin, end - begin, fabricLease));
+            fabricLeased = out != nullptr;
+            return fabricLeased;
+        }
+#endif
+
         bool openReadOnly(const std::string& p, std::string& err, bool metadataOnly = false) {
             close();
             path = p;
+#ifdef _WIN32
+            if (const Deep2::fabric::Hooks* fh = Deep2::fabric::active()) {
+                if (!fh->mapShard(p, fabricBase, fileSize)) {
+                    err = "FabricSpaceMapShard failed for " + p;
+                    return false;
+                }
+                fabricBacked = true;
+                if (!readFabricHeader(fh)) {
+                    err = "cannot read GGUF header through Fabric: " + p;
+                    close();
+                    return false;
+                }
+                data = ownedPrefix.data();
+                size = ownedPrefix.size();
+                return true;
+            }
+#endif
             if (metadataOnly) {
                 std::ifstream in(p, std::ios::binary);
                 if (!in) { err = "open failed for " + p; return false; }
@@ -624,22 +766,6 @@ private:
                 return true;
             }
 #ifdef _WIN32
-            if (const Deep2::fabric::Hooks* fh = Deep2::fabric::active()) {
-                uint64_t base = 0, bytes = 0;
-                if (!fh->mapShard(p, base, bytes)) {
-                    err = "FabricSpaceMapShard failed for " + p;
-                    return false;
-                }
-                data = static_cast<const uint8_t*>(fh->resolve(base, bytes));
-                if (!data) {
-                    err = "FabricSpaceResolve failed for " + p;
-                    return false;
-                }
-                fabricBacked = true;
-                size = static_cast<size_t>(bytes);
-                fileSize = bytes;
-                return true;
-            }
             file = CreateFileA(p.c_str(), GENERIC_READ,
                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -699,8 +825,13 @@ private:
 
         void close() {
 #ifdef _WIN32
-            if (data && !fabricBacked) UnmapViewOfFile(data);
+            if (fabricLeased) {
+                if (const Deep2::fabric::Hooks* fh = Deep2::fabric::active()) fh->release(fabricLease);
+                fabricLeased = false;
+            }
+            if (data && !fabricBacked && ownedPrefix.empty()) UnmapViewOfFile(data);
             fabricBacked = false;
+            fabricBase = 0;
             data = nullptr;
             if (mapping) CloseHandle(mapping);
             mapping = nullptr;
@@ -1132,6 +1263,26 @@ private:
         if (dataStart == 0 || dataStart > mf->size)
             return fail("invalid GGUF tensor_data offset in " + path);
 
+        const uint8_t* payload = nullptr;
+        uint64_t payloadBegin = 0, payloadBytes = 0;
+#ifdef _WIN32
+        if (mf->fabricBacked && !logicalOnly_ && !pending.empty()) {
+            uint64_t lo = UINT64_MAX, hi = 0;
+            for (const PendingTensor& pt : pending) {
+                size_t bytes = 0;
+                uint64_t abs = 0;
+                if (!tensorByteSize(pt, bytes) || addOverflow(dataStart, pt.relativeOffset, abs) ||
+                    abs > mf->fileSize || bytes > mf->fileSize - abs)
+                    return fail("GGUF tensor range outside shard: " + pt.name);
+                lo = (std::min)(lo, abs);
+                hi = (std::max)(hi, abs + bytes);
+            }
+            if (!mf->leaseFabricPayload(lo, hi, payload))
+                return fail("Fabric view budget cannot hold the tensors of " + path);
+            payloadBegin = lo;
+            payloadBytes = hi - lo;
+        }
+#endif
         for (const PendingTensor& pt : pending) {
             size_t bytes = 0;
             if (!tensorByteSize(pt, bytes))
@@ -1156,7 +1307,9 @@ private:
             t.name = pt.name;
             t.type = pt.type;
             t.shape = pt.shape;
-            t.data = logicalOnly_ ? nullptr : mf->data + static_cast<size_t>(abs);
+            t.data = logicalOnly_ ? nullptr
+                   : payload ? payload + static_cast<size_t>(abs - payloadBegin)
+                             : mf->data + static_cast<size_t>(abs);
             t.sizeBytes = bytes;
             t.fileOffset = abs;
             t.tensorOffset = pt.relativeOffset;
@@ -1165,10 +1318,10 @@ private:
             tensors_.emplace(t.name, std::move(t));
         }
 
-        if (totalMappedBytes_ >
-            std::numeric_limits<uint64_t>::max() - static_cast<uint64_t>(mf->size))
+        const uint64_t mappedNow = logicalOnly_ ? 0ull : payload ? payloadBytes : static_cast<uint64_t>(mf->size);
+        if (totalMappedBytes_ > std::numeric_limits<uint64_t>::max() - mappedNow)
             return fail("mapped-byte counter overflow");
-        totalMappedBytes_ += logicalOnly_ ? 0ull : static_cast<uint64_t>(mf->size);
+        totalMappedBytes_ += mappedNow;
         maps_.emplace_back(std::move(mf));
         return true;
     }
@@ -1380,7 +1533,7 @@ inline GGUFLoadResult GGUFLoader::LoadMetadata(const char* filepath) {
         std::fflush(stderr);
     };
     residencyTrace("OPEN_BEGIN", 0, 0, filepath, 0, 0, 0);
-    if (!loader->load(std::string(filepath))) {
+    if (!loader->load(std::string(filepath), Deep2::fabric::active() != nullptr)) {
         result.success = false;
         result.ok = false;
         result.error = loader->error();
@@ -1501,7 +1654,8 @@ inline GGUFLoadResult GGUFLoader::Load(const char* filepath, const GGUFLoadOptio
         result.mmapBound = 1;
     }
 
-    if (!loader->load(std::string(filepath), options.metadataOnly)) {
+    const bool logical = options.metadataOnly || (!options.loadTensors && Deep2::fabric::active() != nullptr);
+    if (!loader->load(std::string(filepath), logical)) {
         result.success = false;
         result.ok = false;
         result.error = loader->error();

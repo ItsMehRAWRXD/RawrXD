@@ -435,7 +435,7 @@ rawrxd::ModelFitPlan Deep2Engine::estimateModelFit(const std::string& ggufPath,
     }
 
     GGUFLoader loader;
-    if (!loader.load(ggufPath)) {
+    if (!loader.load(ggufPath, Deep2::fabric::active() != nullptr)) {
         plan.rejectReason = "GGUF load failed: " + loader.error();
         return plan;
     }

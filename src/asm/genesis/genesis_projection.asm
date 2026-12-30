@@ -57,21 +57,25 @@ Genesis_UnifiedProjectionInit PROC FRAME
     jb pp_init_bad
     test r9, r9
     jz pp_init_bad
-    mov rax, [rsp+48h]
+    mov rax, [rsp+50h]
     test rax, rax
     jz pp_init_bad
-    mov r10, [rsp+50h]
+    cmp QWORD PTR [rsp+58h], 0
+    je pp_init_bad
+    mov r10, [rsp+60h]
     cmp r10, SYNC_PROVENANCE_BYTES
     jb pp_init_bad
     mov [rbx+PROJECTION_ARENA], rdx
     mov [rbx+PROJECTION_BYTES], r8
     mov [rbx+PROJECTION_MAPF], r9
-    mov rax, [rsp+48h]
-    mov [rbx+PROJECTION_MAPR], rax
     mov rax, [rsp+50h]
-    mov [rbx+PROJECTION_PROV], rax
+    mov [rbx+PROJECTION_MAPR], rax
     mov rax, [rsp+58h]
+    mov [rbx+PROJECTION_PROV], rax
+    mov rax, [rsp+60h]
     mov [rbx+PROJECTION_PROVBYTES], rax
+    mov QWORD PTR [rbx+PROJECTION_EDGEPROV], 0
+    mov QWORD PTR [rbx+PROJECTION_EDGEPROVCOUNT], 0
     xor eax, eax
     mov [rbx+PROJECTION_SOURCEGEN], rax
     mov [rbx+PROJECTION_PUBGEN], rax
@@ -132,10 +136,14 @@ Genesis_UnifiedProjectionAcquire PROC
     jz pp_acquire_bad
     cmp DWORD PTR [rcx+PROJECTION_FLAGS], 1
     jne pp_acquire_bad
+pp_acquire_spin:
     xor eax, eax
     mov edx, 1
     lock cmpxchg QWORD PTR [rcx+PROJECTION_LOCK], rdx
-    jne pp_acquire_bad
+    je pp_acquire_locked
+    pause
+    jmp pp_acquire_spin
+pp_acquire_locked:
     inc QWORD PTR [rcx+PROJECTION_READERS]
     mov QWORD PTR [rcx+PROJECTION_LOCK], 0
     mov eax, 1
@@ -152,7 +160,6 @@ Genesis_UnifiedProjectionRelease PROC
     test rax, rax
     jz pp_release_bad
     lock dec QWORD PTR [rcx+PROJECTION_READERS]
-    mov QWORD PTR [rcx+PROJECTION_LOCK], 0
     xor eax, eax
     ret
 pp_release_bad:
@@ -171,6 +178,7 @@ Genesis_UnifiedProjectionPublish PROC FRAME
     .allocstack 20h
     .endprolog
     mov rbx, rcx
+    mov r11, rdx
     test rbx, rbx
     jz pp_publish_bad
     mov rcx, rdx
@@ -184,13 +192,14 @@ Genesis_UnifiedProjectionPublish PROC FRAME
     cmp QWORD PTR [rbx+PROJECTION_READERS], 0
     jne pp_publish_busy
     mov r10, [rbx+PROJECTION_SOURCEGEN]
-    test r10, r10
-    jz pp_publish_generation_ok
-    cmp r10, [rdx+PROJECTION_SOURCEGEN]
-    jne pp_publish_stale
-pp_publish_generation_ok:
+    cmp r10, [r11+PROJECTION_SOURCEGEN]
+    ja pp_publish_stale
     mov rcx, rbx
-    mov rax, rdx
+    mov rax, r11
+    mov r10, [rax+PROJECTION_EDGEPROV]
+    mov [rcx+PROJECTION_EDGEPROV], r10
+    mov r10, [rax+PROJECTION_EDGEPROVCOUNT]
+    mov [rcx+PROJECTION_EDGEPROVCOUNT], r10
     ; Copy only logical descriptor state. Caller-owned storage addresses are
     ; transferred as a coherent bounded record; no authoritative RAMF bytes
     ; are copied or made independently authoritative.
@@ -242,6 +251,7 @@ Genesis_UnifiedProjectionBindEdgeProvenance PROC
     test r8d, r8d
     jz pp_ep_bad
     mov [rcx+PROJECTION_EDGEPROV], rdx
+    mov r8d, r8d
     mov [rcx+PROJECTION_EDGEPROVCOUNT], r8
     mov eax, 1
     ret

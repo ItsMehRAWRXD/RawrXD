@@ -56,6 +56,23 @@ public:
                         float topP = 0.9f,
                         int topK = 40);
 
+    // Streams on the bridge worker and blocks until it finishes. Returns true
+    // only when the engine completed the request and produced tokens.
+    bool GenerateStreamBlocking(const std::string& prompt,
+                                std::function<bool(const std::string& token)> onToken,
+                                int maxTokens, std::string& response, std::string& error,
+                                bool background = false);
+
+    // Low-priority work such as autocomplete. A foreground request cancels it.
+    bool BeginBackground();
+    void EndBackground() { m_background.store(false); }
+    void CancelBackground();
+
+    // Last load or generation failure; empty after a successful operation.
+    std::string LastError() const;
+    bool IsGenerating() const { return m_generating.load(); }
+    std::string GetFabricStatus() const;
+
     // Synchronous generation (blocking)
     std::string GenerateSync(const std::string& prompt, int maxTokens = 512);
 
@@ -115,7 +132,17 @@ private:
     // Vulkan device/context ownership follows the thread that created it. The
     // engine is created on the UI thread during Initialize, so a worker-thread
     // generation must rebuild it there or the forward produces zeroed state.
-    std::mutex m_engineMutex;
+    mutable std::recursive_mutex m_engineMutex;
+    std::mutex m_requestMutex;
+    // Serializes blocking callers so each one reads its own outcome.
+    std::recursive_mutex m_blockingMutex;
+    std::atomic<bool> m_background{false};
+    std::atomic<bool> m_backgroundCancelled{false};
+    bool startStream(const std::string& prompt, std::function<bool(const std::string&, bool)> callback,
+                     int maxTokens, float temperature, float topP, int topK);
+    mutable std::mutex m_errorMutex;
+    std::string m_lastError;
+    void setLastError(const std::string& error);
     std::thread::id m_engineThreadId{};
     bool ensureEngineOnCurrentThread();
     

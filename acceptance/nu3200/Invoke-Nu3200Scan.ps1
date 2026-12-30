@@ -1,11 +1,11 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [string] $ShardDirectory,
+    [string[]] $ShardDirectory,
 
     [string] $HeaderDump = "gguf_3200g_header_dump.exe",
     [string] $OutputDirectory = "",
-    [UInt64] $TargetGiB = 0,
+    [UInt64] $TargetGiB = 3200,
     [UInt64] $HeaderCap = 33554432,
     [UInt64] $Alignment = 4096,
     [switch] $AllowMissing
@@ -13,16 +13,14 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-if (-not (Test-Path -LiteralPath $ShardDirectory -PathType Container)) {
-    throw "Shard directory does not exist: $ShardDirectory"
-}
-
-$shards = @(Get-ChildItem -LiteralPath $ShardDirectory -Filter "*.gguf" -File |
-    Sort-Object Name, FullName |
-    Select-Object -ExpandProperty FullName)
-if ($shards.Count -eq 0) {
-    throw "No .gguf shards found in $ShardDirectory"
-}
+$shards = @(foreach ($dir in $ShardDirectory) {
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
+        throw "Shard directory does not exist: $dir"
+    }
+    $found = @(Get-ChildItem -LiteralPath $dir -Filter "*.gguf" -File | Sort-Object Name, FullName)
+    if ($found.Count -eq 0) { throw "No .gguf shards found in $dir" }
+    $found
+})
 
 if (-not (Test-Path -LiteralPath $HeaderDump -PathType Leaf)) {
     $resolved = Get-Command $HeaderDump -ErrorAction SilentlyContinue
@@ -33,35 +31,40 @@ if (-not (Test-Path -LiteralPath $HeaderDump -PathType Leaf)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
-    $OutputDirectory = $ShardDirectory
+    throw "OutputDirectory is required so evidence is not written beside the model shards."
 }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 
-$observedBytes = [UInt64]((Get-Item -LiteralPath $shards | Measure-Object -Property Length -Sum).Sum)
-if ($TargetGiB -eq 0) {
-    $TargetGiB = [UInt64][Math]::Ceiling($observedBytes / 1GB)
-}
+[UInt64] $observedBytes = 0
+foreach ($s in $shards) { $observedBytes += [UInt64]$s.Length }
 
 $reportPath = Join-Path $OutputDirectory "combo_report.json"
-$synthPath = Join-Path $OutputDirectory "nuimpl_observed.bin"
-$args = @(
+$manifestPath = Join-Path $OutputDirectory "fabric_manifest.bin"
+$dumpArgs = @(
     "--format", "json",
     "--align", $Alignment,
     "--header-cap", $HeaderCap,
     "--target-gib", $TargetGiB,
-    "--synth-out", $synthPath
-) + $shards
+    "--manifest-out", $manifestPath
+) + @($shards | ForEach-Object FullName)
 
-$jsonText = & $HeaderDump @args
-if ($LASTEXITCODE -ne 0 -and -not $AllowMissing) {
-    throw "Header scan failed with exit code $LASTEXITCODE"
+$previous = [Console]::OutputEncoding
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+try {
+    $jsonText = (& $HeaderDump @dumpArgs) -join "`n"
+    $dumpExit = $LASTEXITCODE
+} finally { [Console]::OutputEncoding = $previous }
+if ($dumpExit -eq 2 -or [string]::IsNullOrWhiteSpace($jsonText)) {
+    throw "Header scan failed with exit code $dumpExit"
 }
-$jsonText | Out-File -LiteralPath $reportPath -Encoding utf8
+[IO.File]::WriteAllText($reportPath, $jsonText + "`n", [Text.UTF8Encoding]::new($false))
 
-$report = $jsonText -join "`n" | ConvertFrom-Json
-$reportSum = [UInt64](($report.shards | Measure-Object -Property observed_bytes -Sum).Sum)
+$report = $jsonText | ConvertFrom-Json
+[UInt64] $reportSum = 0
+foreach ($s in $report.shards) { $reportSum += [UInt64]$s.observed_bytes }
+$r = $report.summary
 $summary = [ordered]@{
-    shard_directory = (Resolve-Path -LiteralPath $ShardDirectory).Path
+    shard_directory = @($ShardDirectory | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
     shard_count = $shards.Count
     disk_bytes = $observedBytes
     report_observed_bytes = $reportSum
@@ -69,13 +72,20 @@ $summary = [ordered]@{
     target_gib = $TargetGiB
     header_cap = $HeaderCap
     alignment = $Alignment
-    present_bytes = $report.summary.present_bytes
-    unimplemented_bytes = $report.summary.unimplemented_bytes
-    missing_shard_bytes = $report.summary.missing_shard_bytes
-    overlap_count = $report.summary.overlap_count
-    alignment_violations = $report.summary.alignment_violations
-    synth_span_count = $report.summary.synth_span_count
+    capacity_bytes = $r.capacity_bytes
+    occupied_bytes = $r.occupied_bytes
+    unoccupied_bytes = $r.unoccupied_bytes
+    occupied_percent = $r.occupied_percent
+    unoccupied_verified_unmapped = $report.unoccupied.verified_unmapped
+    present_bytes = $r.present_bytes
+    unimplemented_bytes = $r.unimplemented_bytes
+    missing_shards = $r.missing_shards
+    overlap_count = $r.overlap_count
+    alignment_violations = $r.alignment_violations
+    lineage_faults = $r.lineage_faults
+    tensor_count = $r.tensor_count
     report_path = $reportPath
+    fabric_manifest_path = $manifestPath
 }
 
 $bad = @($report.shards | Where-Object {
@@ -83,12 +93,16 @@ $bad = @($report.shards | Where-Object {
     ([UInt64]$_.data_offset -ge $HeaderCap)
 })
 $summary["failed_shards"] = $bad.Count
-$summary["verdict"] = if ($bad.Count -eq 0 -and $summary.delta_bytes -eq 0 -and
-    $summary.unimplemented_bytes -eq 0 -and $summary.missing_shard_bytes -eq 0 -and
-    $summary.overlap_count -eq 0 -and $summary.alignment_violations -eq 0) { "PASS" } else { "REVIEW" }
+$summary["verdict"] = if ($dumpExit -eq 0 -and $bad.Count -eq 0 -and $summary.delta_bytes -eq 0 -and
+    $summary.unimplemented_bytes -eq 0 -and $summary.missing_shards -eq 0 -and
+    $summary.overlap_count -eq 0 -and $summary.alignment_violations -eq 0 -and
+    $summary.lineage_faults -eq 0 -and $summary.unoccupied_verified_unmapped) { "PASS" } else { "REVIEW" }
 
-$summary | ConvertTo-Json -Depth 5 | Out-File -LiteralPath (Join-Path $OutputDirectory "nu3200_scan_summary.json") -Encoding utf8
-$bad | ConvertTo-Json -Depth 8 | Out-File -LiteralPath (Join-Path $OutputDirectory "nuimpl_gap_worklist.json") -Encoding utf8
+$utf8 = [Text.UTF8Encoding]::new($false)
+[IO.File]::WriteAllText((Join-Path $OutputDirectory "nu3200_scan_summary.json"), ($summary | ConvertTo-Json -Depth 5), $utf8)
+$work = [ordered]@{ items = @($bad | ForEach-Object { [ordered]@{ path = $_.path; scan_status = $_.scan_status } }) }
+[IO.File]::WriteAllText((Join-Path $OutputDirectory "nuimpl_gap_worklist.json"), ($work | ConvertTo-Json -Depth 5), $utf8)
 $summary | ConvertTo-Json -Depth 5
 
-if ($summary.verdict -ne "PASS") { exit 2 }
+if ($summary.verdict -ne "PASS" -and -not $AllowMissing) { exit 2 }
+exit 0

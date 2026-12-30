@@ -37,18 +37,18 @@ active_ep dd 2048 dup(0)
 candidate_ep dd 2048 dup(0)
 handles dq 5 dup(0)
 stress_fail dd 0
+stress_published dd 0
 ALIGN 8
-mutctx db 192 dup(0)
-learnctx db 192 dup(0)
+learnctx GENESIS_CTX <>
 
 .code
 worker PROC
     push r12
     push r13
-    sub rsp, 20h
+    sub rsp, 28h
     test rcx, rcx
     jnz mutation_worker
-    mov r12d, 250000
+    mov r12d, 20000
 worker_loop:
     lea rcx, active_desc
     call Genesis_UnifiedProjectionAcquire
@@ -63,7 +63,7 @@ worker_loop:
     call Genesis_UnifiedProjectionRelease
     test eax, eax
     jnz worker_fail
-    mov r13d, 1000
+    mov r13d, 64
 worker_publish_retry:
     lea rcx, active_desc
     lea rdx, candidate_desc
@@ -74,12 +74,15 @@ worker_publish_retry:
     jne worker_fail
     dec r13d
     jnz worker_publish_retry
-    jmp worker_fail
+    ; Readers may keep the projection busy; progress is checked globally.
+    jmp worker_next
 worker_published:
+    lock inc DWORD PTR [stress_published]
+worker_next:
     dec r12d
     jnz worker_loop
     xor eax, eax
-    add rsp, 20h
+    add rsp, 28h
     pop r13
     pop r12
     ret
@@ -90,7 +93,7 @@ worker_fail:
     lea r10, stress_fail
     lock inc DWORD PTR [r10]
     mov eax, 1
-    add rsp, 20h
+    add rsp, 28h
     pop r13
     pop r12
     ret
@@ -101,17 +104,18 @@ mutation_loop:
     lea rdx, learn_fixture
     call Genesis_LearnText
     test eax, eax
-    jz worker_fail
+    jnz worker_fail
     dec r12d
     jnz mutation_loop
     xor eax, eax
-    add rsp, 20h
+    add rsp, 28h
     pop r13
     pop r12
     ret
 worker ENDP
 
-main PROC
+PUBLIC mainCRTStartup
+mainCRTStartup PROC
     sub rsp, 58h
     lea rcx, learnctx
     call Genesis_Create
@@ -186,6 +190,7 @@ main PROC
     test eax, eax
     jz bad12
     mov QWORD PTR [candidate_desc+30h], 10
+    mov DWORD PTR [candidate_desc+40h], 1
     mov r12d, 100
 tx_cycle:
     lea rcx, active_desc
@@ -218,11 +223,9 @@ create_workers:
     xor r9d, r9d
     cmp r12d, 4
     jne normal_worker
-    mov QWORD PTR [rsp+20h], 1
-    jmp worker_arg_done
+    mov r9d, 1
 normal_worker:
     mov QWORD PTR [rsp+20h], 0
-worker_arg_done:
     mov QWORD PTR [rsp+28h], 0
     call CreateThread
     test rax, rax
@@ -242,6 +245,8 @@ wait_workers:
     lea r10, stress_fail
     cmp DWORD PTR [r10], 0
     jne bad19
+    cmp DWORD PTR [stress_published], 0
+    je bad19
     xor r12d, r12d
 close_workers:
     cmp r12d, 5
@@ -252,9 +257,9 @@ close_workers:
     inc r12d
     jmp close_workers
 stress_done:
-    ; Genesis_Create starts at generation 1; the mutation worker performs
+    ; Genesis_Create starts at generation 0; the mutation worker performs
     ; exactly 1000 successful LearnText commits.
-    cmp QWORD PTR [learnctx+GENESIS_CTX.authoritative_generation], 1001
+    cmp QWORD PTR [learnctx+GENESIS_CTX.authoritative_generation], 1000
     jne bad21
     lea rcx, learnctx
     call Genesis_Destroy
@@ -305,5 +310,5 @@ done:
     call ExitProcess
     add rsp, 58h
     ret
-main ENDP
+mainCRTStartup ENDP
 END

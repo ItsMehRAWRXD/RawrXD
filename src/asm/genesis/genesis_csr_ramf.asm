@@ -9,7 +9,7 @@ INCLUDE genesis_g19.inc
 
 ; ------------------------------------------------------------------------------
 ; GenesisCrc64_Compute: RCX = input bytes, RDX = length -> RAX = finalized CRC64/XZ
-; Stack: 4 pushes (rbx,rsi,rdi,r12) = 32B, sub rsp, 20h -> RSP ≡ 0 mod 16
+; Stack: 4 pushes (rbx,rsi,rdi,r12) = 32B, sub rsp, 28h -> RSP ≡ 0 mod 16
 ; ------------------------------------------------------------------------------
 PUBLIC GenesisCrc64_Compute
 GenesisCrc64_Compute PROC FRAME
@@ -21,8 +21,8 @@ GenesisCrc64_Compute PROC FRAME
     .PUSHREG rdi
     push    r12
     .PUSHREG r12
-    sub     rsp, 20h
-    .ALLOCSTACK 20h
+    sub     rsp, 28h
+    .ALLOCSTACK 28h
     .ENDPROLOG
 
     mov     rbx, rcx                ; input bytes
@@ -51,7 +51,7 @@ mov     r10, 0C96C5795D7870F42h
 @@finalize:
     not     rax                       ; final XOR
 
-    add     rsp, 20h
+    add     rsp, 28h
     pop     r12
     pop     rdi
     pop     rsi
@@ -81,6 +81,8 @@ Genesis_CompactCsr PROC FRAME
     .ENDPROLOG
 
     mov     rbx, rcx                ; pCtx
+    test    rbx, rbx
+    jz      @@compact_fail
     mov     rsi, [rbx].GENESIS_CTX.pTriples
     mov     edx, [rbx].GENESIS_CTX.triple_count
     mov     rdi, [rbx].GENESIS_CTX.pRowPtr
@@ -88,11 +90,15 @@ Genesis_CompactCsr PROC FRAME
     mov     r12d, [rbx].GENESIS_CTX.concept_count
 
     test    rsi, rsi
-    jz      @@done
+    jz      @@compact_fail
     test    rdi, rdi
-    jz      @@done
+    jz      @@compact_fail
     test    r9,  r9
-    jz      @@done
+    jz      @@compact_fail
+    cmp     edx, [rbx].GENESIS_CTX.cap_triples
+    ja      @@compact_fail
+    cmp     r12d, [rbx].GENESIS_CTX.cap_concepts
+    ja      @@compact_fail
 
     ; Zero row pointers [0 .. conceptCount] (the terminal row is required).
     xor     ecx, ecx
@@ -141,6 +147,8 @@ Genesis_CompactCsr PROC FRAME
 
 @@scatter:
     ; Save total edge count before we overwrite rowPtr
+    cmp     eax, [rbx].GENESIS_CTX.cap_edges
+    ja      @@compact_full
     mov     [rbx].GENESIS_CTX.edge_count, eax
 
     ; Scatter triples into CSR edge array using rowPtr as write cursor
@@ -211,6 +219,7 @@ Genesis_CompactCsr PROC FRAME
 
 @@done:
     xor     eax, eax
+@@compact_ret:
     add     rsp, 30h
     pop     r13
     pop     r12
@@ -219,9 +228,13 @@ Genesis_CompactCsr PROC FRAME
     pop     rbx
     ret
 
+@@compact_full:
+    mov     eax, GEN_ERR_CAPACITY
+    jmp     @@compact_ret
+
 @@compact_fail:
     mov     eax, GEN_ERR_CORRUPT
-    jmp     @@done
+    jmp     @@compact_ret
 Genesis_CompactCsr ENDP
 
 END

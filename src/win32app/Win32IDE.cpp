@@ -13,6 +13,8 @@
 
 
 #include "Win32IDE.h"
+#include "Win32IDE_LayoutManifest.h"
+#include "Win32IDE_LayoutTheme.h"
 #include "backend/colibri_client.h"
 #include "backend_preferences.h"
 
@@ -128,7 +130,9 @@ void StartupTrace(const char* message)
 
 {
 
-    std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+    const char* dir = std::getenv("RAWRXD_LOG_DIR");
+    if (!dir || !*dir) return;
+    std::ofstream trace(std::string(dir) + "\\startup_trace.log", std::ios::app);
 
     if (trace) trace << message << '\n';
 
@@ -2266,10 +2270,15 @@ std::string generateOllamaModel(const std::string& baseUrl,
 
                                  uint64_t requestGeneration = 0,
 
-                                 const std::function<void(const std::string&)>& onToken = {})
+                                 const std::function<void(const std::string&)>& onToken = {},
+                                 std::string* failure = nullptr)
 
 {
 
+    auto fail = [failure](std::string message) {
+        if (failure) *failure = message;
+        return message;
+    };
     // DEBUG: Log to both OutputDebugStringA and a file
 
     auto logDebug = [](const char* fmt, ...) {
@@ -2404,7 +2413,7 @@ std::string generateOllamaModel(const std::string& baseUrl,
 
         logDebug("[OLLAMA_DEBUG] Model does not advertise completion: %s\n", model.c_str());
 
-        return "[Ollama model does not support text completion: " + model + "]";
+        return fail("[Ollama model does not support text completion: " + model + "]");
 
     }
 
@@ -2611,6 +2620,8 @@ std::string generateOllamaModel(const std::string& baseUrl,
     int streamedEvalCount = -1;
 
     size_t streamedDeltaEvents = 0;
+    bool streamDone = false;
+    std::string streamError;
 
     auto consumeStreamLine = [&](const std::string& line) {
 
@@ -2624,7 +2635,8 @@ std::string generateOllamaModel(const std::string& baseUrl,
 
             if (!error.empty()) {
 
-                logDebug("[OLLAMA_DEBUG] Stream error: %s\\n", error.c_str());
+                streamError = error;
+                logDebug("[OLLAMA_DEBUG] Stream error: %s\n", error.c_str());
 
                 return;
 
@@ -2654,13 +2666,14 @@ std::string generateOllamaModel(const std::string& baseUrl,
 
             if (item.value("done", false)) {
 
+                streamDone = true;
                 streamedEvalCount = item.value("eval_count", -1);
 
             }
 
         } catch (const std::exception& error) {
 
-            logDebug("[OLLAMA_DEBUG] Invalid stream JSON line: %s\\n", error.what());
+            logDebug("[OLLAMA_DEBUG] Invalid stream JSON line: %s\n", error.what());
 
         }
 
@@ -2756,9 +2769,11 @@ std::string generateOllamaModel(const std::string& baseUrl,
 
             closeOwnedOllamaHandle(cancel.sessionSlot, session);
 
-            return std::string("[Ollama request failed before a response was received. "
-
-                               "WinHTTP error=") + std::to_string(errorCode) + "]";
+            const std::string endpoint = baseUrl.empty() ? "http://127.0.0.1:11434" : baseUrl;
+            return fail(std::string("[Ollama request failed before a response was received. "
+                               "WinHTTP error=") + std::to_string(errorCode) + " at " + endpoint +
+                        (errorCode == ERROR_WINHTTP_CANNOT_CONNECT
+                             ? ". Start Ollama or correct the Ollama URL in Settings.]" : ".]"));
 
         }
 
@@ -2802,9 +2817,12 @@ std::string generateOllamaModel(const std::string& baseUrl,
 
     // the complete accumulated answer for the existing completion path.
 
+    if (!streamError.empty()) return fail("[Ollama error: " + streamError + "]");
+    if ((!streamedAnswer.empty() || !streamedThinking.empty()) && !streamDone)
+        return fail("[Ollama stream ended before completion]");
     if (!streamedAnswer.empty() || !streamedThinking.empty()) {
 
-        logDebug("[OLLAMA_RUNTIME] streamed_response_bytes=%zu streamed_thinking_bytes=%zu\\n",
+        logDebug("[OLLAMA_RUNTIME] streamed_response_bytes=%zu streamed_thinking_bytes=%zu\n",
 
                  streamedAnswer.size(), streamedThinking.size());
 
@@ -2826,7 +2844,7 @@ std::string generateOllamaModel(const std::string& baseUrl,
 
         if (!streamedThinking.empty()) {
 
-            return "[Ollama returned reasoning but no final answer.]\\n" + streamedThinking;
+            return "[Ollama returned reasoning but no final answer.]\n" + streamedThinking;
 
         }
 
@@ -2854,7 +2872,7 @@ std::string generateOllamaModel(const std::string& baseUrl,
 
             logDebug("[OLLAMA_DEBUG] Server error: %s\n", error.c_str());
 
-            return "[Ollama error: " + error + "]";
+            return fail("[Ollama error: " + error + "]");
 
         }
 
@@ -2924,17 +2942,17 @@ std::string generateOllamaModel(const std::string& baseUrl,
 
         logDebug("[OLLAMA_DEBUG] JSON parse error: %s\n", e.what());
 
-        return std::string("[Ollama returned an invalid response: ") + e.what() + "]";
+        return fail(std::string("[Ollama returned an invalid response: ") + e.what() + "]");
 
     } catch (...) {
 
         logDebug("[OLLAMA_DEBUG] Unknown JSON parse error\n");
 
-        return "[Ollama returned an invalid response.]";
+        return fail("[Ollama returned an invalid response.]");
 
     }
 
-    return "[Ollama returned no response text or thinking output.]";
+    return fail("[Ollama returned no response text or thinking output.]");
 
 }
 
@@ -3331,7 +3349,8 @@ Win32IDE::Win32IDE(HINSTANCE hInstance)
 
     try {
 
-        IDELogger::getInstance().initialize("");
+        // Keep the log file WinMain opened.
+        if (const char* logEnv = std::getenv("RAWRXD_IDE_LOG"); !logEnv || !*logEnv) IDELogger::getInstance().initialize("");
 
         IDELogger::getInstance().setLevel(IDELogger::Level::DEBUG);
 
@@ -3512,6 +3531,7 @@ Win32IDE::Win32IDE(HINSTANCE hInstance)
     // Default Ollama configuration
 
     m_ollamaBaseUrl = "http://localhost:11434"; // default
+    if (const std::string url = environmentValue("RAWRXD_OLLAMA_URL"); !url.empty()) m_ollamaBaseUrl = url;
 
     m_ollamaModelOverride = "";
 
@@ -6335,9 +6355,11 @@ void Win32IDE::createMenuBar(HWND hwnd)
 
     AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_MINIMAP, "&Minimap");
 
-    AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_OUTPUT_TABS, "&Output Tabs");
+    AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_TERMINAL, "&Terminal");
+    AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_OUTPUT_TABS, "&Output");
+    AppendMenuA(hViewMenu, MF_STRING, rawrxd::layout::kViewProblemsId, "Pro&blems");
 
-    AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_OUTPUT_PANEL, "Output &Panel");
+    AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_OUTPUT_PANEL, "Bottom &Panel");
 
     AppendMenuA(hViewMenu, MF_STRING, IDM_VIEW_MODULE_BROWSER, "Module &Browser");
 
@@ -6531,9 +6553,9 @@ void Win32IDE::createToolbar(HWND hwnd)
 
                                    WS_CHILD | WS_VISIBLE | TBSTYLE_FLAT |
 
-                                       CCS_NODIVIDER | CCS_NOPARENTALIGN,
+                                       CCS_NODIVIDER | CCS_NOPARENTALIGN | CCS_NORESIZE,
 
-                                   0, 0, client.right, 40, hwnd, nullptr,
+                                   0, 0, client.right, 40, hwnd, rawrxd::layout::menuId(rawrxd::layout::kToolbarId),
 
                                    m_hInstance, nullptr);
 
@@ -6787,7 +6809,7 @@ void Win32IDE::updateEditorBreadcrumb()
 
     if (path.empty()) {
 
-        SetWindowTextA(m_hwndEditorBreadcrumb, "  Untitled  >  (workspace)");
+        SetWindowTextA(m_hwndEditorBreadcrumb, "  Untitled  >  (workspace)    Type here, or press Ctrl+O to open a file");
 
         return;
 
@@ -7021,7 +7043,7 @@ int Win32IDE::createTerminalPane(Win32TerminalManager::ShellType shellType, cons
 
                                 WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
 
-                                0, 0, 0, 0, m_hwndMain, nullptr, m_hInstance, nullptr);
+                                0, 0, 0, 0, m_hwndMain, rawrxd::layout::nextControlId(), m_hInstance, nullptr);
 
     if (!hwnd) {
 
@@ -7029,7 +7051,7 @@ int Win32IDE::createTerminalPane(Win32TerminalManager::ShellType shellType, cons
 
             WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
 
-            0, 0, 0, 0, m_hwndMain, nullptr, m_hInstance, nullptr);
+            0, 0, 0, 0, m_hwndMain, rawrxd::layout::nextControlId(), m_hInstance, nullptr);
 
     }
 
@@ -9143,6 +9165,35 @@ void Win32IDE::applyTheme()
     themeRichEdit(m_hwndCopilotChatInput);
 
     themeRichEdit(m_hwndDebugConsole);
+    themeRichEdit(m_hwndPanelTerminal);
+    themeRichEdit(m_hwndPanelOutput);
+    themeRichEdit(m_hwndAgentTranscript);
+    {
+        using namespace rawrxd::layout;
+        ThemeColors& colors = themeColors();
+        colors.background = m_currentTheme.backgroundColor;
+        colors.text = m_currentTheme.textColor;
+        colors.accent = m_currentTheme.selectionColor ? m_currentTheme.selectionColor : RGB(0, 122, 204);
+        themeTree(m_hwndFileTree);
+        EnumChildWindows(m_hwndMain, [](HWND h, LPARAM) -> BOOL { flattenFrame(h); return TRUE; }, 0);
+        for (HWND h : {m_hwndDocTabs, m_hwndPanelTabs, m_hwndChatSessionTabs, m_hwndOutputTabs}) themeControl(h, kTabs);
+        themeControl(m_hwndStatusBar, kStatus);
+        for (HWND h : {m_hwndModelSelector, m_hwndGhostModelSelector, m_hwndMaxTokensSelector,
+                       m_hwndContextSelector, m_hwndReasoningSelector, m_hwndBackendSelector, m_hwndSeverityFilter})
+            themeControl(h, kCombo);
+        for (HWND h : {m_hwndNewChatBtn, m_hwndCloseChatBtn, m_hwndRestoreChatBtn, m_hwndRollbackChatBtn,
+                       m_hwndAllowCloudGhostText, m_hwndWebBrowseToggle, m_hwndCopilotSendBtn,
+                       m_hwndCopilotClearBtn, m_hwndCopilotStopBtn, m_hwndPanelNewTerminalBtn,
+                       m_hwndPanelSplitTerminalBtn, m_hwndPanelKillTerminalBtn, m_hwndPanelMaximizeBtn,
+                       m_hwndPanelCloseBtn, m_hwndPanelTerminalExecute, m_hwndAgentSendBtn})
+            themeControl(h, kButton);
+        for (HWND h : {m_hwndProblemsListView, m_hwndSubAgentList, m_hwndSearchResults}) themeList(h);
+        if (m_hwndSidebar) {
+            for (int id = 10905; id <= 10910; ++id) themeControl(GetDlgItem(m_hwndSidebar, id), kButton);
+            themeControl(GetDlgItem(m_hwndSidebar, kViewAction1Id), kButton);
+            themeControl(GetDlgItem(m_hwndSidebar, kViewAction2Id), kButton);
+        }
+    }
 
     // Output surfaces are siblings of the legacy tab control, not its
 
@@ -9975,7 +10026,7 @@ void Win32IDE::addOutputTab(const std::string& name)
 
         0, tabBarHeight, client.right, m_outputTabHeight - tabBarHeight,
 
-        m_hwndMain, nullptr, m_hInstance, nullptr);
+        m_hwndMain, rawrxd::layout::nextControlId(), m_hInstance, nullptr);
 
     ShowWindow(hEdit, SW_HIDE);
 
@@ -10349,7 +10400,7 @@ void Win32IDE::createMinimap()
 
         minimapX, minimapY, m_minimapWidth, minimapHeight,
 
-        m_hwndMain, nullptr, m_hInstance, nullptr);
+        m_hwndMain, rawrxd::layout::nextControlId(), m_hInstance, nullptr);
 
     
 
@@ -12516,228 +12567,56 @@ void Win32IDE::createFileExplorer(HWND hwndParent)
 
 
 void Win32IDE::populateFileTree(HTREEITEM parentItem, const std::string& path)
-
 {
-
-    if (!m_hwndFileTree) {
-
-        return;
-
+    if (!m_hwndFileTree || !parentItem || path.empty()) return;
+    while (HTREEITEM child = TreeView_GetChild(m_hwndFileTree, parentItem)) {
+        TreeView_DeleteItem(m_hwndFileTree, child);
     }
-
-
-
-    // If no parent, add drives
-
-    if (!parentItem) {
-
-        TVINSERTSTRUCTA tvis = {};
-
-        tvis.hParent = TVI_ROOT;
-
-        tvis.hInsertAfter = TVI_LAST;
-
-        tvis.item.mask = TVIF_TEXT | TVIF_PARAM;
-
-
-
-        // Enumerate every mounted logical drive instead of assuming C:..Z:.
-
-        const DWORD driveChars = GetLogicalDriveStringsA(0, nullptr);
-
-        if (driveChars > 0) {
-
-            std::vector<char> driveBuffer(static_cast<size_t>(driveChars) + 1, '\0');
-
-            if (GetLogicalDriveStringsA(driveChars, driveBuffer.data()) != 0) {
-
-                for (const char* drive = driveBuffer.data(); *drive; drive += std::strlen(drive) + 1) {
-
-                    const std::string drivePath(drive);
-
-                    const std::string displayName = drivePath;
-
-                    char* driveText = new char[displayName.length() + 1];
-
-                    memcpy(driveText, displayName.c_str(), displayName.length() + 1);
-
-                    tvis.item.pszText = driveText;
-
-                    tvis.item.lParam = reinterpret_cast<LPARAM>(driveText);
-
-
-
-                    HTREEITEM driveItem = (HTREEITEM)SendMessageA(
-
-                        m_hwndFileTree, TVM_INSERTITEM, 0, (LPARAM)&tvis);
-
-                    m_treeItemPaths[driveItem] = drivePath;
-
-
-
-                    // Add a dummy child so expansion remains lazy.
-
-                    TVINSERTSTRUCTA dummyVis = {};
-
-                    dummyVis.hParent = driveItem;
-
-                    dummyVis.item.mask = TVIF_TEXT;
-
-                    dummyVis.item.pszText = const_cast<char*>("...");
-
-                    SendMessageA(m_hwndFileTree, TVM_INSERTITEM, 0, (LPARAM)&dummyVis);
-
-                }
-
-            }
-
-        }
-
-        return;
-
-    }
-
-
-
-    // Populate a specific folder
-
-    try {
-
-        WIN32_FIND_DATAA findData;
-
-        HANDLE findHandle;
-
-
-
-        std::string searchPath = path + "\\*";
-
-        findHandle = FindFirstFileA(searchPath.c_str(), &findData);
-
-
-
-        if (findHandle == INVALID_HANDLE_VALUE) {
-
-            return;
-
-        }
-
-
-
-        TVINSERTSTRUCTA tvis = {};
-
-        tvis.hParent = parentItem;
-
-        tvis.hInsertAfter = TVI_LAST;
-
-        tvis.item.mask = TVIF_TEXT | TVIF_PARAM;
-
-
-
-        // Clear dummy items
-
-        HTREEITEM hChild = TreeView_GetChild(m_hwndFileTree, parentItem);
-
-        while (hChild) {
-
-            HTREEITEM hNext = TreeView_GetNextSibling(m_hwndFileTree, hChild);
-
-            TreeView_DeleteItem(m_hwndFileTree, hChild);
-
-            hChild = hNext;
-
-        }
-
-
-
+    const std::string base = (path.back() == '\\' || path.back() == '/') ? path : path + "\\";
+    std::vector<std::pair<bool, std::string>> entries;
+    WIN32_FIND_DATAA found{};
+    HANDLE find = FindFirstFileA((base + "*").c_str(), &found);
+    if (find != INVALID_HANDLE_VALUE) {
         do {
-
-            if (strcmp(findData.cFileName, ".") == 0 || strcmp(findData.cFileName, "..") == 0) {
-
-                continue;
-
-            }
-
-
-
-            std::string fullPath = path + "\\" + findData.cFileName;
-
-
-
-            if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-
-                // It's a folder
-
-                char* folderText = new char[strlen(findData.cFileName) + 1];
-
-                strcpy_s(folderText, strlen(findData.cFileName) + 1, findData.cFileName);
-
-                tvis.item.pszText = folderText;
-
-                tvis.item.lParam = reinterpret_cast<LPARAM>(folderText);
-
-
-
-                HTREEITEM folderItem = (HTREEITEM)SendMessageA(m_hwndFileTree, TVM_INSERTITEM, 0, (LPARAM)&tvis);
-
-                m_treeItemPaths[folderItem] = fullPath;
-
-
-
-                // Add dummy child
-
-                TVINSERTSTRUCTA dummyVis = {};
-
-                dummyVis.hParent = folderItem;
-
-                dummyVis.item.mask = TVIF_TEXT;
-
-                dummyVis.item.pszText = (LPSTR)"...";
-
-                SendMessageA(m_hwndFileTree, TVM_INSERTITEM, 0, (LPARAM)&dummyVis);
-
-            }
-
-            else {
-
-                // The explorer is a file browser, not a model-only picker.
-
-                // Keep every file visible; model-specific actions are still
-
-                // selected by isModelFile() on activation/context menus.
-
-                char* fileText = new char[strlen(findData.cFileName) + 1];
-
-                strcpy_s(fileText, strlen(findData.cFileName) + 1, findData.cFileName);
-
-                tvis.item.pszText = fileText;
-
-                tvis.item.lParam = reinterpret_cast<LPARAM>(fileText);
-
-
-
-                HTREEITEM fileItem = (HTREEITEM)SendMessageA(m_hwndFileTree, TVM_INSERTITEM, 0, (LPARAM)&tvis);
-
-                m_treeItemPaths[fileItem] = fullPath;
-
-            }
-
-        } while (FindNextFileA(findHandle, &findData));
-
-
-
-        FindClose(findHandle);
-
+            if (std::strcmp(found.cFileName, ".") == 0 || std::strcmp(found.cFileName, "..") == 0) continue;
+            entries.emplace_back((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0, found.cFileName);
+        } while (FindNextFileA(find, &found));
+        FindClose(find);
     }
-
-    catch (...) {
-
-        // Silently handle errors
-
+    std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {
+        if (a.first != b.first) return !a.first;
+        return _stricmp(a.second.c_str(), b.second.c_str()) < 0;
+    });
+    for (auto& [isFile, name] : entries) {
+        TVINSERTSTRUCTA tvis{};
+        tvis.hParent = parentItem;
+        tvis.hInsertAfter = TVI_LAST;
+        tvis.item.mask = TVIF_TEXT | TVIF_CHILDREN;
+        tvis.item.pszText = name.data();
+        tvis.item.cChildren = isFile ? 0 : 1;
+        auto item = reinterpret_cast<HTREEITEM>(SendMessageA(m_hwndFileTree, TVM_INSERTITEMA, 0, (LPARAM)&tvis));
+        if (item) m_treeItemPaths[item] = base + name;
     }
-
 }
 
-
+void Win32IDE::onFileTreeSelect(HTREEITEM item)
+{
+    const std::string path = getTreeItemPath(item);
+    if (path.empty()) return;
+    const DWORD attributes = GetFileAttributesA(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY)) return;
+    if (isModelFile(path)) {
+        loadModelFromExplorer(path);
+        return;
+    }
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(path, ec);
+    if (!ec && size > 10u * 1024u * 1024u) {
+        MessageBoxA(m_hwndMain, "File too large to open in editor (>10MB).", "File Too Large", MB_OK | MB_ICONWARNING);
+        return;
+    }
+    loadFileIntoEditor(path);
+}
 
 void Win32IDE::onFileTreeExpand(HTREEITEM item, const std::string& path)
 
@@ -12789,7 +12668,7 @@ void Win32IDE::loadModelFromPath(const std::string& filepath)
 
         // the legacy whole-file loader is not a safe UI default.
 
-        m_ggufLoader = std::make_unique<RawrXD::GGUFLoader>();
+        m_ggufLoader = std::make_unique<StreamingGGUFLoader>();
 
         m_useStreamingLoader = true;
 
@@ -12827,7 +12706,7 @@ void Win32IDE::loadModelFromPath(const std::string& filepath)
 
 
 
-#if 0 // DUP_loadGGUFModel BATCH17_DUP_DISABLE
+// loadGGUFModel restored: real streaming loader path
 
 bool Win32IDE::loadGGUFModel(const std::string& filepath)
 
@@ -12841,7 +12720,7 @@ bool Win32IDE::loadGGUFModel(const std::string& filepath)
 
         // routes that did not explicitly construct a loader first.
 
-        m_ggufLoader = std::make_unique<RawrXD::GGUFLoader>();
+        m_ggufLoader = std::make_unique<StreamingGGUFLoader>();
 
         m_useStreamingLoader = true;
 
@@ -12869,7 +12748,7 @@ bool Win32IDE::loadGGUFModel(const std::string& filepath)
 
             appendToOutput(error, "Errors", OutputSeverity::Error);
 
-            ErrorReporter::report(error, m_hwndMain);
+            OutputDebugStringA(error.c_str());
 
             return false;
 
@@ -12885,7 +12764,7 @@ bool Win32IDE::loadGGUFModel(const std::string& filepath)
 
             appendToOutput(error, "Errors", OutputSeverity::Error);
 
-            ErrorReporter::report(error, m_hwndMain);
+            OutputDebugStringA(error.c_str());
 
             m_ggufLoader->Close();
 
@@ -12903,7 +12782,7 @@ bool Win32IDE::loadGGUFModel(const std::string& filepath)
 
             appendToOutput(error, "Errors", OutputSeverity::Error);
 
-            ErrorReporter::report(error, m_hwndMain);
+            OutputDebugStringA(error.c_str());
 
             m_ggufLoader->Close();
 
@@ -12923,7 +12802,7 @@ bool Win32IDE::loadGGUFModel(const std::string& filepath)
 
             appendToOutput(error, "Errors", OutputSeverity::Error);
 
-            ErrorReporter::report(error, m_hwndMain);
+            OutputDebugStringA(error.c_str());
 
             m_ggufLoader->Close();
 
@@ -12981,7 +12860,7 @@ bool Win32IDE::loadGGUFModel(const std::string& filepath)
 
         appendToOutput(error + "\n", "Errors", OutputSeverity::Error);
 
-        ErrorReporter::report(error, m_hwndMain);
+        OutputDebugStringA(error.c_str());
 
         return false;
 
@@ -12993,7 +12872,7 @@ bool Win32IDE::loadGGUFModel(const std::string& filepath)
 
         appendToOutput(error + "\n", "Errors", OutputSeverity::Error);
 
-        ErrorReporter::report(error, m_hwndMain);
+        OutputDebugStringA(error.c_str());
 
         return false;
 
@@ -13111,7 +12990,7 @@ bool Win32IDE::loadGGUFModel(const std::string& filepath)
 
 }
 
-#endif // DUP_loadGGUFModel
+// loadGGUFModel restored: real streaming loader path
 
 
 
@@ -13919,7 +13798,7 @@ void Win32IDE::loadModelFromExplorer(const std::string& filePath)
 
     try {
 
-        m_ggufLoader = std::make_unique<RawrXD::GGUFLoader>();
+        m_ggufLoader = std::make_unique<StreamingGGUFLoader>();
 
         m_useStreamingLoader = true;
 
@@ -14217,6 +14096,7 @@ std::string Win32IDE::sendMessageToModel(const std::string& message)
 
 
 
+    if (llmResponse.rfind("Error:", 0) == 0 || llmResponse.rfind("[Native Engine Error]", 0) == 0) return llmResponse;
     // Fallback: Local CPU Inference (Real Logic)
 
     if (m_ggufLoader) {
@@ -15065,6 +14945,13 @@ void Win32IDE::showCommitDialog()
 
 
 
+static bool Deep2RouteSelected()
+{
+    const std::string backend = environmentValue("RAWRXD_CHAT_BACKEND");
+    if (backend == "deep2" || backend == "fabric") return true;
+    return backend.empty() && !environmentValue("RAWRXD_FABRIC_BUDGET_MB").empty();
+}
+
 bool Win32IDE::loadModelForInference(const std::string& filepath)
 
 {
@@ -15081,7 +14968,7 @@ bool Win32IDE::loadModelForInference(const std::string& filepath)
 
     // UI path through the legacy whole-file loader.
 
-    m_ggufLoader = std::make_unique<RawrXD::GGUFLoader>();
+    m_ggufLoader = std::make_unique<StreamingGGUFLoader>();
 
     m_useStreamingLoader = true;
 
@@ -15097,6 +14984,7 @@ bool Win32IDE::loadModelForInference(const std::string& filepath)
 
     }
 
+    if (Deep2RouteSelected()) return m_deep2Bridge && m_deep2Bridge->IsModelLoaded();
     return m_nativeEngine && m_nativeEngine->IsModelLoaded();
 
 }
@@ -15111,6 +14999,16 @@ bool Win32IDE::initializeInference()
 
     
 
+    if (Deep2RouteSelected()) {
+        Deep2Bridge* bridge = deep2Bridge();
+        if (!bridge || m_loadedModelPath.empty()) return false;
+        const bool loaded = (bridge->GetCurrentModel() == m_loadedModelPath && bridge->IsModelLoaded()) ||
+                            bridge->LoadModel(m_loadedModelPath);
+        appendToOutput(loaded ? "Deep2 model loaded: " + m_loadedModelPath + "\n"
+                              : "Deep2 model load failed: " + bridge->LastError() + "\n",
+                       loaded ? "Output" : "Errors", loaded ? OutputSeverity::Info : OutputSeverity::Error);
+        return loaded;
+    }
     // Explicit Logic: Initialize Native CPU Engine if missing (Un-mocking)
 
     if (!m_nativeEngine) {
@@ -15300,6 +15198,20 @@ std::string Win32IDE::generateResponse(const std::string& prompt)
 
 
 
+    if (Deep2RouteSelected()) {
+        if (environmentValue("RAWRXD_CHAT_BACKEND") == "fabric" && environmentValue("RAWRXD_FABRIC_BUDGET_MB").empty())
+            return "Error: Fabric backend unavailable: set RAWRXD_FABRIC_BUDGET_MB.";
+        std::string path = environmentValue("RAWRXD_MODEL_PATH");
+        if (path.empty()) path = environmentValue("RAWRXD_DEEP2_PROBE_MODEL");
+        if (path.empty()) path = m_loadedModelPath;
+        Deep2Bridge* bridge = deep2Bridge();
+        if (!bridge || path.empty()) return "Error: Deep2 backend unavailable: no local GGUF configured.";
+        if ((bridge->GetCurrentModel() != path || !bridge->IsModelLoaded()) && !bridge->LoadModel(path))
+            return "Error: " + bridge->LastError();
+        int tokens = (std::max)(1, m_inferenceConfig.maxTokens);
+        if (const int cap = std::atoi(environmentValue("RAWRXD_CHAT_MAX_TOKENS").c_str()); cap > 0) tokens = (std::min)(tokens, cap);
+        return bridge->GenerateSync(prompt, tokens);
+    }
     // Attempt real remote/local inference via Ollama if configured
 
     auto performOllama = [&](const std::string& promptText) -> std::string {
@@ -15587,56 +15499,6 @@ void Win32IDE::generateResponseAsync(
 {
 
     std::unique_lock<std::mutex> lock(m_inferenceMutex);
-    // Backend routing is decided before any model-specific dispatch:
-    // an unavailable Strata selection must fail closed regardless of
-    // which model is selected, so it cannot be bypassed by model type.
-    if (environmentValue("RAWRXD_CHAT_BACKEND") == "strata") {
-        if (callback) {
-            callback("STRATA_NOT_ROUTABLE: expert residency is not activated on this path.", false, false);
-        }
-        return;
-    }
-
-    // Explicit Deep2 selection is authoritative. Without this, an Ollama-shaped
-    // sidebar entry (e.g. a model the local Ollama does not have) routes the
-    // request to Ollama even when the harness asked for native Deep2, and the
-    // user sees a model-resolution error instead of inference. Fail closed:
-    // never substitute another backend for an explicit Deep2 request.
-    if (environmentValue("RAWRXD_CHAT_BACKEND") == "deep2") {
-        if (!m_deep2Bridge) {
-            if (callback) callback("Deep2 backend unavailable: bridge not initialised.", false, false);
-            return;
-        }
-        std::string path = environmentValue("RAWRXD_MODEL_PATH");
-        if (path.empty()) path = environmentValue("RAWRXD_DEEP2_PROBE_MODEL");
-        if (path.empty()) {
-            if (callback) callback(
-                "Deep2 backend unavailable: set RAWRXD_MODEL_PATH to a local GGUF.", false, false);
-            return;
-        }
-        // Reuse an already-loaded identical model; only load when it differs.
-        if (m_deep2Bridge->GetCurrentModel() != path && !m_deep2Bridge->LoadModel(path)) {
-            if (callback) callback(
-                std::string("Deep2 backend unavailable: failed to load ") + path, false, false);
-            return;
-        }
-        if (!m_deep2Bridge->IsModelLoaded()) {
-            if (callback) callback("Deep2 backend unavailable: model not loaded.", false, false);
-            return;
-        }
-        std::string response;
-        m_deep2Bridge->GenerateStream(
-            prompt,
-            [this, &response, callback](const std::string& token, bool) {
-                if (!m_inferenceStopRequested && callback) callback(token, false, true);
-                response += token;
-                return !m_inferenceStopRequested;
-            },
-            256);
-        if (callback) callback("", true, false);
-        return;
-    }
-
     if (assignedGeneration) *assignedGeneration = 0;
 
 
@@ -15737,6 +15599,32 @@ void Win32IDE::generateResponseAsync(
 
     }
 
+    // An explicit backend is authoritative and never falls back to another one.
+    const std::string chatBackend = environmentValue("RAWRXD_CHAT_BACKEND");
+    const bool fabricRoute = !environmentValue("RAWRXD_FABRIC_BUDGET_MB").empty();
+    const bool deep2Route = chatBackend == "deep2" || chatBackend == "fabric" ||
+        (fabricRoute && chatBackend.empty() && selectedModel.source == ChatModelEntry::Source::LocalFile);
+    std::string routeError;
+    if (chatBackend == "strata") {
+        routeError = "STRATA_NOT_ROUTABLE: expert residency is not activated on this path.";
+    } else if (chatBackend == "fabric" && !fabricRoute) {
+        routeError = "Fabric backend unavailable: set RAWRXD_FABRIC_BUDGET_MB.";
+    } else if (chatBackend == "ollama" && selectedModel.source != ChatModelEntry::Source::Ollama) {
+        routeError = "Ollama backend selected, but the chosen model is not an Ollama model.";
+    } else if (!chatBackend.empty() && chatBackend != "deep2" && chatBackend != "fabric" &&
+               chatBackend != "ollama" && chatBackend != "colibri" && chatBackend != "auto") {
+        routeError = "Unknown chat backend: " + chatBackend;
+    } else if (deep2Route) {
+        std::string path = environmentValue("RAWRXD_MODEL_PATH");
+        if (path.empty()) path = environmentValue("RAWRXD_DEEP2_PROBE_MODEL");
+        if (path.empty() && selectedModel.source == ChatModelEntry::Source::LocalFile) path = selectedModel.identifier;
+        if (path.empty()) {
+            routeError = "Deep2 backend unavailable: select a local GGUF or set RAWRXD_MODEL_PATH.";
+        } else {
+            selectedModel.source = ChatModelEntry::Source::LocalFile;
+            selectedModel.identifier = path;
+        }
+    }
     const int requestMaxTokens = ChatMaxTokensOverride(effectiveMaxTokensForPrompt(prompt));
 
     const int requestContextTokens = m_currentContextTokens;
@@ -15796,8 +15684,10 @@ void Win32IDE::generateResponseAsync(
     // Ollama uses its local HTTP API, and Kilo uses the existing cloud client.
 
     if (m_inferenceWatchdog.joinable()) m_inferenceWatchdog.join();
-    m_inferenceWatchdog = std::thread([this, requestGeneration, callback]() {
-        for (int i = 0; i < 600; ++i) {
+    int timeoutSeconds = fabricRoute ? 1800 : 60;
+    if (const int t = std::atoi(environmentValue("RAWRXD_CHAT_TIMEOUT_S").c_str()); t > 0) timeoutSeconds = t;
+    m_inferenceWatchdog = std::thread([this, requestGeneration, callback, timeoutSeconds]() {
+        for (int i = 0; i < timeoutSeconds * 10; ++i) {
             if (m_activeInferenceGeneration.load(std::memory_order_acquire) != requestGeneration) return;
             Sleep(100);
         }
@@ -15805,6 +15695,8 @@ void Win32IDE::generateResponseAsync(
             m_inferenceStopRequested.store(true, std::memory_order_release);
             m_activeInferenceGeneration.store(0, std::memory_order_release);
             m_inferenceRunning.store(false, std::memory_order_release);
+            abortActiveOllamaHttp();
+            if (m_deep2Bridge) m_deep2Bridge->Cancel();
             if (callback) callback("Inference completion timeout", true, false);
         }
     });
@@ -15812,7 +15704,7 @@ void Win32IDE::generateResponseAsync(
 
                                      requestMaxTokens, requestContextTokens, reasoningMode,
 
-                                     webBrowsingEnabled, requestGeneration]() {
+                                     webBrowsingEnabled, requestGeneration, deep2Route, routeError]() {
 
         auto finishIfCurrent = [this, callback, requestGeneration](
 
@@ -15871,6 +15763,16 @@ if (m_inferenceStopRequested.load(std::memory_order_acquire) ||
 
         try {
 
+            std::fprintf(stderr, "[CHAT_ROUTE] backend=%s model=%s\n",
+                         !routeError.empty() ? "rejected" : deep2Route ? "deep2" :
+                         selectedModel.source == ChatModelEntry::Source::Ollama ? "ollama" :
+                         selectedModel.source == ChatModelEntry::Source::LocalFile ? "native-agent" : "cloud",
+                         selectedModel.identifier.c_str());
+            std::fflush(stderr);
+            if (!routeError.empty()) {
+                finishIfCurrent(routeError, false);
+                return;
+            }
             if (selectedModel.identifier.empty()) {
 
                 finishIfCurrent("Select a model route first.", false);
@@ -15996,6 +15898,7 @@ if (m_inferenceStopRequested.load(std::memory_order_acquire) ||
                     &m_ollamaHttpRequest};
 
                 bool streamedAny = false;
+                std::string ollamaFailure;
 
                 const std::string response = generateOllamaModel(
 
@@ -16033,7 +15936,7 @@ if (m_inferenceStopRequested.load(std::memory_order_acquire) ||
 
                         if (callback) callback(token, false, true);
 
-                    });
+                    }, &ollamaFailure);
 
                 if (m_inferenceStopRequested.load(std::memory_order_acquire) ||
 
@@ -16045,6 +15948,12 @@ if (m_inferenceStopRequested.load(std::memory_order_acquire) ||
 
                 }
 
+                if (!ollamaFailure.empty()) {
+                    std::fprintf(stderr, "[CHAT_OLLAMA] failed=1 detail=%s\n", ollamaFailure.c_str());
+                    std::fflush(stderr);
+                    finishIfCurrent(ollamaFailure, false);
+                    return;
+                }
                 // Every streamed delta has already been appended by the UI.
 
                 // Do not append the aggregate response a second time.
@@ -16103,161 +16012,78 @@ if (m_inferenceStopRequested.load(std::memory_order_acquire) ||
 
                 // hard-coded startup model cannot capture the request.
 
-                if (environmentValue("RAWRXD_CHAT_BACKEND") == "deep2") {
-
-                    if (!m_deep2Bridge) initializeDeep2Bridge();
-
-                    if (!m_deep2Bridge || !m_deep2Bridge->IsInitialized()) {
-
-                        finishIfCurrent("Deep2 backend is unavailable. Unset RAWRXD_CHAT_BACKEND=deep2 or repair the Deep2 runtime.", false);
-
+                if (deep2Route) {
+                    if (m_deep2Bridge) m_deep2Bridge->CancelBackground();
+                    const bool freshBridge = !m_deep2Bridge;
+                    if (freshBridge) initializeDeep2Bridge();
+                    if (freshBridge && m_deep2Bridge && !m_deep2Bridge->IsModelLoaded() &&
+                        m_deep2Bridge->LastError() == "Deep2 could not load model: " + selectedModel.identifier) {
+                        const std::string why = m_deep2Bridge->LastError();
+                        std::fprintf(stderr, "[CHAT_DEEP2] refused=1 reason=load_failed detail=%s\n", why.c_str());
+                        std::fflush(stderr);
+                        finishIfCurrent(why, false);
                         return;
-
                     }
-
-                    if (m_deep2Bridge->GetCurrentModel() != selectedModel.identifier &&
-
+                    if (!m_deep2Bridge) {
+                        finishIfCurrent("Deep2 backend is unavailable.", false);
+                        return;
+                    }
+                    if ((m_deep2Bridge->GetCurrentModel() != selectedModel.identifier || !m_deep2Bridge->IsModelLoaded()) &&
                         !m_deep2Bridge->LoadModel(selectedModel.identifier)) {
-
-                        finishIfCurrent("Deep2 could not load the selected GGUF: " + selectedModel.identifier, false);
-
+                        const std::string why = m_deep2Bridge->LastError();
+                        std::fprintf(stderr, "[CHAT_DEEP2] refused=1 reason=load_failed detail=%s\n", why.c_str());
+                        std::fflush(stderr);
+                        finishIfCurrent("Deep2 could not load the selected GGUF: " + selectedModel.identifier +
+                                        (why.empty() ? std::string() : " (" + why + ")"), false);
                         return;
-
                     }
-
-                    // Stream the response instead of GenerateSync: a blocking
-
-                    // call keeps the transcript empty for the whole generation
-
-                    // (thousands of tokens at decode speed), which presents as a
-
-                    // hung request. Forwarding each token also keeps the stop
-
-                    // button meaningful.
-
-                    std::string response;
-
-                    // Diagnostic: the GUI run reported an empty generation while
-
-                    // the same engine produced text from the probe, so record the
-
-                    // exact inputs the chat branch used.
-
-                    std::fprintf(stderr,
-
-                                 "[CHAT_DEEP2] prompt_len=%zu max_tokens=%d model=%s loaded=%d "
-
-                                 "bridge=%p prompt_head=%.80s\n",
-
+                    std::fprintf(stderr, "[CHAT_DEEP2] prompt_len=%zu max_tokens=%d model=%s loaded=%d %s\n",
                                  routedPrompt.size(), requestMaxTokens,
-
                                  m_deep2Bridge->GetCurrentModel().c_str(),
-
                                  m_deep2Bridge->IsModelLoaded() ? 1 : 0,
-
-                                 (void*)m_deep2Bridge, routedPrompt.c_str());
-
+                                 m_deep2Bridge->GetFabricStatus().c_str());
                     std::fflush(stderr);
-
-                    // Diagnostic A/B: run the same chat route through the
-
-                    // synchronous API to separate "streaming defect" from
-
-                    // "worker-thread defect".
-
                     if (environmentValue("RAWRXD_CHAT_DEEP2_SYNC") == "1") {
-
-                        std::fprintf(stderr,
-
-                                     "[CHAT_DEEP2_SYNC] prompt_len=%zu max_tokens=%d model=%s\n",
-
-                                     routedPrompt.size(), requestMaxTokens,
-
-                                     m_deep2Bridge->GetCurrentModel().c_str());
-
-                        std::fflush(stderr);
-
-                        const std::string syncResponse =
-
-                            m_deep2Bridge->GenerateSync(routedPrompt, requestMaxTokens);
-
-                        const bool syncOk = !syncResponse.empty() &&
-
-                            syncResponse.rfind("Error:", 0) != 0;
-
-                        finishIfCurrent(syncResponse.empty()
-
-                            ? "Deep2 sync path returned an empty response."
-
-                            : syncResponse, syncOk);
-
+                        const std::string syncResponse = m_deep2Bridge->GenerateSync(routedPrompt, requestMaxTokens);
+                        const bool syncOk = !syncResponse.empty() && syncResponse.rfind("Error:", 0) != 0;
+                        finishIfCurrent(syncResponse.empty() ? "Deep2 sync path returned an empty response." : syncResponse, syncOk);
                         return;
-
                     }
-
-                    // Fail closed: never issue a forward against an engine that
-
-                    // reports no model. A model-less forward returns a zeroed
-
-                    // hidden state and surfaces as FORWARD_FAULT.
-
-                    if (!m_deep2Bridge->IsModelLoaded()) {
-
-                        std::fprintf(stderr,
-
-                                     "[CHAT_DEEP2] refused=1 reason=model_not_loaded "
-
-                                     "model=%s\n",
-
-                                     selectedModel.identifier.c_str());
-
-                        std::fflush(stderr);
-
-                        finishIfCurrent(
-
-                            "Deep2 model is not loaded; refusing to generate (see "
-
-                            "[CHAT_DEEP2] in stderr).",
-
-                            false);
-
+                    auto current = [this, requestGeneration]() {
+                        return !m_inferenceStopRequested.load(std::memory_order_acquire) &&
+                               m_activeInferenceGeneration.load(std::memory_order_acquire) == requestGeneration;
+                    };
+                    if (!current()) {
+                        finishIfCurrent("", false);
                         return;
-
                     }
-
-                    m_deep2Bridge->GenerateStream(
-
+                    std::string response, error;
+                    std::atomic<bool> streaming{true};
+                    // Cancel during prefill, before the first token callback.
+                    std::thread watcher([&]() {
+                        while (streaming.load()) {
+                            if (!current()) {
+                                if (m_deep2Bridge->IsGenerating()) { m_deep2Bridge->Cancel(); return; }
+                            }
+                            Sleep(50);
+                        }
+                    });
+                    const bool ok = m_deep2Bridge->GenerateStreamBlocking(
                         routedPrompt,
-
-                        [this, &response, callback](const std::string& token, bool) {
-
-                            if (!m_inferenceStopRequested && callback) callback(token, false, true);
-
-                            response += token;
-
-                            return !m_inferenceStopRequested;
-
+                        [&](const std::string& token) {
+                            if (!current()) return false;
+                            if (callback && !token.empty()) callback(token, false, true);
+                            return true;
                         },
-
-                        requestMaxTokens);
-
-                    const bool success = !response.empty() &&
-
-                        response.rfind("Error:", 0) != 0 &&
-
-                        response.rfind("[Deep2", 0) != 0;
-
-                    finishIfCurrent(response.empty()
-
-                        ? "Deep2 returned an empty response."
-
-                        : response, success);
-
+                        requestMaxTokens, response, error);
+                    streaming.store(false);
+                    watcher.join();
+                    std::fprintf(stderr, "[CHAT_DEEP2_RESULT] ok=%d chars=%zu error=%s\n", ok ? 1 : 0, response.size(), error.c_str());
+                    std::fflush(stderr);
+                    // Streamed tokens are already in the transcript.
+                    finishIfCurrent(ok ? std::string() : "Deep2 request failed: " + error, ok);
                     return;
-
                 }
-
-
 
                 // The native-agent bridge is only required by the fallback
 
@@ -16382,6 +16208,7 @@ void Win32IDE::stopInference()
     m_activeInferenceGeneration.store(0, std::memory_order_release);
 
     abortActiveOllamaHttp();
+    if (m_deep2Bridge && m_deep2Bridge->IsGenerating()) m_deep2Bridge->Cancel();
 
     // Release admission immediately so Request B is not rejected while the
 
@@ -17095,11 +16922,11 @@ void Win32IDE::createChatPanel() {
 
         0, "STATIC", "AI Sessions",
 
-        WS_CHILD | WS_VISIBLE | SS_LEFT,
+        WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE | SS_NOPREFIX | SS_ENDELLIPSIS,
 
         5, 34, 290, 22,
 
-        m_hwndSecondarySidebar, nullptr, m_hInstance, nullptr);
+        m_hwndSecondarySidebar, rawrxd::layout::menuId(rawrxd::layout::kChatHeaderId), m_hInstance, nullptr);
 
     
 
@@ -17121,11 +16948,11 @@ void Win32IDE::createChatPanel() {
 
     m_hwndModelLabel = CreateWindowExA(0, "STATIC", "Model:",
 
-        WS_CHILD | WS_VISIBLE | SS_LEFT,
+        WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE | SS_NOPREFIX | SS_ENDELLIPSIS,
 
         5, 35, 85, 18,
 
-        m_hwndSecondarySidebar, nullptr, m_hInstance, nullptr);
+        m_hwndSecondarySidebar, rawrxd::layout::menuId(rawrxd::layout::kModelLabelId), m_hInstance, nullptr);
 
     
 
@@ -17161,11 +16988,11 @@ void Win32IDE::createChatPanel() {
 
 
 
-    m_hwndGhostTextModelLabel = CreateWindowExA(0, "STATIC", "GhostText model:",
+    m_hwndGhostTextModelLabel = CreateWindowExA(0, "STATIC", "GhostText:",
 
-        WS_CHILD | WS_VISIBLE | SS_LEFT,
+        WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE | SS_NOPREFIX | SS_ENDELLIPSIS,
 
-        5, 62, 85, 18, m_hwndSecondarySidebar, nullptr, m_hInstance, nullptr);
+        5, 62, 85, 18, m_hwndSecondarySidebar, rawrxd::layout::menuId(rawrxd::layout::kGhostLabelId), m_hInstance, nullptr);
 
     m_hwndGhostModelSelector = CreateWindowExA(
 
@@ -17215,7 +17042,7 @@ void Win32IDE::createChatPanel() {
 
     m_hwndAllowCloudGhostText = CreateWindowExA(
 
-        0, "BUTTON", "Allow cloud GhostText for this session",
+        0, "BUTTON", "Cloud GhostText",
 
         WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
 
@@ -17235,13 +17062,13 @@ void Win32IDE::createChatPanel() {
 
     // Max Tokens Label
 
-    m_hwndMaxTokensCaption = CreateWindowExA(0, "STATIC", "Max tokens:",
+    m_hwndMaxTokensCaption = CreateWindowExA(0, "STATIC", "Tokens:",
 
-        WS_CHILD | WS_VISIBLE | SS_LEFT,
+        WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE | SS_NOPREFIX | SS_ENDELLIPSIS,
 
         5, 110, 85, 18,
 
-        m_hwndSecondarySidebar, nullptr, m_hInstance, nullptr);
+        m_hwndSecondarySidebar, rawrxd::layout::menuId(rawrxd::layout::kMaxTokensCaptionId), m_hInstance, nullptr);
 
     
 
@@ -17253,7 +17080,7 @@ void Win32IDE::createChatPanel() {
 
         245, 108, 50, 18,
 
-        m_hwndSecondarySidebar, nullptr, m_hInstance, nullptr);
+        m_hwndSecondarySidebar, rawrxd::layout::menuId(rawrxd::layout::kMaxTokensLabelId), m_hInstance, nullptr);
 
     if (m_hwndMaxTokensLabel) ShowWindow(m_hwndMaxTokensLabel, SW_HIDE);
 
@@ -17301,7 +17128,7 @@ void Win32IDE::createChatPanel() {
 
             CBS_DROPDOWNLIST | CBS_HASSTRINGS | CBS_NOINTEGRALHEIGHT | WS_VSCROLL,
 
-        95, 128, 200, 24, m_hwndSecondarySidebar,
+        95, 128, 200, 220, m_hwndSecondarySidebar,
 
         reinterpret_cast<HMENU>(IDC_COPILOT_MAX_TOKENS_SELECTOR), m_hInstance, nullptr);
 
@@ -17349,15 +17176,15 @@ void Win32IDE::createChatPanel() {
 
     m_hwndContextCaption = CreateWindowExA(0, "STATIC", "Context:",
 
-        WS_CHILD | WS_VISIBLE | SS_LEFT, 5, 145, 85, 18,
+        WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE | SS_NOPREFIX | SS_ENDELLIPSIS, 5, 145, 85, 18,
 
-        m_hwndSecondarySidebar, nullptr, m_hInstance, nullptr);
+        m_hwndSecondarySidebar, rawrxd::layout::menuId(rawrxd::layout::kContextCaptionId), m_hInstance, nullptr);
 
     m_hwndContextLabel = CreateWindowExA(0, "STATIC", "8K (pending model admission)",
 
         WS_CHILD | WS_VISIBLE | SS_RIGHT, 180, 143, 115, 18,
 
-        m_hwndSecondarySidebar, nullptr, m_hInstance, nullptr);
+        m_hwndSecondarySidebar, rawrxd::layout::menuId(rawrxd::layout::kContextLabelId), m_hInstance, nullptr);
 
     if (m_hwndContextLabel) ShowWindow(m_hwndContextLabel, SW_HIDE);
 
@@ -17393,7 +17220,7 @@ void Win32IDE::createChatPanel() {
 
             CBS_DROPDOWNLIST | CBS_HASSTRINGS | CBS_NOINTEGRALHEIGHT | WS_VSCROLL,
 
-        95, 163, 200, 24, m_hwndSecondarySidebar,
+        95, 163, 200, 220, m_hwndSecondarySidebar,
 
         reinterpret_cast<HMENU>(IDC_COPILOT_CONTEXT_SELECTOR), m_hInstance, nullptr);
 
@@ -17443,9 +17270,9 @@ void Win32IDE::createChatPanel() {
 
     m_hwndReasoningLabel = CreateWindowExA(0, "STATIC", "Reasoning:",
 
-        WS_CHILD | WS_VISIBLE | SS_LEFT, 5, 190, 85, 18,
+        WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE | SS_NOPREFIX | SS_ENDELLIPSIS, 5, 190, 85, 18,
 
-        m_hwndSecondarySidebar, nullptr, m_hInstance, nullptr);
+        m_hwndSecondarySidebar, rawrxd::layout::menuId(rawrxd::layout::kReasoningLabelId), m_hInstance, nullptr);
 
     m_hwndReasoningSelector = CreateWindowExA(
 
@@ -17453,7 +17280,7 @@ void Win32IDE::createChatPanel() {
 
             CBS_DROPDOWNLIST | CBS_HASSTRINGS | CBS_NOINTEGRALHEIGHT | WS_VSCROLL,
 
-        95, 188, 200, 24, m_hwndSecondarySidebar,
+        95, 188, 200, 220, m_hwndSecondarySidebar,
 
         reinterpret_cast<HMENU>(IDC_COPILOT_REASONING_SELECTOR), m_hInstance, nullptr);
 
@@ -17491,7 +17318,7 @@ void Win32IDE::createChatPanel() {
 
     m_hwndWebBrowseToggle = CreateWindowExA(
 
-        0, "BUTTON", "Allow web browsing (WinHTTP)",
+        0, "BUTTON", "Web browsing",
 
         WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
 
@@ -17612,8 +17439,8 @@ void Win32IDE::createChatPanel() {
     // frontends cannot disagree.
     m_hwndBackendSelector = CreateWindowExA(
         0, "COMBOBOX", "Backend: Ollama",
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | CBS_HASSTRINGS,
-        5, 442, 210, 200, m_hwndSecondarySidebar,
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | CBS_HASSTRINGS | WS_VSCROLL,
+        5, 238, 210, 200, m_hwndSecondarySidebar,
         reinterpret_cast<HMENU>(IDC_COPILOT_BACKEND_SELECTOR), m_hInstance, nullptr);
     if (m_hwndBackendSelector) {
         SendMessageA(m_hwndBackendSelector, WM_SETFONT, (WPARAM)hFont, TRUE);
@@ -17622,27 +17449,32 @@ void Win32IDE::createChatPanel() {
         SendMessageA(m_hwndBackendSelector, CB_ADDSTRING, 0, (LPARAM) "Ollama (HTTP)");
         SendMessageA(m_hwndBackendSelector, CB_ADDSTRING, 0, (LPARAM) "Colibri (OpenAI)");
         std::string pref = "ollama";
-        if (const char* ov = std::getenv("RAWRXD_BACKEND")) {
-            std::string o(ov);
-            for (char& ch : o) ch = (char)tolower((unsigned char)ch);
-            if (o == "deep2" || o == "strata" || o == "ollama") {
+        std::string explicitRoute = environmentValue("RAWRXD_CHAT_BACKEND");
+        if (const char* ov = std::getenv("RAWRXD_BACKEND"); ov && *ov) {
+            std::string o = std::string(ov) == "colibri" ? "colibri" : rawrxd::prefs::normalize(ov);
+            if (o == "native") o = "deep2";
+            if (rawrxd::prefs::selectorIndex(o) >= 0) {
                 pref = o;
+                explicitRoute.clear();
             } else {
                 MessageBoxA(m_hwndSecondarySidebar,
-                            "RAWRXD_BACKEND is not one of deep2|strata|ollama; using "
+                            "RAWRXD_BACKEND is not one of deep2|strata|ollama|colibri; using "
                             "the persisted preference instead.",
                             "RawrXD backend", MB_ICONWARNING | MB_OK);
             }
         } else {
-            std::string persisted = rawrxd::prefs::loadPersisted();
+            std::string persisted = rawrxd::prefs::loadIdePreference();
             if (persisted == "native") persisted = "deep2";
-            if (persisted == "deep2" || persisted == "strata" || persisted == "ollama") pref = persisted;
+            if (rawrxd::prefs::selectorIndex(persisted) >= 0) pref = persisted;
         }
+        // An explicit RAWRXD_CHAT_BACKEND from the launching environment wins
+        // over the persisted preference and is left untouched.
+        if (!explicitRoute.empty()) pref = explicitRoute;
+        else rawrxd::prefs::applyChatBackend(pref);
         SendMessageA(m_hwndBackendSelector, CB_SETCURSEL,
-                     (WPARAM)(pref == "deep2" ? 0 : (pref == "strata" ? 1 : 2)), 0);
-        if (pref == "deep2") SetEnvironmentVariableA("RAWRXD_CHAT_BACKEND", "deep2");
-        else if (pref == "strata") SetEnvironmentVariableA("RAWRXD_CHAT_BACKEND", "strata");
-        else SetEnvironmentVariableA("RAWRXD_CHAT_BACKEND", nullptr);
+                     (WPARAM)rawrxd::prefs::selectorIndex(pref), 0);
+        SendMessageA(m_hwndBackendSelector, CB_SETDROPPEDWIDTH, 260, 0);
+        SendMessageA(m_hwndBackendSelector, CB_SETMINVISIBLE, 4, 0);
 
         // In-process diagnostic: read back exactly what the combo holds.
         {
@@ -17703,7 +17535,7 @@ void Win32IDE::createChatPanel() {
         }
         RunLifecycleProbe("CREATE");
         g_diagSiblingBtn = CreateWindowExA(0, "BUTTON", "DIAG",
-            WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 5, 540, 92, 30,
+            WS_CHILD | BS_PUSHBUTTON, 5, 540, 92, 30,
             m_hwndSecondarySidebar, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(19877)),
             m_hInstance, nullptr);
         std::fprintf(stderr, "[SEND_SIBLING] hwnd=%p id=%d\n",
@@ -17781,6 +17613,11 @@ void Win32IDE::createChatPanel() {
     // session controls, and the restore action without clipping them.
 
     m_secondarySidebarWidth = 360;
+    for (HWND label : {m_hwndModelLabel, m_hwndGhostTextModelLabel, m_hwndMaxTokensCaption,
+                       m_hwndContextCaption, m_hwndReasoningLabel, m_hwndChatSessionTabs,
+                       m_hwndNewChatBtn, m_hwndCloseChatBtn, m_hwndRestoreChatBtn, m_hwndRollbackChatBtn}) {
+        if (label) SendMessageA(label, WM_SETFONT, (WPARAM)hFont, TRUE);
+    }
 
 
 
@@ -19606,7 +19443,9 @@ void Win32IDE::HandleCopilotSend() {
 
     auto onResponse = [this, sessionId, generationHolder](
 
-        const std::string& response, bool complete, bool) {
+        const std::string& response, bool complete, bool success) {
+        if (complete) m_chatLastOutcome.store(success ? 1 : -1);
+        else if (success && !response.empty()) m_chatTokenEvents.fetch_add(1);
 
         const uint64_t generation = *generationHolder;
 
@@ -19632,7 +19471,7 @@ void Win32IDE::HandleCopilotSend() {
 
                                  " stop=" + (m_inferenceStopRequested.load() ? "1" : "0"));
 
-        if (m_inferenceStopRequested.load()) {
+        if (m_inferenceStopRequested.load() && !(complete && response == "Inference completion timeout")) {
 
             WriteChatRuntimeEvidence(std::string("stale_ui_update request_id=") +
 
@@ -19880,7 +19719,7 @@ void Win32IDE::handleCopilotUiUpdate(int sessionId,
 
             if (active && m_hwndCopilotChatOutput) {
 
-                PostChatTextToUi("\\r\\nAI: ");
+                PostChatTextToUi("\r\nAI: ");
 
             }
 

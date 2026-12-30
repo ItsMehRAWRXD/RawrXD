@@ -23,7 +23,9 @@ EXTERNDEF GHB_MatcherMask:DWORD
 EXTERNDEF GHB_Intermediate:DWORD
 EXTERNDEF GHB_Target:DWORD
 EXTERNDEF GHB_Prov2:DWORD
-EXTERNDEF GenesisVeh_Install:PROC
+EXTERNDEF DS001_InstallVeh:PROC
+EXTERNDEF DS001_RemoveVeh:PROC
+EXTERNDEF Genesis_CreativeGenerate:PROC
 EXTERNDEF Genesis_QueryProof:PROC
 szGhbStage          BYTE "GHB_MatcherStage=",0
 szGhbMask           BYTE "GHB_MatcherMask=",0
@@ -497,8 +499,8 @@ mainCRTStartup PROC FRAME
     .PUSHREG r12
     push    r13
     .PUSHREG r13
-    sub     rsp, 20h
-    .ALLOCSTACK 20h
+    sub     rsp, 30h
+    .ALLOCSTACK 30h
     .ENDPROLOG
 
     lea     rbx, g_Ctx                    ; RBX = pCtx (context in .DATA)
@@ -525,14 +527,12 @@ mainCRTStartup PROC FRAME
     mov     rcx, r13
     lea     rdx, szModuleBaseHi
     call    PrintA
-    mov     rcx, r13
-    mov     edx, DWORD PTR [GHB_ModuleBase + 4]
+    mov     ecx, DWORD PTR [GHB_ModuleBase + 4]
     call    PrintU32
     mov     rcx, r13
     lea     rdx, szModuleBaseLo
     call    PrintA
-    mov     rcx, r13
-    mov     edx, DWORD PTR [GHB_ModuleBase]
+    mov     ecx, DWORD PTR [GHB_ModuleBase]
     call    PrintU32
 
     ; Print banner
@@ -546,7 +546,7 @@ mainCRTStartup PROC FRAME
     call    GetCommandLineW
     mov     rcx, rax                      ; lpCmdLine
     lea     rdx, [rsp + 32]               ; &argc at [rsp+32]
-    call    CommandLineToArgvW
+    call    Genesis_SplitCommandLine
     test    rax, rax
     jz      @@fail_args                   ; rsi == 0 -> LocalFree safe in cleanup
     mov     rsi, rax                      ; argvW (retained, owned by this proc)
@@ -712,7 +712,7 @@ mainCRTStartup PROC FRAME
 @@step_learn_src:
     ; Step 3: --learn-source <file_or_dir> (recursive source digestion)
     test    [rbx].GENESIS_CTX.mode_flags, MODE_LEARN_SOURCE
-    jz      @@step_save
+    jz      @@step_save_v4
     mov     rcx, rbx
     mov     rdx, [rbx].GENESIS_CTX.pLearnSourcePathW
     call    Genesis_LearnSource
@@ -783,6 +783,15 @@ mainCRTStartup PROC FRAME
     jnz     @@fail_step
 
 @@step_verify:
+    ; Every later step reads the CSR index, so build it once here.
+    cmp     [rbx].GENESIS_CTX.csr_dirty, 0
+    je      @@verify_ready
+    mov     rcx, rbx
+    call    Genesis_CompactCsr
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+@@verify_ready:
     ; Step 5: --verify (validate in-memory state)
     test    [rbx].GENESIS_CTX.mode_flags, MODE_VERIFY
     jz      @@step_inspect
@@ -821,6 +830,7 @@ mainCRTStartup PROC FRAME
     je      @@do_prove
     mov     rcx, rbx
     call    Genesis_CompactCsr
+    mov     r12d, eax
     test    eax, eax
     jnz     @@fail_step
 @@do_prove:
@@ -847,6 +857,7 @@ mainCRTStartup PROC FRAME
     je      @@prove_call
     inc     r8d
     cmp     r8d, 4096
+    mov     r12d, GEN_ERR_ARGS
     jae     @@fail_step
     jmp     @@prove_len
 @@prove_call:
@@ -861,55 +872,88 @@ mainCRTStartup PROC FRAME
     mov     ecx, DWORD PTR [g_Proof + 8]
     call    PrintU32
     mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
     lea     rdx, szProofSource
     call    PrintA
     mov     ecx, DWORD PTR [g_Proof + 10h]
     call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
     mov     rcx, r13
     lea     rdx, szProofIntermediate
     call    PrintA
     mov     ecx, DWORD PTR [g_Proof + 14h]
     call    PrintU32
     mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
     lea     rdx, szProofTarget
     call    PrintA
     mov     ecx, DWORD PTR [g_Proof + 18h]
     call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
     mov     rcx, r13
     lea     rdx, szProofDepth
     call    PrintA
     mov     ecx, DWORD PTR [g_Proof + 1Ch]
     call    PrintU32
     mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
     lea     rdx, szProofMask
     call    PrintA
     mov     ecx, DWORD PTR [g_Proof + 20h]
     call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
     mov     rcx, r13
     lea     rdx, szProofTriple1
     call    PrintA
     mov     ecx, DWORD PTR [g_Proof + 24h]
     call    PrintU32
     mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
     lea     rdx, szProofTriple2
     call    PrintA
     mov     ecx, DWORD PTR [g_Proof + 28h]
     call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
     mov     rcx, r13
     lea     rdx, szProofProv1
     call    PrintA
     mov     ecx, DWORD PTR [g_Proof + 2Ch]
     call    PrintU32
     mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
     lea     rdx, szProofProv2
     call    PrintA
     mov     ecx, DWORD PTR [g_Proof + 30h]
     call    PrintU32
     mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
+    mov     rcx, r13
     lea     rdx, szProofGeneration
     call    PrintA
     mov     ecx, DWORD PTR [g_Proof + 38h]
     call    PrintU32
+    mov     rcx, r13
+    lea     rdx, szDbgNewline
+    call    PrintA
     test    r12d, r12d
     jnz     @@fail_step
     jmp     @@step_creative
@@ -922,10 +966,11 @@ mainCRTStartup PROC FRAME
     je      @@do_ask
     mov     rcx, rbx
     call    Genesis_CompactCsr
+    mov     r12d, eax
     test    eax, eax
     jnz     @@fail_step
 @@do_ask:
-    call    GenesisVeh_Install
+    call    DS001_InstallVeh
     mov     rcx, rbx
     mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
     mov     r12d, 0
@@ -936,36 +981,11 @@ mainCRTStartup PROC FRAME
     mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
     call    Genesis_Query
     mov     r12d, eax
-    mov     r14d, eax
-    mov     rcx, r13
-    lea     rdx, szGhbStage
-    call    PrintA
-    mov     ecx, DWORD PTR [GHB_MatcherStage]
-    call    PrintU32
-    mov     rcx, r13
-    lea     rdx, szGhbMask
-    call    PrintA
-    mov     ecx, DWORD PTR [GHB_MatcherMask]
-    call    PrintU32
-    mov     rcx, r13
-    lea     rdx, szGhbIntermediate
-    call    PrintA
-    mov     ecx, DWORD PTR [GHB_Intermediate]
-    call    PrintU32
-    mov     rcx, r13
-    lea     rdx, szGhbTarget
-    call    PrintA
-    mov     ecx, DWORD PTR [GHB_Target]
-    call    PrintU32
-    mov     rcx, r13
-    lea     rdx, szGhbProv2
-    call    PrintA
-    mov     ecx, DWORD PTR [GHB_Prov2]
-    call    PrintU32
     mov     rcx, r13
     lea     rdx, szMkAskEnd
     call    PrintA
-    mov     eax, r14d
+    call    DS001_RemoveVeh
+    mov     eax, r12d
     test    eax, eax
     jnz     @@fail_step
 
@@ -1064,5 +1084,99 @@ mainCRTStartup PROC FRAME
     mov     ecx, r12d                      ; exit code already in R12 (nonvolatile)
     call    ExitProcess
 mainCRTStartup ENDP
+
+
+; Genesis_SplitCommandLine: RCX = pCmdLineW, RDX = pArgc -> RAX = argvW or NULL.
+; Kernel32-only replacement for CommandLineToArgvW. The returned block is
+; released by the caller with LocalFree.
+EXTERNDEF LocalAlloc:PROC
+Genesis_SplitCommandLine PROC FRAME
+    push    rbx
+    .PUSHREG rbx
+    push    rsi
+    .PUSHREG rsi
+    push    rdi
+    .PUSHREG rdi
+    push    r12
+    .PUSHREG r12
+    push    r13
+    .PUSHREG r13
+    sub     rsp, 20h
+    .ALLOCSTACK 20h
+    .ENDPROLOG
+    mov     rsi, rcx
+    mov     r12, rdx
+    xor     r13d, r13d
+sc_len:
+    cmp     WORD PTR [rsi + r13*2], 0
+    je      sc_alloc
+    inc     r13
+    jmp     sc_len
+sc_alloc:
+    ; Worst case one argument per two characters.
+    mov     rdi, r13
+    shr     rdi, 1
+    add     rdi, 2
+    shl     rdi, 3
+    lea     rdx, [rdi + r13*2 + 4]
+    mov     ecx, 40h
+    call    LocalAlloc
+    test    rax, rax
+    jz      sc_done
+    mov     rbx, rax
+    add     rdi, rbx
+    xor     ecx, ecx
+sc_next:
+    movzx   eax, WORD PTR [rsi]
+    test    eax, eax
+    jz      sc_end
+    cmp     eax, ' '
+    je      sc_skip
+    cmp     eax, 9
+    jne     sc_arg
+sc_skip:
+    add     rsi, 2
+    jmp     sc_next
+sc_arg:
+    mov     QWORD PTR [rbx + rcx*8], rdi
+    inc     ecx
+    xor     r8d, r8d
+sc_char:
+    movzx   eax, WORD PTR [rsi]
+    test    eax, eax
+    jz      sc_close
+    cmp     eax, 22h
+    je      sc_quote
+    test    r8d, r8d
+    jnz     sc_put
+    cmp     eax, ' '
+    je      sc_close
+    cmp     eax, 9
+    je      sc_close
+sc_put:
+    mov     WORD PTR [rdi], ax
+    add     rdi, 2
+    add     rsi, 2
+    jmp     sc_char
+sc_quote:
+    xor     r8d, 1
+    add     rsi, 2
+    jmp     sc_char
+sc_close:
+    mov     WORD PTR [rdi], 0
+    add     rdi, 2
+    jmp     sc_next
+sc_end:
+    mov     DWORD PTR [r12], ecx
+    mov     rax, rbx
+sc_done:
+    add     rsp, 20h
+    pop     r13
+    pop     r12
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+Genesis_SplitCommandLine ENDP
 
 END

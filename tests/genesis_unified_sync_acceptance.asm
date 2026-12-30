@@ -28,7 +28,8 @@ owner_core db 67648 dup(0)
 owner db 88 dup(0)
 
 .code
-main PROC
+PUBLIC mainCRTStartup
+mainCRTStartup PROC
     sub rsp, 58h
     lea rcx, source_ctx
     call Genesis_Create
@@ -36,6 +37,7 @@ main PROC
     jnz bad1
     lea rax, source_ctx
     mov QWORD PTR [owner], rax
+    mov DWORD PTR [owner+18h], 1
     lea rcx, source_ctx
     lea rdx, fixture_path
     call Genesis_LearnText
@@ -71,11 +73,11 @@ main PROC
     test eax, eax
     jz bad18
     ; The owner layout used by the bridge begins with a GENESIS_CTX pointer.
-    lea rcx, source_ctx
+    lea rcx, owner
     lea rdx, candidate_desc
     call Genesis_UnifiedSync
-    test eax, eax
-    jnz bad5
+    cmp eax, 1
+    jne bad5
     cmp QWORD PTR [candidate_arena], 0
     je bad7
     cmp QWORD PTR [candidate_arena+8], 0
@@ -85,9 +87,10 @@ main PROC
     mov eax, DWORD PTR [source_ctx+GENESIS_CTX.concept_count]
     cmp rax, QWORD PTR [candidate_arena]
     jne bad10
+    ; Edges sharing endpoints are merged by the cognitive arena.
     mov eax, DWORD PTR [source_ctx+GENESIS_CTX.edge_count]
-    cmp rax, QWORD PTR [candidate_arena+8]
-    jne bad11
+    cmp QWORD PTR [candidate_arena+8], rax
+    ja bad11
     mov rax, QWORD PTR [source_ctx+GENESIS_CTX.authoritative_generation]
     cmp rax, QWORD PTR [candidate_desc+30h]
     jne bad12
@@ -124,7 +127,7 @@ identity_done:
     mov rsi, QWORD PTR [candidate_desc+10h]
     mov r14d, DWORD PTR [rsi+r12*4]
     mov rsi, QWORD PTR [candidate_desc+00h]
-    movzx ecx, WORD PTR [rsi+43072+r15*2]
+    movzx ecx, WORD PTR [rsi+41024+r15*2]
 edge_match:
     cmp ecx, 0FFFFh
     je bad16
@@ -216,5 +219,5 @@ done:
     call ExitProcess
     add rsp, 58h
     ret
-main ENDP
+mainCRTStartup ENDP
 END

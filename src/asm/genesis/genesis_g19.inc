@@ -44,7 +44,6 @@ MOVEFILE_WRITE_THROUGH          EQU 00000008h
 
 EXTERNDEF ExitProcess:PROC
 EXTERNDEF GetCommandLineW:PROC
-EXTERNDEF CommandLineToArgvW:PROC
 EXTERNDEF LocalFree:PROC
 EXTERNDEF GetStdHandle:PROC
 EXTERNDEF GetModuleHandleW:PROC
@@ -495,7 +494,7 @@ SENTENCE_CTX STRUCT 8
     slots               SENTENCE_SLOT SENTENCE_WINDOW_CAP DUP(<>) ; 10h..40Fh
 SENTENCE_CTX ENDS
 
-; GENESIS_CTX — Runtime arena & state descriptor (308 bytes / 134h)
+; GENESIS_CTX — Runtime arena & state descriptor (312 bytes / 138h)
 GENESIS_CTX STRUCT 8
     pConcepts           DQ ?        ; 00h: CONCEPT_REC[cap_concepts]
     pRowPtr             DQ ?        ; 08h: DWORD[cap_concepts + 1] (PRESERVED - genesis_scene.obj expects here)
@@ -547,9 +546,9 @@ GENESIS_CTX STRUCT 8
     path_off              DD ?        ; 118h: path write offset
     path_cap              DD ?        ; 11Ch: path buffer capacity
     canvas_w              DD ?        ; 120h: canvas width
-    canvas_h              DD ?        ; 12Ch: canvas height
-    draw_flags            DD ?        ; 130h: draw flags
-    generation            DQ ?        ; 134h: creative generation counter
+    canvas_h              DD ?        ; 124h: canvas height
+    draw_flags            DD ?        ; 128h: draw flags
+    generation            DQ ?        ; 130h: creative generation counter
 GENESIS_CTX ENDS
 
 .ERRNZ (RAMF_FIRST_PAYLOAD_OFFSET AND 3Fh)

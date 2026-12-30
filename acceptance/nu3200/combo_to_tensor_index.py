@@ -12,7 +12,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
-    report = json.loads(args.combo.read_text(encoding="utf-8"))
+    report = json.loads(args.combo.read_text(encoding="utf-8-sig"))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     rows = 0
     with args.out.open("w", encoding="utf-8", newline="\n") as output:
@@ -33,7 +33,9 @@ def main() -> int:
                     "dims": dims,
                     "nelements": elements,
                     "offset": int(tensor.get("offset", 0)),
-                    "nbytes": None,
+                    "logical_offset": tensor.get("logical_offset"),
+                    "nbytes": tensor.get("nbytes"),
+                    "unknown_qtype": tensor.get("nbytes") is None,
                 }
                 output.write(json.dumps(record, separators=(",", ":")) + "\n")
                 rows += 1

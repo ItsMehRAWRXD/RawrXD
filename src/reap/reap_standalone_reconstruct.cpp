@@ -6,6 +6,7 @@
 // Usage: reap_standalone_reconstruct.exe <package.reapsc> --output <output.gguf> [--verify-sha256 <hash>] [--output-receipt <receipt.json>]
 // Storage-independent; no RNG; fail-closed.
 
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -17,6 +18,7 @@
 #include <vector>
 
 #include "deep2/ReapSelfContainedCodec.hpp"
+#include "deep2/deep2_sha256.hpp"
 
 namespace fs = std::filesystem;
 using namespace Deep2::ReapSelf;
@@ -84,9 +86,8 @@ static bool skipJsonValue(const std::string& json, size_t& pos) {
 }
 
 static std::string computeSha256File(const std::string& path) {
-    // Placeholder SHA-256 - in production uses deep2::Sha256
-    // For standalone verification, we verify against the package's own metadata
-    return "";
+    std::array<uint8_t, 32> digest{};
+    return deep2::sha256_file(path, digest) ? deep2::hex32(digest) : std::string();
 }
 
 // ---------- Tensor range ----------
@@ -242,44 +243,7 @@ int main(int argc, char** argv) {
     const uint64_t chunkSize = 1ull << 20; // 1 MiB
     std::vector<uint8_t> buf(chunkSize);
 
-    if (!ranges.empty()) {
-        // Sort by offset
-        std::sort(ranges.begin(), ranges.end(),
-                  [](const TensorRange& a, const TensorRange& b) { return a.offset < b.offset; });
-
-        uint64_t pos = 0;
-        for (const auto& r : ranges) {
-            // Fill gap with zeros if needed
-            if (r.offset > pos) {
-                uint64_t gap = r.offset - pos;
-                uint64_t written = 0;
-                while (written < gap) {
-                    uint64_t n = std::min<uint64_t>(chunkSize, gap - written);
-                    out.write(reinterpret_cast<const char*>(buf.data()), static_cast<std::streamsize>(n));
-                    written += n;
-                    pos += n;
-                }
-            }
-
-            // Write tensor data
-            uint64_t local = 0;
-            while (local < r.bytes) {
-                uint64_t n = std::min<uint64_t>(chunkSize, r.bytes - local);
-                std::string err;
-                if (!reader.readLogicalRange(r.offset + local, n, buf.data(), err)) {
-                    reconstructError = "range read failed for tensor " + r.name + ": " + err;
-                    out.close();
-                    fs::remove(tmp, ec);
-                    reader.close();
-                    std::fprintf(stderr, "ERROR: %s\n", reconstructError.c_str());
-                    return 1;
-                }
-                out.write(reinterpret_cast<const char*>(buf.data()), static_cast<std::streamsize>(n));
-                local += n;
-                pos += n;
-            }
-        }
-    } else {
+    {
         // Reconstruct full logical extent sequentially
         uint64_t remaining = logicalExtent;
         uint64_t offset = 0;
@@ -301,19 +265,32 @@ int main(int argc, char** argv) {
     }
 
     out.flush();
+    const bool writeOk = bool(out);
     out.close();
-    totalWritten = logicalExtent;
+    ec.clear();
+    totalWritten = writeOk ? static_cast<uint64_t>(fs::file_size(tmp, ec)) : 0;
+    if (!writeOk || ec) {
+        reconstructError = "output write failed";
+        fs::remove(tmp, ec);
+    } else {
+        fs::rename(tmp, dst, ec);
+        if (ec) {
+            reconstructError = "cannot publish output: " + ec.message();
+            fs::remove(tmp, ec);
+        }
+    }
 
     // Verify SHA-256 if provided
     bool sha256Verified = true;
     std::string hashToVerify = verifySha256.empty() ? originalSha256 : verifySha256;
     if (!hashToVerify.empty()) {
-        computedSha256File(outputPath); // placeholder - not implemented
-        sha256Verified = false; // Cannot verify without SHA-256 implementation
+        for (char& c : hashToVerify) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        const std::string computed = reconstructError.empty() ? computeSha256File(dst.string()) : std::string();
+        sha256Verified = !computed.empty() && computed == hashToVerify;
     }
 
     bool gatePass = reconstructError.empty() && totalWritten == logicalExtent &&
-                    logicalExtent > 0;
+                    logicalExtent > 0 && sha256Verified;
 
     // Emit receipt
     std::ostringstream json;

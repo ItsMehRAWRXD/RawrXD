@@ -81,6 +81,7 @@ static int runHealthCheck() {
     std::printf("[HEALTH] backend ollama:11434=%s\n", ollama ? "UP" : "DOWN");
     const bool pass = ollama && modelCount > 0;
     std::printf("IDE_HEALTH=%s\n", pass ? "PASS" : "FAIL");
+    std::fflush(stdout);
     return pass ? 0 : 1;
 }
 LONG WINAPI rawrxdUnhandledException(EXCEPTION_POINTERS* ep)
@@ -366,7 +367,7 @@ void applyUserDataDirFromCmdLine(const char* lpCmdLine)
         while (*p && *p != ' ' && *p != '\t') path.push_back(*p++);
     }
     if (path.empty()) return;
-    SetEnvironmentVariableA("RAWRXD_USER_DATA_DIR", path.c_str());
+    _putenv_s("RAWRXD_USER_DATA_DIR", path.c_str());
     startupTrace("user-data-dir bound");
 }
 } // namespace
@@ -548,8 +549,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         };
         const std::string smokeModel = argValue("--smoke-model");
         const std::string smokeBackend = argValue("--smoke-backend");
-        if (!smokeModel.empty()) SetEnvironmentVariableA("RAWRXD_SMOKE_MODEL", smokeModel.c_str());
-        if (!smokeBackend.empty()) SetEnvironmentVariableA("RAWRXD_SMOKE_BACKEND", smokeBackend.c_str());
+        // _putenv_s updates both the CRT and Win32 environment blocks.
+        if (!smokeModel.empty()) _putenv_s("RAWRXD_SMOKE_MODEL", smokeModel.c_str());
+        if (!smokeBackend.empty()) _putenv_s("RAWRXD_SMOKE_BACKEND", smokeBackend.c_str());
         const char* receipt = nullptr;
         if (const char* env = std::getenv("RAWRXD_CHAT_SMOKE_RECEIPT")) {
             if (*env) receipt = env;

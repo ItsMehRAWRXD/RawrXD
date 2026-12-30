@@ -72,6 +72,7 @@ struct RouterConfig {
     // fallback_endpoint:       RX 7800 XT on port 11434 (verification agent).
     std::string primary_ollama_endpoint = "http://127.0.0.1:8000";
     std::string primary_ollama_model    = "qwen4-draft1:latest";
+    bool        require_primary_ollama  = true;  // IDE hosts may run without the second Ollama
     int         ollama_num_gpu          = 99;
     int         health_check_interval_s = 30;
     bool        retry_from_complete_context = true;  // Retry with full history on failover

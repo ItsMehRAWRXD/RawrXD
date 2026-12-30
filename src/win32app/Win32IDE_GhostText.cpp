@@ -108,8 +108,9 @@ bool NativeGhostTextController::attach(HWND host, HWND editor, Request request,
     // FALSE and CJK/emoji WM_SETTEXT becomes '?' (MULTILINE_UNICODE gate).
     m_originalProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
         m_editor, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&editorProc)));
+    static int s_hintIds = 0;
     m_hint = CreateWindowExW(WS_EX_TRANSPARENT, L"STATIC", L"",
-        WS_CHILD | SS_LEFTNOWORDWRAP, 0, 0, 0, 20, m_host, nullptr,
+        WS_CHILD | SS_LEFTNOWORDWRAP, 0, 0, 0, 20, m_host, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(10970 + (s_hintIds++ % 20))),
         GetModuleHandleW(nullptr), nullptr);
     if (!m_originalProc || !m_hint) { detach(); return false; }
     SendMessageW(m_hint, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);

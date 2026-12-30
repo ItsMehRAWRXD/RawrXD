@@ -351,7 +351,8 @@ int main() {
     }
     CHECK(FabricIntegrityShutdown() == 0 && FabricPageTableShutdown() == 0, "Integrity shutdown");
 
-    CHECK(FabricGpuInit(1) == 0, "GPU backend initialized");
+    CHECK(FabricGpuInit(2) == 1 && FabricGpuInit(3) == 1, "device backends are refused");
+    CHECK(FabricGpuInit(1) == 0, "host-memory backend initialized");
     uint64_t gpu = FabricGpuAllocate(64);
     CHECK(gpu != 0, "GPU allocation succeeds");
     uint8_t gpu_back[64] = {};

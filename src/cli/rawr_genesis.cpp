@@ -11,8 +11,9 @@ struct GenesisContext {
     void* out;
     void* err;
     std::uint64_t reserved;
+    std::uint64_t creative[15];
 };
-static_assert(sizeof(GenesisContext) == 192, "Genesis context ABI");
+static_assert(sizeof(GenesisContext) == 0x138, "Genesis context ABI");
 
 extern "C" {
 int Genesis_Create(GenesisContext*);

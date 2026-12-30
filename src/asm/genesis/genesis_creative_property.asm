@@ -60,17 +60,20 @@ Genesis_CreativePropertyLookup ENDP
 ; The caller can distinguish absence from black through the carry flag contract:
 ; CF=1 absent, CF=0 present. No default substitution occurs here.
 Genesis_CreativePropertyResolveColor PROC FRAME
+    sub rsp,28h
+    .ALLOCSTACK 28h
     .ENDPROLOG
     mov edx,CREATIVE_PROP_COLOR
     call Genesis_CreativePropertyLookup
+    add rsp,28h
     test rax,rax
     jz cprc_absent
     mov rax,[rax].CREATIVE_PROPERTY_REC.Value0
     clc
     ret
 cprc_absent:
+    xor eax,eax
     stc
-    mov eax,0
     ret
 Genesis_CreativePropertyResolveColor ENDP
 
@@ -255,18 +258,10 @@ rscs_done:
 Genesis_RamfV4SerializeCreativeSection ENDP
 
 ; RCX=creative section bytes, RDX=length. Returns existing RAMF CRC64/XZ.
-Genesis_CreativeSectionComputeCrc PROC FRAME
-    .ENDPROLOG
+Genesis_CreativeSectionComputeCrc PROC
     test rcx,rcx
     jz csc_bad
-    test rdx,rdx
-    jz csc_empty
-    call GenesisCrc64_Compute
-    ret
-csc_empty:
-    xor ecx,ecx
-    call GenesisCrc64_Compute
-    ret
+    jmp GenesisCrc64_Compute
 csc_bad:
     xor eax,eax
     ret
@@ -324,8 +319,12 @@ Genesis_CreativeSectionSerialize PROC FRAME
     .PUSHREG rsi
     push rdi
     .PUSHREG rdi
+    sub rsp,20h
+    .ALLOCSTACK 20h
     .ENDPROLOG
     mov rbx,rcx
+    test rbx,rbx
+    jz css_bad
     call Genesis_CreativeSectionMeasure
     cmp rdx,rax
     jb css_bad
@@ -344,12 +343,14 @@ Genesis_CreativeSectionSerialize PROC FRAME
     imul ecx,SIZEOF CREATIVE_PROPERTY_REC
     rep movsb
     mov eax,dword ptr [rbx].CREATIVE_SECTION_HDR.PayloadBytes
+    add rsp,20h
     pop rdi
     pop rsi
     pop rbx
     ret
 css_bad:
     mov eax,GEN_ERR_CAPACITY
+    add rsp,20h
     pop rdi
     pop rsi
     pop rbx
@@ -364,19 +365,22 @@ Genesis_CreativeSectionDeserialize PROC FRAME
     .PUSHREG rsi
     push rdi
     .PUSHREG rdi
+    sub rsp,20h
+    .ALLOCSTACK 20h
     .ENDPROLOG
     mov rbx,rcx
+    test rbx,rbx
+    jz csd_bad
     cmp rdx,SIZEOF CREATIVE_SECTION_HDR
     jb csd_bad
-    mov r8,rdx
-    sub r8,SIZEOF CREATIVE_SECTION_HDR
+    mov rsi,rdx
     mov rcx,rbx
     mov rdx,16
     call Genesis_CreativeSectionValidateHeader
     test eax,eax
     jnz csd_bad
     mov rax,[rbx].CREATIVE_SECTION_HDR.PayloadBytes
-    cmp rax,r8
+    cmp rax,rsi
     jne csd_bad
     mov rax,[rbx].CREATIVE_SECTION_HDR.RecordCount
     mov g_CreativePropertyCount,eax
@@ -386,12 +390,14 @@ Genesis_CreativeSectionDeserialize PROC FRAME
     imul ecx,SIZEOF CREATIVE_PROPERTY_REC
     rep movsb
     xor eax,eax
+    add rsp,20h
     pop rdi
     pop rsi
     pop rbx
     ret
 csd_bad:
     mov eax,GEN_ERR_CORRUPT
+    add rsp,20h
     pop rdi
     pop rsi
     pop rbx

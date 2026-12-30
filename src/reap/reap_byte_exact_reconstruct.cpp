@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "deep2/ReapSelfContainedCodec.hpp"
+#include "deep2/deep2_sha256.hpp"
 
 namespace fs = std::filesystem;
 using namespace Deep2::ReapSelf;
@@ -315,11 +316,6 @@ int main(int argc, char** argv) {
     uint64_t originalSize = fs::file_size(originalPath, ec);
     if (ec) { ec.clear(); std::fprintf(stderr, "ERROR: cannot stat original\n"); return 1; }
 
-    // Read original file for SHA-256 comparison
-    std::ifstream origFile(originalPath, std::ios::binary);
-    std::vector<uint8_t> originalData((std::istreambuf_iterator<char>(origFile)), std::istreambuf_iterator<char>());
-    origFile.close();
-
     // Read manifest
     std::ifstream mf(manifestPath);
     std::string manifest((std::istreambuf_iterator<char>(mf)), std::istreambuf_iterator<char>());
@@ -358,81 +354,38 @@ int main(int argc, char** argv) {
     uint64_t logicalExtent = reader.logicalExtent();
     uint64_t recordCount = reader.entropyRecordCount();
 
-    // Build output GGUF to temp file (two-pass for correct tensor offsets)
-    uint64_t alignment = 32;
-    for (const auto& me : metas) {
-        if (me.key == "general.alignment" && me.type == UINT32) {
-            alignment = me.u32Val; break;
-        }
-    }
-
-    std::string tempPath = outputPath.empty() ? "reconstructed_temp.gguf" : outputPath + ".tmp";
-    std::FILE* out = std::fopen(tempPath.c_str(), "wb");
-    if (!out) { std::fprintf(stderr, "ERROR: cannot create temp output\n"); return 1; }
-
-    // Re-write header
-    std::fwrite("GGUF", 1, 4, out);
-    writeU32(out, 3);
-    writeU64(out, (uint64_t)tensors.size());
-    writeU64(out, (uint64_t)metas.size());
-
-    for (const auto& me : metas) {
-        writeString(out, me.key);
-        writeU32(out, (uint32_t)me.type);
-        writeMetaValue(out, me);
-    }
-
-    size_t afterMeta = std::ftell(out);
-    size_t paddedMeta = alignUp(afterMeta, alignment);
-    std::vector<uint8_t> pad(paddedMeta - afterMeta, 0);
-    std::fwrite(pad.data(), 1, pad.size(), out);
-
-    // Tensor descriptors with correct offsets
-    uint64_t currentOffset = alignUp(std::ftell(out), alignment);
-    for (const auto& t : tensors) {
-        writeString(out, t.name);
-        writeU32(out, (uint32_t)t.dimensions.size());
-        for (auto d : t.dimensions) writeU64(out, d);
-        writeU32(out, t.type);
-        writeU64(out, currentOffset);
-        currentOffset += t.bytes;
-        currentOffset = alignUp(currentOffset, alignment);
-    }
-
-    size_t afterDesc = std::ftell(out);
-    size_t paddedDesc = alignUp(afterDesc, alignment);
-    pad.assign(paddedDesc - afterDesc, 0);
-    std::fwrite(pad.data(), 1, pad.size(), out);
-
-    // Tensor data
-    size_t dataStartOut = std::ftell(out);
-    for (const auto& t : tensors) {
-        uint64_t alignedStart = alignUp(std::ftell(out), alignment);
-        std::vector<uint8_t> pad2(alignedStart - std::ftell(out), 0);
-        std::fwrite(pad2.data(), 1, pad2.size(), out);
-
-        std::vector<uint8_t> buf(t.bytes);
+    // A self-contained package stores the whole GGUF image in its logical
+    // extent. Stream it out and compare SHA-256 with the original.
+    std::ifstream origFile(originalPath, std::ios::binary);
+    deep2::Sha256 origHash, reconHash;
+    const size_t chunk = size_t(1) << 20;
+    std::vector<uint8_t> buf(chunk), want(chunk);
+    uint64_t reconstructed = 0;
+    bool contentMatch = true;
+    while (reconstructed < logicalExtent) {
+        const size_t n = static_cast<size_t>((std::min<uint64_t>)(chunk, logicalExtent - reconstructed));
         std::string rerr;
-        if (!reader.readLogicalRange(t.offset, t.bytes, buf.data(), rerr)) {
-            std::fprintf(stderr, "ERROR: readLogicalRange failed for %s: %s\n", t.name.c_str(), rerr.c_str());
-            std::fclose(out); return 1;
+        if (!reader.readLogicalRange(reconstructed, n, buf.data(), rerr)) {
+            std::fprintf(stderr, "ERROR: readLogicalRange failed at %llu: %s\n",
+                         (unsigned long long)reconstructed, rerr.c_str());
+            return 1;
         }
-        std::fwrite(buf.data(), 1, buf.size(), out);
+        reconHash.update(buf.data(), n);
+        origFile.read(reinterpret_cast<char*>(want.data()), std::streamsize(n));
+        const size_t got = static_cast<size_t>(origFile.gcount());
+        if (got) origHash.update(want.data(), got);
+        if (got != n || std::memcmp(buf.data(), want.data(), n) != 0) contentMatch = false;
+        reconstructed += n;
     }
-    std::fclose(out);
-
-    // Read reconstructed file
-    std::ifstream reconFile(tempPath, std::ios::binary);
-    std::vector<uint8_t> reconData((std::istreambuf_iterator<char>(reconFile)), std::istreambuf_iterator<char>());
-    reconFile.close();
-
-    // Compare sizes
-    bool sizeMatch = (reconData.size() == originalData.size());
-    bool contentMatch = sizeMatch && std::memcmp(reconData.data(), originalData.data(), reconData.size()) == 0;
-
-    // Compute SHA-256 of both (simple placeholder - would use deep2_sha256)
-    // For now, compare byte content directly
-
+    while (origFile) {
+        origFile.read(reinterpret_cast<char*>(want.data()), std::streamsize(chunk));
+        const size_t got = static_cast<size_t>(origFile.gcount());
+        if (got) origHash.update(want.data(), got);
+    }
+    const std::string originalSha = deep2::hex32(origHash.finish());
+    const std::string reconstructedSha = deep2::hex32(reconHash.finish());
+    bool sizeMatch = reconstructed == originalSize && originalSize > 0;
+    contentMatch = contentMatch && sizeMatch && originalSha == reconstructedSha;
     bool gatePass = sizeMatch && contentMatch;
 
     std::ostringstream json;
@@ -444,9 +397,11 @@ int main(int argc, char** argv) {
     json << "  \"gate\": \"B1_G04_byte_exact_reconstruction\",\n";
     json << "  \"pass\": " << (gatePass ? "true" : "false") << ",\n";
     json << "  \"original_size_bytes\": " << originalSize << ",\n";
-    json << "  \"reconstructed_size_bytes\": " << reconData.size() << ",\n";
+    json << "  \"reconstructed_size_bytes\": " << reconstructed << ",\n";
     json << "  \"size_match\": " << (sizeMatch ? "true" : "false") << ",\n";
     json << "  \"content_match\": " << (contentMatch ? "true" : "false") << ",\n";
+    json << "  \"original_sha256\": \"" << originalSha << "\",\n";
+    json << "  \"reconstructed_sha256\": \"" << reconstructedSha << "\",\n";
     json << "  \"tensor_count\": " << tensors.size() << ",\n";
     json << "  \"logical_extent\": " << logicalExtent << ",\n";
     json << "  \"entropy_record_count\": " << recordCount << "\n";
@@ -463,7 +418,7 @@ int main(int argc, char** argv) {
 
     std::printf("GATE04_PASS=%d\n", gatePass ? 1 : 0);
     std::printf("ORIGINAL_SIZE=%llu\n", (unsigned long long)originalSize);
-    std::printf("RECONSTRUCTED_SIZE=%llu\n", (unsigned long long)reconData.size());
+    std::printf("RECONSTRUCTED_SIZE=%llu\n", (unsigned long long)reconstructed);
     std::printf("SIZE_MATCH=%d\n", sizeMatch ? 1 : 0);
     std::printf("CONTENT_MATCH=%d\n", contentMatch ? 1 : 0);
 

@@ -135,6 +135,8 @@ bool AgenticBridge::Initialize(const std::string& frameworkPath, const std::stri
     cfg.fallback_model = m_modelName;
     cfg.primary_model = "deep2-native";
     cfg.allow_cloud_fallback = false;
+    cfg.require_primary_ollama = false;
+    if (const char* url = std::getenv("RAWRXD_OLLAMA_URL"); url && *url) cfg.fallback_endpoint = url;
     if (!m_router->Initialize(cfg)) {
         LOG_ERROR("BackendRouter Initialize failed");
         return false;
@@ -190,6 +192,12 @@ AgentResponse AgenticBridge::ExecuteAgentCommand(const std::string& prompt) {
 
     if (m_ide) m_ide->ensureAgentToolSsotReady();
 
+    if (prompt == "model_info" || prompt == "/model_info") {
+        Deep2Bridge* db = m_ide ? m_ide->existingDeep2Bridge() : nullptr;
+        response.type = AgentResponseType::ANSWER;
+        response.content = db && db->IsModelLoaded() ? db->GetModelInfo() : std::string("no model");
+        return response;
+    }
     // Direct tool lines MUST hit ToolCallBridge::ExecuteToolCall (SecurityGate).
     if (IsToolCall(prompt) || prompt.rfind("TOOL ", 0) == 0) {
         return DispatchToolLine(prompt);
@@ -217,9 +225,9 @@ AgentResponse AgenticBridge::ExecuteAgentCommand(const std::string& prompt) {
             std::fprintf(stderr, "[CHAT_REAPSELF_NATIVE] model=%s\n", packagePath.c_str());
             std::fflush(stderr);
             const std::string out = packageBridge->GenerateSync(prompt, 256);
-            if (out.empty()) {
+            if (out.empty() || out.rfind("Error:", 0) == 0) {
                 response.type = AgentResponseType::AGENT_ERROR;
-                response.content = "REAPSELF Deep2 execution produced no response.";
+                response.content = out.empty() ? "REAPSELF Deep2 execution produced no response." : out;
                 return response;
             }
             response.type = AgentResponseType::ANSWER;
@@ -252,9 +260,20 @@ AgentResponse AgenticBridge::ExecuteAgentCommand(const std::string& prompt) {
         static bool n = false; n = !n;
         m_nativeAgent->SetNoRefusal(n);
         response.content = std::string("No Refusal Mode ") + (n ? "Enabled" : "Disabled");
-    } else if (prompt.find("/load ") == 0 && m_nativeEngine) {
+    } else if (prompt.find("/load ") == 0 && (m_nativeEngine || (std::getenv("RAWRXD_FABRIC_BUDGET_MB") && *std::getenv("RAWRXD_FABRIC_BUDGET_MB")))) {
         std::string path = prompt.substr(6);
-        if (m_nativeEngine->LoadModel(path)) {
+        const char* fabricBudget = std::getenv("RAWRXD_FABRIC_BUDGET_MB");
+        if (fabricBudget && *fabricBudget) {
+            // Fabric mode owns all local weight access; the legacy engine would
+            // read the model outside the Fabric budget.
+            Deep2Bridge* db = m_ide ? m_ide->deep2Bridge() : nullptr;
+            if (db && ((db->GetCurrentModel() == path && db->IsModelLoaded()) || db->LoadModel(path))) {
+                response.content = "Model loaded successfully: " + path;
+            } else {
+                response.content = "Failed to load model from: " + path + (db ? " (" + db->LastError() + ")" : "");
+                response.type = AgentResponseType::AGENT_ERROR;
+            }
+        } else if (m_nativeEngine->LoadModel(path)) {
             response.content = "Model loaded successfully: " + path;
         } else {
             response.content = "Failed to load model from: " + path;
@@ -315,14 +334,32 @@ AgentResponse AgenticBridge::ExecuteAgentCommand(const std::string& prompt) {
         const std::string out = db->GenerateSync(prompt, 256);
         std::fprintf(stderr, "[CHAT_DEEP2_NATIVE] generate_return chars=%zu\n", out.size());
         std::fflush(stderr);
-        if (out.empty()) {
+        if (out.empty() || out.rfind("Error:", 0) == 0) {
             response.type = AgentResponseType::AGENT_ERROR;
-            response.content = "Deep2 backend unavailable: generation produced no tokens.";
+            response.content = out.empty() ? "Deep2 backend unavailable: generation produced no tokens." : out;
             return response;
         }
         response.type = AgentResponseType::ANSWER;
         response.content = out;
         if (m_outputCallback) m_outputCallback("deep2", out);
+        return response;
+    } else if (const char* rb = std::getenv("RAWRXD_CHAT_BACKEND");
+               rb && std::strcmp(rb, "fabric") == 0 && !(std::getenv("RAWRXD_FABRIC_BUDGET_MB") && *std::getenv("RAWRXD_FABRIC_BUDGET_MB"))) {
+        response.type = AgentResponseType::AGENT_ERROR;
+        response.content = "Fabric backend unavailable: set RAWRXD_FABRIC_BUDGET_MB.";
+        return response;
+    } else if (const char* fb = std::getenv("RAWRXD_FABRIC_BUDGET_MB"); fb && *fb && !(std::getenv("RAWRXD_CHAT_BACKEND") && std::strcmp(std::getenv("RAWRXD_CHAT_BACKEND"), "ollama") == 0)) {
+        Deep2Bridge* db = m_ide ? m_ide->deep2Bridge() : nullptr;
+        const char* fabricModel = std::getenv("RAWRXD_MODEL_PATH");
+        if (db && !db->IsModelLoaded() && fabricModel && *fabricModel) db->LoadModel(fabricModel);
+        const std::string out = db && db->IsModelLoaded() ? db->GenerateSync(prompt, 256) : std::string("Error: no Fabric-backed model is loaded.");
+        if (out.rfind("Error:", 0) == 0) {
+            response.type = AgentResponseType::AGENT_ERROR;
+            response.content = out;
+            return response;
+        }
+        response.content = out;
+        if (m_outputCallback) m_outputCallback("deep2-fabric", out);
         return response;
     } else {
         // Gap 9: model-backed turns go through BackendRouter (not CPUInferenceEngine Ask).
@@ -459,7 +496,11 @@ AgentResponse AgenticBridge::DispatchToolLine(const std::string& line) {
     response.rawOutput = result.content;
     response.type = result.success ? AgentResponseType::TOOL_CALL
                                    : AgentResponseType::AGENT_ERROR;
-    if (m_outputCallback) m_outputCallback("tool:" + name, result.content);
+    if (m_outputCallback) {
+        m_toolOutputOk = result.success;
+        m_outputCallback("tool:" + name, result.content);
+        m_toolOutputOk = true;
+    }
     return response;
 }
 

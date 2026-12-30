@@ -716,6 +716,9 @@ load_get_size:
     call    ReadFile
     test    eax, eax
     jz      load_free_io_err
+    mov     eax, DWORD PTR [rsp + 0028h]
+    cmp     rax, r12
+    jne     load_free_io_err
 
     mov     rcx, [rsp + 0140h]
     call    CloseHandle
@@ -765,8 +768,11 @@ load_version_ok:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szDbgHdrConcepts
     call    PrintA
+    cmp     QWORD PTR [rbx].GENESIS_CTX.hStdOut, 0
+    je      load_hdr_quiet
     mov     ecx, DWORD PTR [rdi + 0Ch]
     call    PrintU32
+load_hdr_quiet:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szDbgNewline
     call    PrintA
@@ -1071,8 +1077,11 @@ load_generation_done:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szMkLoadCommit
     call    PrintA
+    cmp     QWORD PTR [rbx].GENESIS_CTX.hStdOut, 0
+    je      load_commit_quiet
     mov     ecx, [rbx].GENESIS_CTX.concept_count
     call    PrintU32
+load_commit_quiet:
     mov     rcx, [rbx].GENESIS_CTX.hStdOut
     lea     rdx, szDbgNewline
     call    PrintA
@@ -1304,8 +1313,7 @@ dir_done:
 Genesis_BuildRamfDirectory ENDP
 
 ; ------------------------------------------------------------------------------
-; PrintU32: RCX = hHandle, EDX = value -> writes decimal to stdout
-; Stack: push rbx (8) + sub rsp, 40h -> RSP ≡ 0 mod 16 before CALL
+; PrintU32: ECX = value -> writes decimal to stdout; EAX = 1 on full write
 ; ------------------------------------------------------------------------------
 PUBLIC PrintU32
 PrintU32 PROC FRAME
@@ -1376,6 +1384,8 @@ Genesis_Verify PROC FRAME
     test    rcx, rcx
     jz      verify_bad
     mov     rbx, rcx                ; pCtx
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pConcepts, 0
+    je      verify_bad
 
     ; Every persisted table is validated before any indexed dereference.
     ; Empty tables may be null; non-empty tables may not.
@@ -1622,7 +1632,9 @@ Genesis_Inspect PROC FRAME
     ; ---- Concepts ----
     lea     rdx, [szInspectConcepts]
     mov     r8d, szInspectConcepts_len
-    lea     r9, [rsp + 20h]
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    dec     r8d
+    lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
 
@@ -1631,7 +1643,9 @@ Genesis_Inspect PROC FRAME
 
     lea     rdx, [szInspectOf]
     mov     r8d, szInspectOf_len
-    lea     r9, [rsp + 20h]
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    dec     r8d
+    lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
 
@@ -1640,14 +1654,18 @@ Genesis_Inspect PROC FRAME
 
     lea     rdx, [szInspectNewline]
     mov     r8d, szInspectNewline_len
-    lea     r9, [rsp + 20h]
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    dec     r8d
+    lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
 
     ; ---- Edges ----
     lea     rdx, [szInspectEdges]
     mov     r8d, szInspectEdges_len
-    lea     r9, [rsp + 20h]
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    dec     r8d
+    lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
 
@@ -1656,7 +1674,9 @@ Genesis_Inspect PROC FRAME
 
     lea     rdx, [szInspectOf]
     mov     r8d, szInspectOf_len
-    lea     r9, [rsp + 20h]
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    dec     r8d
+    lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
 
@@ -1665,14 +1685,18 @@ Genesis_Inspect PROC FRAME
 
     lea     rdx, [szInspectNewline]
     mov     r8d, szInspectNewline_len
-    lea     r9, [rsp + 20h]
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    dec     r8d
+    lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
 
     ; ---- Triples ----
     lea     rdx, [szInspectTriples]
     mov     r8d, szInspectTriples_len
-    lea     r9, [rsp + 20h]
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    dec     r8d
+    lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
 
@@ -1681,14 +1705,18 @@ Genesis_Inspect PROC FRAME
 
     lea     rdx, [szInspectNewline]
     mov     r8d, szInspectNewline_len
-    lea     r9, [rsp + 20h]
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    dec     r8d
+    lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
 
     ; ---- Provenance ----
     lea     rdx, [szInspectProv]
     mov     r8d, szInspectProv_len
-    lea     r9, [rsp + 20h]
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    dec     r8d
+    lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
 
@@ -1697,14 +1725,18 @@ Genesis_Inspect PROC FRAME
 
     lea     rdx, [szInspectNewline]
     mov     r8d, szInspectNewline_len
-    lea     r9, [rsp + 20h]
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    dec     r8d
+    lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
 
     ; ---- Lexicon ----
     lea     rdx, [szInspectLexicon]
     mov     r8d, szInspectLexicon_len
-    lea     r9, [rsp + 20h]
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    dec     r8d
+    lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
 
@@ -1713,7 +1745,9 @@ Genesis_Inspect PROC FRAME
 
     lea     rdx, [szInspectNewline]
     mov     r8d, szInspectNewline_len
-    lea     r9, [rsp + 20h]
+    mov     rcx, [rbx].GENESIS_CTX.hStdOut
+    dec     r8d
+    lea     r9, [rsp + 28h]
     mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
 

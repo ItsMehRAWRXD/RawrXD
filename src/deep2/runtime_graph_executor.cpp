@@ -172,14 +172,14 @@ std::optional<GovernorLease> Executor::TryLeaseKv(size_t bytes) {
 // compile with "'Executor' is not a class or namespace name".
 // ---------------------------------------------------------------------------
 namespace {
-rawrxd::debug::Recorder* g_exec_flight = nullptr;
+rawrxd::flight::Recorder* g_exec_flight = nullptr;
 bool g_exec_flight_running = false;
 std::once_flag g_exec_flight_init;
 }  // namespace
 
 void Executor::EnableFlightRecorder(const std::wstring& path) {
     std::call_once(g_exec_flight_init, [] {
-        g_exec_flight = new rawrxd::debug::Recorder();
+        g_exec_flight = new rawrxd::flight::Recorder();
     });
     if (g_exec_flight && !g_exec_flight_running) {
         g_exec_flight_running = true;

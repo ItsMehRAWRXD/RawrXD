@@ -14,7 +14,58 @@
 #include <cstdlib>
 #include "deep2_snap.hpp"
 #include "snap_process_guard.hpp"
+#include "Deep2FabricBridge.hpp"
+
+namespace {
+bool fabricRequested() {
+    const char* v = std::getenv("RAWRXD_FABRIC_BUDGET_MB");
+    return v && *v;
+}
+
+bool vulkanRequested() {
+    // The Fabric runtime executes on leased host views; a Vulkan device would
+    // only add residency outside the Fabric budget.
+    if (fabricRequested()) return false;
+    const char* disableVulkan = std::getenv("RAWRXD_BRIDGE_DISABLE_VULKAN");
+    return !(disableVulkan && disableVulkan[0] == '1');
+}
+
+bool generationSucceeded(Deep2::Deep2Engine::GenerationStopReason reason) {
+    using R = Deep2::Deep2Engine::GenerationStopReason;
+    return reason == R::COMPLETED || reason == R::EOS || reason == R::BUDGET_EXHAUSTED || reason == R::NONE;
+}
+}  // namespace
 #endif
+
+void Deep2Bridge::setLastError(const std::string& error)
+{
+    std::lock_guard<std::mutex> lock(m_errorMutex);
+    m_lastError = error;
+}
+
+std::string Deep2Bridge::LastError() const
+{
+    std::lock_guard<std::mutex> lock(m_errorMutex);
+    return m_lastError;
+}
+
+std::string Deep2Bridge::GetFabricStatus() const
+{
+#ifdef HAVE_DEEP2_ENGINE
+    if (!Deep2::fabric::Enabled()) return fabricRequested() ? "fabric=requested_inactive" : "fabric=off";
+    const Deep2::fabric::Stats fs = Deep2::fabric::Snapshot();
+    std::ostringstream oss;
+    oss << "fabric=on shards=" << fs.shards << " budget=" << fs.viewBudget
+        << " peak_view=" << fs.peakViewBytes << " view=" << fs.viewBytes
+        << " pins=" << fs.pins << " acquires=" << fs.acquires
+        << " evictions=" << fs.evictions << " read=" << fs.readBytes
+        << " lease_rejects=" << fs.leaseRejects
+        << " whole_shard_views=" << fs.wholeShardViews;
+    return oss.str();
+#else
+    return "fabric=unavailable";
+#endif
+}
 
 Deep2Bridge::Deep2Bridge(Win32IDE* ide)
      : m_ide(ide)
@@ -52,6 +103,7 @@ Deep2Bridge::~Deep2Bridge()
 
 bool Deep2Bridge::Initialize(const std::string& modelPath)
 {
+    std::lock_guard<std::recursive_mutex> initLock(m_engineMutex);
     if (m_initialized.load()) {
         LOG_WARNING("Deep2Bridge already initialized");
         return true;
@@ -67,6 +119,11 @@ bool Deep2Bridge::Initialize(const std::string& modelPath)
 
     try {
 #ifdef HAVE_DEEP2_ENGINE
+        if (!Deep2::fabric::EnableFromEnvironment()) {
+            setLastError("Invalid Fabric budget (RAWRXD_FABRIC_BUDGET_MB)");
+            LOG_ERROR(LastError());
+            return false;
+        }
         m_engine = new Deep2::Deep2Engine();
         
         // Configure engine
@@ -80,6 +137,7 @@ bool Deep2Bridge::Initialize(const std::string& modelPath)
         
         if (!m_engine->initialize(config)) {
             LOG_ERROR("Deep2Engine initialization failed");
+            setLastError("Deep2Engine initialization failed");
             delete m_engine;
             m_engine = nullptr;
             return false;
@@ -88,8 +146,7 @@ bool Deep2Bridge::Initialize(const std::string& modelPath)
         // Enable Vulkan GPU by default.  The opt-out is diagnostic only so
         // lifecycle failures can be separated from bridge/callback failures;
         // production behavior remains GPU-first unless explicitly disabled.
-        const char* disableVulkan = std::getenv("RAWRXD_BRIDGE_DISABLE_VULKAN");
-        const bool useVulkan = !(disableVulkan && disableVulkan[0] == '1');
+        const bool useVulkan = vulkanRequested();
         m_engine->enableVulkan(useVulkan);
         LOG_INFO(std::string("Deep2Bridge Vulkan=") + (useVulkan ? "enabled" : "disabled (diagnostic)"));
         
@@ -99,14 +156,19 @@ bool Deep2Bridge::Initialize(const std::string& modelPath)
         // Load model if path provided
         if (!modelPath.empty()) {
             if (!m_engine->loadModel(modelPath)) {
-                LOG_WARNING("Failed to load model into Deep2Engine: " + modelPath);
-                // Don't fail - allow lazy loading
-            } else {
-                m_modelPath = modelPath;
-                LOG_INFO("Model loaded into Deep2Engine: " + modelPath);
+                setLastError("Deep2 could not load model: " + modelPath);
+                LOG_ERROR(LastError());
+                delete m_engine;
+                m_engine = nullptr;
+                if (Deep2::fabric::Enabled()) Deep2::fabric::Trim();
+                return false;
             }
+            m_modelPath = modelPath;
+            LOG_INFO("Model loaded into Deep2Engine: " + modelPath);
         }
         
+        m_engineThreadId = std::this_thread::get_id();
+        setLastError("");
         m_initialized.store(true);
         LOG_INFO("Deep2Bridge initialized (Deep2Engine mode)");
         
@@ -140,6 +202,7 @@ bool Deep2Bridge::Initialize(const std::string& modelPath)
 #endif
     }
     catch (const std::exception& e) {
+        setLastError("Deep2Bridge initialization failed: " + std::string(e.what()));
         LOG_ERROR("Deep2Bridge initialization failed: " + std::string(e.what()));
         return false;
     }
@@ -157,6 +220,7 @@ bool Deep2Bridge::LoadModel(const std::string& modelPath)
             std::chrono::steady_clock::now() - loadStart).count();
     };
     std::fprintf(stderr, "[GUI_LOAD] stage=entry path=%s\n", modelPath.c_str());
+    std::lock_guard<std::recursive_mutex> loadLock(m_engineMutex);
     if (!m_initialized.load()) {
         std::fprintf(stderr, "[GUI_LOAD] stage=initialize_required elapsed_ms=%lld\n", loadMs());
         return Initialize(modelPath);
@@ -172,11 +236,25 @@ bool Deep2Bridge::LoadModel(const std::string& modelPath)
 
 #ifdef HAVE_DEEP2_ENGINE
     std::fprintf(stderr, "[GUI_LOAD] stage=engine_load_begin elapsed_ms=%lld\n", loadMs());
-    const bool loaded = m_engine && m_engine->loadModel(modelPath);
+    bool loaded = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+        if (m_generating.load()) {
+            setLastError("Cannot load a model while generation is running");
+        } else if (m_engine) {
+            loaded = m_engine->loadModel(modelPath);
+            if (!loaded) {
+                m_engine->unloadModel();
+                if (Deep2::fabric::Enabled()) Deep2::fabric::Trim();
+                m_modelPath.clear();
+            }
+        }
+    }
     std::fprintf(stderr, "[GUI_LOAD] stage=engine_load_end result=%d elapsed_ms=%lld\n",
                  loaded ? 1 : 0, loadMs());
     if (loaded) {
         m_modelPath = modelPath;
+        setLastError("");
         LOG_INFO("Model loaded successfully: " + modelPath);
         std::fprintf(stderr, "[GUI_LOAD] stage=complete result=1 elapsed_ms=%lld\n", loadMs());
         return true;
@@ -196,6 +274,7 @@ bool Deep2Bridge::LoadModel(const std::string& modelPath)
 
     std::fprintf(stderr, "[GUI_LOAD] stage=complete result=0 elapsed_ms=%lld\n", loadMs());
     LOG_ERROR("Failed to load model: " + modelPath);
+    if (LastError().empty() || !m_generating.load()) setLastError("Deep2 could not load model: " + modelPath);
     if (m_espBus) {
         m_espBus->publish(rawrxd::esp::Kind::Error, "Model load failed: " + modelPath, m_espRequestId);
     }
@@ -205,8 +284,11 @@ bool Deep2Bridge::LoadModel(const std::string& modelPath)
 void Deep2Bridge::UnloadModel()
 {
 #ifdef HAVE_DEEP2_ENGINE
+    if (m_generating.load()) Stop();
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
     if (m_engine) {
         m_engine->unloadModel();
+        if (Deep2::fabric::Enabled()) Deep2::fabric::Trim();
         m_modelPath.clear();
         LOG_INFO("Model unloaded");
     }
@@ -223,8 +305,13 @@ bool Deep2Bridge::ensureEngineOnCurrentThread()
 {
 #ifdef HAVE_DEEP2_ENGINE
     const std::thread::id self = std::this_thread::get_id();
-    std::lock_guard<std::mutex> lock(m_engineMutex);
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
     if (m_engine && m_engineThreadId == self) return true;
+    // Without a Vulkan device there is no thread-affine state to rebuild.
+    if (m_engine && !m_engine->isVulkanInitialized()) {
+        m_engineThreadId = self;
+        return true;
+    }
     if (m_engine) {
         // Belongs to another thread: its Vulkan device, command pools and
         // queue were created there and cannot be driven from here.
@@ -253,8 +340,7 @@ bool Deep2Bridge::ensureEngineOnCurrentThread()
         m_engine = nullptr;
         return false;
     }
-    const char* disableVulkan = std::getenv("RAWRXD_BRIDGE_DISABLE_VULKAN");
-    const bool useVulkan = !(disableVulkan && disableVulkan[0] == '1');
+    const bool useVulkan = vulkanRequested();
     m_engine->enableVulkan(useVulkan);
     m_engine->enableBatchedPrefill(true);
     if (!m_modelPath.empty() && !m_engine->loadModel(m_modelPath)) {
@@ -280,6 +366,34 @@ bool Deep2Bridge::GenerateStream(const std::string& prompt,
                                  float topP,
                                  int topK)
 {
+    CancelBackground();
+    std::unique_lock<std::recursive_mutex> owner(m_blockingMutex, std::try_to_lock);
+    if (!owner.owns_lock()) return false;
+    return startStream(prompt, std::move(callback), maxTokens, temperature, topP, topK);
+}
+
+bool Deep2Bridge::BeginBackground()
+{
+    bool idle = false;
+    if (!m_background.compare_exchange_strong(idle, true)) return false;
+    m_backgroundCancelled.store(false);
+    return true;
+}
+
+void Deep2Bridge::CancelBackground()
+{
+    if (!m_background.load()) return;
+    m_backgroundCancelled.store(true);
+    if (m_generating.load()) Cancel();
+}
+
+bool Deep2Bridge::startStream(const std::string& prompt,
+                              std::function<bool(const std::string& token, bool isComplete)> callback,
+                              int maxTokens,
+                              float temperature,
+                              float topP,
+                              int topK)
+{
     if (!m_initialized.load()) {
         LOG_ERROR("Deep2Bridge not initialized");
         return false;
@@ -297,6 +411,8 @@ bool Deep2Bridge::GenerateStream(const std::string& prompt,
     }
 #endif
 
+    std::lock_guard<std::mutex> requestLock(m_requestMutex);
+    std::lock_guard<std::recursive_mutex> engineLock(m_engineMutex);
     if (m_generating.load()) {
         LOG_WARNING("Generation already in progress");
         return false;
@@ -324,6 +440,7 @@ bool Deep2Bridge::GenerateStream(const std::string& prompt,
     m_generationComplete = false;
     m_cancelRequested.store(false);
     m_stopRequested.store(false);
+    setLastError("");
     m_generating.store(true);
     m_tokenCount = 0;
     m_tokensPerSecond = 0.0;
@@ -354,7 +471,7 @@ bool Deep2Bridge::GenerateStream(const std::string& prompt,
         // Vulkan resources are thread-affine: rebuild the engine here when the
         // request arrives on a different thread than the one that created it.
         if (!ensureEngineOnCurrentThread()) {
-            m_generating.store(false);
+            setLastError("Deep2 engine could not be prepared for generation");
             OnGenerationComplete(true);
             return;
         }
@@ -369,6 +486,11 @@ bool Deep2Bridge::GenerateStream(const std::string& prompt,
                          m_engine->isModelLoaded() ? 1 : 0,
                          prompt.size());
             std::fflush(stderr);
+        }
+        if (m_cancelRequested.load()) {
+            setLastError("cancelled");
+            OnGenerationComplete(true);
+            return;
         }
         GenerationWorker(prompt, maxTokens);
     });
@@ -456,7 +578,19 @@ void Deep2Bridge::GenerationWorker(const std::string& prompt, int maxTokens)
                          fullResponse.size());
             std::fflush(stderr);
         }
-        OnGenerationComplete(m_cancelRequested.load());
+        const auto reason = m_engine->generationStopReason();
+        if (m_cancelRequested.load() || result.cancelled ||
+            reason == Deep2::Deep2Engine::GenerationStopReason::CANCELLED) {
+            setLastError("cancelled");
+        } else if (!generationSucceeded(reason)) {
+            setLastError(std::string("Deep2 generation failed: ") +
+                         Deep2::Deep2Engine::GenerationStopReasonName(reason));
+        } else if (fullResponse.empty()) {
+            setLastError("Deep2 generation produced no tokens");
+        }
+        std::fprintf(stderr, "[BRIDGE_FABRIC] %s\n", GetFabricStatus().c_str());
+        std::fflush(stderr);
+        OnGenerationComplete(m_cancelRequested.load() || !LastError().empty());
 #else
         if (!m_cpuEngine) {
             throw std::runtime_error("CPU engine not available");
@@ -510,16 +644,12 @@ void Deep2Bridge::GenerationWorker(const std::string& prompt, int maxTokens)
     }
     catch (const std::exception& e) {
         LOG_ERROR("Generation worker exception: " + std::string(e.what()));
-        {
-            std::lock_guard<std::mutex> lock(m_callbackMutex);
-            if (m_tokenCallback) {
-                m_tokenCallback("[ERROR: " + std::string(e.what()) + "]", true);
-            }
-        }
+        setLastError("Deep2 generation exception: " + std::string(e.what()));
         OnGenerationComplete(true);
     }
     catch (...) {
         LOG_ERROR("Generation worker unknown exception");
+        setLastError("Deep2 generation exception");
         OnGenerationComplete(true);
     }
 }
@@ -532,9 +662,50 @@ bool Deep2Bridge::OnTokenCallback(int32_t tokenId, const std::string& token)
     return true;
 }
 
+bool Deep2Bridge::GenerateStreamBlocking(const std::string& prompt,
+                                         std::function<bool(const std::string& token)> onToken,
+                                         int maxTokens, std::string& response, std::string& error,
+                                         bool background)
+{
+    response.clear();
+    error.clear();
+    if (!background) CancelBackground();
+    std::lock_guard<std::recursive_mutex> owner(m_blockingMutex);
+    if (background && m_backgroundCancelled.load()) {
+        error = "cancelled";
+        return false;
+    }
+    if (!IsModelLoaded()) {
+        error = "Deep2 model is not loaded";
+        return false;
+    }
+    const char* greedy = std::getenv("RAWRXD_GREEDY");
+    const bool useGreedy = greedy && *greedy && greedy[0] != '0';
+    const bool started = startStream(prompt, [&](const std::string& token, bool done) {
+        if (done) return true;
+        response += token;
+        if (background && m_backgroundCancelled.load()) return false;
+        return onToken ? onToken(token) : true;
+    }, maxTokens, useGreedy ? 0.0f : m_temperature, m_topP, useGreedy ? 1 : m_topK);
+    if (!started) {
+        error = "Deep2 generation could not start";
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(m_requestMutex);
+        if (m_generationThread.joinable()) m_generationThread.join();
+    }
+    {
+        std::lock_guard<std::mutex> lock(m_callbackMutex);
+        m_tokenCallback = {};
+    }
+    error = LastError();
+    if (error.empty() && response.empty()) error = "Deep2 generation produced no tokens";
+    return error.empty();
+}
+
 void Deep2Bridge::OnGenerationComplete(bool cancelled)
 {
-    m_generating.store(false);
     m_generationComplete = true;
 
     // Calculate tokens per second if we generated any tokens
@@ -554,24 +725,35 @@ void Deep2Bridge::OnGenerationComplete(bool cancelled)
         }
     }
 
-    std::lock_guard<std::mutex> lock(m_callbackMutex);
-    if (m_tokenCallback) {
-        m_tokenCallback("", true);
+    {
+        std::lock_guard<std::mutex> lock(m_callbackMutex);
+        if (m_tokenCallback) {
+            m_tokenCallback("", true);
+        }
     }
+    m_generating.store(false);
 }
 
 std::vector<int> Deep2Bridge::Tokenize(const std::string& text)
 {
     // Delegate to the loaded engine vocab (same tokenizer the Deep2 path uses).
     // Empty until a model is loaded -- callers must handle that explicitly.
+#ifdef HAVE_DEEP2_ENGINE
+    return m_engine && m_engine->isModelLoaded() ? m_engine->tokenize(text) : std::vector<int>{};
+#else
     if (!m_cpuEngine) return {};
     return m_cpuEngine->Tokenize(text);
+#endif
 }
 
 std::string Deep2Bridge::Detokenize(const std::vector<int>& tokens)
 {
+#ifdef HAVE_DEEP2_ENGINE
+    return m_engine && m_engine->isModelLoaded() && !tokens.empty() ? m_engine->detokenize(tokens) : std::string{};
+#else
     if (!m_cpuEngine || tokens.empty()) return {};
     return m_cpuEngine->Detokenize(tokens);
+#endif
 }
 
 std::string Deep2Bridge::GenerateSync(const std::string& prompt, int maxTokens)
@@ -584,6 +766,16 @@ std::string Deep2Bridge::GenerateSync(const std::string& prompt, int maxTokens)
 #ifdef HAVE_DEEP2_ENGINE
         if (!m_engine) {
             return "Error: Deep2Engine not available";
+        }
+        CancelBackground();
+        std::lock_guard<std::recursive_mutex> owner(m_blockingMutex);
+        std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+        if (m_generating.load()) {
+            return "Error: Deep2 generation already in progress";
+        }
+        if (!m_engine) return "Error: Deep2Engine not available";
+        if (!m_engine->isModelLoaded()) {
+            return "Error: Deep2 model is not loaded";
         }
         
         Deep2::GenerationOptions options;
@@ -635,6 +827,12 @@ std::string Deep2Bridge::GenerateSync(const std::string& prompt, int maxTokens)
                 "Error: Deep2 GPU device lost (VK_ERROR_DEVICE_LOST). "
                 "The request failed; no CPU fallback was used.");
         }
+        const auto reason = m_engine->generationStopReason();
+        if (!generationSucceeded(reason)) {
+            return std::string("Error: Deep2 generation failed: ") +
+                   Deep2::Deep2Engine::GenerationStopReasonName(reason);
+        }
+        if (generated.empty()) return "Error: Deep2 generation produced no tokens";
         return generated;
 #else
         if (!m_cpuEngine) {
@@ -654,13 +852,20 @@ std::string Deep2Bridge::GenerateSync(const std::string& prompt, int maxTokens)
 void Deep2Bridge::Cancel()
 {
     m_cancelRequested.store(true);
+#ifdef HAVE_DEEP2_ENGINE
+    // Forward immediately so a long prefill stops at the next layer boundary.
+    std::unique_lock<std::recursive_mutex> lock(m_engineMutex, std::try_to_lock);
+    if (lock.owns_lock() && m_engine && m_generating.load()) m_engine->requestCancel();
+#endif
     LOG_INFO("Deep2Bridge: Cancellation requested");
 }
 
 void Deep2Bridge::Stop()
 {
     m_stopRequested.store(true);
+    if (m_generating.load()) Cancel();
     m_cancelRequested.store(true);
+    std::lock_guard<std::mutex> lock(m_requestMutex);
     if (m_generationThread.joinable()) {
         m_generationThread.join();
     }
@@ -677,6 +882,7 @@ std::string Deep2Bridge::GetModelInfo() const
 
     std::ostringstream oss;
     oss << "Model: " << m_modelPath << "\n";
+    oss << "Metadata: " << m_engine->describeModel() << "\n";
     // Vulkan initialization is not proof that generation used the resident
     // GPU forward path.  Report the execution capability conservatively so
     // the IDE cannot present a CPU compatibility forward as GPU inference.
@@ -687,6 +893,7 @@ std::string Deep2Bridge::GetModelInfo() const
             (vulkanReady ? "Vulkan initialized; CPU forward" : "CPU forward"))
         << ")\n";
     oss << "Vulkan Enabled: " << (m_engine->isVulkanEnabled() ? 1 : 0) << "\n";
+    oss << "Fabric: " << GetFabricStatus() << "\n";
     oss << "Context: " << m_engine->getConfig().maxSeqLen << "\n";
     oss << "Vocab Size: " << m_engine->getConfig().vocabSize << "\n";
     oss << "Layers: " << m_engine->getConfig().numLayers << "\n";
@@ -843,6 +1050,7 @@ size_t Deep2Bridge::GetContextLength() const
 bool Deep2Bridge::IsModelLoaded() const
 {
 #ifdef HAVE_DEEP2_ENGINE
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
     return m_engine && m_engine->isModelLoaded();
 #else
     return m_cpuEngine && m_cpuEngine->IsModelLoaded();

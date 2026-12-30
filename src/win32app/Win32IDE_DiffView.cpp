@@ -3,6 +3,7 @@
 // Renders unified/split diff with color-coded hunks, navigation, inline toggle
 // ============================================================================
 #include "Win32IDE.h"
+#include "Win32IDE_CommandIDs.h"
 #include "IDELogger.h"
 #include <richedit.h>
 #include <algorithm>
@@ -169,6 +170,16 @@ void Win32IDE::openDiffView(const std::string& leftContent, const std::string& r
         bx, dpiScale(4), dpiScale(48), btnH, m_hwndDiffPanel,
         (HMENU)(UINT_PTR)IDC_DIFF_INLINE_BTN, GetModuleHandle(NULL), NULL);
 
+    if (m_aiEditPending) {
+        bx += dpiScale(60);
+        CreateWindowExA(0, "BUTTON", "Apply", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+            bx, dpiScale(4), dpiScale(56), btnH, m_hwndDiffPanel,
+            (HMENU)(UINT_PTR)IDM_AI_EDIT_APPLY, GetModuleHandle(NULL), NULL);
+        CreateWindowExA(0, "BUTTON", "Reject", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+            bx + dpiScale(60), dpiScale(4), dpiScale(56), btnH, m_hwndDiffPanel,
+            (HMENU)(UINT_PTR)IDM_AI_EDIT_REJECT, GetModuleHandle(NULL), NULL);
+    }
+
     // Close button at right
     CreateWindowExA(0, "BUTTON", "X",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
@@ -192,6 +203,7 @@ void Win32IDE::openDiffView(const std::string& leftContent, const std::string& r
         (HMENU)(UINT_PTR)IDC_DIFF_RIGHT, GetModuleHandle(NULL), NULL);
     SetPropA(m_hwndDiffRight, "IDE_PTR", (HANDLE)this);
 
+    onSize(rcClient.right, rcClient.bottom);
     InvalidateRect(m_hwndDiffPanel, NULL, TRUE);
     LOG_INFO("[DiffView] Opened: " + leftTitle + " <-> " + rightTitle);
 }
@@ -208,6 +220,7 @@ void Win32IDE::closeDiffView() {
     m_diffState.hunks.clear();
     m_diffState.leftLines.clear();
     m_diffState.rightLines.clear();
+    if (m_hwndMain && IsWindow(m_hwndMain)) InvalidateRect(m_hwndMain, nullptr, TRUE);
     LOG_INFO("[DiffView] Closed");
 }
 
@@ -434,6 +447,8 @@ LRESULT CALLBACK Win32IDE::DiffPanelProc(HWND hwnd, UINT msg, WPARAM wParam, LPA
     case WM_COMMAND: {
         if (!ide) break;
         int id = LOWORD(wParam);
+        if (id == IDM_AI_EDIT_APPLY)        { ide->applyAIEdit(); return 0; }
+        if (id == IDM_AI_EDIT_REJECT)       { ide->rejectAIEdit(); return 0; }
         if (id == IDC_DIFF_CLOSE_BTN)       ide->closeDiffView();
         else if (id == IDC_DIFF_PREV_BTN)   ide->diffNavigateHunk(-1);
         else if (id == IDC_DIFF_NEXT_BTN)   ide->diffNavigateHunk(1);

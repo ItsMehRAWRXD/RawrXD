@@ -32,12 +32,14 @@ ctx_guard_b DQ 8877665544332211h
 .code
 
 fail PROC
+    and rsp, -16
+    sub rsp, 20h
     mov ecx, eax
     call ExitProcess
-    ret
 fail ENDP
 
-main PROC
+PUBLIC mainCRTStartup
+mainCRTStartup PROC
     sub rsp, 58h
 
     lea rcx, ctx_a
@@ -47,7 +49,7 @@ main PROC
 
     lea rcx, ctx_a
     call Genesis_Generation
-    cmp rax, 1
+    cmp rax, 0
     jne bad_initial
 
     lea rcx, ctx_a
@@ -56,7 +58,7 @@ main PROC
     jne bad_advance
     lea rcx, ctx_a
     call Genesis_Generation
-    cmp rax, 2
+    cmp rax, 1
     jne bad_advance
 
     lea rcx, ctx_a
@@ -76,7 +78,7 @@ main PROC
     jnz bad_load
     lea rcx, ctx_b
     call Genesis_Generation
-    cmp rax, 2
+    cmp rax, 1
     jne bad_roundtrip
 
     ; Corrupt the persisted generation byte.  The loader must reject the
@@ -118,23 +120,24 @@ main PROC
     jz bad_corrupt_accepted
     lea rcx, ctx_b
     call Genesis_Generation
-    cmp rax, 2
+    cmp rax, 1
     jne bad_failed_load_mutated
 
     ; Overflow is rejected without mutating the generation.
-    mov QWORD PTR [ctx_b].GENESIS_CTX.authoritative_generation, 0FFFFFFFFFFFFFFFFh
+    mov rax, -1
+    mov QWORD PTR [ctx_b].GENESIS_CTX.authoritative_generation, rax
     lea rcx, ctx_b
     call Genesis_AdvanceGeneration
     test eax, eax
     jnz bad_overflow
     lea rcx, ctx_b
     call Genesis_Generation
-    cmp rax, 0FFFFFFFFFFFFFFFFh
+    cmp rax, -1
     jne bad_overflow_state
 
     ; A zero-generation snapshot must never be accepted.  The loader's
     ; candidate validation is exercised against the real persisted file.
-    mov QWORD PTR [ctx_b].GENESIS_CTX.authoritative_generation, 2
+    mov QWORD PTR [ctx_b].GENESIS_CTX.authoritative_generation, 1
     lea rcx, ctx_b
     lea rdx, state_path
     call Genesis_Load
@@ -142,7 +145,7 @@ main PROC
     jz bad_zero_not_rejected
     lea rcx, ctx_b
     call Genesis_Generation
-    cmp rax, 2
+    cmp rax, 1
     jne bad_failed_load_mutated
 
     lea rcx, ctx_b
@@ -154,20 +157,35 @@ main PROC
     add rsp, 58h
     ret
 
-bad_create_a: mov eax, 101; jmp fail
-bad_initial: mov eax, 102; jmp fail
-bad_advance: mov eax, 103; jmp fail
-bad_save: mov eax, 104; jmp fail
-bad_create_b: mov eax, 105; jmp fail
-bad_load: mov eax, 106; jmp fail
-bad_roundtrip: mov eax, 107; jmp fail
-bad_corrupt_open: mov eax, 108; jmp fail
-bad_corrupt_seek: mov eax, 109; jmp fail
-bad_corrupt_write: mov eax, 110; jmp fail
-bad_corrupt_accepted: mov eax, 111; jmp fail
-bad_overflow: mov eax, 112; jmp fail
-bad_overflow_state: mov eax, 113; jmp fail
-bad_zero_not_rejected: mov eax, 114; jmp fail
-bad_failed_load_mutated: mov eax, 115; jmp fail
-main ENDP
+bad_create_a: mov eax, 101
+    jmp fail
+bad_initial: mov eax, 102
+    jmp fail
+bad_advance: mov eax, 103
+    jmp fail
+bad_save: mov eax, 104
+    jmp fail
+bad_create_b: mov eax, 105
+    jmp fail
+bad_load: mov eax, 106
+    jmp fail
+bad_roundtrip: mov eax, 107
+    jmp fail
+bad_corrupt_open: mov eax, 108
+    jmp fail
+bad_corrupt_seek: mov eax, 109
+    jmp fail
+bad_corrupt_write: mov eax, 110
+    jmp fail
+bad_corrupt_accepted: mov eax, 111
+    jmp fail
+bad_overflow: mov eax, 112
+    jmp fail
+bad_overflow_state: mov eax, 113
+    jmp fail
+bad_zero_not_rejected: mov eax, 114
+    jmp fail
+bad_failed_load_mutated: mov eax, 115
+    jmp fail
+mainCRTStartup ENDP
 END

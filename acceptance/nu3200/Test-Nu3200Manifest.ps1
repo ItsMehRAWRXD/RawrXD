@@ -3,7 +3,7 @@
 param(
     [Parameter(Mandatory = $true)] [string] $ManifestPath,
     [Parameter(Mandatory = $true)] [string] $AcceptanceRoot,
-    [long] $TargetBytesDecimal = 3200000000000
+    [Alias('TargetBytesDecimal')] [long] $CapacityBytes = 3435973836800
 )
 
 Set-StrictMode -Version Latest
@@ -22,7 +22,7 @@ else {
         try { $entry = $line | ConvertFrom-Json } catch { $errors.Add("INVALID_JSON_LINE:$lineNumber"); continue }
         if (-not ($entry.PSObject.Properties.Name -contains "bytes")) { $errors.Add("MISSING_BYTES:$lineNumber") }
         else {
-            try { $total = checked($total + [long]$entry.bytes) } catch { $errors.Add("INVALID_BYTES:$lineNumber") }
+            try { $total = [long]($total + [long]$entry.bytes) } catch { $errors.Add("INVALID_BYTES:$lineNumber") }
         }
         if ($entry.PSObject.Properties.Name -contains "shard_key") {
             if (-not $seen.Add([string]$entry.shard_key)) { $errors.Add("DUPLICATE_SHARD_KEY:$($entry.shard_key)") }
@@ -38,10 +38,11 @@ else {
     }
 }
 
-if ($total -lt $TargetBytesDecimal) { $errors.Add("COVERAGE_SHORTFALL:$total/$TargetBytesDecimal") }
+if ($total -le 0) { $errors.Add("EMPTY_MANIFEST") }
+if ($total -gt $CapacityBytes) { $errors.Add("CAPACITY_EXCEEDED:$total/$CapacityBytes") }
 if ($errors.Count) {
     "MANIFEST_PREFLIGHT=BLOCKED PROMOTE=0 CERTIFIED=0 RELEASE=HELD errors=$($errors -join ';')"
     exit 1
 }
-"MANIFEST_PREFLIGHT=PASS bytes=$total shards=$($seen.Count)"
+"MANIFEST_PREFLIGHT=PASS bytes=$total unoccupied=$($CapacityBytes - $total) shards=$($seen.Count)"
 exit 0

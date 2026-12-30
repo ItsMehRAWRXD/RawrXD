@@ -42,7 +42,16 @@ struct MetaValue {
 
 class GgufModel {
 public:
-    bool open(const std::string& firstShard, std::string& error);
+    // Resolves a shard path to an existing Fabric shard id, or -1 on failure.
+    using ShardMapper = int64_t (*)(const std::string& path);
+    GgufModel() = default;
+    ~GgufModel();
+    GgufModel(const GgufModel&) = delete;
+    GgufModel& operator=(const GgufModel&) = delete;
+    // Loads through the MASM loader unless reference is set.
+    bool open(const std::string& firstShard, std::string& error, ShardMapper mapper = nullptr,
+              bool reference = false);
+    const void* native() const { return native_; }
 
     const Tensor* find(const std::string& name) const;
     bool has(const std::string& key) const { return meta_.count(key) != 0; }
@@ -56,6 +65,8 @@ public:
 
 private:
     bool readShard(uint32_t index, std::string& error);
+    bool openNative(const std::string& firstShard, std::string& error, ShardMapper mapper);
+    void* native_ = nullptr;
     std::vector<Shard> shards_;
     std::vector<Tensor> tensors_;
     std::unordered_map<std::string, size_t> index_;

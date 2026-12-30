@@ -10,6 +10,8 @@
 // ============================================================================
 
 #include "Win32IDE.h"
+#include "Win32IDE_LayoutManifest.h"
+#include "Win32IDE_LayoutTheme.h"
 #include <commctrl.h>
 #include <fstream>
 #include <string>
@@ -99,8 +101,8 @@ void Win32IDE::createSearchPanel() {
     int w = m_sidebarWidth - 10;
     int y = 5;
 
-    CreateWindowExA(0, "STATIC", "Search:", WS_CHILD | WS_VISIBLE | SS_LEFT,
-        5, y + 2, 50, 16, m_hwndSidebar, nullptr, m_hInstance, nullptr);
+    CreateWindowExA(0, "STATIC", "Search:", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
+        5, y + 2, 50, 16, m_hwndSidebar, rawrxd::layout::menuId(rawrxd::layout::kSearchLabelId), m_hInstance, nullptr);
     m_hwndSearchInput = CreateWindowExA(
         WS_EX_CLIENTEDGE, "EDIT", "",
         WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | WS_TABSTOP,
@@ -111,17 +113,17 @@ void Win32IDE::createSearchPanel() {
         (HMENU)(UINT_PTR)IDC_SEARCH_BTN_FIND, m_hInstance, nullptr);
     y += 26;
 
-    CreateWindowExA(0, "STATIC", "Replace:", WS_CHILD | WS_VISIBLE | SS_LEFT,
-        5, y + 2, 50, 16, m_hwndSidebar, nullptr, m_hInstance, nullptr);
+    CreateWindowExA(0, "STATIC", "Replace:", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
+        5, y + 2, 50, 16, m_hwndSidebar, rawrxd::layout::menuId(rawrxd::layout::kReplaceLabelId), m_hInstance, nullptr);
     m_hwndSearchReplace = CreateWindowExA(
         WS_EX_CLIENTEDGE, "EDIT", "",
         WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | WS_TABSTOP,
         58, y, w - 178, 22, m_hwndSidebar,
         (HMENU)(UINT_PTR)IDC_SEARCH_REPLACE, m_hInstance, nullptr);
-    CreateWindowExA(0, "BUTTON", "Repl", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+    CreateWindowExA(0, "BUTTON", "Replace", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
         w - 115, y, 52, 22, m_hwndSidebar,
         (HMENU)(UINT_PTR)IDC_SEARCH_BTN_REPLACE, m_hInstance, nullptr);
-    CreateWindowExA(0, "BUTTON", "All", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+    CreateWindowExA(0, "BUTTON", "Replace all", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
         w - 57, y, 52, 22, m_hwndSidebar,
         (HMENU)(UINT_PTR)IDC_SEARCH_BTN_REPLALL, m_hInstance, nullptr);
     y += 26;
@@ -137,8 +139,8 @@ void Win32IDE::createSearchPanel() {
         (HMENU)(UINT_PTR)IDC_SEARCH_CHK_WORD, m_hInstance, nullptr);
     y += 20;
 
-    CreateWindowExA(0, "STATIC", "Include:", WS_CHILD | WS_VISIBLE | SS_LEFT,
-        5, y + 2, 50, 14, m_hwndSidebar, nullptr, m_hInstance, nullptr);
+    CreateWindowExA(0, "STATIC", "Include:", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
+        5, y + 2, 50, 14, m_hwndSidebar, rawrxd::layout::menuId(rawrxd::layout::kIncludeLabelId), m_hInstance, nullptr);
     m_hwndSearchInclude = CreateWindowExA(
         WS_EX_CLIENTEDGE, "EDIT", "",
         WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | WS_TABSTOP,
@@ -146,8 +148,8 @@ void Win32IDE::createSearchPanel() {
         (HMENU)(UINT_PTR)IDC_SEARCH_INCLUDE, m_hInstance, nullptr);
     y += 22;
 
-    CreateWindowExA(0, "STATIC", "Exclude:", WS_CHILD | WS_VISIBLE | SS_LEFT,
-        5, y + 2, 50, 14, m_hwndSidebar, nullptr, m_hInstance, nullptr);
+    CreateWindowExA(0, "STATIC", "Exclude:", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
+        5, y + 2, 50, 14, m_hwndSidebar, rawrxd::layout::menuId(rawrxd::layout::kExcludeLabelId), m_hInstance, nullptr);
     m_hwndSearchExclude = CreateWindowExA(
         WS_EX_CLIENTEDGE, "EDIT", "node_modules, .git, build, bin, obj",
         WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | WS_TABSTOP,
@@ -165,7 +167,7 @@ void Win32IDE::createSearchPanel() {
         WS_EX_CLIENTEDGE, WC_LISTVIEWA, "",
         WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
         5, y, w, 500 - y - 5,
-        m_hwndSidebar, nullptr, m_hInstance, nullptr);
+        m_hwndSidebar, rawrxd::layout::menuId(rawrxd::layout::kSearchResultsId), m_hInstance, nullptr);
 
     ListView_SetExtendedListViewStyle(m_hwndSearchResults,
         LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
@@ -185,6 +187,19 @@ void Win32IDE::createSearchPanel() {
     col.pszText = (LPSTR)"Match";
     col.cx = 220;
     SendMessageA(m_hwndSearchResults, LVM_INSERTCOLUMNA, 2, reinterpret_cast<LPARAM>(&col));
+
+    auto style = [&](int id) {
+        HWND h = GetDlgItem(m_hwndSidebar, id);
+        if (!h) return;
+        SendMessageA(h, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
+        rawrxd::layout::flattenFrame(h);
+        char cls[32]{};
+        GetClassNameA(h, cls, sizeof(cls));
+        if (_stricmp(cls, "Button") == 0) rawrxd::layout::themeControl(h, rawrxd::layout::kButton);
+    };
+    for (int id = IDC_SEARCH_INPUT; id <= IDC_SEARCH_STATUS; ++id) style(id);
+    for (int id = rawrxd::layout::kSearchResultsId; id <= rawrxd::layout::kExcludeLabelId; ++id) style(id);
+    rawrxd::layout::themeList(m_hwndSearchResults);
 }
 
 // ============================================================================

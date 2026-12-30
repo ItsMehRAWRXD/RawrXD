@@ -219,7 +219,14 @@ static void test_ramf_ab_commit() {
     CHECK(ab_commit.recover());
     CHECK(ab_commit.active_epoch() == 2ULL);
     CHECK(ab_commit.active_slot() == 1u);
+    CHECK(ab_commit.commit(staged2).status == CommitStatus::Duplicate);
 
+    std::vector<uint8_t> stored(LogicalArena100x::PAGE_SIZE);
+    CHECK(read_data_block(store, RamfAbCommit::DATA_SECTOR_BASE + 5ULL * DATA_BLOCK_SECTORS,
+                          0x1111ULL, stored.data(), stored.size()));
+    CHECK(stored == staged2.payload);
+
+    store.close();
     std::remove(path.c_str());
 }
 
@@ -318,9 +325,14 @@ static void test_residency_budget_vs_lease() {
     uint8_t data1[LogicalArena100x::PAGE_SIZE];
     make_page(data0, 0x10);
     make_page(data1, 0x20);
-    std::memcpy(scratch->body, data0, LogicalArena100x::PAGE_SIZE);
+    scratch->magic = RAMF_MAGIC_VAL;
+    scratch->payload_bytes = static_cast<uint32_t>(RAMF_BODY_SZ);
+    // Page 2 must exist on disk so the post-release fault-in can succeed.
+    scratch->page_id = 2;
+    CHECK(store.write_page(2 * SECTOR_BYTES, *scratch) ==
+          AlignedRamfSectorStore::IoStatus::Ok);
+    std::memcpy(scratch->body, data0, RAMF_BODY_SZ);
     scratch->page_id = 0;
-    scratch->payload_bytes = LogicalArena100x::PAGE_SIZE;
     CHECK(store.write_page(0, *scratch) == AlignedRamfSectorStore::IoStatus::Ok);
     bool f0 = res.fault_in_page(0,
         [&](uint64_t off, uint64_t exp_id, AlignedRamfPage& out_pg) -> bool {
@@ -332,7 +344,7 @@ static void test_residency_budget_vs_lease() {
     std::fflush(stdout);
     CHECK(f0);
 
-    std::memcpy(scratch->body, data1, LogicalArena100x::PAGE_SIZE);
+    std::memcpy(scratch->body, data1, RAMF_BODY_SZ);
     scratch->page_id = 1;
     CHECK(store.write_page(1 * SECTOR_BYTES, *scratch) ==
           AlignedRamfSectorStore::IoStatus::Ok);
@@ -409,9 +421,9 @@ static void test_integrated_certification() {
         scratch->magic = RAMF_MAGIC_VAL;
         scratch->page_id = p;
         scratch->epoch = 1ULL;
-        scratch->payload_bytes = LogicalArena100x::PAGE_SIZE;
+        scratch->payload_bytes = static_cast<uint32_t>(RAMF_BODY_SZ);
         uint8_t fill = static_cast<uint8_t>(0x10 + p);
-        std::memset(scratch->body, fill, LogicalArena100x::PAGE_SIZE);
+        std::memset(scratch->body, fill, RAMF_BODY_SZ);
         CHECK(store.write_page(p * SECTOR_BYTES, *scratch) ==
               AlignedRamfSectorStore::IoStatus::Ok);
         res.register_page_meta(p, p * SECTOR_BYTES, 1ULL,
@@ -436,6 +448,14 @@ static void test_integrated_certification() {
 // main
 //------------------------------------------------------------------------------
 int main() {
+    // FIPS 180-4 known answer for "abc".
+    static const uint8_t kAbc[32] = {
+        0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea, 0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22, 0x23,
+        0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00, 0x15, 0xad};
+    uint8_t digest[32]{};
+    compute_256_tag("abc", 3, nullptr, 0, digest);
+    CHECK(std::memcmp(digest, kAbc, sizeof(digest)) == 0);
+
     test_mirror_failover_oracle();
     test_ramf_ab_commit();
     test_iterative_dfs();

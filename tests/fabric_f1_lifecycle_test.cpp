@@ -5,15 +5,9 @@
 #include <cstring>
 #include <vector>
 
+#include "fabric_shard.h"
+
 extern "C" {
-int FabricShardTableInit();
-int64_t FabricShardTableOpen(const wchar_t* path);
-int FabricShardTableGetSize(int64_t slot, uint64_t* size_out);
-int FabricShardTableReadAt(int64_t slot, uint64_t offset, void* dest,
-                           uint32_t length, uint64_t* bytes_read);
-int FabricShardTableClose(int64_t slot);
-int FabricShardTableShutdown();
-int FabricShardTableDumpSlot(int64_t slot, void* out_buf);
 extern unsigned long long g_shard_table_base;
 extern unsigned long long g_shard_table_count;
 extern unsigned long long g_fabric_open_stage_f1d4;
@@ -31,7 +25,7 @@ int main() {
     setvbuf(stdout, nullptr, _IONBF, 0);
     std::printf("F1_D0_START\n");
     constexpr uint32_t size = 12345;
-    const wchar_t* path = L"F:\\rawrxd\\fabric_f1_12345.bin";
+    const wchar_t* path = L"fabric_f1_12345.bin";
     std::vector<unsigned char> expected(size);
     for (uint32_t i = 0; i < size; ++i)
         expected[i] = static_cast<unsigned char>((i * 37u + 11u) & 0xffu);

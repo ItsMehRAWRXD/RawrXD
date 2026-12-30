@@ -2,6 +2,8 @@
 // Activity Bar, Secondary Sidebar, Panel (Terminal/Output/Problems/Debug Console), Enhanced Status Bar
 
 #include "Win32IDE.h"
+#include "Win32IDE_LayoutManifest.h"
+#include "Win32IDE_LayoutTheme.h"
 #include <algorithm>
 #include <commctrl.h>
 #include <richedit.h>
@@ -71,10 +73,10 @@ static std::vector<ProblemStringHeap*> g_problemHeapObjects;
 #define IDC_PANEL_AGENT_TRANSCRIPT 1308
 #define IDC_PANEL_AGENT_INPUT 1309
 #define IDC_PANEL_AGENT_SEND 1310
-#define IDC_PANEL_BTN_SPLIT_TERMINAL 1308
-#define IDC_PANEL_BTN_KILL_TERMINAL 1309
-#define IDC_PANEL_BTN_MAXIMIZE 1310
-#define IDC_PANEL_BTN_CLOSE 1311
+#define IDC_PANEL_BTN_SPLIT_TERMINAL rawrxd::layout::kPanelSplitId
+#define IDC_PANEL_BTN_KILL_TERMINAL rawrxd::layout::kPanelKillId
+#define IDC_PANEL_BTN_MAXIMIZE rawrxd::layout::kPanelMaximizeId
+#define IDC_PANEL_BTN_CLOSE rawrxd::layout::kPanelCloseId
 #define IDC_PANEL_PROBLEMS_LIST 1312
 
 // Status Bar item IDs
@@ -154,12 +156,20 @@ static LRESULT CALLBACK ActivityBarButtonForwardProc(
             DeleteObject(indicatorBrush);
         }
 
-        char label[32]{};
-        GetWindowTextA(hwnd, label, static_cast<int>(sizeof(label)));
+        static const wchar_t glyphs[7] = {0xE8A5, 0xE721, 0xE8AB, 0xE768, 0xEA86, 0xE713, 0xE77B};
+        const int index = GetDlgCtrlID(hwnd) - IDC_ACTBAR_EXPLORER;
         SetBkMode(hdc, TRANSPARENT);
-        SetTextColor(hdc, VSCODE_ACTIVITY_BAR_ICON);
-        DrawTextA(hdc, label, -1, &rc,
-                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        SetTextColor(hdc, active ? RGB(255, 255, 255) : VSCODE_ACTIVITY_BAR_ICON);
+        if (index >= 0 && index < 7) {
+            const int size = (rc.bottom - rc.top) < 36 ? 14 : 18;
+            HFONT icon = CreateFontW(-size, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                     OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                                     DEFAULT_PITCH, L"Segoe MDL2 Assets");
+            HGDIOBJ old = SelectObject(hdc, icon);
+            DrawTextW(hdc, &glyphs[index], 1, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(hdc, old);
+            DeleteObject(icon);
+        }
         EndPaint(hwnd, &ps);
         return 0;
     }
@@ -196,12 +206,22 @@ void Win32IDE::createActivityBarUI(HWND hwndParent)
     // Create the Activity Bar container
     m_hwndActivityBar = CreateWindowExA(
         0, "STATIC", "",
-        WS_CHILD | WS_VISIBLE | SS_OWNERDRAW,
+        WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
         0, 0, ACTIVITY_BAR_WIDTH, 600,
         hwndParent, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(IDC_ACTIVITY_BAR)), m_hInstance, nullptr);
     
-    // Set the background color
-    SetClassLongPtr(m_hwndActivityBar, GCLP_HBRBACKGROUND, (LONG_PTR)m_actBarBackgroundBrush);
+    SetWindowSubclass(m_hwndActivityBar,
+        [](HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) -> LRESULT {
+            if (msg == WM_ERASEBKGND) return 1;
+            if (msg == WM_PAINT) {
+                PAINTSTRUCT ps{};
+                HDC dc = BeginPaint(hwnd, &ps);
+                rawrxd::layout::fill(dc, ps.rcPaint, VSCODE_ACTIVITY_BAR_BG);
+                EndPaint(hwnd, &ps);
+                return 0;
+            }
+            return DefSubclassProc(hwnd, msg, wp, lp);
+        }, 1, 0);
     
     // Create Activity Bar buttons (icons)
     const char* buttonLabels[] = { ICON_EXPLORER, ICON_SEARCH, ICON_SCM, ICON_DEBUG, ICON_EXTENSIONS, ICON_SETTINGS, ICON_ACCOUNTS };
@@ -579,6 +599,8 @@ LRESULT CALLBACK Win32IDE::SecondarySidebarProc(HWND hwnd, UINT uMsg, WPARAM wPa
     switch (uMsg) {
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLOREDIT:
+    case WM_CTLCOLORLISTBOX:
+    case WM_CTLCOLORBTN:
         {
             if (pThis) {
                 // Route sidebar controls through the live theme instead of
@@ -683,7 +705,7 @@ void Win32IDE::createPanel(HWND hwndParent)
     }
     {
         const DWORD createErr = GetLastError();
-        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        std::ofstream trace(std::getenv("RAWRXD_LOG_DIR") ? std::string(std::getenv("RAWRXD_LOG_DIR")) + "\\startup_trace.log" : std::string(), std::ios::app);
         if (trace) {
             // Non-null HWND + leftover err=183 is TLS noise, not create failure.
             // parentVis=0 during WM_CREATE is intentional (WS_VISIBLE deferred).
@@ -725,6 +747,10 @@ void Win32IDE::createPanel(HWND hwndParent)
         WS_CHILD | WS_VISIBLE,
         400, 0, 200, 24,
         m_hwndPanelContainer, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(IDC_PANEL_TOOLBAR)), m_hInstance, nullptr);
+    if (m_hwndPanelToolbar) {
+        SetWindowSubclass(m_hwndPanelToolbar, &Win32IDE::PanelContainerThemeProc, 1,
+                          reinterpret_cast<DWORD_PTR>(this));
+    }
     
     // Toolbar buttons
     m_hwndPanelNewTerminalBtn = CreateWindowExA(
@@ -766,12 +792,13 @@ void Win32IDE::createPanel(HWND hwndParent)
 
 void Win32IDE::togglePanel()
 {
-    m_panelVisible = !m_panelVisible;
+    m_panelVisible = true;
+    m_outputPanelVisible = !m_outputPanelVisible;
     if (m_hwndPanelContainer && IsWindow(m_hwndPanelContainer)) {
-        ShowWindow(m_hwndPanelContainer, m_panelVisible ? SW_SHOW : SW_HIDE);
+        ShowWindow(m_hwndPanelContainer, m_outputPanelVisible ? SW_SHOW : SW_HIDE);
     }
     // Prefer ensurePanelVisible layout when showing (deferred WM_SIZE).
-    if (m_panelVisible) {
+    if (m_outputPanelVisible) {
         ensurePanelVisible();
         return;
     }
@@ -786,84 +813,12 @@ void Win32IDE::togglePanel()
 
 void Win32IDE::layoutBottomDock()
 {
-    // Re-entrancy-safe bottom dock for IDC_PANEL_CONTAINER (1300) + list
-    // (1312). Assign non-zero height so IsWindowVisible does not stay 0 after
-    // ShowWindow on a zero-rect child (G7 FOUR_PANEL / INTEG_007→008).
-    // No TabCtrl_InsertItem / onSize — safe from switchPanelTab create path.
-    // Hard floor: dockH >= 160 whenever client can hold it (74AA collapse fix).
-    static volatile const char kG7DockLayoutMark[] =
-        "G7_layoutBottomDock_SetWindowPos_1300";
-    if (kG7DockLayoutMark[0] == 0 || !m_hwndMain || !IsWindow(m_hwndMain) ||
-        !m_hwndPanelContainer || !IsWindow(m_hwndPanelContainer)) {
-        return;
-    }
-    if (IsIconic(m_hwndMain)) {
-        return;
-    }
+    // Geometry is owned by Win32IDE::onSize.
+    if (!m_hwndMain || !IsWindow(m_hwndMain) || IsIconic(m_hwndMain)) return;
+    if (m_panelHeight < 160) m_panelHeight = 250;
     RECT rc{};
-    if (!GetClientRect(m_hwndMain, &rc)) {
-        return;
-    }
-    const int width = rc.right - rc.left;
-    const int height = rc.bottom - rc.top;
-    if (width <= 0 || height <= 0) {
-        return;
-    }
-    int statusH = 24;
-    if (m_hwndStatusBar && IsWindow(m_hwndStatusBar)) {
-        RECT sr{};
-        if (GetClientRect(m_hwndStatusBar, &sr) && sr.bottom > sr.top) {
-            statusH = sr.bottom - sr.top;
-        }
-    }
-    if (m_panelHeight < 160) {
-        m_panelHeight = 250;
-    }
-    const int bottomHeight = (std::min)(420, (std::max)(160, m_panelHeight));
-    const int avail = (std::max)(0, height - statusH - 80);
-    int dockH = (std::min)(bottomHeight, (std::max)(160, avail));
-    if (height - statusH >= 160) {
-        dockH = (std::max)(160, dockH);
-    }
-    const int bottomTop = (std::max)(0, height - statusH - dockH);
-    // No SWP_SHOWWINDOW — that re-entered WM_COMMAND/show paths as 0xC000041D
-    // on 604D when ensurePanelVisible ran layoutBottomDock synchronously.
-    SetWindowPos(m_hwndPanelContainer, nullptr, 0, bottomTop, width, dockH,
-                 SWP_NOZORDER | SWP_NOACTIVATE);
-    if (m_hwndPanelTabs && IsWindow(m_hwndPanelTabs)) {
-        MoveWindow(m_hwndPanelTabs, 0, 0, (std::max)(0, width - 200), 24, TRUE);
-    }
-    if (m_hwndPanelToolbar && IsWindow(m_hwndPanelToolbar)) {
-        MoveWindow(m_hwndPanelToolbar, (std::max)(0, width - 200), 0, 200, 24, TRUE);
-    }
-    const int bodyH = (std::max)(1, dockH - 26);
-    if (m_hwndPanelTerminal && IsWindow(m_hwndPanelTerminal)) {
-        MoveWindow(m_hwndPanelTerminal, 0, 26, width, bodyH, TRUE);
-    }
-    if (m_hwndPanelOutput && IsWindow(m_hwndPanelOutput)) {
-        MoveWindow(m_hwndPanelOutput, 0, 26, width, bodyH, TRUE);
-    }
-    if (m_hwndProblemsListView && IsWindow(m_hwndProblemsListView)) {
-        MoveWindow(m_hwndProblemsListView, 0, 26, width, bodyH, TRUE);
-    }
-    if (m_hwndDebugConsole && IsWindow(m_hwndDebugConsole)) {
-        MoveWindow(m_hwndDebugConsole, 0, 26, width, bodyH, TRUE);
-    }
-    // Single owner: never leave peer PowerShell / legacy strip visible over 1300.
-    if (m_hwndPowerShellPanel && IsWindow(m_hwndPowerShellPanel)) {
-        ShowWindow(m_hwndPowerShellPanel, SW_HIDE);
-    }
-    m_powerShellPanelVisible = false;
-    if (m_hwndOutputTabs && IsWindow(m_hwndOutputTabs)) {
-        ShowWindow(m_hwndOutputTabs, SW_HIDE);
-    }
-    if (m_hwndSeverityFilter && IsWindow(m_hwndSeverityFilter)) {
-        ShowWindow(m_hwndSeverityFilter, SW_HIDE);
-    }
-    if (m_hwndSplitter && IsWindow(m_hwndSplitter)) {
-        const int splitterY = (std::max)(0, bottomTop - 4);
-        MoveWindow(m_hwndSplitter, 0, splitterY, width, 4, TRUE);
-        ShowWindow(m_hwndSplitter, SW_SHOW);
+    if (GetClientRect(m_hwndMain, &rc) && rc.right > 0 && rc.bottom > 0) {
+        PostMessageA(m_hwndMain, WM_SIZE, SIZE_RESTORED, MAKELPARAM(rc.right, rc.bottom));
     }
 }
 
@@ -889,9 +844,6 @@ void Win32IDE::ensurePanelVisible()
                 ShowWindow(m_hwndPowerShellPanel, SW_HIDE);
             }
             m_powerShellPanelVisible = false;
-        }
-        if (m_hwndPanelContainer && IsWindow(m_hwndPanelContainer)) {
-            ShowWindow(m_hwndPanelContainer, SW_SHOW);
         }
         if (m_hwndMain && IsWindow(m_hwndMain)) {
             RECT rc{};
@@ -1090,7 +1042,7 @@ void Win32IDE::ensurePanelTabBodies()
             WS_EX_CLIENTEDGE, "EDIT", "command box: spawn <description> | kill <id>",
             WS_CHILD | ES_AUTOHSCROLL,
             0, 0, 700, 24, m_hwndPanelContainer,
-            reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1312)),
+            rawrxd::layout::menuId(rawrxd::layout::kSubAgentSpawnId),
             m_hInstance, nullptr);
         if (m_hwndSubAgentSpawnInput)
             ShowWindow(m_hwndSubAgentSpawnInput, SW_HIDE);

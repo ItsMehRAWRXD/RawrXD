@@ -4,18 +4,19 @@ INCLUDE genesis_g19.inc
 ; Batch-1 context adapters. These are deliberately thin production wrappers:
 ; they add no fallback behavior and preserve the underlying Genesis contracts.
 
-EXTERN Genesis_RamfV4Load:PROC
+EXTERN GB_RestoreV4:PROC
 EXTERN Genesis_CreativeDraw:PROC
 
-.code
+.data
 PUBLIC Genesis_B015_RawReturn
 Genesis_B015_RawReturn DQ 0
+.code
 
-PUBLIC GB_RestoreV4
+PUBLIC Genesis_B009_RestoreV4
 ; RCX = pCtx, RDX = pPathW -> EAX = Genesis_RamfV4Load status
-GB_RestoreV4 PROC
-    jmp Genesis_RamfV4Load
-GB_RestoreV4 ENDP
+Genesis_B009_RestoreV4 PROC
+    jmp GB_RestoreV4
+Genesis_B009_RestoreV4 ENDP
 
 PUBLIC Genesis_B015_CreativeGenerate
 ; RCX = pCtx, RDX = pPromptW, R8 = pSavePathW -> EAX = status

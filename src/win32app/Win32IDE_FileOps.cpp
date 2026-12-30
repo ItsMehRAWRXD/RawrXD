@@ -447,7 +447,7 @@ void Win32IDE::openFileDialog() {
             // GGUF files can be multi-GB, they use streaming loader
             // Add safety check to prevent crashes on corrupted/invalid files
             try {
-                // This member is RawrXD::IGGUFLoader; the legacy global streaming\n                // loader has a different contract and cannot be cast safely.\n                m_ggufLoader = std::make_unique<RawrXD::GGUFLoader>();
+                m_ggufLoader = std::make_unique<StreamingGGUFLoader>();
                 m_useStreamingLoader = true;
                 if (loadGGUFModel(filePath)) {
                     std::string message = " Model loaded: " + filePath + "\n\n" + getModelInfo();
@@ -677,7 +677,7 @@ bool Win32IDE::promptSaveAllChanges() {
     // Item10 harness: modal YES/NO/CANCEL blocked WM_CLOSE → FORCE_KILL EXIT=-1.
     // RAWRXD_SMOKE_DISCARD_UNSAVED=1 discards without UI (not a promote path).
     {
-        std::ofstream t("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        std::ofstream t(std::getenv("RAWRXD_LOG_DIR") ? std::string(std::getenv("RAWRXD_LOG_DIR")) + "\\startup_trace.log" : std::string(), std::ios::app);
         if (t) { t << "onCreate:PROMPT_MODIFIED=" << modifiedIndices.size() << '\n'; t.flush(); }
     }
     char smokeDiscard[8] = {};
@@ -705,7 +705,7 @@ bool Win32IDE::promptSaveAllChanges() {
                "CANCEL = Abort close";
 
     {
-        std::ofstream t("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        std::ofstream t(std::getenv("RAWRXD_LOG_DIR") ? std::string(std::getenv("RAWRXD_LOG_DIR")) + "\\startup_trace.log" : std::string(), std::ios::app);
         if (t) { t << "onCreate:PROMPT_BEFORE_MSGBOX owner=0x"
                   << std::hex << reinterpret_cast<uintptr_t>(m_hwndMain) << std::dec
                   << '\n'; t.flush(); }
@@ -717,7 +717,7 @@ bool Win32IDE::promptSaveAllChanges() {
                              MB_YESNOCANCEL | MB_ICONWARNING);
 
     {
-        std::ofstream t("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        std::ofstream t(std::getenv("RAWRXD_LOG_DIR") ? std::string(std::getenv("RAWRXD_LOG_DIR")) + "\\startup_trace.log" : std::string(), std::ios::app);
         if (t) { t << "onCreate:PROMPT_RESULT=" << result << '\n'; t.flush(); }
     }
 
@@ -1443,6 +1443,7 @@ void Win32IDE::loadIdeSession() {
                     }
                 }
             }
+            if (buffer.path.empty() && buffer.text.empty()) buffer.modified = false;
             // Keep unsaved text when a bad path was demoted to Untitled.
             if (buffer.path.empty() && !buffer.text.empty()) {
                 buffer.modified = true;

@@ -36,7 +36,7 @@
     {"id":"P009.backing_provider","value":"Windows file handles","unit":"provider type","source":"src/fabric/fabric_shard_table.asm:30-35","owner":"fabric_shard_table","evidence":"CreateFileW/GetFileSizeEx/ReadFile/CloseHandle imports","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"12,345-byte open and size publication"},
     {"id":"P010.open_access","value":"GENERIC_READ","unit":"Win32 flag","source":"src/fabric/fabric_shard_table.asm:54","owner":"fabric_shard_table","evidence":"CreateFileW call setup","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"F1 open stage 8"},
     {"id":"P011.max_single_read_bytes","value":4294967295,"unit":"bytes","source":"src/fabric/fabric_shard_table.asm:284-288","owner":"fabric_shard_table","evidence":"DWORD length guard","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"high","artifact":null},
-    {"id":"P011.read_completion_contract","value":null,"unit":"behavior","source":"src/fabric/fabric_shard_table.asm:344-427","owner":"fabric_shard_table","evidence":"exact-byte read path currently fails runtime checks","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"unknown","artifact":"F1 lifecycle harness"},
+    {"id":"P011.read_completion_contract","value":"returns 1 only when the full requested range is read; length is a 64-bit argument limited to 32 bits","unit":"behavior","source":"src/fabric/fabric_shard_table.asm:263-432","owner":"fabric_shard_table","evidence":"start, middle and end reads of 24 model shards match direct file reads","source_verified":true,"build_verified":true,"runtime_verified":true,"confidence":"high","artifact":"E:/nu3200_idx/fabric_layout_20261229/combo_report.json"},
     {"id":"P012.write_atomicity_and_durability","value":"NOT IMPLEMENTED IN FABRIC API","unit":"behavior","source":"src/fabric/fabric_shard_table.asm:37-47","owner":"fabric_shard_table","evidence":"no shard write export or write API declared","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"high","artifact":null},
     {"id":"P013.lock_type","value":"SRWLOCK exclusive","unit":"lock","source":"src/fabric/fabric_shard_table.asm:34-35","owner":"fabric_shard_table","evidence":"per-slot lock calls","source_verified":true,"build_verified":true,"runtime_verified":false,"confidence":"high","artifact":null},
     {"id":"P014.cache_and_residency","value":"UNKNOWN; no Fabric cache contract identified","unit":"behavior","source":null,"owner":"runtime","evidence":"no cache, eviction, pinning, or residency interface established","source_verified":false,"build_verified":false,"runtime_verified":false,"confidence":"unknown","artifact":null},
@@ -55,7 +55,7 @@
   "runtime_status": {
     "open_12345": "PASS",
     "size_publication_12345": "PASS",
-    "first_last_boundary_reads": "FAIL",
+    "first_last_boundary_reads": "PASS",
     "close_and_shutdown": "PASS in latest observed harness run",
     "generation_stale_reference": "NOT STARTED",
     "genesis_gc001": "HELD; independent frozen baseline and executable",

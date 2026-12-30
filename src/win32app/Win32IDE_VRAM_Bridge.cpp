@@ -48,8 +48,10 @@ Win32IDE::VRAMInfo Win32IDE::getVRAMInfo() const {
 }
 
 void Win32IDE::setGPULayerOffload(int layers) {
-    appendToOutput("[VRAM_Bridge] GPU layer offload set to: " + std::to_string(layers) + "\n",
-                   "Output", Win32IDE::OutputSeverity::Info);
+    // The IDE has no per-layer placement control over the active engine.
+    appendToOutput("[VRAM_Bridge] GPU layer offload request (" + std::to_string(layers) +
+                       ") not applied: per-layer offload is unsupported in the IDE.\n",
+                   "Output", Win32IDE::OutputSeverity::Warning);
 }
 
 int Win32IDE::getGPULayerOffload() const {

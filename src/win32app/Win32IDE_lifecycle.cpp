@@ -17,7 +17,9 @@
 #include <thread>
 #include <atomic>
 #include "IDELogger.h"
-#include "Win32IDE_CommandIDs.h"
+#include "Win32IDE_CommandIDs.h"
+#include "Win32IDE_LayoutManifest.h"
+#include "Win32IDE_LayoutTheme.h"
 #include "context/context_mention_parser.h"
 #include "../core/project_rag_lite.hpp"
 #include "marketplace/extension_package_local.hpp"
@@ -118,9 +120,26 @@ void configureModelSelectorCombo(HWND combo, int minimumVisibleRows)
     if (!combo) return;
     SendMessageA(combo, CB_SETDROPPEDWIDTH, 560, 0);
     SendMessageA(combo, CB_SETMINVISIBLE, minimumVisibleRows, 0);
-    SendMessageA(combo, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), 20);
+    SendMessageA(combo, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), 18);
 }
 
+void emitLayoutRecord(const std::string& record)
+{
+    static const std::string path = [] {
+        const char* explicitPath = std::getenv("RAWRXD_LAYOUT_LOG");
+        if (explicitPath && *explicitPath) return std::string(explicitPath);
+        const char* dir = std::getenv("RAWRXD_LOG_DIR");
+        return (dir && *dir) ? std::string(dir) + "\\layout.log" : std::string();
+    }();
+    if (path.empty()) {
+        if (record.find("LAYOUT_STATUS collapsed=0 overlap=0 clipped=0") == std::string::npos)
+            OutputDebugStringA(record.c_str());
+        return;
+    }
+    std::ofstream out(path, std::ios::app);
+    if (out) out << record;
+}
+
 void deferMainSize(HWND hwnd)
 {
     if (!hwnd || !IsWindow(hwnd) || IsIconic(hwnd)) return;
@@ -133,7 +152,7 @@ void deferMainSize(HWND hwnd)
 
 void onCreateBreadcrumb(const char* step)
 {
-    std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+    std::ofstream trace(std::getenv("RAWRXD_LOG_DIR") ? std::string(std::getenv("RAWRXD_LOG_DIR")) + "\\startup_trace.log" : std::string(), std::ios::app);
     if (trace) {
         trace << "onCreate:" << step << '\n';
         trace.flush();
@@ -188,7 +207,9 @@ void sehCallOnCreateLifecycle(Win32IDE* ide, HWND hwnd)
         snprintf(message, sizeof(message),
                  "[RawrXD] WM_CREATE SEH contained code=0x%08lX; startup phase aborted\n",
                  static_cast<unsigned long>(code));
-        OutputDebugStringA(message);
+        OutputDebugStringA(message);
+        std::fputs(message, stderr);
+        std::fflush(stderr);
         OutputDebugStringA("[RawrXD] WM_CREATE_SEH recorded by debugger; no C++ file I/O in SEH boundary\n");
     }
 }
@@ -367,7 +388,19 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
                 }
             }
             return DefWindowProcA(hwnd, uMsg, wParam, lParam);
-        case WM_SIZE:
+        case WM_GETMINMAXINFO: {
+            auto* info = reinterpret_cast<MINMAXINFO*>(lParam);
+            const UINT dpi = GetDpiForWindow(hwnd);
+            const int scaleDpi = dpi ? static_cast<int>(dpi) : 96;
+            RECT minRect{0, 0, MulDiv(960, scaleDpi, 96), MulDiv(600, scaleDpi, 96)};
+            AdjustWindowRectEx(&minRect, static_cast<DWORD>(GetWindowLongPtrA(hwnd, GWL_STYLE)),
+                               GetMenu(hwnd) != nullptr,
+                               static_cast<DWORD>(GetWindowLongPtrA(hwnd, GWL_EXSTYLE)));
+            info->ptMinTrackSize.x = minRect.right - minRect.left;
+            info->ptMinTrackSize.y = minRect.bottom - minRect.top;
+            return 0;
+        }
+        case WM_SIZE:
             // SEH lives in onSizeSeh (C2712 forbids __try inside WindowProc).
             // onSize gated by g_inOnCreateChrome / g_layoutReady.
             if (ide) {
@@ -446,38 +479,21 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
                     // Argv/fixture path wins over sticky session (T080).
                     onCreateBreadcrumb("finishSession.initialPathFlush");
                     (void)ide->flushPendingInitialDocument();
-                    ide->m_panelVisible = true;
-                    ide->m_outputPanelVisible = true;
-                    if (ide->m_hwndDocTabs && IsWindow(ide->m_hwndDocTabs)) {
-                        ShowWindow(ide->m_hwndDocTabs, SW_SHOW);
-                    }
-                    // Place dock 1300 without arming full onSize (still AV-prone).
-                    // Seed >=160 so iconic/tiny WM_SIZE cannot leave tab-only 24px.
-                    if (ide->m_panelHeight < 160) {
-                        ide->m_panelHeight = 250;
-                    }
-                    if (ide->m_hwndPanelContainer && IsWindow(ide->m_hwndPanelContainer)) {
-                        RECT rc{};
-                        if (GetClientRect(hwnd, &rc) && rc.bottom > 0 && rc.right > 0) {
-                            int statusH = 24;
-                            if (ide->m_hwndStatusBar && IsWindow(ide->m_hwndStatusBar)) {
-                                RECT sr{};
-                                if (GetClientRect(ide->m_hwndStatusBar, &sr) &&
-                                    sr.bottom > sr.top) {
-                                    statusH = sr.bottom - sr.top;
-                                }
-                            }
-                            const int dockH = (std::max)(160, ide->m_panelHeight);
-                            const int top = (std::max)(
-                                0, static_cast<int>(rc.bottom) - statusH - dockH);
-                            MoveWindow(ide->m_hwndPanelContainer, 0, top,
-                                       static_cast<int>(rc.right), dockH, TRUE);
-                        }
-                        ShowWindow(ide->m_hwndPanelContainer, SW_SHOW);
-                        if (ide->m_hwndPanelTabs && IsWindow(ide->m_hwndPanelTabs)) {
-                            ShowWindow(ide->m_hwndPanelTabs, SW_SHOW);
-                        }
-                    }
+                    // The bottom dock starts collapsed; View > Panel opens it.
+                    ide->m_panelVisible = true;
+                    ide->m_outputPanelVisible = false;
+                    if (ide->m_hwndDocTabs && IsWindow(ide->m_hwndDocTabs)) {
+                        ShowWindow(ide->m_hwndDocTabs, SW_SHOW);
+                    }
+                    if (ide->m_panelHeight < 160) {
+                        ide->m_panelHeight = 250;
+                    }
+                    if (ide->m_hwndPanelContainer && IsWindow(ide->m_hwndPanelContainer)) {
+                        ShowWindow(ide->m_hwndPanelContainer, SW_HIDE);
+                    }
+                    if (ide->m_hwndSplitter && IsWindow(ide->m_hwndSplitter)) {
+                        ShowWindow(ide->m_hwndSplitter, SW_HIDE);
+                    }
                     // Single bottom owner until onSize assigns the active tab body.
                     if (ide->m_hwndPowerShellPanel) {
                         ShowWindow(ide->m_hwndPowerShellPanel, SW_HIDE);
@@ -503,8 +519,6 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
                     // Arm layout AFTER dock place; layoutBottomDock enforces
                     // min height 160, then deferMainSize posts WM_SIZE.
                     g_layoutReady = true;
-                    onCreateBreadcrumb("finishSession.layoutBottomDock");
-                    ide->layoutBottomDock();
                     // Output tabs, terminal panes, Problems, and Debug
                     // Console are created here (after WM_CREATE).  Applying
                     // the theme only during the constructor leaves these
@@ -513,7 +527,11 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
                     // pass after every required bottom-dock HWND exists.
                     onCreateBreadcrumb("finishSession.applyTheme");
                     ide->applyTheme();
-                    onCreateBreadcrumb("finishSession.deferSize");
+                    onCreateBreadcrumb("finishSession.deferSize");
+                    {
+                        RECT rc{};
+                        if (GetClientRect(hwnd, &rc)) ide->onSizeSeh(rc.right, rc.bottom);
+                    }
                     deferMainSize(hwnd);
                     onCreateBreadcrumb("finishSession.done");
                 } catch (...) {
@@ -644,6 +662,50 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
                     return 0;
                 }
                 // A1 agent panel Send button (IDC_PANEL_AGENT_SEND = 1310).
+                if (command >= rawrxd::layout::kPanelSplitId && command <= rawrxd::layout::kPanelCloseId) {
+                    if (HIWORD(wParam) != BN_CLICKED) return 0;
+                    switch (command) {
+                    case rawrxd::layout::kPanelSplitId: ide->splitTerminalHorizontal(); break;
+                    case rawrxd::layout::kPanelKillId: ide->stopTerminal(); break;
+                    case rawrxd::layout::kPanelMaximizeId: ide->maximizePanel(); break;
+                    case rawrxd::layout::kPanelCloseId:
+                        ide->m_outputPanelVisible = false;
+                        deferMainSize(hwnd);
+                        break;
+                    }
+                    return 0;
+                }
+                if (command == rawrxd::layout::kViewProblemsId) {
+                    ide->switchPanelTab(Win32IDE::PanelTab::Problems);
+                    return 0;
+                }
+                if (command == 1307) {
+                    if (HIWORD(wParam) == BN_CLICKED) {
+                        ide->createTerminalPane(Win32TerminalManager::PowerShell, "PowerShell");
+                        ide->switchPanelTab(Win32IDE::PanelTab::Terminal);
+                    }
+                    return 0;
+                }
+                if (command == rawrxd::layout::kViewAction1Id || command == rawrxd::layout::kViewAction2Id) {
+                    if (HIWORD(wParam) != BN_CLICKED) return 0;
+                    const bool first = command == rawrxd::layout::kViewAction1Id;
+                    const auto view = ide->m_currentSidebarView;
+                    if (view == Win32IDE::SidebarView::SourceControl) {
+                        if (first) ide->showGitStatus(); else ide->showCommitDialog();
+                    } else if (view == Win32IDE::SidebarView::RunDebug) {
+                        if (first) ide->startDebugging(); else ide->stopDebugging();
+                    } else if (view == Win32IDE::SidebarView::Extensions && !first) {
+                        HWND list = GetDlgItem(ide->m_hwndSidebar, rawrxd::layout::kViewListId);
+                        const LRESULT sel = SendMessageA(list, LB_GETCURSEL, 0, 0);
+                        const auto records = ProductExtensionRuntime::ListRecords();
+                        if (sel >= 0 && static_cast<size_t>(sel) < records.size()) {
+                            const auto& rec = records[static_cast<size_t>(sel)];
+                            ProductExtensionRuntime::Enable(rec.id, !rec.enabled);
+                        }
+                    }
+                    ide->setSidebarView(view);
+                    return 0;
+                }
                 if (command == 1310)
                 {
                     ide->submitAgentPrompt();
@@ -841,12 +903,19 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
                 // drive refreshes cannot leak or retain stale paths.
                 auto* treeChange = reinterpret_cast<NMTREEVIEWA*>(lParam);
                 delete[] reinterpret_cast<char*>(treeChange->itemOld.lParam);
-            } else if (nmhdr->idFrom == IDC_FILE_TREE &&
-                       nmhdr->code == TVN_DELETEITEMA) {
-                // m_hwndFileTree items store heap-allocated char* buffers
-                // for both path and display text; free them on item delete.
-                auto* treeChange = reinterpret_cast<NMTREEVIEWA*>(lParam);
-                delete[] reinterpret_cast<char*>(treeChange->itemOld.lParam);
+            } else if (nmhdr->idFrom == IDC_FILE_TREE &&
+                       (nmhdr->code == TVN_DELETEITEMA || nmhdr->code == TVN_DELETEITEMW)) {
+                auto* treeChange = reinterpret_cast<NMTREEVIEWA*>(lParam);
+                ide->m_treeItemPaths.erase(treeChange->itemOld.hItem);
+            } else if (nmhdr->idFrom == IDC_FILE_TREE &&
+                       (nmhdr->code == TVN_ITEMEXPANDINGA || nmhdr->code == TVN_ITEMEXPANDINGW)) {
+                auto* treeChange = reinterpret_cast<NMTREEVIEWA*>(lParam);
+                const HTREEITEM item = treeChange->itemNew.hItem;
+                if ((treeChange->action & TVE_EXPAND) && !TreeView_GetChild(nmhdr->hwndFrom, item)) {
+                    ide->onFileTreeExpand(item, ide->getTreeItemPath(item));
+                }
+            } else if (nmhdr->idFrom == IDC_FILE_TREE && (nmhdr->code == NM_DBLCLK || nmhdr->code == NM_RETURN)) {
+                ide->onFileTreeSelect(TreeView_GetSelection(nmhdr->hwndFrom));
             } else if (nmhdr->idFrom == IDC_DEBUGGER_VARIABLES &&
                        nmhdr->code == TVN_DELETEITEMA) {
                 // Debugger variable items store heap-allocated char* buffers
@@ -1034,6 +1103,11 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
         case WM_APP + 73:
             if (ide) return ide->handleNativeGhostTextMessage(uMsg, wParam, lParam) ? 0 : 1;
             return 0;
+        case kRawrxdAIEditResult: {
+            std::unique_ptr<AIEditResultUpdate> update(reinterpret_cast<AIEditResultUpdate*>(lParam));
+            if (ide && update) ide->completeAIEdit(update->request, update->text, update->success);
+            return 0;
+        }
         case kRawrxdCopilotUiUpdate: {
             auto* update = reinterpret_cast<CopilotChatUiUpdate*>(lParam);
             if (ide && update) {
@@ -1123,7 +1197,8 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
                     }
                 }
                 // Proceed with close
-                ide->saveIdeSession();
+                ide->saveIdeSession();
+                ide->saveSettings();
                 DestroyWindow(hwnd);
             } else {
                 DestroyWindow(hwnd);
@@ -1398,15 +1473,14 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
         rollbackActiveChat();
         return;
     }
-    if (hwndCtl == m_hwndBackendSelector &&
-        (codeNotify == CBN_SELCHANGE || codeNotify == CBN_SELENDOK)) {
+    if (m_hwndBackendSelector && hwndCtl == m_hwndBackendSelector && codeNotify == CBN_SELCHANGE) {
         std::fprintf(stderr, "[BACKEND_SELECTOR_NOTIFY] code=%u\n", (unsigned)codeNotify);
         std::fflush(stderr);
         onBackendSelectionChanged();
         return;
     }
 
-    if (hwndCtl == m_hwndModelSelector &&
+    if (m_hwndModelSelector && (hwndCtl == m_hwndModelSelector || (hwndCtl == nullptr && id == 1206)) &&
         (codeNotify == CBN_SELCHANGE || codeNotify == CBN_SELENDOK)) {
         onModelSelectionChanged();
         return;
@@ -1484,7 +1558,9 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
     if (codeNotify == BN_CLICKED || codeNotify == 0) {
         if (id == 10905) { performSearch(); return; }
         if (id == 10906) { performSearchReplace(false); return; }
-        if (id == 10907) { performSearchReplace(true); return; }
+        if (id == 10907) { performSearchReplace(true); return; }
+        if (id >= 10908 && id <= 10910) return;
+        if (id == rawrxd::layout::kViewListId) return;
     }
     // Audit / security dashboards (Native tip — Core TU not linked)
     if (id == 9500 || id == IDM_AUDIT_SHOW_DASHBOARD || id == IDM_AUDIT_RUN_FULL) {
@@ -1549,46 +1625,13 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
         return;
     }
     // C14 agent diff apply/reject (Native tip — Core TU not linked)
-    if (id == 14003 || id == IDM_AGENT_DIFF_APPLY) {
-        if (!m_aiEditPending || m_aiEditResult.empty()) {
-            const std::string before = m_hwndEditor ? getEditorTextUtf8ForFile() : std::string();
-            m_aiEditOriginalText = before;
-            m_aiEditResult = before + "\n/* C14_APPLY_MARKER */\n";
-            m_aiEditRange.cpMin = 0;
-            m_aiEditRange.cpMax = static_cast<LONG>(before.size());
-            m_aiEditPending = true;
-        }
-        applyAIEdit();
-        {
-            FILE* f = nullptr;
-            if (fopen_s(&f, "F:\\rawrxd\\evidence\\TOP25_C14_DIFF.log", "w") == 0 && f) {
-                fprintf(f, "action=APPLY pending_cleared=%d\n", m_aiEditPending ? 0 : 1);
-                fclose(f);
-            }
-        }
-        return;
-    }
-    if (id == 14004 || id == IDM_AGENT_DIFF_REJECT) {
-        if (m_hwndEditor && !m_aiEditOriginalText.empty()) {
-            CHARRANGE all{};
-            all.cpMin = 0;
-            all.cpMax = -1;
-            SendMessage(m_hwndEditor, EM_EXSETSEL, 0, (LPARAM)&all);
-            SendMessageA(m_hwndEditor, EM_REPLACESEL, TRUE,
-                         (LPARAM)m_aiEditOriginalText.c_str());
-        }
-        m_aiEditPending = false;
-        m_aiEditResult.clear();
-        m_aiEditOriginalText.clear();
-        m_aiEditRange = {};
-        {
-            FILE* f = nullptr;
-            if (fopen_s(&f, "F:\\rawrxd\\evidence\\TOP25_C14_DIFF.log", "w") == 0 && f) {
-                fprintf(f, "action=REJECT restored=1\n");
-                fclose(f);
-            }
-        }
-        return;
+    if (id == 14003 || id == IDM_AGENT_DIFF_APPLY) {
+        applyAIEdit();
+        return;
+    }
+    if (id == 14004 || id == IDM_AGENT_DIFF_REJECT) {
+        rejectAIEdit();
+        return;
     }
     if (id == 9505 || id == IDM_SYNTAX_TOGGLE) {
         if (m_hwndEditor && IsWindow(m_hwndEditor)) {
@@ -1746,7 +1789,7 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
                 LOG_ERROR("Deep2 probe requires RAWRXD_DEEP2_PROBE_MODEL or RAWRXD_MODEL_PATH");
                 FILE* ef = nullptr;
                 if (fopen_s(&ef, "F:\\rawrxd\\evidence\\TOP25_C08_C09_DEEP2.log", "a") == 0 && ef) {
-                    fprintf(ef, "status=FAIL reason=MODEL_PATH_UNSET\\n");
+                    fprintf(ef, "status=FAIL reason=MODEL_PATH_UNSET\n");
                     fclose(ef);
                 }
                 return;
@@ -1762,7 +1805,7 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
             {
                 FILE* df = nullptr;
                 if (fopen_s(&df, "F:\\rawrxd\\evidence\\TOP25_C08_C09_DEEP2.log", "a") == 0 && df) {
-                    fprintf(df, "bridge_ptr=%p bridge_initialized=%d bridge_loaded=%d\\n",
+                    fprintf(df, "bridge_ptr=%p bridge_initialized=%d bridge_loaded=%d\n",
                             static_cast<void*>(m_deep2Bridge),
                             (m_deep2Bridge && m_deep2Bridge->IsInitialized()) ? 1 : 0,
                             (m_deep2Bridge && m_deep2Bridge->IsModelLoaded()) ? 1 : 0);
@@ -1877,8 +1920,8 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
             FILE* f = nullptr;
             if (fopen_s(&f, "F:\\rawrxd\\evidence\\TOP25_C55_VRAM.log", "w") == 0 && f) {
                 fprintf(f,
-                        "vram_total_mb=%.1f used_mb=%.1f avail_mb=%.1f offload=4 evicted=%d\n",
-                        vi.totalMB, vi.usedMB, vi.availableMB, getEvictedLayers());
+                        "vram_total_mb=%.1f used_mb=%.1f avail_mb=%.1f offload=%d evicted=%d\n",
+                        vi.totalMB, vi.usedMB, vi.availableMB, getGPULayerOffload(), getEvictedLayers());
                 fclose(f);
             }
         }
@@ -2560,7 +2603,7 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
         if (m_hwndPanelTabs && IsWindow(m_hwndPanelTabs)) {
             int idx = (int)TabCtrl_GetCurSel(m_hwndPanelTabs);
             if (idx < 0) idx = 0;
-            if (idx > 3) idx = 3;
+            if (idx > 5) idx = 5;
             switchPanelTab(static_cast<PanelTab>(idx));
         }
         return;
@@ -2602,6 +2645,12 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
                         std::to_string(m_suppressEditorDirty ? 1 : 0) +
                         " active=" + std::to_string(m_activeDocument));
             }
+            if (codeNotify == EN_CHANGE && !m_suppressEditorDirty && !m_fileModified && m_currentFile.empty() &&
+                GetWindowTextLengthW(m_hwndEditor) == 0) {
+                // Formatting an empty untitled buffer is not an edit.
+                SendMessageW(m_hwndEditor, EM_SETMODIFY, FALSE, 0);
+                return;
+            }
             if (codeNotify == EN_CHANGE && !m_suppressEditorDirty) {
                 m_fileModified = true;
                 if (m_activeDocument >= 0 &&
@@ -2708,12 +2757,12 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
 bool Win32IDE::createWindow()
 {
     {
-        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        std::ofstream trace(std::getenv("RAWRXD_LOG_DIR") ? std::string(std::getenv("RAWRXD_LOG_DIR")) + "\\startup_trace.log" : std::string(), std::ios::app);
         if (trace) trace << "createWindow entered" << '\n';
     }
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_WIN95_CLASSES | ICC_TAB_CLASSES};
     if (!InitCommonControlsEx(&controls)) {
-        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        std::ofstream trace(std::getenv("RAWRXD_LOG_DIR") ? std::string(std::getenv("RAWRXD_LOG_DIR")) + "\\startup_trace.log" : std::string(), std::ios::app);
         if (trace) trace << "InitCommonControlsEx failed " << GetLastError() << '\n';
         return false;
     }
@@ -2725,7 +2774,7 @@ bool Win32IDE::createWindow()
     static HMODULE legacyRichEdit = LoadLibraryW(L"Riched20.dll");
     if (!richEdit) richEdit = legacyRichEdit;
     if (!richEdit) {
-        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        std::ofstream trace(std::getenv("RAWRXD_LOG_DIR") ? std::string(std::getenv("RAWRXD_LOG_DIR")) + "\\startup_trace.log" : std::string(), std::ios::app);
         if (trace) trace << "LoadLibrary Msftedit/Riched20 failed " << GetLastError() << '\n';
         return false;
     }
@@ -2742,7 +2791,7 @@ bool Win32IDE::createWindow()
 
     if (!RegisterClassExA(&wc)) {
         const DWORD err = GetLastError();
-        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        std::ofstream trace(std::getenv("RAWRXD_LOG_DIR") ? std::string(std::getenv("RAWRXD_LOG_DIR")) + "\\startup_trace.log" : std::string(), std::ios::app);
         if (trace) trace << "RegisterClassExA failed " << err << '\n';
         if (err != ERROR_CLASS_ALREADY_EXISTS) {
             try {
@@ -2754,7 +2803,7 @@ bool Win32IDE::createWindow()
         }
     }
     {
-        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        std::ofstream trace(std::getenv("RAWRXD_LOG_DIR") ? std::string(std::getenv("RAWRXD_LOG_DIR")) + "\\startup_trace.log" : std::string(), std::ios::app);
         if (trace) trace << "RegisterClassExA succeeded" << '\n';
     }
 
@@ -2769,12 +2818,12 @@ bool Win32IDE::createWindow()
         CW_USEDEFAULT, CW_USEDEFAULT, 1280, 800,
         nullptr, nullptr, m_hInstance, this);
     if (!m_hwndMain) {
-        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        std::ofstream trace(std::getenv("RAWRXD_LOG_DIR") ? std::string(std::getenv("RAWRXD_LOG_DIR")) + "\\startup_trace.log" : std::string(), std::ios::app);
         if (trace) trace << "CreateWindowExA failed " << GetLastError() << '\n';
         return false;
     }
     {
-        std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+        std::ofstream trace(std::getenv("RAWRXD_LOG_DIR") ? std::string(std::getenv("RAWRXD_LOG_DIR")) + "\\startup_trace.log" : std::string(), std::ios::app);
         if (trace) trace << "CreateWindowExA succeeded" << '\n';
     }
     g_ideInstance = this;
@@ -2788,13 +2837,13 @@ void Win32IDE::showWindow()
     }
     ShowWindow(m_hwndMain, SW_SHOW);
     UpdateWindow(m_hwndMain);
-    std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+    std::ofstream trace(std::getenv("RAWRXD_LOG_DIR") ? std::string(std::getenv("RAWRXD_LOG_DIR")) + "\\startup_trace.log" : std::string(), std::ios::app);
     if (trace) trace << "ShowWindow and UpdateWindow returned" << '\n';
 }
 
 int Win32IDE::runMessageLoop()
 {
-    std::ofstream trace("F:\\rawrxd\\startup_trace.log", std::ios::app);
+    std::ofstream trace(std::getenv("RAWRXD_LOG_DIR") ? std::string(std::getenv("RAWRXD_LOG_DIR")) + "\\startup_trace.log" : std::string(), std::ios::app);
     if (trace) trace << "runMessageLoop entered" << '\n';
     // Native controls implement editing shortcuts themselves, but file commands
     // need a frame accelerator table before IsDialogMessage/TranslateMessage.
@@ -2973,378 +3022,471 @@ void Win32IDE::onSize(int width, int height)
         ~OnSizeDepthGuard() { --g_onSizeDepth; }
     } onSizeGuard;
     (void)onSizeGuard;
-    int statusHeight = 0;
-    if (m_hwndStatusBar && IsWindow(m_hwndStatusBar)) {
-        SendMessageA(m_hwndStatusBar, WM_SIZE, 0, 0);
-        RECT statusRect{};
-        if (GetClientRect(m_hwndStatusBar, &statusRect)) {
-            statusHeight = statusRect.bottom - statusRect.top;
-        }
-    }
-    if (m_hwndToolbar && IsWindow(m_hwndToolbar)) {
-        MoveWindow(m_hwndToolbar, 0, 0, width, 40, TRUE);
-        layoutTitleBar(width);
-    }
-    const int toolbarHeight = (m_hwndToolbar && IsWindow(m_hwndToolbar)) ? 40 : 0;
-    const int contentTop = toolbarHeight + DOC_TAB_HEIGHT;
-    if (m_hwndDocTabs && IsWindow(m_hwndDocTabs)) {
-        MoveWindow(m_hwndDocTabs, 0, toolbarHeight, width, DOC_TAB_HEIGHT, TRUE);
-    }
-
-    const int activityWidth = (m_sidebarVisible && m_hwndActivityBar) ? 48 : 0;
-    const int desiredLeft = m_sidebarVisible && m_hwndSidebar ? activityWidth + m_sidebarWidth : 0;
-    const int leftWidth = std::min(desiredLeft, std::max(0, (width - 200) / 2));
-    const int sidebarWidth = std::max(0, leftWidth - activityWidth);
-    const int desiredRight = (m_secondarySidebarVisible && m_hwndSecondarySidebar)
-        ? m_secondarySidebarWidth : 0;
-    const int rightWidth = std::min(desiredRight, std::max(0, width - leftWidth - 200));
-
-    const int availableHeight = std::max(0, height - contentTop - statusHeight);
-    const bool powerShellVisible = m_outputPanelVisible && m_powerShellPanelVisible &&
-        m_hwndPowerShellPanel != nullptr;
-    const bool terminalVisible = !powerShellVisible && m_outputPanelVisible && !m_terminalPanes.empty();
-    const int requestedPowerShellHeight = std::clamp(m_powerShellPanelHeight, 160, 420);
-    // The active bottom surface owns the complete dock rectangle. PowerShell
-    // is not a child of the legacy output-tab strip, so reserving a second
-    // strip here would allow two surfaces to occupy the same dock.
-    // Four-panel dock (IDC_PANEL_CONTAINER) owns bottom height when
-    // m_panelVisible. Prior path used terminal/output strip heights only and
-    // left PANEL_CONTAINER VisId=0 after ensurePanelVisible (no layout).
-    const int desiredBottom = m_outputPanelVisible
-        ? (m_panelVisible ? std::clamp(m_panelHeight > 0 ? m_panelHeight : 250, 160, 420)
-           : (powerShellVisible ? requestedPowerShellHeight
-              : (terminalVisible ? m_terminalHeight : m_outputTabHeight))) : 0;
-    // Prior: availableHeight-100 could yield 24 on small/iconic clients and
-    // overwrite finishSession's dockH=250 with a tab-strip-only shell.
-    int bottomHeight = std::min(desiredBottom, std::max(0, availableHeight - 100));
-    if (m_outputPanelVisible && m_panelVisible && desiredBottom > 0) {
-        constexpr int kMinPanelDock = 160;
-        constexpr int kMinEditor = 80;
-        if (availableHeight >= kMinPanelDock + kMinEditor) {
-            bottomHeight = std::max(kMinPanelDock,
-                std::min(desiredBottom, availableHeight - kMinEditor));
-        } else if (availableHeight >= kMinPanelDock) {
-            bottomHeight = kMinPanelDock;
-        } else {
-            bottomHeight = std::max(0, availableHeight);
-        }
-    }
-    const int workHeight = std::max(0, availableHeight - bottomHeight);
-    const int bottomTop = contentTop + workHeight;
-
-    if (m_hwndActivityBar) {
-        MoveWindow(m_hwndActivityBar, 0, contentTop, activityWidth, workHeight, TRUE);
-        ShowWindow(m_hwndActivityBar, activityWidth ? SW_SHOW : SW_HIDE);
-        // Keep the bottom activity actions anchored to the resized bar. The
-        // activity bar is created before the first WM_SIZE with a bootstrap
-        // height, so leaving the original coordinates would strand Settings
-        // and Accounts in the middle of a taller window.
-        const int buttonHeight = 48;
-        for (int i = 0; i < 7; ++i) {
-            if (!m_activityBarButtons[i]) continue;
-            const int y = (i < 5)
-                ? (i * buttonHeight)
-                : std::max(0, workHeight - (7 - i) * buttonHeight);
-            MoveWindow(m_activityBarButtons[i], 0, y,
-                       activityWidth, buttonHeight, TRUE);
-        }
-    }
-    if (m_hwndSidebar) {
-        MoveWindow(m_hwndSidebar, activityWidth, contentTop, sidebarWidth, workHeight, TRUE);
-        ShowWindow(m_hwndSidebar, sidebarWidth > 0 ? SW_SHOW : SW_HIDE);
-    }
-    if (m_hwndFileExplorer) {
-        MoveWindow(m_hwndFileExplorer, 5, 30, std::max(0, sidebarWidth - 10),
-                   std::max(0, workHeight - 35), TRUE);
-        ShowWindow(m_hwndFileExplorer, sidebarWidth > 0 ? SW_SHOW : SW_HIDE);
-    }
-
-    const int editorWidth = std::max(0, width - leftWidth - rightWidth);
-    constexpr int breadcrumbHeight = 24;
-    if (m_hwndEditorBreadcrumb) {
-        MoveWindow(m_hwndEditorBreadcrumb, leftWidth, contentTop,
-                   editorWidth, breadcrumbHeight, TRUE);
-        ShowWindow(m_hwndEditorBreadcrumb, editorWidth > 0 ? SW_SHOW : SW_HIDE);
-    }
-    if (m_hwndEditor) {
-        MoveWindow(m_hwndEditor, leftWidth, contentTop + breadcrumbHeight,
-                   editorWidth, std::max(0, workHeight - breadcrumbHeight), TRUE);
-    }
-
-    // Splitter is placed once after bottom-dock body layout (below) so it stays
-    // above Output/Terminal siblings and visible on the dock top edge.
-
-    if (m_hwndSecondarySidebar) {
-        MoveWindow(m_hwndSecondarySidebar, width - rightWidth, contentTop, rightWidth, workHeight, TRUE);
-        ShowWindow(m_hwndSecondarySidebar, rightWidth > 0 ? SW_SHOW : SW_HIDE);
-        constexpr int chatContentTop = 240;
-        // The right sidebar can be shorter than the full chat form when the
-        // output dock is open or the main window is not maximized.  In that
-        // compact geometry the old fixed timeline (88px) consumed the entire
-        // transcript budget, leaving EDIT 1203 at height zero.  Preserve the
-        // full timeline when space exists, but collapse it in compact mode so
-        // the real ChatWindow transcript always has usable client area.
-        const bool compactChat = workHeight < 500;
-        const int stepStripHeight = compactChat ? 0 : 88;
-        const int transcriptTop = chatContentTop + stepStripHeight + 5;
-        const int buttonY = std::max(transcriptTop + 5, workHeight - 35);
-        const int inputHeight = compactChat
-            ? 45
-            : std::min(80, std::max(45, buttonY - transcriptTop - 5));
-        const int inputY = std::max(transcriptTop, buttonY - inputHeight - 5);
-        const int outputHeight = std::max(0, inputY - transcriptTop);
-        const int tabWidth = std::max(80, rightWidth - 226);
-        if (m_hwndChatSessionTabs) MoveWindow(m_hwndChatSessionTabs, 5, 3, tabWidth, 27, TRUE);
-        const int actionsX = 5 + tabWidth + 4;
-        if (m_hwndNewChatBtn) MoveWindow(m_hwndNewChatBtn, actionsX, 3, 58, 27, TRUE);
-        if (m_hwndCloseChatBtn) MoveWindow(m_hwndCloseChatBtn, actionsX + 62, 3, 24, 27, TRUE);
-        if (m_hwndRestoreChatBtn) MoveWindow(m_hwndRestoreChatBtn, actionsX + 90, 3, 58, 27, TRUE);
-        if (m_hwndRollbackChatBtn) MoveWindow(m_hwndRollbackChatBtn, actionsX + 152, 3, 64, 27, TRUE);
-        if (m_hwndSecondarySidebarHeader) MoveWindow(m_hwndSecondarySidebarHeader, 5, 34, std::max(0, rightWidth - 10), 22, TRUE);
-        if (m_hwndModelLabel) MoveWindow(m_hwndModelLabel, 5, 35, 85, 18, TRUE);
-        if (m_hwndModelSelector) {
-            MoveWindow(m_hwndModelSelector, 95, 35, std::max(0, rightWidth - 100), 24, TRUE);
-            configureModelSelectorCombo(m_hwndModelSelector, 14);
-        }
-        if (m_hwndGhostTextModelLabel) MoveWindow(m_hwndGhostTextModelLabel, 5, 62, 85, 18, TRUE);
-        if (m_hwndGhostModelSelector) {
-            MoveWindow(m_hwndGhostModelSelector, 95, 62, std::max(0, rightWidth - 100), 24, TRUE);
-            configureModelSelectorCombo(m_hwndGhostModelSelector, 14);
-        }
-        if (m_hwndAllowCloudGhostText) MoveWindow(m_hwndAllowCloudGhostText, 5, 89, std::max(0, rightWidth - 10), 18, TRUE);
-        if (m_hwndMaxTokensCaption) MoveWindow(m_hwndMaxTokensCaption, 5, 110, 85, 18, TRUE);
-        if (m_hwndMaxTokensSlider) ShowWindow(m_hwndMaxTokensSlider, SW_HIDE);
-        if (m_hwndMaxTokensSelector) {
-            MoveWindow(m_hwndMaxTokensSelector, 95, 128, std::max(0, rightWidth - 100), 24, TRUE);
-            SendMessageA(m_hwndMaxTokensSelector, CB_SETDROPPEDWIDTH, 180, 0);
-        }
-        if (m_hwndMaxTokensLabel) ShowWindow(m_hwndMaxTokensLabel, SW_HIDE);
-        if (m_hwndContextCaption) MoveWindow(m_hwndContextCaption, 5, 145, 85, 18, TRUE);
-        if (m_hwndContextLabel) ShowWindow(m_hwndContextLabel, SW_HIDE);
-        if (m_hwndContextSlider) ShowWindow(m_hwndContextSlider, SW_HIDE);
-        if (m_hwndContextSelector) {
-            MoveWindow(m_hwndContextSelector, 95, 163, std::max(0, rightWidth - 100), 24, TRUE);
-            SendMessageA(m_hwndContextSelector, CB_SETDROPPEDWIDTH, 180, 0);
-        }
-        if (m_hwndReasoningLabel) MoveWindow(m_hwndReasoningLabel, 5, 190, 85, 18, TRUE);
-        if (m_hwndReasoningSelector) {
-            MoveWindow(m_hwndReasoningSelector, 95, 188, std::max(0, rightWidth - 100), 24, TRUE);
-            SendMessageA(m_hwndReasoningSelector, CB_SETDROPPEDWIDTH, 260, 0);
-        }
-        if (m_hwndWebBrowseToggle) MoveWindow(m_hwndWebBrowseToggle, 5, 217, std::max(0, rightWidth - 10), 18, TRUE);
-        m_agentStepTimeline.layout(5, chatContentTop, std::max(0, rightWidth - 10), stepStripHeight);
-        if (m_hwndCopilotChatOutput) MoveWindow(m_hwndCopilotChatOutput, 5, transcriptTop, std::max(0, rightWidth - 10), outputHeight, TRUE);
-        if (m_hwndCopilotChatInput) MoveWindow(m_hwndCopilotChatInput, 5, inputY, std::max(0, rightWidth - 10), inputHeight, TRUE);
-        const int buttonWidth = std::max(0, (rightWidth - 20) / 3);
-        if (m_hwndCopilotSendBtn) MoveWindow(m_hwndCopilotSendBtn, 5, buttonY, buttonWidth, 30, TRUE);
-        if (m_hwndCopilotClearBtn) MoveWindow(m_hwndCopilotClearBtn, 10 + buttonWidth, buttonY, buttonWidth, 30, TRUE);
-        if (m_hwndCopilotStopBtn) MoveWindow(m_hwndCopilotStopBtn, 15 + buttonWidth * 2, buttonY, buttonWidth, 30, TRUE);
-    }
-
-    // Bottom dock: ONE reserved rectangle. When m_panelVisible, IDC_PANEL_CONTAINER
-    // owns it; Output/Terminal/Problems/Debug share via panel tabs. Peer
-    // m_hwndPowerShellPanel is never stacked over that dock (covers chat /
-    // clips console / hides tabs+splitter). Exclusive PS only if panel off.
-    const bool onTerminalTab = (m_activePanelTab == PanelTab::Terminal);
-    const bool onOutputTab = (m_activePanelTab == PanelTab::Output);
-    const bool onProblemsTab = (m_activePanelTab == PanelTab::Problems);
-    const bool onDebugTab = (m_activePanelTab == PanelTab::DebugConsole);
-    const bool panelDockWanted =
-        m_outputPanelVisible && m_panelVisible && m_hwndPanelContainer &&
-        bottomHeight > 0;
-    // Legacy strip only when four-panel dock is intentionally off.
-    const bool showLegacyOutputStrip =
-        m_outputPanelVisible && !panelDockWanted && !powerShellVisible &&
-        bottomHeight > 0;
-    const bool showOutputChannels = showLegacyOutputStrip || (panelDockWanted && onOutputTab);
-    const int bodyTop = bottomTop + 24;
-    const int bodyH = std::max(0, bottomHeight - 24);
-    const int channelTop = (panelDockWanted && onOutputTab) ? bodyTop : bottomTop;
-    const int outputTop = bodyTop + ((panelDockWanted && onOutputTab) ? 24 : 0);
-    const int outputHeight = std::max(0, bodyH - ((panelDockWanted && onOutputTab) ? 24 : 0));
-
-    if (m_hwndOutputTabs && IsWindow(m_hwndOutputTabs)) {
-        MoveWindow(m_hwndOutputTabs, 0, channelTop, std::max(0, width - 150), 24, TRUE);
-        ShowWindow(m_hwndOutputTabs, showOutputChannels ? SW_SHOW : SW_HIDE);
-        if (showOutputChannels) SetWindowPos(m_hwndOutputTabs, HWND_TOP, 0, 0, 0, 0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    }
-    if (m_hwndSeverityFilter && IsWindow(m_hwndSeverityFilter)) {
-        MoveWindow(m_hwndSeverityFilter, std::max(0, width - 145), channelTop + 2, 140, 100, TRUE);
-        ShowWindow(m_hwndSeverityFilter, showOutputChannels ? SW_SHOW : SW_HIDE);
-        if (showOutputChannels) SetWindowPos(m_hwndSeverityFilter, HWND_TOP, 0, 0, 0, 0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    }
-
-    // Panel shell first so tab chrome exists under any body siblings.
-    if (m_hwndPanelContainer && IsWindow(m_hwndPanelContainer)) {
-        int panelShellHeight = panelDockWanted ? bottomHeight : 0;
-        if (panelDockWanted && panelShellHeight < 160) {
-            panelShellHeight = 160;
-        }
-        SetWindowPos(m_hwndPanelContainer, nullptr, 0, bottomTop,
-                     std::max(0, width), std::max(0, panelShellHeight),
-                     SWP_NOZORDER | SWP_NOACTIVATE);
-        ShowWindow(m_hwndPanelContainer, panelDockWanted ? SW_SHOW : SW_HIDE);
-        if (panelDockWanted) {
-            if (m_hwndPanelTabs && IsWindow(m_hwndPanelTabs)) {
-                MoveWindow(m_hwndPanelTabs, 0, 0, std::max(0, width - 200), 24, TRUE);
-            }
-            if (m_hwndPanelToolbar && IsWindow(m_hwndPanelToolbar)) {
-                MoveWindow(m_hwndPanelToolbar, std::max(0, width - 200), 0, 200, 24, TRUE);
-            }
-            const int panelBodyH = std::max(0, bottomHeight - 26);
-            if (m_hwndPanelTerminal && IsWindow(m_hwndPanelTerminal)) {
-                const int inputH = onTerminalTab ? 30 : 0;
-                MoveWindow(m_hwndPanelTerminal, 0, 26, std::max(0, width),
-                           std::max(0, panelBodyH - inputH), TRUE);
-                ShowWindow(m_hwndPanelTerminal, onTerminalTab ? SW_SHOW : SW_HIDE);
-            }
-            if (m_hwndPanelTerminalInput && IsWindow(m_hwndPanelTerminalInput)) {
-                const int inputY = 26 + std::max(0, panelBodyH - 28);
-                MoveWindow(m_hwndPanelTerminalInput, 4, inputY,
-                           std::max(80, width - 94), 24, TRUE);
-                ShowWindow(m_hwndPanelTerminalInput, onTerminalTab ? SW_SHOW : SW_HIDE);
-            }
-            if (m_hwndPanelTerminalExecute && IsWindow(m_hwndPanelTerminalExecute)) {
-                const int inputY = 26 + std::max(0, panelBodyH - 28);
-                MoveWindow(m_hwndPanelTerminalExecute, std::max(4, width - 86), inputY,
-                           82, 24, TRUE);
-                ShowWindow(m_hwndPanelTerminalExecute, onTerminalTab ? SW_SHOW : SW_HIDE);
-            }
-            if (m_hwndPanelOutput && IsWindow(m_hwndPanelOutput)) {
-                MoveWindow(m_hwndPanelOutput, 0, 26, std::max(0, width),
-                           panelBodyH, TRUE);
-                ShowWindow(m_hwndPanelOutput, onOutputTab ? SW_SHOW : SW_HIDE);
-            }
-            if (m_hwndProblemsListView && IsWindow(m_hwndProblemsListView)) {
-                MoveWindow(m_hwndProblemsListView, 0, 26, std::max(0, width),
-                           panelBodyH, TRUE);
-                ShowWindow(m_hwndProblemsListView, onProblemsTab ? SW_SHOW : SW_HIDE);
-            }
-            if (m_hwndDebugConsole && IsWindow(m_hwndDebugConsole)) {
-                MoveWindow(m_hwndDebugConsole, 0, 26, std::max(0, width),
-                           panelBodyH, TRUE);
-                ShowWindow(m_hwndDebugConsole, onDebugTab ? SW_SHOW : SW_HIDE);
-            }
-        }
-    }
-
-    // Legacy Output RichEdit bodies: only when four-panel dock is off.
-    // When panelDockWanted, Output tab owns m_hwndPanelOutput (1303).
-    if (!m_outputWindows.empty()) {
-        for (const auto& output : m_outputWindows) {
-            if (!output.second || !IsWindow(output.second)) continue;
-            MoveWindow(output.second, 0, outputTop, width, outputHeight, TRUE);
-            const bool showOut =
-                showLegacyOutputStrip && output.first == m_activeOutputTab;
-            if (showOut) {
-                SetWindowPos(output.second, HWND_TOP, 0, 0, 0, 0,
-                             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-            } else {
-                ShowWindow(output.second, SW_HIDE);
-            }
-        }
-    }
-
-    if (panelDockWanted) {
-        // Four-panel owns the dock: peer PowerShell must stay hidden.
-        if (m_hwndPowerShellPanel) {
-            ShowWindow(m_hwndPowerShellPanel, SW_HIDE);
-        }
-        if (m_powerShellPanelVisible) {
-            m_powerShellPanelVisible = false;
-        }
-        if (m_hwndCommandInput) ShowWindow(m_hwndCommandInput, SW_HIDE);
-        if (m_hwndDebuggerContainer) ShowWindow(m_hwndDebuggerContainer, SW_HIDE);
-        // Four-panel Terminal tab owns m_hwndPanelTerminal (1302). Keep peer
-        // m_terminalPanes hidden so they cannot cover the VisId body.
-        for (auto& pane : m_terminalPanes) {
-            if (pane.hwnd) ShowWindow(pane.hwnd, SW_HIDE);
-            if (pane.input) ShowWindow(pane.input, SW_HIDE);
-            if (pane.execute) ShowWindow(pane.execute, SW_HIDE);
-            if (pane.stop) ShowWindow(pane.stop, SW_HIDE);
-            if (pane.clear) ShowWindow(pane.clear, SW_HIDE);
-        }
-        if (m_hwndPanelTerminal && IsWindow(m_hwndPanelTerminal) && onTerminalTab) {
-            SetWindowPos(m_hwndPanelTerminal, HWND_TOP, 0, 0, 0, 0,
-                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-        }
-        if (m_hwndPanelOutput && IsWindow(m_hwndPanelOutput) && onOutputTab) {
-            SetWindowPos(m_hwndPanelOutput, HWND_TOP, 0, 0, 0, 0,
-                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-        }
-        // Tabs + toolbar above body siblings so they stay visible.
-        if (m_hwndPanelTabs && IsWindow(m_hwndPanelTabs)) {
-            SetWindowPos(m_hwndPanelTabs, HWND_TOP, 0, 0, 0, 0,
-                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-        }
-        if (m_hwndPanelToolbar && IsWindow(m_hwndPanelToolbar)) {
-            SetWindowPos(m_hwndPanelToolbar, HWND_TOP, 0, 0, 0, 0,
-                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-        }
-    } else if (powerShellVisible) {
-        for (const auto& output : m_outputWindows) {
-            if (output.second) ShowWindow(output.second, SW_HIDE);
-        }
-        if (m_hwndCommandInput) ShowWindow(m_hwndCommandInput, SW_HIDE);
-        if (m_hwndPanelContainer) ShowWindow(m_hwndPanelContainer, SW_HIDE);
-        if (m_hwndDebuggerContainer) ShowWindow(m_hwndDebuggerContainer, SW_HIDE);
-        SetWindowPos(m_hwndPowerShellPanel, nullptr, 0, bodyTop,
-            std::max(0, width), bodyH,
-            SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-        updatePowerShellPanelLayout(std::max(0, width), bodyH);
-        for (auto& pane : m_terminalPanes) {
-            if (pane.hwnd) ShowWindow(pane.hwnd, SW_HIDE);
-            if (pane.input) ShowWindow(pane.input, SW_HIDE);
-            if (pane.execute) ShowWindow(pane.execute, SW_HIDE);
-            if (pane.stop) ShowWindow(pane.stop, SW_HIDE);
-            if (pane.clear) ShowWindow(pane.clear, SW_HIDE);
-        }
-        // Legacy PowerShell tab strip stays above exclusive body.
-        if (m_hwndOutputTabs && IsWindow(m_hwndOutputTabs)) {
-            MoveWindow(m_hwndOutputTabs, 0, bottomTop, std::max(0, width - 150), 24, TRUE);
-            ShowWindow(m_hwndOutputTabs, SW_SHOW);
-            SetWindowPos(m_hwndOutputTabs, HWND_TOP, 0, 0, 0, 0,
-                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        }
-    } else {
-        if (m_hwndCommandInput) ShowWindow(m_hwndCommandInput, SW_HIDE);
-        if (m_hwndPowerShellPanel) ShowWindow(m_hwndPowerShellPanel, SW_HIDE);
-        if (m_hwndDebuggerContainer) ShowWindow(m_hwndDebuggerContainer, SW_HIDE);
-        for (auto& pane : m_terminalPanes) {
-            if (pane.hwnd) ShowWindow(pane.hwnd, SW_HIDE);
-            if (pane.input) ShowWindow(pane.input, SW_HIDE);
-            if (pane.execute) ShowWindow(pane.execute, SW_HIDE);
-            if (pane.stop) ShowWindow(pane.stop, SW_HIDE);
-            if (pane.clear) ShowWindow(pane.clear, SW_HIDE);
-        }
-    }
-
-    // Splitter always sits on the dock top edge when a bottom surface exists.
-    if (m_hwndSplitter && IsWindow(m_hwndSplitter)) {
-        const int splitterHeight = 4;
-        const int splitterY = std::max(contentTop, bottomTop - splitterHeight);
-        m_splitterY = splitterY;
-        MoveWindow(m_hwndSplitter, 0, splitterY, std::max(0, width), splitterHeight, TRUE);
-        ShowWindow(m_hwndSplitter, bottomHeight > 0 ? SW_SHOW : SW_HIDE);
-        if (bottomHeight > 0) {
-            SetWindowPos(m_hwndSplitter, HWND_TOP, 0, 0, 0, 0,
-                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        }
-    }
-    m_editorHeight = std::max(0, workHeight - breadcrumbHeight);
-    if (std::getenv("RAWRXD_LOG_DIR")) {
-        WriteInputEventEvidence("PANEL_LAYOUT phase=complete active=" +
-            std::to_string(static_cast<int>(m_activePanelTab)) + " body_top=" +
-            std::to_string(bodyTop) + " body_height=" + std::to_string(bodyH) +
-            " dock=" + std::to_string(panelDockWanted) + " terminal_panes=" +
-            std::to_string(m_terminalPanes.size()) + " output_channels=" +
-            std::to_string(m_outputWindows.size()) + " active_output=" + m_activeOutputTab +
-            " debug_hwnd=" + std::to_string(reinterpret_cast<uintptr_t>(m_hwndDebugConsole)));
-    }
-}
-
+    using namespace rawrxd::layout;
+    if (!m_hwndMain || !IsWindow(m_hwndMain)) return;
+    RECT client{};
+    if (!GetClientRect(m_hwndMain, &client) || client.right <= 0 || client.bottom <= 0) return;
+    width = client.right;
+    height = client.bottom;
+    const int dpi = static_cast<int>(GetDpiForWindow(m_hwndMain)) > 0
+        ? static_cast<int>(GetDpiForWindow(m_hwndMain)) : 96;
+    auto s = [dpi](int v) { return scale(v, dpi); };
+    auto live = [](HWND h) { return h && IsWindow(h); };
+
+    // Client area of a container once it is moved to `outer`.
+    auto innerOf = [](HWND h, const RECT& outer) {
+        RECT win{}, in{};
+        GetWindowRect(h, &win);
+        GetClientRect(h, &in);
+        POINT origin{0, 0};
+        ClientToScreen(h, &origin);
+        const int l = origin.x - win.left;
+        const int t = origin.y - win.top;
+        const int r = win.right - (origin.x + in.right);
+        const int b = win.bottom - (origin.y + in.bottom);
+        return RECT{outer.left + l, outer.top + t, outer.right - r, outer.bottom - b};
+    };
+
+    int statusHeight = 0;
+    if (live(m_hwndStatusBar)) {
+        RECT sr{};
+        GetWindowRect(m_hwndStatusBar, &sr);
+        statusHeight = sr.bottom - sr.top;
+        if (statusHeight <= 0) statusHeight = s(22);
+    }
+
+    const bool powerShellVisible = m_outputPanelVisible && m_powerShellPanelVisible &&
+        m_hwndPowerShellPanel != nullptr;
+    const bool terminalVisible = !powerShellVisible && m_outputPanelVisible && !m_terminalPanes.empty();
+    const int desiredBottom = m_panelVisible
+        ? (m_panelHeight > 0 ? m_panelHeight : s(250))
+        : (powerShellVisible ? m_powerShellPanelHeight
+           : (terminalVisible ? m_terminalHeight : m_outputTabHeight));
+
+    PaneInput input;
+    input.width = width;
+    input.height = height;
+    input.dpi = dpi;
+    input.toolbar = live(m_hwndToolbar);
+    input.statusHeight = statusHeight;
+    input.activity = live(m_hwndActivityBar);
+    input.sidebar = m_sidebarVisible && live(m_hwndSidebar);
+    input.sidebarWidth = m_sidebarWidth;
+    input.chat = m_secondarySidebarVisible && live(m_hwndSecondarySidebar);
+    input.chatWidth = m_secondarySidebarWidth;
+    input.dock = m_outputPanelVisible;
+    input.dockHeight = desiredBottom > 0 ? desiredBottom : s(250);
+    input.dockMaximized = m_panelVisible && m_panelMaximized;
+    input.minimap = m_minimapVisible && live(m_hwndMinimap);
+    input.minimapWidth = s(80);
+    const Panes panes = computePanes(input);
+
+    LayoutPlan plan;
+    plan.manifest.client = client;
+    enum Group { kMain = 0, kToolbar = 1, kActivity = 2, kSide = 3, kChat = 4, kDock = 5, kDockBar = 6, kDiff = 7 };
+    auto add = [&](const char* name, HWND h, const RECT& parent, int group, const RECT& r,
+                   bool visible = true, int minW = 1, int minH = 1) -> int {
+        if (!live(h)) return -1;
+        return addBox(plan, name, h, parent, group, r, visible, minW, minH);
+    };
+    auto combo = [&](const char* name, HWND h, const RECT& parent, int group, const RECT& r) {
+        const int i = add(name, h, parent, group, r);
+        if (i < 0) return;
+        int item = static_cast<int>(SendMessageA(h, CB_GETITEMHEIGHT, 0, 0));
+        if (item <= 0) item = s(18);
+        const int count = static_cast<int>(SendMessageA(h, CB_GETCOUNT, 0, 0));
+        const int rows = clampInt(count, 4, 14);
+        plan.extra[i].itemHeight = item;
+        plan.extra[i].dropHeight = (r.bottom - r.top) + rows * item + s(4);
+    };
+    std::vector<HWND> hidden;
+    auto hide = [&](HWND h) { if (live(h)) hidden.push_back(h); };
+
+    // Title/toolbar and status bar.
+    if (input.toolbar) {
+        add("toolbar", m_hwndToolbar, client, kMain, panes.toolbar);
+        const RECT bar = innerOf(m_hwndToolbar, panes.toolbar);
+        const int bh = bar.bottom - bar.top;
+        const int ch = maxInt(s(20), bh - s(6));
+        const int y = bar.top + (bh - ch) / 2;
+        const int gearW = s(48);
+        const int gearX = bar.right - s(6) - gearW;
+        add("toolbar_settings", m_hwndBtnSettings, bar, kToolbar, rect(gearX, y, gearW, ch));
+        const int labelW = minInt(s(420), maxInt(s(120), gearX - bar.left - s(18)));
+        int labelX = bar.left + ((bar.right - bar.left) - labelW) / 2;
+        if (labelX + labelW > gearX - s(6)) labelX = gearX - s(6) - labelW;
+        add("toolbar_title", m_hwndTitleLabel, bar, kToolbar, rect(labelX, y, labelW, ch));
+    }
+    add("status", m_hwndStatusBar, client, kMain, panes.status);
+
+    const int availableHeight = panes.content.bottom - panes.content.top;
+    if (availableHeight < s(300)) {
+        plan.manifest.collapsed = true;
+        traceLayout(plan, "COLLAPSED", "available_height");
+    }
+
+    // Activity bar: always present, independent of the sidebar.
+    if (input.activity) {
+        add("activity", m_hwndActivityBar, client, kMain, panes.activity);
+        const RECT bar = innerOf(m_hwndActivityBar, panes.activity);
+        const int barH = bar.bottom - bar.top;
+        const int barW = bar.right - bar.left;
+        const int buttonH = minInt(s(48), barH / 7);
+        static const char* const names[7] = {"act_explorer", "act_search", "act_scm", "act_debug",
+                                             "act_extensions", "act_settings", "act_accounts"};
+        for (int i = 0; i < 7; ++i) {
+            const int y = i < 5 ? bar.top + i * buttonH : bar.bottom - (7 - i) * buttonH;
+            if (y + buttonH > bar.bottom) {
+                plan.manifest.collapsed = true;
+                traceLayout(plan, "COLLAPSED", "activity_button_bottom");
+            }
+            add(names[i], m_activityBarButtons[i], bar, kActivity, rect(bar.left, y, barW, buttonH));
+        }
+    }
+
+    // Sidebar.
+    const bool searchView = m_currentSidebarView == SidebarView::Search && live(m_hwndSearchInput);
+    const bool toolView = (m_currentSidebarView == SidebarView::SourceControl ||
+                           m_currentSidebarView == SidebarView::RunDebug ||
+                           m_currentSidebarView == SidebarView::Extensions) &&
+                          live(m_hwndSidebar) && GetDlgItem(m_hwndSidebar, kViewListId);
+    if (live(m_hwndSidebar)) {
+        add("sidebar", m_hwndSidebar, client, kMain, panes.sidebar, panes.sidebarVisible);
+        const RECT side = innerOf(m_hwndSidebar, panes.sidebar);
+        const int pad = s(6);
+        const int x = side.left + pad;
+        const int w = (side.right - side.left) - pad * 2;
+        int y = side.top + pad;
+        const int headH = s(20);
+        auto item = [&](int id) { return GetDlgItem(m_hwndSidebar, id); };
+        if (panes.sidebarVisible) {
+            add("sidebar_title", m_hwndFileExplorer, side, kSide, rect(x, y, w, headH));
+            y += headH + s(4);
+            if (searchView) {
+                const int rowH = s(22);
+                const int gap = s(4);
+                const int labelW = s(56);
+                const int btnW = s(44);
+                auto labeled = [&](const char* ln, int lid, const char* en, HWND e, int trailing) {
+                    add(ln, item(lid), side, kSide, rect(x, y, labelW, rowH));
+                    add(en, e, side, kSide, rect(x + labelW, y, w - labelW - trailing, rowH));
+                };
+                labeled("search_label", kSearchLabelId, "search_input", m_hwndSearchInput, btnW + gap);
+                add("search_find", item(10905), side, kSide, rect(x + w - btnW, y, btnW, rowH));
+                y += rowH + gap;
+                labeled("replace_label", kReplaceLabelId, "replace_input", m_hwndSearchReplace, 0);
+                y += rowH + gap;
+                const int checkW = s(40);
+                add("search_case", item(10908), side, kSide, rect(x, y, checkW, rowH));
+                add("search_regex", item(10909), side, kSide, rect(x + checkW, y, checkW, rowH));
+                add("search_word", item(10910), side, kSide, rect(x + checkW * 2, y, checkW, rowH));
+                y += rowH + gap;
+                const int halfW = (w - gap) / 2;
+                add("search_repl", item(10906), side, kSide, rect(x, y, halfW, rowH));
+                add("search_all", item(10907), side, kSide, rect(x + halfW + gap, y, w - halfW - gap, rowH));
+                y += rowH + gap;
+                labeled("include_label", kIncludeLabelId, "include_input", m_hwndSearchInclude, 0);
+                y += rowH + gap;
+                labeled("exclude_label", kExcludeLabelId, "exclude_input", m_hwndSearchExclude, 0);
+                y += rowH + gap;
+                add("search_status", m_hwndSearchStatus, side, kSide, rect(x, y, w, s(18)));
+                y += s(18) + gap;
+                add("search_results", m_hwndSearchResults, side, kSide, rect(x, y, w, side.bottom - pad - y));
+            } else if (toolView) {
+                add("view_summary", item(kViewSummaryId), side, kSide, rect(x, y, w, s(36)));
+                y += s(36) + s(4);
+                const int half = (w - s(4)) / 2;
+                add("view_action1", item(kViewAction1Id), side, kSide, rect(x, y, half, s(24)));
+                add("view_action2", item(kViewAction2Id), side, kSide, rect(x + half + s(4), y, w - half - s(4), s(24)));
+                y += s(24) + s(4);
+                add("view_list", item(kViewListId), side, kSide, rect(x, y, w, side.bottom - pad - y));
+            } else {
+                add("explorer_tree", m_hwndFileTree, side, kSide, rect(x, y, w, side.bottom - pad - y));
+            }
+        }
+        if (!searchView) {
+            for (int id = 10901; id <= 10911; ++id) hide(item(id));
+            for (int id = kSearchResultsId; id <= kExcludeLabelId; ++id) hide(item(id));
+        }
+        if (!toolView) {
+            for (int id = kViewSummaryId; id <= kViewAction2Id; ++id) hide(item(id));
+        }
+        if (searchView || toolView) hide(m_hwndFileTree);
+    }
+
+    // Bottom dock.
+    const int bottomTop = panes.dock.top;
+    const int bottomHeight = panes.dock.bottom - panes.dock.top;
+    const int dockX = panes.dock.left;
+    const int dockW = panes.dock.right - panes.dock.left;
+    const bool panelDockWanted = panes.dockVisible && m_panelVisible && live(m_hwndPanelContainer);
+    const bool showLegacyOutputStrip = panes.dockVisible && !panelDockWanted && !powerShellVisible;
+    const int bodyTop = bottomTop + s(24);
+    const int bodyH = maxInt(0, bottomHeight - s(24));
+    add("splitter", m_hwndSplitter, client, kMain, panes.splitter, panes.dockVisible);
+    add("bottom", m_hwndPanelContainer, client, kMain, panes.dock, panelDockWanted, 1, s(140));
+    if (panelDockWanted) {
+        const RECT dock = innerOf(m_hwndPanelContainer, panes.dock);
+        const int dw = dock.right - dock.left;
+        const int tabH = s(24);
+        const int barW = s(132);
+        add("dock_tabs", m_hwndPanelTabs, dock, kDock, rect(dock.left, dock.top, dw - barW, tabH));
+        const RECT barRect = rect(dock.right - barW, dock.top, barW, tabH);
+        add("dock_toolbar", m_hwndPanelToolbar, dock, kDock, barRect);
+        if (live(m_hwndPanelToolbar)) {
+            const RECT bar = innerOf(m_hwndPanelToolbar, barRect);
+            HWND buttons[5] = {m_hwndPanelNewTerminalBtn, m_hwndPanelSplitTerminalBtn,
+                               m_hwndPanelKillTerminalBtn, m_hwndPanelMaximizeBtn, m_hwndPanelCloseBtn};
+            static const char* const names[5] = {"dock_new", "dock_split", "dock_kill", "dock_max", "dock_close"};
+            const int bw = (bar.right - bar.left) / 5;
+            for (int i = 0; i < 5; ++i)
+                add(names[i], buttons[i], bar, kDockBar, rect(bar.left + i * bw, bar.top, bw, bar.bottom - bar.top));
+        }
+        const int top = dock.top + tabH;
+        const int h = dock.bottom - top;
+        const int inputH = s(24);
+        auto body = [&](PanelTab tab, const char* name, HWND main, HWND field, HWND button) {
+            if (m_activePanelTab != tab) {
+                hide(main); hide(field); hide(button);
+                return;
+            }
+            if (!live(field)) {
+                add(name, main, dock, kDock, rect(dock.left, top, dw, h));
+                return;
+            }
+            add(name, main, dock, kDock, rect(dock.left, top, dw, h - inputH - s(4)));
+            const int fy = dock.bottom - inputH - s(2);
+            const int bw = live(button) ? s(82) : 0;
+            add("dock_input", field, dock, kDock, rect(dock.left + s(4), fy, dw - bw - s(bw ? 12 : 8), inputH));
+            add("dock_submit", button, dock, kDock, rect(dock.right - bw - s(4), fy, bw, inputH));
+        };
+        body(PanelTab::Terminal, "dock_terminal", m_hwndPanelTerminal, m_hwndPanelTerminalInput, m_hwndPanelTerminalExecute);
+        body(PanelTab::Output, "dock_output", m_hwndPanelOutput, nullptr, nullptr);
+        body(PanelTab::Problems, "dock_problems", m_hwndProblemsListView, nullptr, nullptr);
+        body(PanelTab::DebugConsole, "dock_debug", m_hwndDebugConsole, nullptr, nullptr);
+        body(PanelTab::Agent, "dock_agent", m_hwndAgentTranscript, m_hwndAgentInput, m_hwndAgentSendBtn);
+        body(PanelTab::Agents, "dock_agents", m_hwndSubAgentList, m_hwndSubAgentSpawnInput, nullptr);
+    }
+    const bool legacyTabs = panes.dockVisible && !panelDockWanted;
+    if (legacyTabs) {
+        const int filterW = showLegacyOutputStrip && live(m_hwndSeverityFilter) ? s(140) : 0;
+        add("output_tabs", m_hwndOutputTabs, client, kMain, rect(dockX, bottomTop, dockW - filterW, s(24)));
+        if (filterW) combo("output_filter", m_hwndSeverityFilter, client, kMain,
+                           rect(dockX + dockW - filterW, bottomTop, filterW, s(24)));
+        else hide(m_hwndSeverityFilter);
+        if (powerShellVisible) add("powershell", m_hwndPowerShellPanel, client, kMain, rect(dockX, bodyTop, dockW, bodyH));
+    } else {
+        hide(m_hwndOutputTabs);
+        hide(m_hwndSeverityFilter);
+    }
+    if (!(legacyTabs && powerShellVisible)) hide(m_hwndPowerShellPanel);
+    for (const auto& output : m_outputWindows) {
+        if (showLegacyOutputStrip && output.first == m_activeOutputTab)
+            add("output_body", output.second, client, kMain, rect(dockX, bodyTop, dockW, bodyH));
+        else hide(output.second);
+    }
+    hide(m_hwndCommandInput);
+    hide(m_hwndDebuggerContainer);
+    for (auto& pane : m_terminalPanes) {
+        hide(pane.hwnd); hide(pane.input); hide(pane.execute); hide(pane.stop); hide(pane.clear);
+    }
+
+    // Editor, tabs and gutter.
+    const int editorHeight = panes.editor.bottom - panes.editor.top;
+    if (editorHeight <= 0) {
+        plan.manifest.collapsed = true;
+        traceLayout(plan, "COLLAPSED", "editor_height");
+    }
+    add("tabs", m_hwndDocTabs, client, kMain, panes.tabs);
+    add("breadcrumb", m_hwndEditorBreadcrumb, client, kMain, panes.breadcrumb);
+    add("gutter", m_hwndLineNumbers, client, kMain, panes.gutter);
+    add("editor", m_hwndEditor, client, kMain, panes.editor, true, s(160), s(80));
+
+    // Chat.
+    add("chat", m_hwndSecondarySidebar, client, kMain, panes.chat, panes.chatVisible);
+    if (panes.chatVisible) {
+        const RECT chat = innerOf(m_hwndSecondarySidebar, panes.chat);
+        const int ch = chat.bottom - chat.top;
+        const int pad = s(6);
+        const int x = chat.left + pad;
+        const int w = (chat.right - chat.left) - pad * 2;
+        const HWND steps = m_agentStepTimeline.hwndList;
+        const ChatFlow flow = computeChat(ch, dpi, live(steps));
+        if (flow.transcriptH <= 0) {
+            plan.manifest.collapsed = true;
+            traceLayout(plan, "COLLAPSED", "transcript_height");
+        }
+        if (flow.inputY >= ch) {
+            plan.manifest.collapsed = true;
+            traceLayout(plan, "COLLAPSED", "chat_input_y");
+        }
+        int y = chat.top + flow.formY;
+        add("chat_tabs", m_hwndChatSessionTabs, chat, kChat, rect(x, y, w, flow.headerH));
+        y += flow.headerH + flow.gap;
+        {
+            const int closeW = s(26);
+            const int g = s(3);
+            const int each = (w - closeW - g * 3) / 3;
+            add("chat_new", m_hwndNewChatBtn, chat, kChat, rect(x, y, each, flow.headerH));
+            add("chat_close", m_hwndCloseChatBtn, chat, kChat, rect(x + each + g, y, closeW, flow.headerH));
+            const int rx = x + each + g + closeW + g;
+            add("chat_restore", m_hwndRestoreChatBtn, chat, kChat, rect(rx, y, each, flow.headerH));
+            add("chat_rollback", m_hwndRollbackChatBtn, chat, kChat,
+                rect(rx + each + g, y, x + w - (rx + each + g), flow.headerH));
+            y += flow.headerH + flow.gap;
+        }
+        if (flow.showTitle) {
+            add("chat_header", m_hwndSecondarySidebarHeader, chat, kChat, rect(x, y, w, s(20)));
+            y += s(20) + flow.gap;
+        } else hide(m_hwndSecondarySidebarHeader);
+        const int labelW = s(84);
+        auto row = [&](const char* ln, HWND label, const char* cn, HWND box) {
+            add(ln, label, chat, kChat, rect(x, y, labelW, flow.rowH));
+            combo(cn, box, chat, kChat, rect(x + labelW, y, w - labelW, flow.rowH));
+            y += flow.rowH + flow.gap;
+        };
+        row("model_label", m_hwndModelLabel, "model", m_hwndModelSelector);
+        row("ghost_label", m_hwndGhostTextModelLabel, "ghost", m_hwndGhostModelSelector);
+        {
+            const int half = (w - s(6)) / 2;
+            const int lw = s(62);
+            add("tokens_label", m_hwndMaxTokensCaption, chat, kChat, rect(x, y, lw, flow.rowH));
+            combo("tokens", m_hwndMaxTokensSelector, chat, kChat, rect(x + lw, y, half - lw, flow.rowH));
+            const int cx = x + half + s(6);
+            const int clw = s(50);
+            add("context_label", m_hwndContextCaption, chat, kChat, rect(cx, y, clw, flow.rowH));
+            combo("context", m_hwndContextSelector, chat, kChat, rect(cx + clw, y, x + w - cx - clw, flow.rowH));
+            y += flow.rowH + flow.gap;
+        }
+        row("reasoning_label", m_hwndReasoningLabel, "reasoning", m_hwndReasoningSelector);
+        combo("backend", m_hwndBackendSelector, chat, kChat, rect(x, y, w, flow.rowH));
+        y += flow.rowH + flow.gap;
+        if (flow.showToggles) {
+            const int half = w / 2;
+            add("cloud_ghost", m_hwndAllowCloudGhostText, chat, kChat, rect(x, y, half, s(20)));
+            add("web_browse", m_hwndWebBrowseToggle, chat, kChat, rect(x + half, y, w - half, s(20)));
+        } else {
+            hide(m_hwndAllowCloudGhostText);
+            hide(m_hwndWebBrowseToggle);
+        }
+        if (flow.stepsH > 0) add("chat_steps", steps, chat, kChat, rect(x, chat.top + flow.stepsY, w, flow.stepsH));
+        else hide(steps);
+        add("chat_transcript", m_hwndCopilotChatOutput, chat, kChat,
+            rect(x, chat.top + flow.transcriptY, w, flow.transcriptH), true, 1, s(60));
+        add("chat_input", m_hwndCopilotChatInput, chat, kChat, rect(x, chat.top + flow.inputY, w, flow.inputH));
+        const int bw = (w - s(8)) / 3;
+        const int by = chat.top + flow.buttonsY;
+        add("chat_send", m_hwndCopilotSendBtn, chat, kChat, rect(x, by, bw, flow.buttonsH));
+        add("chat_clear", m_hwndCopilotClearBtn, chat, kChat, rect(x + bw + s(4), by, bw, flow.buttonsH));
+        add("chat_stop", m_hwndCopilotStopBtn, chat, kChat, rect(x + (bw + s(4)) * 2, by, w - (bw + s(4)) * 2, flow.buttonsH));
+        hide(m_hwndMaxTokensSlider);
+        hide(m_hwndMaxTokensLabel);
+        hide(m_hwndContextSlider);
+        hide(m_hwndContextLabel);
+        hide(GetDlgItem(m_hwndSecondarySidebar, kDiagId));
+    }
+
+    // Diff and minimap.
+    add("minimap", m_hwndMinimap, client, kMain, panes.minimap, panes.minimapVisible);
+    if (live(m_hwndDiffPanel)) {
+        const RECT area{panes.gutter.left, panes.gutter.top, panes.minimap.right, panes.gutter.bottom};
+        add("diff", m_hwndDiffPanel, client, kMain, area);
+        const RECT d = innerOf(m_hwndDiffPanel, area);
+        const int dw = d.right - d.left;
+        const int barH = s(32);
+        add("diff_toolbar", m_hwndDiffToolbar, d, kDiff, rect(d.left, d.top, dw, barH));
+        const int half = dw / 2;
+        const int ph = d.bottom - d.top - barH;
+        add("diff_left", m_hwndDiffLeft, d, kDiff, rect(d.left, d.top + barH, half, ph));
+        add("diff_right", m_hwndDiffRight, d, kDiff, rect(d.left + half, d.top + barH, dw - half, ph));
+    }
+
+    validate(plan);
+    emitLayoutRecord(describe(plan));
+    if (plan.manifest.collapsed || plan.manifest.overlap) return;
+
+    // Apply the complete manifest.
+    for (HWND h : hidden) ShowWindow(h, SW_HIDE);
+    for (size_t i = 0; i < plan.manifest.count; ++i) {
+        const LayoutBox& box = plan.manifest.boxes[i];
+        const LayoutExtra& extra = plan.extra[i];
+        if (!box.visible) {
+            ShowWindow(box.hwnd, SW_HIDE);
+            continue;
+        }
+        RECT r = box.assigned;
+        HWND parent = GetParent(box.hwnd);
+        if (parent && parent != m_hwndMain) {
+            MapWindowPoints(m_hwndMain, parent, reinterpret_cast<POINT*>(&r), 2);
+        }
+        if (extra.dropHeight > 0) {
+            SendMessageA(box.hwnd, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), s(18));
+            SendMessageA(box.hwnd, CB_SETMINVISIBLE, 4, 0);
+        }
+        const int h = extra.dropHeight > 0 ? extra.dropHeight : r.bottom - r.top;
+        MoveWindow(box.hwnd, r.left, r.top, r.right - r.left, h, FALSE);
+        ShowWindow(box.hwnd, SW_SHOWNA);
+    }
+
+    if (live(m_hwndStatusBar)) {
+        int parts[] = {width * 55 / 100, width * 78 / 100, -1};
+        SendMessageA(m_hwndStatusBar, SB_SETPARTS, 3, reinterpret_cast<LPARAM>(parts));
+    }
+    if (live(m_hwndModelSelector)) configureModelSelectorCombo(m_hwndModelSelector, 14);
+    if (live(m_hwndGhostModelSelector)) configureModelSelectorCombo(m_hwndGhostModelSelector, 14);
+    if (live(m_hwndBackendSelector)) SendMessageA(m_hwndBackendSelector, CB_SETDROPPEDWIDTH, s(260), 0);
+    if (panelDockWanted) {
+        m_powerShellPanelVisible = false;
+        if (m_activePanelTab == PanelTab::Problems && live(m_hwndProblemsListView)) {
+            const int usable = maxInt(s(200), dockW - GetSystemMetrics(SM_CXVSCROLL) - s(8));
+            const int fixed = s(70) + s(60);
+            const int file = (usable - fixed) * 35 / 100;
+            ListView_SetColumnWidth(m_hwndProblemsListView, 0, s(70));
+            ListView_SetColumnWidth(m_hwndProblemsListView, 1, usable - fixed - file);
+            ListView_SetColumnWidth(m_hwndProblemsListView, 2, file);
+            ListView_SetColumnWidth(m_hwndProblemsListView, 3, s(60));
+        }
+        if (m_activePanelTab == PanelTab::Agents && live(m_hwndSubAgentList)) {
+            const int usable = maxInt(s(200), dockW - GetSystemMetrics(SM_CXVSCROLL) - s(8));
+            ListView_SetColumnWidth(m_hwndSubAgentList, 0, usable * 30 / 100);
+            ListView_SetColumnWidth(m_hwndSubAgentList, 1, usable * 55 / 100);
+            ListView_SetColumnWidth(m_hwndSubAgentList, 2, usable * 15 / 100);
+        }
+    } else if (legacyTabs && powerShellVisible) {
+        updatePowerShellPanelLayout(dockW, bodyH);
+    }
+    if (searchView && panes.sidebarVisible && live(m_hwndSearchResults)) {
+        const int usable = maxInt(s(120), (int)(panes.sidebar.right - panes.sidebar.left) - s(32));
+        ListView_SetColumnWidth(m_hwndSearchResults, 0, usable * 40 / 100);
+        ListView_SetColumnWidth(m_hwndSearchResults, 1, s(36));
+        ListView_SetColumnWidth(m_hwndSearchResults, 2, maxInt(s(40), usable - usable * 40 / 100 - s(36)));
+    }
+    if (live(m_hwndDiffPanel)) {
+        RECT d{};
+        GetClientRect(m_hwndDiffPanel, &d);
+        if (HWND close = GetDlgItem(m_hwndDiffPanel, IDC_DIFF_CLOSE_BTN))
+            MoveWindow(close, d.right - s(32), s(4), s(28), s(24), FALSE);
+        if (live(m_hwndDiffToolbar))
+            SetWindowPos(m_hwndDiffToolbar, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SetWindowPos(m_hwndDiffPanel, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
+    m_splitterY = panes.splitter.top;
+    m_editorHeight = editorHeight;
+    updateLineNumbers();
+    if (panes.minimapVisible) updateMinimap();
+    RedrawWindow(m_hwndMain, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+    if (std::getenv("RAWRXD_LOG_DIR")) {
+        WriteInputEventEvidence("PANEL_LAYOUT phase=complete active=" +
+            std::to_string(static_cast<int>(m_activePanelTab)) + " body_top=" +
+            std::to_string(bodyTop) + " body_height=" + std::to_string(bodyH) +
+            " dock=" + std::to_string(panelDockWanted) + " terminal_panes=" +
+            std::to_string(m_terminalPanes.size()) + " output_channels=" +
+            std::to_string(m_outputWindows.size()) + " active_output=" + m_activeOutputTab +
+            " debug_hwnd=" + std::to_string(reinterpret_cast<uintptr_t>(m_hwndDebugConsole)));
+    }
+}
+
 void Win32IDE::initializeEditorSurface()
 {
     if (!m_hwndMain) {
@@ -3392,8 +3534,8 @@ void Win32IDE::initializeEditorSurface()
     // read-only breadcrumb never owns editor focus.
     m_hwndEditorBreadcrumb = CreateWindowExA(
         WS_EX_CLIENTEDGE, "STATIC", "  Untitled  >  (workspace)",
-        WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX,
-        0, 0, 400, 24, m_hwndMain, nullptr, m_hInstance, nullptr);
+        WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE | SS_ENDELLIPSIS,
+        0, 0, 400, 24, m_hwndMain, rawrxd::layout::menuId(rawrxd::layout::kBreadcrumbId), m_hInstance, nullptr);
     if (m_hwndEditorBreadcrumb) {
         SendMessageA(m_hwndEditorBreadcrumb, WM_SETFONT,
                      reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
@@ -3429,7 +3571,8 @@ bool Win32IDE::trySendToOllama(const std::string& prompt, std::string& outRespon
             outResponse = "model not loaded";
             return false;
         }
-        outResponse = generateResponse(prompt);
+        outResponse = generateResponse(prompt);
+        if (outResponse.rfind("Error:", 0) == 0 || outResponse.rfind("[Native Engine Error]", 0) == 0) return false;
         return !outResponse.empty();
     } catch (const std::exception& e) {
         outResponse = std::string("inference error: ") + e.what();
@@ -3518,6 +3661,7 @@ void Win32IDE::createDocumentTabs()
 
 void Win32IDE::loadEditorSession()
 {
+    loadSettings();
     loadIdeSession();
 }
 

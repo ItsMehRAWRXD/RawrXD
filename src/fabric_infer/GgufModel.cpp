@@ -1,6 +1,7 @@
 #include "GgufModel.hpp"
 
 #include "QuantKernels.hpp"
+#include "fabric_model.h"
 #include "fabric_space.h"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <utility>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
 
 namespace fabric_infer {
 namespace {
@@ -87,7 +89,80 @@ bool readValue(Cursor& c, uint32_t t, MetaValue& v) {
 
 }  // namespace
 
-bool GgufModel::open(const std::string& firstShard, std::string& error) {
+GgufModel::~GgufModel() { FabricModelClose(static_cast<FabricModel*>(native_)); }
+
+bool GgufModel::openNative(const std::string& firstShard, std::string& error, ShardMapper mapper) {
+    auto bridge = [](void* ctx, const char* path, uint64_t len) -> int64_t {
+        return (*static_cast<ShardMapper*>(ctx))(std::string(path, size_t(len)));
+    };
+    uint32_t code = 0;
+    FabricModel* m = FabricModelOpen(firstShard.c_str(), mapper ? +bridge : nullptr, &mapper, &code);
+    if (!m) {
+        static const char* const names[] = {"", "FabricSpaceMapShard failed", "shard info failed", "bad GGUF magic",
+                                            "unsupported GGUF version", "implausible GGUF counts",
+                                            "bad metadata value", "split.no mismatch", "invalid alignment",
+                                            "bad tensor rank", "unsupported tensor type", "truncated GGUF header",
+                                            "misaligned tensor", "tensor out of bounds", "duplicate tensor",
+                                            "overlapping tensors", "split metadata does not match the shard set",
+                                            "out of memory"};
+        error = std::string(code < std::size(names) ? names[code] : "model load failed") + ": " + firstShard;
+        return false;
+    }
+    FabricModelClose(static_cast<FabricModel*>(native_));
+    native_ = m;
+    auto text = [](const FabricStr& s) { return s.len ? std::string(s.ptr, size_t(s.len)) : std::string(); };
+    for (uint64_t i = 0; i < m->shard_count; ++i) {
+        const FabricShard& f = m->shards[i];
+        Shard s;
+        s.path = text(f.path);
+        s.fabricId = f.fabric_id;
+        s.logicalBase = f.logical_base;
+        s.size = f.size;
+        s.version = uint32_t(f.version);
+        s.tensorCount = f.tensor_count;
+        s.kvCount = f.kv_count;
+        s.alignment = f.alignment;
+        s.dataOffset = f.data_offset;
+        shards_.push_back(std::move(s));
+    }
+    for (uint64_t i = 0; i < m->meta_count; ++i) {
+        const FabricMeta& f = m->meta[i];
+        MetaValue v;
+        v.type = f.type;
+        v.number = f.number;
+        v.text = text(f.text);
+        if (f.type == 9 && f.elem_type == 8) {
+            const auto* a = static_cast<const FabricStr*>(f.array);
+            v.strings.reserve(size_t(f.count));
+            for (uint64_t k = 0; k < f.count; ++k) v.strings.push_back(text(a[k]));
+        } else if (f.type == 9) {
+            const auto* a = static_cast<const double*>(f.array);
+            v.numbers.assign(a, a + f.count);
+        }
+        std::string key = text(f.key);
+        keys_.push_back(key);
+        meta_.emplace(std::move(key), std::move(v));
+    }
+    tensors_.reserve(size_t(m->tensor_count));
+    for (uint64_t i = 0; i < m->tensor_count; ++i) {
+        const FabricTensor& f = m->tensors[i];
+        Tensor t;
+        t.name = text(f.name);
+        t.type = f.type;
+        t.nDims = f.ndims;
+        std::copy(f.dims, f.dims + 4, t.dims);
+        t.shard = uint32_t(f.shard);
+        t.fileOffset = f.file_offset;
+        t.logical = f.logical;
+        t.bytes = f.bytes;
+        index_.emplace(t.name, tensors_.size());
+        tensors_.push_back(std::move(t));
+    }
+    return true;
+}
+
+bool GgufModel::open(const std::string& firstShard, std::string& error, ShardMapper mapper, bool reference) {
+    if (!reference) return openNative(firstShard, error, mapper);
     std::vector<std::string> paths{firstShard};
     const size_t of = firstShard.rfind("-of-");
     if (of != std::string::npos && of >= 6 && firstShard.size() == of + 14 && firstShard[of - 6] == '-') {
@@ -102,8 +177,8 @@ bool GgufModel::open(const std::string& firstShard, std::string& error) {
     for (uint32_t i = 0; i < paths.size(); ++i) {
         Shard s;
         s.path = paths[i];
-        const std::wstring w = std::filesystem::path(paths[i]).wstring();
-        const int64_t id = FabricSpaceMapShard(w.c_str());
+        const int64_t id = mapper ? mapper(paths[i])
+                                  : FabricSpaceMapShard(std::filesystem::path(paths[i]).wstring().c_str());
         if (id < 0) { error = "FabricSpaceMapShard failed: " + paths[i]; return false; }
         s.fabricId = uint64_t(id);
         if (!FabricSpaceShardInfo(s.fabricId, &s.logicalBase, &s.size)) { error = "shard info failed"; return false; }

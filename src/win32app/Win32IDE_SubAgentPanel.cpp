@@ -14,7 +14,7 @@
 #include "subagent_core.h"
 
 #define IDC_AGENT_LIST 1311
-#define IDC_AGENT_SPAWN_INPUT 1312
+#define IDC_AGENT_SPAWN_INPUT 10955
 
 // One persistent manager per IDE process (subagent_core is not a singleton;
 // a null engine makes spawn fail closed until an engine is attached).

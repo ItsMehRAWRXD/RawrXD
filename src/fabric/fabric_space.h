@@ -43,6 +43,9 @@ int FabricSpaceRelease(uint64_t lease_id, uint64_t generation);
 int FabricSpaceRead(uint64_t logical, void* dst, uint64_t length);
 uint64_t FabricSpaceTrim(void);
 int FabricSpaceStats(FabricSpaceStatsBlock* stats);
+uint64_t FabricSpaceWholeShardViews(void);
+uint64_t FabricSpaceRejects(void);
+int FabricSpaceForbidResolve(void);
 int FabricSpaceDestroy(void);
 
 #ifdef __cplusplus

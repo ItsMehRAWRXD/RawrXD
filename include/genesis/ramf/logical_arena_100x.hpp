@@ -36,7 +36,7 @@ public:
     static constexpr uint64_t DATA_SECTOR_BASE = 2ULL;
 
     static constexpr uint64_t META_MAGIC       = 0x52414D4641423031ULL; // "RAMFAB01"
-    static constexpr uint32_t META_VERSION     = 2u;
+    static constexpr uint32_t META_VERSION     = 3u;
 
     LogicalArena100x(AlignedRamfSectorStore& store,
                      uint64_t max_physical_bytes = PHYSICAL_CAP)
@@ -50,7 +50,7 @@ public:
     // extra physical bytes. Returns false if the physical cap would be
     // exceeded for new unique content (caller should spill/evict).
     bool write_page(uint64_t logical_page_id, const uint8_t data[PAGE_SIZE]) {
-        if (logical_page_id * PAGE_SIZE >= LOGICAL_BYTES) return false;
+        if (logical_page_id >= LOGICAL_BYTES / PAGE_SIZE) return false;
 
         // Zero-page elision: unmapped regions materialize as zeros.
         if (is_all_zero(data)) {
@@ -96,7 +96,7 @@ public:
     // Read a 4 KiB logical page. Unmapped pages materialize as zeros.
     // Returns false only for out-of-range logical_page_id.
     bool read_page(uint64_t logical_page_id, uint8_t out[PAGE_SIZE]) const {
-        if (logical_page_id * PAGE_SIZE >= LOGICAL_BYTES) return false;
+        if (logical_page_id >= LOGICAL_BYTES / PAGE_SIZE) return false;
 
         auto pit = logical_to_hash_.find(logical_page_id);
         if (pit == logical_to_hash_.end()) {
@@ -125,7 +125,7 @@ public:
 
     // Non-const fault-in variant: reads from disk if the block was evicted.
     bool read_page_fault_in(uint64_t logical_page_id, uint8_t out[PAGE_SIZE]) {
-        if (logical_page_id * PAGE_SIZE >= LOGICAL_BYTES) return false;
+        if (logical_page_id >= LOGICAL_BYTES / PAGE_SIZE) return false;
 
         auto pit = logical_to_hash_.find(logical_page_id);
         if (pit == logical_to_hash_.end()) {
@@ -145,15 +145,16 @@ public:
         auto dit = hash_to_disk_page_.find(hash);
         if (dit != hash_to_disk_page_.end()) {
             std::vector<uint8_t> buf(PAGE_SIZE);
-            if (read_ramf_sector(dit->second, buf.data())) {
+            if (read_ramf_sector(dit->second, hash, buf.data())) {
                 insert_block(hash, std::move(buf), /*faulted_in=*/true);
                 std::memcpy(out, hash_to_block_.at(hash).data.data(), PAGE_SIZE);
                 return true;
             }
         }
 
+        // A mapped page whose backing block cannot be read is an error.
         std::memset(out, 0, PAGE_SIZE);
-        return true;
+        return false;
     }
 
     uint64_t physical_bytes_used() const noexcept { return allocated_bytes_; }
@@ -258,11 +259,15 @@ private:
 
     void insert_block(uint64_t hash, std::vector<uint8_t> data, bool faulted_in) {
         PhysicalBlock blk;
-        blk.refcount = faulted_in ? 1 : 0;
+        if (faulted_in) {
+            for (const auto& kv : logical_to_hash_) {
+                if (kv.second == hash) ++blk.refcount;
+            }
+        }
         blk.data = std::move(data);
         blk.lru_it = lru_.insert(lru_.end(), hash);
         hash_to_block_.emplace(hash, std::move(blk));
-        if (!faulted_in) allocated_bytes_ += PAGE_SIZE;
+        allocated_bytes_ += PAGE_SIZE;
     }
 
     void release_mapping(uint64_t logical_page_id) {
@@ -294,38 +299,13 @@ private:
     }
 
     bool write_ramf_sector(uint64_t disk_page_id, uint64_t hash, const uint8_t* raw) {
-        const uint64_t sector_id = DATA_SECTOR_BASE + disk_page_id;
-        AlignedRamfPage* pg = alloc_aligned_page();
-        if (!pg) return false;
-
-        std::memset(pg, 0, sizeof(*pg));
-        pg->magic         = RAMF_MAGIC_VAL;
-        pg->version_major = 1u;
-        pg->version_minor = 0u;
-        pg->page_id       = sector_id;
-        pg->epoch         = hash;
-        pg->record_count  = 1u;
-        pg->payload_bytes = static_cast<uint32_t>(PAGE_SIZE);
-        std::memcpy(pg->body, raw, PAGE_SIZE);
-
-        const auto st = store_.write_page(sector_id * PAGE_STRIDE, *pg);
-        free_aligned_page(pg);
-        return st == AlignedRamfSectorStore::IoStatus::Ok;
+        return write_data_block(store_, DATA_SECTOR_BASE + disk_page_id * DATA_BLOCK_SECTORS,
+                                hash, raw, PAGE_SIZE);
     }
 
-    bool read_ramf_sector(uint64_t disk_page_id, uint8_t out[PAGE_SIZE]) {
-        const uint64_t sector_id = DATA_SECTOR_BASE + disk_page_id;
-        AlignedRamfPage* pg = alloc_aligned_page();
-        if (!pg) return false;
-
-        const auto st = store_.read_verified_page(sector_id * PAGE_STRIDE, sector_id, *pg);
-        if (st != AlignedRamfSectorStore::IoStatus::Ok) {
-            free_aligned_page(pg);
-            return false;
-        }
-        std::memcpy(out, pg->body, PAGE_SIZE);
-        free_aligned_page(pg);
-        return true;
+    bool read_ramf_sector(uint64_t disk_page_id, uint64_t hash, uint8_t out[PAGE_SIZE]) {
+        return read_data_block(store_, DATA_SECTOR_BASE + disk_page_id * DATA_BLOCK_SECTORS,
+                               hash, out, PAGE_SIZE);
     }
 
     //----------------------------------------------------------------------------

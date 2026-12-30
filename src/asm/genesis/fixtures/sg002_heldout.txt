@@ -1,0 +1,14 @@
+A KESTREL is a Raptor.
+A raptor is a predator.
+A predator is a hunter.
+A trout is a fish.
+A fish is a swimmer.
+A salmon is a trout.
+A ruby is red.
+A gemstone is a ruby.
+A beetle has wings.
+Wings are limbs.
+A willow is a tree.
+A tree is a plant.
+A copper is a metal.
+A metal is a conductor.

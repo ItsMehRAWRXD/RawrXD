@@ -12,7 +12,8 @@ state DW 'g','c','0','2','_','r','e','s','t','a','r','t','.','r','a','m','f',0
 .data
 gctx GENESIS_CTX <>
 .code
-main PROC
+PUBLIC mainCRTStartup
+mainCRTStartup PROC
  sub rsp,28h
  lea rcx,gctx
  call Genesis_Create
@@ -46,5 +47,5 @@ bad4: mov ecx,504
 done: call ExitProcess
  add rsp,28h
  ret
-main ENDP
+mainCRTStartup ENDP
 END

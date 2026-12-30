@@ -12,20 +12,9 @@
 #include <cstring>
 #include <windows.h>
 
+#include "fabric_shard.h"
+
 extern "C" {
-    uint64_t FabricGetCapacity();
-    int FabricValidateRange(uint64_t offset, uint64_t length);
-    int FabricOpenShard(const wchar_t* path, void* handle_out, void* size_out);
-    int FabricReadAt(uint64_t offset, void* dest, uint32_t length, uint64_t* bytes_read);
-    int FabricCloseShard();
-    int FabricGetShardSize(uint64_t* size_out);
-    int FabricShardTableInit();
-    int64_t FabricShardTableOpen(const wchar_t* path);
-    int FabricShardTableReadAt(int64_t slot, uint64_t offset, void* dest, uint32_t length, uint64_t* bytes_read);
-    int FabricShardTableClose(int64_t slot);
-    int FabricShardTableGetSize(int64_t slot, uint64_t* size_out);
-    int FabricShardTableShutdown();
-    int FabricShardTableDumpSlot(int64_t slot, void* out_buf);
     extern void* g_shard_table_base;
     extern uint64_t g_shard_table_count;
 }

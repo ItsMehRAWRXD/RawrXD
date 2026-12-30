@@ -11,7 +11,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
-    report = json.loads(args.combo.read_text(encoding="utf-8"))
+    report = json.loads(args.combo.read_text(encoding="utf-8-sig"))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     rows = 0
     invalid = 0
@@ -23,7 +23,8 @@ def main() -> int:
             for index, tensor in enumerate(tensors):
                 offset = int(tensor.get("offset", 0))
                 next_offset = int(tensors[index + 1].get("offset", shard_bytes)) if index + 1 < len(tensors) else shard_bytes
-                out_of_bounds = offset < 0 or next_offset < offset or next_offset > shard_bytes
+                nbytes = tensor.get("nbytes")
+                out_of_bounds = offset < 0 or next_offset < offset or next_offset > shard_bytes or (nbytes is not None and offset + int(nbytes) > next_offset)
                 if out_of_bounds:
                     invalid += 1
                 record = {
@@ -34,6 +35,7 @@ def main() -> int:
                     "offset": offset,
                     "next_offset": next_offset,
                     "span_bytes": max(0, next_offset - offset),
+                    "nbytes": nbytes,
                     "out_of_bounds": out_of_bounds,
                 }
                 output.write(json.dumps(record, separators=(",", ":")) + "\n")

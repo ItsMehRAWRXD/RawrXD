@@ -66,7 +66,7 @@ struct CommitResult {
 // RamfAbCommit
 //
 // Manages A/B ping-pong metadata headers for staged RAMF commits.
-// Data blocks live at sector (DATA_SECTOR_BASE + page_id).
+// Data blocks live at sector (DATA_SECTOR_BASE + page_id * DATA_BLOCK_SECTORS).
 // Metadata headers live at META_SECTOR_A (0) and META_SECTOR_B (1).
 //------------------------------------------------------------------------------
 
@@ -77,7 +77,7 @@ public:
     static constexpr uint64_t DATA_SECTOR_BASE = 2ULL;
 
     static constexpr uint64_t META_MAGIC       = 0x52414D4641423031ULL; // "RAMFAB01"
-    static constexpr uint32_t META_VERSION     = 2u;
+    static constexpr uint32_t META_VERSION     = 3u;
 
     explicit RamfAbCommit(AlignedRamfSectorStore& store)
         : store_(store) {}
@@ -103,7 +103,11 @@ public:
         }
 
         // Step 1: Write data sector to RAMF and flush durable.
-        const uint64_t sector_id = DATA_SECTOR_BASE + staged.page_id;
+        if (staged.page_id > (1ULL << 48)) {
+            result.status = CommitStatus::WriteError;
+            return result;
+        }
+        const uint64_t sector_id = DATA_SECTOR_BASE + staged.page_id * DATA_BLOCK_SECTORS;
         if (!write_data_sector(sector_id, staged)) {
             result.status = CommitStatus::WriteError;
             return result;
@@ -116,13 +120,11 @@ public:
         // Step 2: Select target A/B slot (inactive of active) and next epoch.
         const uint8_t  target_slot  = static_cast<uint8_t>(active_slot_ ^ 1u);
         const uint64_t target_epoch = meta_epoch_ + 1ULL;
-        const uint64_t meta_sector  = (target_slot == 0u) ? META_SECTOR_A
-                                                           : META_SECTOR_B;
 
         // Step 3: Serialize catalog into target slot.
         // We stage the new catalog entry in memory first, then write.
         catalog_content_ids_[staged.content_id] = staged.page_id;
-        catalog_logical_map_[staged.content_id] = staged.content_id;
+        catalog_logical_map_[staged.content_id] = staged.generation;
         catalog_next_disk_page_ =
             std::max(catalog_next_disk_page_, staged.page_id + 1ULL);
 
@@ -145,7 +147,7 @@ public:
         committed_generations_[staged.content_id] = staged.generation;
 
         result.status      = CommitStatus::Ok;
-        result.generation_applied = target_epoch;
+        result.generation_applied = staged.generation;
         result.active_slot     = target_slot;
         result.peer_degraded   = peer_corrupt_;
         return result;
@@ -207,7 +209,8 @@ public:
         // Rebuild committed_generations from catalog.
         committed_generations_.clear();
         for (const auto& kv : catalog_content_ids_) {
-            committed_generations_[kv.first] = kv.second; // page_id as gen proxy
+            auto g = catalog_logical_map_.find(kv.first);
+            committed_generations_[kv.first] = g != catalog_logical_map_.end() ? g->second : 0ULL;
         }
 
         return true;
@@ -244,19 +247,11 @@ private:
     //----------------------------------------------------------------------------
 
     bool save_metadata_header(uint8_t target_slot, uint64_t target_epoch) {
-        std::printf("[SW02] save_metadata_header: slot=%u, epoch=%llu\n",
-            static_cast<unsigned int>(target_slot),
-            static_cast<unsigned long long>(target_epoch));
-        std::fflush(stdout);
         std::vector<uint8_t> payload;
         const uint64_t disk_count =
             static_cast<uint64_t>(catalog_content_ids_.size());
         const uint64_t logical_count =
             static_cast<uint64_t>(catalog_logical_map_.size());
-        std::printf("[SW02] save_metadata_header: disk_count=%llu, logical_count=%llu\n",
-            static_cast<unsigned long long>(disk_count),
-            static_cast<unsigned long long>(logical_count));
-        std::fflush(stdout);
 
         // Header: magic(8) + version(4) + slot_hint(4) + epoch(8) +
         //         next_disk_page_id(8) + disk_count(8) + logical_count(8)
@@ -430,26 +425,8 @@ private:
     //----------------------------------------------------------------------------
 
     bool write_data_sector(uint64_t sector_id, const StagedCommit& staged) {
-        AlignedRamfPage* pg = alloc_aligned_page();
-        if (!pg) return false;
-
-        std::memset(pg, 0, sizeof(*pg));
-        pg->magic         = RAMF_MAGIC_VAL;
-        pg->version_major = 1u;
-        pg->version_minor = 0u;
-        pg->page_id       = sector_id;
-        pg->epoch         = staged.content_id;
-        pg->record_count  = 1u;
-        pg->payload_bytes = static_cast<uint32_t>(staged.payload.size());
-        if (pg->payload_bytes > RAMF_BODY_SZ) {
-            free_aligned_page(pg);
-            return false;
-        }
-        std::memcpy(pg->body, staged.payload.data(), staged.payload.size());
-
-        const auto st = store_.write_page(sector_id * PAGE_STRIDE, *pg);
-        free_aligned_page(pg);
-        return st == AlignedRamfSectorStore::IoStatus::Ok;
+        return write_data_block(store_, sector_id, staged.content_id,
+                                staged.payload.data(), staged.payload.size());
     }
 
     //----------------------------------------------------------------------------

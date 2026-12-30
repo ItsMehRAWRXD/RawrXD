@@ -2,7 +2,11 @@ OPTION CASEMAP:NONE
 EXTERN GCF_StateSize:PROC
 EXTERN GCF_StateInit:PROC
 EXTERN GCF_StateDestroy:PROC
-EXTERN GCF_AcceptanceRunGate:PROC
+EXTERN GCF_AcceptanceRunAll:PROC
+EXTERN GCF_RamfAcquireState:PROC
+EXTERN GCF_RamfSave:PROC
+EXTERN GCF_RamfLoad:PROC
+EXTERN GenesisInit:PROC
 EXTERN GCF_StreamOpen:PROC
 EXTERN GCF_StreamClose:PROC
 EXTERN GCF_RegisterSource:PROC
@@ -24,14 +28,17 @@ LC_DESTROY EQU 8
 LC_CYCLES EQU 9
 
 .data
+ALIGN 8
 state BYTE 136 DUP(0)
+core BYTE 67648 DUP(0)
+save_path WORD 'g','c','f','_','s','t','a','t','e','.','b','i','n',0
 state_direct BYTE 136 DUP(0)
 direct_data BYTE 'd','i','r','e','c','t',0
 diag_direct_return DWORD 0
 diag_direct_count DWORD 0
 diag_stream_return DWORD 0
 diag_stream_count DWORD 0
-positive_path WORD 'F',':','\','r','a','w','r','x','d','\','a','c','c','e','p','t','a','n','c','e','\','g','c','f','_','p','o','s','i','t','i','v','e','_','f','i','x','t','u','r','e','.','t','x','t',0
+positive_path WORD 'a','c','c','e','p','t','a','n','c','e','\','g','c','f','_','p','o','s','i','t','i','v','e','_','f','i','x','t','u','r','e','.','t','x','t',0
 
 .code
 mainCRTStartup PROC
@@ -122,8 +129,44 @@ cycle:
     jnz fail_cycle
     dec r12d
     jnz cycle
-    xor ecx,ecx
+    lea rcx,core
+    call GenesisInit
+    lea rcx,state
+    call GCF_StateInit
+    test eax,eax
+    jnz fail_init
+    lea rcx,state
+    lea rdx,core
+    call GCF_RamfAcquireState
+    test eax,eax
+    jnz fail_init
+    lea rcx,state
+    call GCF_AcceptanceRunAll
+    cmp eax,20
+    jne fail_gates
+    lea rcx,state
+    lea rdx,save_path
+    call GCF_RamfSave
+    test eax,eax
+    jnz fail_ramf
+    lea rcx,state_direct
+    call GCF_StateInit
+    test eax,eax
+    jnz fail_init
+    lea rcx,state_direct
+    lea rdx,save_path
+    call GCF_RamfLoad
+    test eax,eax
+    jnz fail_ramf
+    mov eax,DWORD PTR [state+44h]
+    cmp eax,DWORD PTR [state_direct+44h]
+    jne fail_ramf
+    lea rcx,state
+    call GCF_StateDestroy
+    lea rcx,state_direct
+    call GCF_StateDestroy
     call DS001_RemoveVeh
+    xor ecx,ecx
     add rsp,28h
     jmp ExitProcess
 fail_size: mov ecx,LC_SIZE
@@ -140,7 +183,9 @@ fail_budget: mov ecx,LC_BUDGET
     jmp finish
 fail_destroy: mov ecx,LC_DESTROY
     jmp finish
-fail_gate: mov ecx,eax
+fail_gates: mov ecx,30
+    jmp finish
+fail_ramf: mov ecx,31
     jmp finish
 fail_positive_open: mov ecx,gcf_debug_io_stage
     imul ecx,100

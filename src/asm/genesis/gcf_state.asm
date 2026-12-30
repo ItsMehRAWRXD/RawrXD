@@ -39,14 +39,14 @@ GCF_AllocArena ENDP
 
 GCF_FreeArena PROC
     ; RCX = arena, safe for NULL.
-    sub rsp, 20h
+    sub rsp, 28h
     test rcx, rcx
     jz  short free_done
     xor edx, edx
     mov r8d, MEM_RELEASE
     call VirtualFree
 free_done:
-    add rsp, 20h
+    add rsp, 28h
     ret
 GCF_FreeArena ENDP
 
@@ -55,8 +55,8 @@ GCF_StateDestroy PROC FRAME
     push rdi
     .PUSHREG rbx
     .PUSHREG rdi
-    sub rsp, 20h
-    .ALLOCSTACK 20h
+    sub rsp, 28h
+    .ALLOCSTACK 28h
     .ENDPROLOG
     test rcx, rcx
     jz short destroy_done
@@ -82,7 +82,7 @@ GCF_StateDestroy PROC FRAME
     rep stosb
 destroy_done:
     xor eax, eax
-    add rsp, 20h
+    add rsp, 28h
     pop rdi
     pop rbx
     ret

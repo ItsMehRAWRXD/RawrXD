@@ -14,8 +14,10 @@
 // ============================================================================
 
 #include "Deep2Engine.h"
+#include "Deep2FabricBridge.hpp"
 
 #include <windows.h>
+#include <psapi.h>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -104,6 +106,20 @@ int main(int argc, char** argv) {
                 const std::string out = engine.generateText(requestPrompt, maxTokens);
                 std::printf("[deep2-engine] request=%lu output: %s\n", request + 1, out.c_str());
             }
+        }
+        if (Deep2::fabric::Enabled()) {
+            const Deep2::fabric::Stats fs = Deep2::fabric::Snapshot();
+            std::printf("[deep2-engine] fabric shards=%llu mapped=%llu budget=%llu peak_view=%llu read=%llu pins=%llu "
+                        "acquires=%llu evictions=%llu lease_rejects=%llu whole_shard_views=%llu\n",
+                        (unsigned long long)fs.shards, (unsigned long long)fs.mappedBytes,
+                        (unsigned long long)fs.viewBudget, (unsigned long long)fs.peakViewBytes,
+                        (unsigned long long)fs.readBytes, (unsigned long long)fs.pins,
+                        (unsigned long long)fs.acquires, (unsigned long long)fs.evictions,
+                        (unsigned long long)fs.leaseRejects, (unsigned long long)fs.wholeShardViews);
+            PROCESS_MEMORY_COUNTERS_EX mem{};
+            GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&mem), sizeof(mem));
+            std::printf("[deep2-engine] memory peak_resident=%llu private=%llu\n",
+                        (unsigned long long)mem.PeakWorkingSetSize, (unsigned long long)mem.PrivateUsage);
         }
         return 0;
     } catch (const std::exception& e) {

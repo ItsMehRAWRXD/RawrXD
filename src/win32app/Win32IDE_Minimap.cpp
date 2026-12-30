@@ -34,6 +34,8 @@ static const COLORREF MINIMAP_VIEWPORT_BORDER = RGB(0, 122, 204); // blue border
 // MINIMAP CREATION
 // ============================================================================
 
+LRESULT CALLBACK MinimapWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+
 void Win32IDE::createMinimap()
 {
     if (m_hwndMinimap) return; // already created
@@ -58,6 +60,7 @@ void Win32IDE::createMinimap()
 
     // Store IDE pointer for WndProc
     SetWindowLongPtr(m_hwndMinimap, GWLP_USERDATA, (LONG_PTR)this);
+    SetWindowLongPtrA(m_hwndMinimap, GWLP_WNDPROC, (LONG_PTR)MinimapWndProc);
 
     // Subclass for custom painting + mouse handling
     m_minimapFont = CreateFontA(
@@ -159,6 +162,10 @@ void Win32IDE::scrollToMinimapPosition(int y)
 
 void Win32IDE::toggleMinimap()
 {
+    if (!m_hwndMinimap) {
+        createMinimap();
+        m_minimapVisible = false;
+    }
     m_minimapVisible = !m_minimapVisible;
     m_settings.minimapEnabled = m_minimapVisible;
 
@@ -386,5 +393,5 @@ LRESULT CALLBACK MinimapWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
         return 1; // prevent flicker
     }
 
-    return DefWindowProc(hwnd, uMsg, wParam, lParam);
+    return DefWindowProcA(hwnd, uMsg, wParam, lParam);
 }

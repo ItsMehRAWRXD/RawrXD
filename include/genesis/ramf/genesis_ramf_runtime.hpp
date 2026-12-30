@@ -22,6 +22,9 @@
 #include <functional>
 #include <unordered_map>
 #include <memory>
+#ifdef _MSC_VER
+#include <io.h>
+#endif
 
 #ifdef _MSC_VER
 #   include <windows.h>
@@ -172,6 +175,7 @@ public:
     bool any_active_leases() const noexcept;
 
 private:
+    static bool evictable(const PageSlot& s) noexcept;
     void evict_buffer_locked(PageSlot& s) noexcept;
     void update_peak_locked() noexcept;
 
@@ -234,6 +238,12 @@ inline void ResidencyManager::update_peak_locked() noexcept {
     }
 }
 
+inline bool ResidencyManager::evictable(const PageSlot& s) noexcept {
+    return s.buf != nullptr && s.lease_count == 0 &&
+           (s.state_flags & FLAG_RESIDENT_IN_CACHE) != 0 &&
+           (s.state_flags & (FLAG_LEASED_ACTIVE | FLAG_IO_IN_FLIGHT | FLAG_DIRTY_UNFLUSHED)) == 0;
+}
+
 inline bool ResidencyManager::fault_in_page(
     uint64_t page_id, const FaultVerifyFn& fault_verify_fn) {
     std::lock_guard<std::mutex> lock(mu_);
@@ -247,7 +257,18 @@ inline bool ResidencyManager::fault_in_page(
         return true;
     }
 
-    if (resident_bytes_ + s.page_bytes > budget_bytes_) return false;
+    if (s.page_bytes > budget_bytes_) return false;
+
+    // Evict clean, unleased pages in LRU order to make room.
+    PageSlot* victim = nullptr;
+    if (resident_bytes_ + s.page_bytes > budget_bytes_) {
+        uint64_t reclaimable = 0;
+        for (auto& kv : pages_) {
+            const PageSlot& c = kv.second;
+            if (evictable(c)) reclaimable += c.page_bytes;
+        }
+        if (resident_bytes_ - reclaimable + s.page_bytes > budget_bytes_) return false;
+    }
 
     AlignedRamfPage* p = alloc_aligned_page();
     if (!p) return false;
@@ -255,6 +276,20 @@ inline bool ResidencyManager::fault_in_page(
     if (!fault_verify_fn(s.disk_offset, page_id, *p)) {
         free_aligned_page(p);
         return false;
+    }
+
+    while (resident_bytes_ + s.page_bytes > budget_bytes_) {
+        victim = nullptr;
+        for (auto& kv : pages_) {
+            PageSlot& c = kv.second;
+            if (evictable(c) && (!victim || c.last_access_tick < victim->last_access_tick))
+                victim = &c;
+        }
+        if (!victim) {
+            free_aligned_page(p);
+            return false;
+        }
+        evict_buffer_locked(*victim);
     }
 
     s.buf = p;
@@ -267,6 +302,7 @@ inline bool ResidencyManager::fault_in_page(
 
 inline bool ResidencyManager::acquire_lease(uint64_t page_id,
                                             PageLease& out_lease) {
+    out_lease.release();
     std::lock_guard<std::mutex> lock(mu_);
     auto it = pages_.find(page_id);
     if (it == pages_.end()) return false;
@@ -278,7 +314,6 @@ inline bool ResidencyManager::acquire_lease(uint64_t page_id,
     ++s.lease_count;
     s.state_flags |= FLAG_LEASED_ACTIVE;
     s.last_access_tick = ++clock_tick_;
-    out_lease.release();
     out_lease = PageLease(this, page_id);
     return true;
 }
@@ -382,8 +417,8 @@ static constexpr size_t PAGE_STRIDE = sizeof(AlignedRamfPage);
 
 namespace detail {
 
-inline uint32_t rotl32(uint32_t x, uint32_t n) noexcept {
-    return (x << n) | (x >> (32 - n));
+inline uint32_t rotr32(uint32_t x, uint32_t n) noexcept {
+    return (x >> n) | (x << (32 - n));
 }
 
 inline uint32_t load_be32(const uint8_t* p) noexcept {
@@ -463,7 +498,7 @@ private:
         0xc24b8b70u, 0xc76c51a3u, 0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
         0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au,
         0x5b9cca4fu, 0x682e6ff3u, 0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u,
-        0x90beffaau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u
+        0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u
     };
 
     void transform(const uint8_t block[64]) noexcept {
@@ -472,8 +507,8 @@ private:
             w[i] = load_be32(block + i * 4);
         }
         for (int i = 16; i < 64; ++i) {
-            const uint32_t s0 = rotl32(w[i - 15], 7) ^ rotl32(w[i - 15], 18) ^ (w[i - 15] >> 3);
-            const uint32_t s1 = rotl32(w[i - 2], 17) ^ rotl32(w[i - 2], 19) ^ (w[i - 2] >> 10);
+            const uint32_t s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3);
+            const uint32_t s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >> 10);
             w[i] = w[i - 16] + s0 + w[i - 7] + s1;
         }
 
@@ -481,10 +516,10 @@ private:
         uint32_t e = h_[4], f = h_[5], g = h_[6], hh = h_[7];
 
         for (int i = 0; i < 64; ++i) {
-            const uint32_t S1 = rotl32(e, 6) ^ rotl32(e, 11) ^ rotl32(e, 25);
+            const uint32_t S1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
             const uint32_t ch = (e & f) ^ ((~e) & g);
             const uint32_t temp1 = hh + S1 + ch + k[i] + w[i];
-            const uint32_t S0 = rotl32(a, 2) ^ rotl32(a, 13) ^ rotl32(a, 22);
+            const uint32_t S0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
             const uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
             const uint32_t temp2 = S0 + maj;
 
@@ -561,9 +596,9 @@ public:
         if (file_) return IoStatus::Ok;
 
 #ifdef _MSC_VER
-        errno_t err = std::fopen_s(&file_, path_.c_str(), "r+b");
+        errno_t err = ::fopen_s(&file_, path_.c_str(), "r+b");
         if (err != 0 || !file_) {
-            err = std::fopen_s(&file_, path_.c_str(), "w+b");
+            err = ::fopen_s(&file_, path_.c_str(), "w+b");
         }
 #else
         file_ = std::fopen(path_.c_str(), "r+b");
@@ -581,7 +616,7 @@ public:
             if (st != IoStatus::Ok) return st;
         }
 
-        if (std::fseek(file_, static_cast<long>(byte_offset), SEEK_SET) != 0) {
+        if (!seek(byte_offset)) {
             return IoStatus::Error;
         }
         const size_t written = std::fwrite(&page, sizeof(AlignedRamfPage), 1, file_);
@@ -598,7 +633,7 @@ public:
             if (st != IoStatus::Ok) return st;
         }
 
-        if (std::fseek(file_, static_cast<long>(byte_offset), SEEK_SET) != 0) {
+        if (!seek(byte_offset)) {
             return IoStatus::Error;
         }
         const size_t read = std::fread(&out, sizeof(AlignedRamfPage), 1, file_);
@@ -639,8 +674,75 @@ public:
     }
 
 private:
+    bool seek(uint64_t byte_offset) noexcept {
+#ifdef _WIN32
+        return _fseeki64(file_, static_cast<long long>(byte_offset), SEEK_SET) == 0;
+#else
+        return fseeko(file_, static_cast<off_t>(byte_offset), SEEK_SET) == 0;
+#endif
+    }
+
     std::string path_;
     FILE*       file_;
 };
+
+// A full 4 KiB payload does not fit in one sector body, so each data block
+// occupies two consecutive sectors starting at first_sector.
+static constexpr uint64_t DATA_BLOCK_SECTORS = 2ULL;
+
+inline bool write_data_block(AlignedRamfSectorStore& store, uint64_t first_sector,
+                             uint64_t tag, const uint8_t* data, size_t len) {
+    if (len > SECTOR_BYTES) return false;
+    AlignedRamfPage* pg = alloc_aligned_page();
+    if (!pg) return false;
+    uint8_t digest[RAMF_TAG_SZ]{};
+    compute_256_tag(data, len, nullptr, 0, digest);
+    bool ok = true;
+    for (uint64_t i = 0; ok && i < DATA_BLOCK_SECTORS; ++i) {
+        const size_t off = static_cast<size_t>(i) * RAMF_BODY_SZ;
+        size_t n = len > off ? len - off : 0;
+        if (n > RAMF_BODY_SZ) n = RAMF_BODY_SZ;
+        std::memset(pg, 0, sizeof(*pg));
+        pg->magic         = RAMF_MAGIC_VAL;
+        pg->version_major = 1u;
+        pg->page_id       = first_sector + i;
+        pg->epoch         = tag;
+        pg->record_count  = 1u;
+        pg->payload_bytes = static_cast<uint32_t>(n);
+        std::memcpy(pg->integrity_tag, digest, RAMF_TAG_SZ);
+        if (n) std::memcpy(pg->body, data + off, n);
+        ok = store.write_page(pg->page_id * PAGE_STRIDE, *pg) ==
+             AlignedRamfSectorStore::IoStatus::Ok;
+    }
+    free_aligned_page(pg);
+    return ok;
+}
+
+inline bool read_data_block(AlignedRamfSectorStore& store, uint64_t first_sector,
+                            uint64_t tag, uint8_t* out, size_t len) {
+    if (len > SECTOR_BYTES) return false;
+    AlignedRamfPage* pg = alloc_aligned_page();
+    if (!pg) return false;
+    uint8_t stored[RAMF_TAG_SZ]{};
+    bool ok = true;
+    for (uint64_t i = 0; ok && i < DATA_BLOCK_SECTORS; ++i) {
+        const uint64_t sector = first_sector + i;
+        const size_t off = static_cast<size_t>(i) * RAMF_BODY_SZ;
+        size_t n = len > off ? len - off : 0;
+        if (n > RAMF_BODY_SZ) n = RAMF_BODY_SZ;
+        ok = store.read_verified_page(sector * PAGE_STRIDE, sector, *pg) ==
+                 AlignedRamfSectorStore::IoStatus::Ok &&
+             pg->epoch == tag && pg->payload_bytes == n;
+        if (!ok) break;
+        if (i == 0) std::memcpy(stored, pg->integrity_tag, RAMF_TAG_SZ);
+        else ok = std::memcmp(stored, pg->integrity_tag, RAMF_TAG_SZ) == 0;
+        if (n) std::memcpy(out + off, pg->body, n);
+    }
+    free_aligned_page(pg);
+    if (!ok) return false;
+    uint8_t digest[RAMF_TAG_SZ]{};
+    compute_256_tag(out, len, nullptr, 0, digest);
+    return std::memcmp(stored, digest, RAMF_TAG_SZ) == 0;
+}
 
 } // namespace genesis::ramf

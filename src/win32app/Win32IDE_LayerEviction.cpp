@@ -4,14 +4,14 @@
 #include <windows.h>
 #include <string>
 
-static int g_evictedLayers = 0;
-
+// Residency is managed by the active engine (Fabric leases for Deep2); the IDE
+// does not evict layers itself, so the reported count stays at zero.
 void Win32IDE::evictLayers(int count) {
-    g_evictedLayers += count;
-    appendToOutput("[LayerEviction] Evicted " + std::to_string(count) + " layers. Total: " +
-                   std::to_string(g_evictedLayers) + "\n", "Output", OutputSeverity::Info);
+    appendToOutput("[LayerEviction] Eviction request (" + std::to_string(count) +
+                       ") not applied: manual layer eviction is unsupported in the IDE.\n",
+                   "Output", OutputSeverity::Warning);
 }
 
 int Win32IDE::getEvictedLayers() const {
-    return g_evictedLayers;
+    return 0;
 }

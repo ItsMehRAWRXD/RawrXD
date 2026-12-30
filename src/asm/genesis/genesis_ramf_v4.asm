@@ -1,1199 +1,584 @@
 ; ==============================================================================
-; genesis_ramf_v4.asm — RAMF v4 Save/Load with Creative Property Section
+; genesis_ramf_v4.asm - RAMF v4 Save/Load with Creative Property Section
 ; Pure MASM x64 | Zero-CRT | Windows x64 ABI | Transactional publication
-; Implements Genesis_RamfV4Save, Genesis_RamfV4Load
 ; ==============================================================================
 
 INCLUDE genesis_g19.inc
 
-EXTERNDEF GenesisCrc64_Compute:PROC
-EXTERNDEF Genesis_CreativeSectionMeasure:PROC
-EXTERNDEF Genesis_CreativeSectionSerialize:PROC
-EXTERNDEF Genesis_CreativeSectionDeserialize:PROC
-EXTERNDEF SectionSourcePtr:PROC
-EXTERNDEF SectionDestPtr:PROC
-EXTERNDEF CheckedAdd64:PROC
-EXTERNDEF WStrLenW:PROC
+V4_MAX_FILE EQU 04000000h
+V4_PATH_MAX EQU 260
 
-CREATE_NEW EQU 1
+; Frame layout
+F_IO        EQU 38h
+F_SIZE      EQU 40h
+F_HANDLE    EQU 48h
+F_IMAGE     EQU 50h
+F_PATH      EQU 58h
+F_STATUS    EQU 60h
+F_TMP       EQU 80h                     ; 2*(V4_PATH_MAX+8)
+F_CAND      EQU 2A0h                    ; GENESIS_CTX candidate view
+V4_FRAME    EQU 3E0h
+.ERRNZ (F_CAND + SIZEOF GENESIS_CTX) GT V4_FRAME
 
-.DATA
-ALIGN 8
+ENTERV MACRO
+    push    rbx
+    .PUSHREG rbx
+    push    rsi
+    .PUSHREG rsi
+    push    rdi
+    .PUSHREG rdi
+    push    r12
+    .PUSHREG r12
+    push    r13
+    .PUSHREG r13
+    push    r14
+    .PUSHREG r14
+    push    r15
+    .PUSHREG r15
+    sub     rsp, V4_FRAME
+    .ALLOCSTACK V4_FRAME
+    .ENDPROLOG
+    cld
+    mov     rbx, rcx
+    mov     QWORD PTR [rsp + F_PATH], rdx
+    mov     QWORD PTR [rsp + F_HANDLE], INVALID_HANDLE_VALUE
+    mov     QWORD PTR [rsp + F_IMAGE], 0
+ENDM
+
+LEAVEV MACRO
+    add     rsp, V4_FRAME
+    pop     r15
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+ENDM
+
+.CONST
+ALIGN 4
+; Per section: ctx pointer offset, header count offset, stride, extra records.
+V4_SECTIONS LABEL DWORD
+    DD 00h, 0Ch, SIZEOF CONCEPT_REC, 0
+    DD 08h, 0Ch, 4, 1
+    DD 10h, 10h, SIZEOF CSR_EDGE, 0
+    DD 18h, 14h, SIZEOF PROVENANCE_REC, 0
+    DD 20h, 1Ch, 1, 0
+    DD 28h, 18h, SIZEOF TRIPLE_REC, 0
 szTmpSuffixV4 DW '.', 't', 'm', 'p', 0
 
 .CODE
 
-; ------------------------------------------------------------------------------
-; Genesis_RamfV4Save: RCX = pCtx, RDX = pPathW -> EAX = GEN_OK / err
-;
-; Builds a complete 7-section RAMF v4 image in memory, then atomically publishes
-; it via temp-file + MoveFileExW.
-; ------------------------------------------------------------------------------
-PUBLIC Genesis_RamfV4Save
-Genesis_RamfV4Save PROC FRAME
-    push    rbx
-    .PUSHREG rbx
-    push    rsi
-    .PUSHREG rsi
-    push    rdi
-    .PUSHREG rdi
-    push    r12
-    .PUSHREG r12
-    push    r13
-    .PUSHREG r13
-    push    r14
-    .PUSHREG r14
-    push    r15
-    .PUSHREG r15
-    sub     rsp, 0700h
-    .ALLOCSTACK 0700h
-    .ENDPROLOG
-    int 3
-
-    mov     QWORD PTR [rsp + 0170h], 0 ; hSaveFile
-    mov     QWORD PTR [rsp + 0178h], 0 ; pFileImage
-    mov     DWORD PTR [rsp + 0190h], 0 ; temp_owned
-
-    test    rcx, rcx
-    jz      v4s_bad
-    test    rdx, rdx
-    jz      v4s_bad
-
-mov     rbx, rcx                ; rbx = pCtx (nonvolatile)
-    ; rdx = pPathW (not used within this function)
-
-    ; ------------------------------------------------------------------
-    ; Build 7-section directory on stack (zero-initialized)
-    ; r12 = directory buffer base (nonvolatile)
-    ; ------------------------------------------------------------------
-    lea     r12, [rsp + 0020h]
+; CtxReady: RBX = ctx -> EAX = 1 when every graph arena exists
+CtxReady PROC
     xor     eax, eax
-    int 3                               ; after xor eax, eax
-    mov     rdi, r12
-    mov     ecx, RAMF_SECTION_DESC_SIZE * RAMF_SECTION_COUNT_V4 ; 336
-    int 3                               ; after mov ecx, section count
-    rep     stosb
-    int 3                               ; after rep stosb
-
-    ; Section 1: concepts
-    mov     DWORD PTR [r12 + 00h], SEC_ID_CONCEPTS
-    int 3                               ; before reading concept_count
-    mov     eax, [rbx].GENESIS_CTX.concept_count
-    int 3                               ; after reading concept_count
-    int 3                               ; AFTER section 1 descriptor
-    int 3                               ; after section 1 descriptor
-
-    ; Section 2: CSR row pointers
-    lea     rsi, [r12 + RAMF_SECTION_DESC_SIZE]
-    int 3                               ; after lea rsi, section 2
-    int 3                               ; before writing section 2 ID
-    mov     DWORD PTR [rsi + 00h], SEC_ID_CSR_ROW_PTR
-    int 3                               ; after writing section 2 ID
-    mov     eax, [rbx].GENESIS_CTX.concept_count
-    inc     eax
-    mov     DWORD PTR [rsi + 18h], eax
-    int 3                               ; after section 2 edge count
-    mov     DWORD PTR [rsi + 1Ch], 4
-    mov     eax, [rbx].GENESIS_CTX.concept_count
-    inc     eax                                   ; eax = concept_count + 1 = 24
-    imul    eax, 4                                ; eax = (concept_count + 1) * 4 = 96
-    mov     QWORD PTR [rsi + 10h], rax           ; byte_length = 96 (not (4n+1)*4)
-    int 3                               ; after section 2 descriptor
-
-    ; Section 3: CSR edges
-    lea     rsi, [r12 + RAMF_SECTION_DESC_SIZE * 2]
-    mov     DWORD PTR [rsi + 00h], SEC_ID_CSR_EDGES
-    mov     eax, [rbx].GENESIS_CTX.edge_count
-    mov     DWORD PTR [rsi + 18h], eax
-    mov     DWORD PTR [rsi + 1Ch], SIZEOF CSR_EDGE
-    mov     eax, SIZEOF CSR_EDGE
-    imul    eax, [rbx].GENESIS_CTX.edge_count
-    mov     QWORD PTR [rsi + 10h], rax
-
-    ; Section 4: provenance
-    lea     rsi, [r12 + RAMF_SECTION_DESC_SIZE * 3]
-    mov     DWORD PTR [rsi + 00h], SEC_ID_PROVENANCE
-    mov     eax, [rbx].GENESIS_CTX.prov_count
-    mov     DWORD PTR [rsi + 18h], eax
-    mov     DWORD PTR [rsi + 1Ch], SIZEOF PROVENANCE_REC
-    mov     eax, SIZEOF PROVENANCE_REC
-    imul    eax, [rbx].GENESIS_CTX.prov_count
-    mov     QWORD PTR [rsi + 10h], rax
-
-    ; Section 5: lexicon
-    lea     rsi, [r12 + RAMF_SECTION_DESC_SIZE * 4]
-    mov     DWORD PTR [rsi + 00h], SEC_ID_LEXICON_STR
-    mov     eax, [rbx].GENESIS_CTX.lexicon_used
-    mov     DWORD PTR [rsi + 18h], eax
-    mov     DWORD PTR [rsi + 1Ch], 1
-    mov     QWORD PTR [rsi + 10h], rax
-
-    ; Section 6: triples
-    lea     rsi, [r12 + RAMF_SECTION_DESC_SIZE * 5]
-    mov     DWORD PTR [rsi + 00h], SEC_ID_TRIPLES
-    mov     eax, [rbx].GENESIS_CTX.triple_count
-    mov     DWORD PTR [rsi + 18h], eax
-    mov     DWORD PTR [rsi + 1Ch], SIZEOF TRIPLE_REC
-    mov     eax, SIZEOF TRIPLE_REC
-    imul    eax, [rbx].GENESIS_CTX.triple_count
-    mov     QWORD PTR [rsi + 10h], rax
-
-    ; Section 7: creative properties (measured via codec)
-    lea     rsi, [r12 + RAMF_SECTION_DESC_SIZE * 6]
-    mov     DWORD PTR [rsi + 00h], SEC_ID_CREATIVE_PROPERTIES
-    mov     rcx, rbx
-    call    Genesis_CreativeSectionMeasure  ; EAX = payload size (0 if empty)
-    mov     QWORD PTR [rsi + 10h], rax
-    mov     DWORD PTR [rsi + 18h], 0        ; record_count filled by serialize
-    mov     DWORD PTR [rsi + 1Ch], SIZEOF CREATIVE_PROPERTY_REC
-
-    ; ------------------------------------------------------------------
-    ; Compute section offsets (64-byte aligned, starting at 448)
-    ; ------------------------------------------------------------------
-    mov     r8, RAMF_FIRST_PAYLOAD_OFFSET_V4 ; 448
-
-    ; Section 1 offset
-    mov     QWORD PTR [r12 + 08h], r8
-    mov     rax, QWORD PTR [r12 + 10h]
-    add     r8, rax
-    add     r8, 63
-    and     r8, -64
-
-    ; Section 2 offset
-    lea     rsi, [r12 + RAMF_SECTION_DESC_SIZE]
-    mov     QWORD PTR [rsi + 08h], r8
-    mov     rax, QWORD PTR [rsi + 10h]
-    add     r8, rax
-    add     r8, 63
-    and     r8, -64
-
-    ; Section 3 offset
-    lea     rsi, [r12 + RAMF_SECTION_DESC_SIZE * 2]
-    mov     QWORD PTR [rsi + 08h], r8
-    mov     rax, QWORD PTR [rsi + 10h]
-    add     r8, rax
-    add     r8, 63
-    and     r8, -64
-
-    ; Section 4 offset
-    lea     rsi, [r12 + RAMF_SECTION_DESC_SIZE * 3]
-    mov     QWORD PTR [rsi + 08h], r8
-    mov     rax, QWORD PTR [rsi + 10h]
-    add     r8, rax
-    add     r8, 63
-    and     r8, -64
-
-    ; Section 5 offset
-    lea     rsi, [r12 + RAMF_SECTION_DESC_SIZE * 4]
-    mov     QWORD PTR [rsi + 08h], r8
-    mov     rax, QWORD PTR [rsi + 10h]
-    add     r8, rax
-    add     r8, 63
-    and     r8, -64
-
-    ; Section 6 offset
-    lea     rsi, [r12 + RAMF_SECTION_DESC_SIZE * 5]
-    mov     QWORD PTR [rsi + 08h], r8
-    mov     rax, QWORD PTR [rsi + 10h]
-    add     r8, rax
-    add     r8, 63
-    and     r8, -64
-
-    ; Section 7 offset
-    lea     rsi, [r12 + RAMF_SECTION_DESC_SIZE * 6]
-    mov     QWORD PTR [rsi + 08h], r8
-
-    ; ------------------------------------------------------------------
-    ; Total file size
-    ; ------------------------------------------------------------------
-    mov     rax, QWORD PTR [rsi + 08h]    ; section 7 offset
-    add     rax, QWORD PTR [rsi + 10h]    ; section 7 length
-    add     rax, 63
-    and     rax, -64
-    mov     [rsp + 0180h], rax            ; total_file_size
-    mov     r14, rax                      ; r14 = total_file_size (nonvolatile)
-
-    mov     rdx, 0FFFFFFFFh
-    cmp     rax, rdx
-    ja      v4s_overflow
-
-    ; ------------------------------------------------------------------
-    ; Allocate file image buffer
-    ; ------------------------------------------------------------------
     xor     ecx, ecx
-    mov     rdx, r14
+cr_loop:
+    cmp     QWORD PTR [rbx + rcx], 0
+    je      cr_ret
+    add     ecx, 8
+    cmp     ecx, 38h
+    jb      cr_loop
+    mov     eax, 1
+cr_ret:
+    ret
+CtxReady ENDP
+
+; Alloc: RCX = bytes -> RAX
+Alloc PROC
+    mov     rdx, rcx
+    xor     ecx, ecx
     mov     r8d, MEM_RESERVE or MEM_COMMIT
     mov     r9d, PAGE_READWRITE
-    call    VirtualAlloc
-    test    rax, rax
-    jz      v4s_oom
-    mov     [rsp + 0178h], rax
-    mov     rdi, rax                      ; rdi = pFileImage (scratch)
+    jmp     VirtualAlloc
+Alloc ENDP
 
-    ; ------------------------------------------------------------------
-    ; Build RAMF header (version=4, 7 sections)
-    ; ------------------------------------------------------------------
-    xor     eax, eax
-    mov     ecx, 16                       ; 64 bytes / 4 = 16 dwords
-    rep     stosd                         ; zero header
-    mov     rdi, [rsp + 0178h]            ; reset rdi = pFileImage
+; Free: RCX = pointer or NULL
+Free PROC
+    test    rcx, rcx
+    jz      fr_ret
+    xor     edx, edx
+    mov     r8d, MEM_RELEASE
+    jmp     VirtualFree
+fr_ret:
+    ret
+Free ENDP
 
-    mov     DWORD PTR [rdi + 00h], RAMF_MAGIC_V2
-    mov     WORD PTR  [rdi + 04h], RAMF_VERSION_V4
-    mov     WORD PTR  [rdi + 06h], RAMF_SECTION_COUNT_V4
-    mov     DWORD PTR [rdi + 08h], 0      ; flags
-    mov     eax, [rbx].GENESIS_CTX.concept_count
-    mov     DWORD PTR [rdi + 0Ch], eax
-    mov     eax, [rbx].GENESIS_CTX.edge_count
-    mov     DWORD PTR [rdi + 10h], eax
-    mov     eax, [rbx].GENESIS_CTX.prov_count
-    mov     DWORD PTR [rdi + 14h], eax
-    mov     eax, [rbx].GENESIS_CTX.triple_count
-    mov     DWORD PTR [rdi + 18h], eax
-    mov     eax, [rbx].GENESIS_CTX.lexicon_used
-    mov     DWORD PTR [rdi + 1Ch], eax
-    mov     QWORD PTR [rdi + 20h], r14    ; total_file_size
-    mov     QWORD PTR [rdi + 28h], 0      ; file_crc64 = 0 (filled later)
-    mov     DWORD PTR [rdi + 30h], RAMF_FIRST_PAYLOAD_OFFSET_V4
-    mov     DWORD PTR [rdi + 34h], 0      ; reserved0
-    mov     rax, [rbx].GENESIS_CTX.authoritative_generation
-    mov     QWORD PTR [rdi + 38h], rax    ; authoritative generation
+; CountsToHeader: RCX = ctx, RDX = header
+CountsToHeader PROC
+    mov     eax, [rcx].GENESIS_CTX.concept_count
+    mov     [rdx].RAMF_HDR.concept_count, eax
+    mov     eax, [rcx].GENESIS_CTX.edge_count
+    mov     [rdx].RAMF_HDR.edge_count, eax
+    mov     eax, [rcx].GENESIS_CTX.prov_count
+    mov     [rdx].RAMF_HDR.prov_count, eax
+    mov     eax, [rcx].GENESIS_CTX.triple_count
+    mov     [rdx].RAMF_HDR.triple_count, eax
+    mov     eax, [rcx].GENESIS_CTX.lexicon_used
+    mov     [rdx].RAMF_HDR.lexicon_bytes, eax
+    mov     rax, [rcx].GENESIS_CTX.authoritative_generation
+    mov     QWORD PTR [rdx + 38h], rax
+    ret
+CountsToHeader ENDP
 
-    ; ------------------------------------------------------------------
-    ; Copy six legacy payloads into file image + compute section CRCs
-    ; ------------------------------------------------------------------
+; HeaderToCounts: RCX = ctx, RDX = header
+HeaderToCounts PROC
+    mov     eax, [rdx].RAMF_HDR.concept_count
+    mov     [rcx].GENESIS_CTX.concept_count, eax
+    mov     eax, [rdx].RAMF_HDR.edge_count
+    mov     [rcx].GENESIS_CTX.edge_count, eax
+    mov     eax, [rdx].RAMF_HDR.prov_count
+    mov     [rcx].GENESIS_CTX.prov_count, eax
+    mov     eax, [rdx].RAMF_HDR.triple_count
+    mov     [rcx].GENESIS_CTX.triple_count, eax
+    mov     eax, [rdx].RAMF_HDR.lexicon_bytes
+    mov     [rcx].GENESIS_CTX.lexicon_used, eax
+    mov     rax, QWORD PTR [rdx + 38h]
+    mov     [rcx].GENESIS_CTX.authoritative_generation, rax
+    mov     DWORD PTR [rcx].GENESIS_CTX.csr_dirty, 0
+    ret
+HeaderToCounts ENDP
 
-    ; Section 1: concepts
-    mov     eax, SEC_ID_CONCEPTS
-    mov     rcx, rbx
-    mov     rdx, rax
-    call    SectionSourcePtr
-    test    rax, rax
-    jz      v4s_sec1_empty
-    mov     r13, rax                      ; source buffer
-    mov     rdx, [r12 + 10h]              ; byte_length
+; Genesis_RamfV4Save: RCX = pCtx, RDX = pPathW -> EAX = GEN_OK / err
+PUBLIC Genesis_RamfV4Save
+Genesis_RamfV4Save PROC FRAME
+    ENTERV
+    mov     r12d, GEN_ERR_ARGS
+    test    rbx, rbx
+    jz      s_done
     test    rdx, rdx
-    jz      v4s_sec1_empty
-    mov     rax, [r12 + 08h]              ; file_offset
-    mov     r15, [rsp + 0178h]            ; pFileImage
-    add     r15, rax                      ; dest
-    mov     rcx, rdx                      ; byte count
-    mov     rsi, r13                      ; source
-    mov     rdi, r15                      ; dest
-    rep     movsb
-    lea     rdi, [rsp + 0178h]            ; rdi = pFileImage
-    mov     rcx, [rsp + 0178h]
-    add     rcx, [r12 + 08h]
-    mov     rdx, [r12 + 10h]
-    call    GenesisCrc64_Compute
-    mov     [r12 + 20h], rax              ; store sec_crc64
-    jmp     v4s_sec2
-v4s_sec1_empty:
-    mov     QWORD PTR [r12 + 20h], 0
-
-    ; Section 2: CSR row pointers
-v4s_sec2:
-    mov     eax, SEC_ID_CSR_ROW_PTR
-    mov     rcx, rbx
-    mov     rdx, rax
-    call    SectionSourcePtr
-    test    rax, rax
-    jz      v4s_sec2_empty
-    mov     r13, rax
-    mov     rdx, [r12 + RAMF_SECTION_DESC_SIZE + 10h]
-    test    rdx, rdx
-    jz      v4s_sec2_empty
-    mov     rax, [r12 + RAMF_SECTION_DESC_SIZE + 08h]
-    mov     r15, [rsp + 0178h]
-    add     r15, rax
-    mov     rcx, rdx
-    mov     rsi, r13
-    mov     rdi, r15
-    rep     movsb
-    lea     rdi, [rsp + 0178h]
-    mov     rcx, [rsp + 0178h]
-    add     rcx, [r12 + RAMF_SECTION_DESC_SIZE + 08h]
-    mov     rdx, [r12 + RAMF_SECTION_DESC_SIZE + 10h]
-    call    GenesisCrc64_Compute
-    mov     [r12 + RAMF_SECTION_DESC_SIZE + 20h], rax
-    jmp     v4s_sec3
-v4s_sec2_empty:
-    mov     QWORD PTR [r12 + RAMF_SECTION_DESC_SIZE + 20h], 0
-
-    ; Section 3: CSR edges
-v4s_sec3:
-    mov     eax, SEC_ID_CSR_EDGES
-    mov     rcx, rbx
-    mov     rdx, rax
-    call    SectionSourcePtr
-    test    rax, rax
-    jz      v4s_sec3_empty
-    mov     r13, rax
-    mov     rdx, [r12 + RAMF_SECTION_DESC_SIZE * 2 + 10h]
-    test    rdx, rdx
-    jz      v4s_sec3_empty
-    mov     rax, [r12 + RAMF_SECTION_DESC_SIZE * 2 + 08h]
-    mov     r15, [rsp + 0178h]
-    add     r15, rax
-    mov     rcx, rdx
-    mov     rsi, r13
-    mov     rdi, r15
-    rep     movsb
-    lea     rdi, [rsp + 0178h]
-    mov     rcx, [rsp + 0178h]
-    add     rcx, [r12 + RAMF_SECTION_DESC_SIZE * 2 + 08h]
-    mov     rdx, [r12 + RAMF_SECTION_DESC_SIZE * 2 + 10h]
-    call    GenesisCrc64_Compute
-    mov     [r12 + RAMF_SECTION_DESC_SIZE * 2 + 20h], rax
-    jmp     v4s_sec4
-v4s_sec3_empty:
-    mov     QWORD PTR [r12 + RAMF_SECTION_DESC_SIZE * 2 + 20h], 0
-
-    ; Section 4: provenance
-v4s_sec4:
-    mov     eax, SEC_ID_PROVENANCE
-    mov     rcx, rbx
-    mov     rdx, rax
-    call    SectionSourcePtr
-    test    rax, rax
-    jz      v4s_sec4_empty
-    mov     r13, rax
-    mov     rdx, [r12 + RAMF_SECTION_DESC_SIZE * 3 + 10h]
-    test    rdx, rdx
-    jz      v4s_sec4_empty
-    mov     rax, [r12 + RAMF_SECTION_DESC_SIZE * 3 + 08h]
-    mov     r15, [rsp + 0178h]
-    add     r15, rax
-    mov     rcx, rdx
-    mov     rsi, r13
-    mov     rdi, r15
-    rep     movsb
-    lea     rdi, [rsp + 0178h]
-    mov     rcx, [rsp + 0178h]
-    add     rcx, [r12 + RAMF_SECTION_DESC_SIZE * 3 + 08h]
-    mov     rdx, [r12 + RAMF_SECTION_DESC_SIZE * 3 + 10h]
-    call    GenesisCrc64_Compute
-    mov     [r12 + RAMF_SECTION_DESC_SIZE * 3 + 20h], rax
-    jmp     v4s_sec5
-v4s_sec4_empty:
-    mov     QWORD PTR [r12 + RAMF_SECTION_DESC_SIZE * 3 + 20h], 0
-
-    ; Section 5: lexicon
-v4s_sec5:
-    mov     eax, SEC_ID_LEXICON_STR
-    mov     rcx, rbx
-    mov     rdx, rax
-    call    SectionSourcePtr
-    test    rax, rax
-    jz      v4s_sec5_empty
-    mov     r13, rax
-    mov     rdx, [r12 + RAMF_SECTION_DESC_SIZE * 4 + 10h]
-    test    rdx, rdx
-    jz      v4s_sec5_empty
-    mov     rax, [r12 + RAMF_SECTION_DESC_SIZE * 4 + 08h]
-    mov     r15, [rsp + 0178h]
-    add     r15, rax
-    mov     rcx, rdx
-    mov     rsi, r13
-    mov     rdi, r15
-    rep     movsb
-    lea     rdi, [rsp + 0178h]
-    mov     rcx, [rsp + 0178h]
-    add     rcx, [r12 + RAMF_SECTION_DESC_SIZE * 4 + 08h]
-    mov     rdx, [r12 + RAMF_SECTION_DESC_SIZE * 4 + 10h]
-    call    GenesisCrc64_Compute
-    mov     [r12 + RAMF_SECTION_DESC_SIZE * 4 + 20h], rax
-    jmp     v4s_sec6
-v4s_sec5_empty:
-    mov     QWORD PTR [r12 + RAMF_SECTION_DESC_SIZE * 4 + 20h], 0
-
-    ; Section 6: triples
-v4s_sec6:
-    mov     eax, SEC_ID_TRIPLES
-    mov     rcx, rbx
-    mov     rdx, rax
-    call    SectionSourcePtr
-    test    rax, rax
-    jz      v4s_sec6_empty
-    mov     r13, rax
-    mov     rdx, [r12 + RAMF_SECTION_DESC_SIZE * 5 + 10h]
-    test    rdx, rdx
-    jz      v4s_sec6_empty
-    mov     rax, [r12 + RAMF_SECTION_DESC_SIZE * 5 + 08h]
-    mov     r15, [rsp + 0178h]
-    add     r15, rax
-    mov     rcx, rdx
-    mov     rsi, r13
-    mov     rdi, r15
-    rep     movsb
-    lea     rdi, [rsp + 0178h]
-    mov     rcx, [rsp + 0178h]
-    add     rcx, [r12 + RAMF_SECTION_DESC_SIZE * 5 + 08h]
-    mov     rdx, [r12 + RAMF_SECTION_DESC_SIZE * 5 + 10h]
-    call    GenesisCrc64_Compute
-    mov     [r12 + RAMF_SECTION_DESC_SIZE * 5 + 20h], rax
-    jmp     v4s_sec7
-v4s_sec6_empty:
-    mov     QWORD PTR [r12 + RAMF_SECTION_DESC_SIZE * 5 + 20h], 0
-
-    ; Section 7: creative properties (serialize via codec)
-v4s_sec7:
-    mov     rdx, [r12 + RAMF_SECTION_DESC_SIZE * 6 + 10h] ; byte_length
-    test    rdx, rdx
-    jz      v4s_sec7_empty2
-    mov     rcx, [rsp + 0178h]            ; pFileImage
-    add     rcx, [r12 + RAMF_SECTION_DESC_SIZE * 6 + 08h] ; + offset
-    mov     r8, [rsp + 0178h]             ; destination buffer
-    add     r8, [r12 + RAMF_SECTION_DESC_SIZE * 6 + 08h]
-    mov     r9d, DWORD PTR [r12 + RAMF_SECTION_DESC_SIZE * 6 + 10h] ; capacity = byte_length
-    call    Genesis_CreativeSectionSerialize ; RAX = bytes written or error
+    jz      s_done
+    call    CtxReady
     test    eax, eax
-    js      v4s_bad                        ; error
-    ; Compute CRC64 over the serialized creative section in file image
-    mov     rcx, [rsp + 0178h]
-    add     rcx, [r12 + RAMF_SECTION_DESC_SIZE * 6 + 08h]
-    mov     rdx, [r12 + RAMF_SECTION_DESC_SIZE * 6 + 10h]
-    call    GenesisCrc64_Compute
-    mov     [r12 + RAMF_SECTION_DESC_SIZE * 6 + 20h], rax
-    jmp     v4s_dir_copy
-v4s_sec7_empty2:
-    mov     QWORD PTR [r12 + RAMF_SECTION_DESC_SIZE * 6 + 20h], 0
+    jz      s_done
 
-v4s_dir_copy:
-    ; ------------------------------------------------------------------
-    ; Copy updated directory (with checksums) to file image at 0x40
-    ; ------------------------------------------------------------------
-    mov     rcx, (RAMF_SECTION_DESC_SIZE * RAMF_SECTION_COUNT_V4) / 8 ; 42 qwords
-    lea     rsi, [rsp + 0020h]       ; source: directory buffer on stack
-    mov     rdi, [rsp + 0178h]       ; dest: pFileImage
-    add     rdi, 40h                 ; offset 0x40
-    rep     movsq
-
-    ; ------------------------------------------------------------------
-    ; Compute file CRC64 over entire image (file_crc64 field = 0)
-    ; ------------------------------------------------------------------
-    mov     rcx, [rsp + 0178h]
-    mov     rdx, [rsp + 0180h]
-    call    GenesisCrc64_Compute
-
-    mov     rdi, [rsp + 0178h]
-    mov     QWORD PTR [rdi + 28h], rax
-
-    ; ------------------------------------------------------------------
-    ; Create temporary output file
-    ; ------------------------------------------------------------------
-    mov     rsi, [rsp + 0188h]       ; rsi = pPathW
-    mov     rcx, rsi
-    call    WStrLenW                 ; RAX = char count
-    mov     [rsp + 0198h], rax       ; save char count
-
-    add     rax, 5
-    cmp     rax, 512
-    ja      v4s_bad                  ; path too long
-
-    lea     rdi, [rsp + 01A0h]       ; rdi = temp path buffer
-    mov     r15, rdi                 ; preserve buffer base
-    mov     rcx, [rsp + 0198h]       ; WCHAR count for REP MOVSW
+    mov     rcx, QWORD PTR [rsp + F_PATH]
+    call    WStrLenW
+    test    rax, rax
+    jz      s_done
+    cmp     rax, V4_PATH_MAX
+    ja      s_done
+    mov     rcx, rax
+    mov     rsi, QWORD PTR [rsp + F_PATH]
+    lea     rdi, [rsp + F_TMP]
+    rep     movsw
+    lea     rsi, szTmpSuffixV4
+    mov     ecx, 5
     rep     movsw
 
-    mov     rcx, [rsp + 0198h]       ; index into temp path
-    lea     rsi, szTmpSuffixV4
-    xor     rax, rax
-    lea     rdi, [r15 + rcx*2]
-v4s_copy_suffix:
-    cmp     rax, 5
-    je      v4s_suffix_done
-    mov     r10w, WORD PTR [rsi + rax*2]
-    mov     WORD PTR [rdi], r10w
-    add     rdi, 2
-    inc     rax
-    jmp     v4s_copy_suffix
-v4s_suffix_done:
+    cmp     DWORD PTR [rbx].GENESIS_CTX.csr_dirty, 0
+    je      s_compact
+    mov     rcx, rbx
+    call    Genesis_CompactCsr
+    mov     r12d, eax
+    test    eax, eax
+    jnz     s_done
+s_compact:
+    mov     rcx, rbx
+    call    Genesis_Verify
+    mov     r12d, eax
+    test    eax, eax
+    jnz     s_done
 
-    ; CreateFileW for temp file
+    ; Measure the image.
+    lea     rdx, [rsp + F_CAND]
+    mov     rcx, rbx
+    call    CountsToHeader
+    mov     r13d, RAMF_FIRST_PAYLOAD_OFFSET_V4
+    lea     r8, V4_SECTIONS
+    mov     ecx, 6
+s_measure:
+    mov     eax, DWORD PTR [r8 + 4]
+    mov     eax, DWORD PTR [rsp + F_CAND + rax]
+    add     eax, DWORD PTR [r8 + 12]
+    mov     edx, DWORD PTR [r8 + 8]
+    imul    rax, rdx
+    add     r13, rax
+    add     r13, 63
+    and     r13, -64
+    add     r8, 16
+    dec     ecx
+    jnz     s_measure
+    call    Genesis_CreativeSectionMeasure
+    mov     r14d, eax
+    add     r13, r14
+    add     r13, 63
+    and     r13, -64
+    mov     r12d, GEN_ERR_CAPACITY
+    cmp     r13, V4_MAX_FILE
+    ja      s_done
+
+    mov     rcx, r13
+    call    Alloc
+    mov     r12d, GEN_ERR_OOM
+    test    rax, rax
+    jz      s_done
+    mov     QWORD PTR [rsp + F_IMAGE], rax
+    mov     r15, rax
+
+    mov     DWORD PTR [r15].RAMF_HDR.magic, RAMF_MAGIC_V2
+    mov     WORD PTR [r15].RAMF_HDR.version, RAMF_VERSION_V4
+    mov     WORD PTR [r15].RAMF_HDR.section_count, RAMF_SECTION_COUNT_V4
+    mov     QWORD PTR [r15].RAMF_HDR.total_file_size, r13
+    mov     DWORD PTR [r15].RAMF_HDR.first_payload_off, RAMF_FIRST_PAYLOAD_OFFSET_V4
+    mov     rcx, rbx
+    mov     rdx, r15
+    call    CountsToHeader
+
+    ; Copy the six graph sections.
+    xor     r12d, r12d
+    mov     QWORD PTR [rsp + F_SIZE], RAMF_FIRST_PAYLOAD_OFFSET_V4
+s_section:
+    mov     r8, r12
+    shl     r8, 4
+    lea     rax, V4_SECTIONS
+    add     r8, rax
+    imul    r9, r12, RAMF_SECTION_DESC_SIZE
+    lea     r9, [r15 + r9 + RAMF_HEADER_SIZE]
+    lea     eax, [r12 + 1]
+    mov     [r9].RAMF_SEC_DESC.sec_id, eax
+    mov     eax, DWORD PTR [r8 + 4]
+    mov     eax, DWORD PTR [r15 + rax]
+    add     eax, DWORD PTR [r8 + 12]
+    mov     [r9].RAMF_SEC_DESC.record_count, eax
+    mov     edx, DWORD PTR [r8 + 8]
+    mov     [r9].RAMF_SEC_DESC.record_stride, edx
+    imul    rax, rdx
+    mov     [r9].RAMF_SEC_DESC.byte_length, rax
+    mov     r10, QWORD PTR [rsp + F_SIZE]
+    mov     [r9].RAMF_SEC_DESC.file_offset, r10
+    mov     edx, DWORD PTR [r8]
+    mov     rsi, QWORD PTR [rbx + rdx]
+    lea     rdi, [r15 + r10]
+    mov     rcx, rax
+    rep     movsb
+    lea     rcx, [r15 + r10]
+    mov     rdx, rax
+    add     r10, rax
+    add     r10, 63
+    and     r10, -64
+    mov     QWORD PTR [rsp + F_SIZE], r10
+    call    GenesisCrc64_Compute
+    imul    r9, r12, RAMF_SECTION_DESC_SIZE
+    mov     QWORD PTR [r15 + r9 + RAMF_HEADER_SIZE + 20h], rax
+    inc     r12d
+    cmp     r12d, 6
+    jb      s_section
+
+    ; Creative property section.
+    lea     rsi, [r15 + RAMF_HEADER_SIZE + 6*RAMF_SECTION_DESC_SIZE]
+    mov     r10, QWORD PTR [rsp + F_SIZE]
+    mov     DWORD PTR [rsi].RAMF_SEC_DESC.sec_id, SEC_ID_CREATIVE_PROPERTIES
+    mov     [rsi].RAMF_SEC_DESC.file_offset, r10
+    mov     [rsi].RAMF_SEC_DESC.byte_length, r14
+    mov     DWORD PTR [rsi].RAMF_SEC_DESC.record_stride, SIZEOF CREATIVE_PROPERTY_REC
+    lea     rdi, [r15 + r10]
+    mov     rcx, rdi
+    mov     rdx, r14
+    call    Genesis_CreativeSectionSerialize
+    mov     r12d, GEN_ERR_CAPACITY
+    cmp     eax, r14d
+    jne     s_done
+    mov     eax, DWORD PTR [rdi].CREATIVE_SECTION_HDR.RecordCount
+    mov     [rsi].RAMF_SEC_DESC.record_count, eax
+    mov     rcx, rdi
+    mov     rdx, r14
+    call    GenesisCrc64_Compute
+    mov     [rsi].RAMF_SEC_DESC.sec_crc64, rax
+
     mov     rcx, r15
+    mov     rdx, r13
+    call    GenesisCrc64_Compute
+    mov     [r15].RAMF_HDR.file_crc64, rax
+
+    ; Write to a temporary file and publish atomically.
+    mov     r12d, GEN_ERR_IO
+    lea     rcx, [rsp + F_TMP]
     mov     edx, GENERIC_WRITE
-    mov     r8d, FILE_SHARE_READ
+    xor     r8d, r8d
     xor     r9d, r9d
-    mov     QWORD PTR [rsp + 0020h], CREATE_NEW
-    mov     QWORD PTR [rsp + 0028h], FILE_ATTRIBUTE_NORMAL
-    mov     QWORD PTR [rsp + 0030h], 0
+    mov     QWORD PTR [rsp + 20h], CREATE_ALWAYS
+    mov     QWORD PTR [rsp + 28h], FILE_ATTRIBUTE_NORMAL
+    mov     QWORD PTR [rsp + 30h], 0
     call    CreateFileW
     cmp     rax, INVALID_HANDLE_VALUE
-    je      v4s_io
-    mov     [rsp + 0170h], rax       ; hSaveFile
-    mov     DWORD PTR [rsp + 0190h], 1 ; temp_owned
-
-    ; WriteFile entire image to temp file
-    mov     rcx, [rsp + 0170h]
-    mov     rdx, [rsp + 0178h]
-    mov     r8d, DWORD PTR [rsp + 0180h] ; DWORD byte count
-    lea     r9, [rsp + 0028h]
-    mov     DWORD PTR [rsp + 0028h], 0
-    mov     QWORD PTR [rsp + 0020h], 0
+    je      s_done
+    mov     rsi, rax
+    mov     rcx, rsi
+    mov     rdx, r15
+    mov     r8d, r13d
+    lea     r9, [rsp + F_IO]
+    mov     DWORD PTR [rsp + F_IO], 0
+    mov     QWORD PTR [rsp + 20h], 0
     call    WriteFile
     test    eax, eax
-    jz      v4s_close_io
-    mov     eax, DWORD PTR [rsp + 0028h]
-    cmp     eax, DWORD PTR [rsp + 0180h]
-    jne     v4s_close_io
-
-    ; FlushFileBuffers and CloseHandle
-    mov     rcx, [rsp + 0170h]
+    jz      s_abort
+    cmp     DWORD PTR [rsp + F_IO], r13d
+    jne     s_abort
+    mov     rcx, rsi
     call    FlushFileBuffers
     test    eax, eax
-    jz      v4s_close_io
-    mov     rcx, [rsp + 0170h]
+    jz      s_abort
+    mov     rcx, rsi
     call    CloseHandle
-    mov     DWORD PTR [rsp + 0190h], 0
-
-    ; MoveFileExW(tempPath, destPath, MOVEFILE_REPLACE_EXISTING | WRITE_THROUGH)
-    mov     rcx, r15
-    mov     rdx, [rsp + 0188h]
+    test    eax, eax
+    jz      s_unlink
+    lea     rcx, [rsp + F_TMP]
+    mov     rdx, QWORD PTR [rsp + F_PATH]
     mov     r8d, MOVEFILE_REPLACE_EXISTING or MOVEFILE_WRITE_THROUGH
     call    MoveFileExW
     test    eax, eax
-    jz      v4s_move_fail
-
-    ; Free file image buffer and return success
-    mov     rcx, [rsp + 0178h]
-    xor     edx, edx
-    mov     r8d, MEM_RELEASE
-    call    VirtualFree
-    mov     eax, GEN_OK
-    jmp     v4s_done
-
-; ----- error paths -----
-v4s_move_fail:
-    mov     rcx, r15
-    call    DeleteFileW
-    jmp     v4s_io
-
-v4s_close_io:
-    mov     rcx, [rsp + 0170h]
+    jz      s_unlink
+    xor     r12d, r12d
+    jmp     s_done
+s_abort:
+    mov     rcx, rsi
     call    CloseHandle
-v4s_io:
-    mov     eax, GEN_ERR_IO
-    mov     DWORD PTR [rsp + 0178h], eax
-    cmp     DWORD PTR [rsp + 0190h], 0
-    je      v4s_cleanup
-    mov     rcx, r15
+s_unlink:
+    lea     rcx, [rsp + F_TMP]
     call    DeleteFileW
-    mov     DWORD PTR [rsp + 0190h], 0
-    mov     eax, DWORD PTR [rsp + 0178h]
-    jmp     v4s_cleanup
-
-v4s_overflow:
-    mov     eax, GEN_ERR_CAPACITY
-    jmp     v4s_cleanup
-
-v4s_oom:
-    mov     eax, GEN_ERR_OOM
-    jmp     v4s_cleanup
-
-v4s_bad:
-    mov     eax, GEN_ERR_ARGS
-
-v4s_cleanup:
-    mov     DWORD PTR [rsp + 0178h], eax
-    cmp     QWORD PTR [rsp + 0178h], 0
-    jz      v4s_cleanup_done
-    mov     rcx, [rsp + 0178h]
-    xor     edx, edx
-    mov     r8d, MEM_RELEASE
-    call    VirtualFree
-v4s_cleanup_done:
-    mov     eax, DWORD PTR [rsp + 0178h]
-    add     rsp, 0700h
-    pop     r15
-    pop     r14
-    pop     r13
-    pop     r12
-    pop     rdi
-    pop     rsi
-    pop     rbx
-    ret
-
-v4s_done:
-    add     rsp, 0700h
-    pop     r15
-    pop     r14
-    pop     r13
-    pop     r12
-    pop     rdi
-    pop     rsi
-    pop     rbx
-    ret
+s_done:
+    mov     rcx, QWORD PTR [rsp + F_IMAGE]
+    call    Free
+    mov     eax, r12d
+    LEAVEV
 Genesis_RamfV4Save ENDP
 
-; ------------------------------------------------------------------------------
 ; Genesis_RamfV4Load: RCX = pCtx, RDX = pPathW -> EAX = GEN_OK / err
-;
-; Transactional hydration of a 7-section RAMF v4 image.
-; ------------------------------------------------------------------------------
+; The live context changes only after the whole image validates.
 PUBLIC Genesis_RamfV4Load
 Genesis_RamfV4Load PROC FRAME
-    push    rbx
-    .PUSHREG rbx
-    push    rsi
-    .PUSHREG rsi
-    push    rdi
-    .PUSHREG rdi
-    push    r12
-    .PUSHREG r12
-    push    r13
-    .PUSHREG r13
-    push    r14
-    .PUSHREG r14
-    push    r15
-    .PUSHREG r15
-    sub     rsp, 0700h
-    .ALLOCSTACK 0700h
-    .ENDPROLOG
+    ENTERV
+    mov     r12d, GEN_ERR_ARGS
+    test    rbx, rbx
+    jz      l_done
+    test    rdx, rdx
+    jz      l_done
+    call    CtxReady
+    test    eax, eax
+    jz      l_done
 
-    mov     rbx, rcx
-    mov     [rsp + 0188h], rdx
-    mov     QWORD PTR [rsp + 0170h], 0
-    mov     QWORD PTR [rsp + 0178h], 0
-    mov     QWORD PTR [rsp + 0180h], 0
-    ; Candidate arena pointers (isolated context, committed only on full success)
-    mov     QWORD PTR [rsp + 0190h], 0 ; cand_concepts (idx 0)
-    mov     QWORD PTR [rsp + 0198h], 0 ; cand_rowptr  (idx 1)
-    mov     QWORD PTR [rsp + 01A0h], 0 ; cand_edges   (idx 2)
-    mov     QWORD PTR [rsp + 01A8h], 0 ; cand_prov    (idx 3)
-    mov     QWORD PTR [rsp + 01B0h], 0 ; cand_lexicon (idx 4)
-    mov     QWORD PTR [rsp + 01B8h], 0 ; cand_triples (idx 5)
-    mov     QWORD PTR [rsp + 01C0h], 0 ; cand_creative(idx 6)
-
-    ; ------------------------------------------------------------------
-    ; Step 1: Open file for reading
-    ; ------------------------------------------------------------------
-    mov     rcx, [rsp + 0188h]
+    mov     r12d, GEN_ERR_IO
+    mov     rcx, QWORD PTR [rsp + F_PATH]
     mov     edx, GENERIC_READ
     mov     r8d, FILE_SHARE_READ
     xor     r9d, r9d
-    mov     QWORD PTR [rsp + 0020h], OPEN_EXISTING
-    mov     QWORD PTR [rsp + 0028h], FILE_ATTRIBUTE_NORMAL
-    mov     QWORD PTR [rsp + 0030h], 0
+    mov     QWORD PTR [rsp + 20h], OPEN_EXISTING
+    mov     QWORD PTR [rsp + 28h], FILE_ATTRIBUTE_NORMAL
+    mov     QWORD PTR [rsp + 30h], 0
     call    CreateFileW
     cmp     rax, INVALID_HANDLE_VALUE
-    je      v4l_open_err
-
-    mov     [rsp + 0170h], rax
-
-    ; ------------------------------------------------------------------
-    ; Step 2: Get file size
-    ; ------------------------------------------------------------------
-    mov     rcx, [rsp + 0170h]
-    lea     rdx, [rsp + 0028h]
+    je      l_done
+    mov     QWORD PTR [rsp + F_HANDLE], rax
+    mov     rcx, rax
+    lea     rdx, [rsp + F_SIZE]
     call    GetFileSizeEx
     test    eax, eax
-    jz      v4l_close_io
-    mov     r12, QWORD PTR [rsp + 0028h]
-    mov     [rsp + 0180h], r12
-
-    ; ------------------------------------------------------------------
-    ; Step 3: Allocate and read entire file
-    ; ------------------------------------------------------------------
-    xor     ecx, ecx
-    mov     rdx, r12
-    mov     r8d, MEM_RESERVE or MEM_COMMIT
-    mov     r9d, PAGE_READWRITE
-    call    VirtualAlloc
+    jz      l_done
+    mov     r13, QWORD PTR [rsp + F_SIZE]
+    mov     r12d, GEN_ERR_CORRUPT
+    cmp     r13, RAMF_FIRST_PAYLOAD_OFFSET_V4
+    jb      l_done
+    mov     r12d, GEN_ERR_CAPACITY
+    cmp     r13, V4_MAX_FILE
+    ja      l_done
+    mov     rcx, r13
+    call    Alloc
+    mov     r12d, GEN_ERR_OOM
     test    rax, rax
-    jz      v4l_oom
-    mov     [rsp + 0178h], rax
-
-    mov     rcx, [rsp + 0170h]
-    mov     rdx, [rsp + 0178h]
-    mov     r8, r12
-    lea     r9, [rsp + 0028h]
-    mov     QWORD PTR [rsp + 0020h], 0
+    jz      l_done
+    mov     QWORD PTR [rsp + F_IMAGE], rax
+    mov     r15, rax
+    mov     r12d, GEN_ERR_IO
+    mov     rcx, QWORD PTR [rsp + F_HANDLE]
+    mov     rdx, r15
+    mov     r8d, r13d
+    lea     r9, [rsp + F_IO]
+    mov     DWORD PTR [rsp + F_IO], 0
+    mov     QWORD PTR [rsp + 20h], 0
     call    ReadFile
     test    eax, eax
-    jz      v4l_free_io
+    jz      l_done
+    cmp     DWORD PTR [rsp + F_IO], r13d
+    jne     l_done
 
-    mov     rcx, [rsp + 0170h]
-    call    CloseHandle
+    mov     r12d, GEN_ERR_MAGIC
+    cmp     DWORD PTR [r15].RAMF_HDR.magic, RAMF_MAGIC_V2
+    jne     l_done
+    mov     r12d, GEN_ERR_VERSION
+    cmp     WORD PTR [r15].RAMF_HDR.version, RAMF_VERSION_V4
+    jne     l_done
+    mov     r12d, GEN_ERR_CORRUPT
+    cmp     WORD PTR [r15].RAMF_HDR.section_count, RAMF_SECTION_COUNT_V4
+    jne     l_done
+    cmp     QWORD PTR [r15].RAMF_HDR.total_file_size, r13
+    jne     l_done
+    cmp     DWORD PTR [r15].RAMF_HDR.first_payload_off, RAMF_FIRST_PAYLOAD_OFFSET_V4
+    jne     l_done
+    cmp     DWORD PTR [r15].RAMF_HDR.flags, 0
+    jne     l_done
+    cmp     DWORD PTR [r15].RAMF_HDR.reserved0, 0
+    jne     l_done
 
-    ; ------------------------------------------------------------------
-    ; Step 4: Validate RAMF header
-    ; ------------------------------------------------------------------
-    mov     rdi, [rsp + 0178h]
-
-    cmp     r12, RAMF_FIRST_PAYLOAD_OFFSET_V4
-    jb      v4l_corrupt
-
-    cmp     DWORD PTR [rdi + 00h], RAMF_MAGIC_V2
-    jne     v4l_magic
-
-    movzx   eax, WORD PTR [rdi + 04h]
-    cmp     eax, RAMF_VERSION_V4
-    jne     v4l_version
-
-    cmp     WORD PTR [rdi + 06h], RAMF_SECTION_COUNT_V4
-    jne     v4l_corrupt
-
-    cmp     DWORD PTR [rdi + 30h], RAMF_FIRST_PAYLOAD_OFFSET_V4
-    jne     v4l_corrupt
-
-    ; Check total_file_size matches actual
-    mov     rax, QWORD PTR [rdi + 20h]
-    cmp     rax, r12
-    jne     v4l_corrupt
-
-    ; Validate counts against capacities
-    mov     eax, DWORD PTR [rdi + 0Ch]
-    cmp     eax, [rbx].GENESIS_CTX.cap_concepts
-    ja      v4l_corrupt
-    mov     eax, DWORD PTR [rdi + 10h]
-    cmp     eax, [rbx].GENESIS_CTX.cap_edges
-    ja      v4l_corrupt
-    mov     eax, DWORD PTR [rdi + 14h]
-    cmp     eax, [rbx].GENESIS_CTX.cap_prov
-    ja      v4l_corrupt
-    mov     eax, DWORD PTR [rdi + 18h]
-    cmp     eax, [rbx].GENESIS_CTX.cap_triples
-    ja      v4l_corrupt
-
-    ; ------------------------------------------------------------------
-    ; Step 5: Copy directory from file image to stack buffer
-    ; ------------------------------------------------------------------
-    mov     rcx, (RAMF_SECTION_DESC_SIZE * RAMF_SECTION_COUNT_V4) / 8 ; 42 qwords
-    lea     rsi, [rdi + 40h]
-    lea     rdi, [rsp + 0020h]
-    rep     movsq
-
-    ; ------------------------------------------------------------------
-    ; Step 6: Validate section directory (7 unique IDs, alignment, bounds)
-    ; ------------------------------------------------------------------
-    lea     rdi, [rsp + 0020h]
-    xor     r12, r12
-
-v4l_dir_outer:
-    cmp     r12d, RAMF_SECTION_COUNT_V4
-    jae     v4l_dir_done
-
-    mov     eax, DWORD PTR [rdi + 00h]
-    cmp     eax, 1
-    jb      v4l_corrupt
-    cmp     eax, 7
-    ja      v4l_corrupt
-
-    ; Duplicate check
-    xor     r13, r13
-    lea     rsi, [rsp + 0020h]
-v4l_dir_dup:
-    cmp     r13d, r12d
-    je      v4l_dir_dup_checked
-    mov     rax, r13
-    imul    rax, RAMF_SECTION_DESC_SIZE
-    mov     r9d, DWORD PTR [rsi + rax + 00h]
-    cmp     r9d, eax
-    je      v4l_corrupt
-v4l_dir_dup_next:
-    inc     r13d
-    jmp     v4l_dir_dup
-v4l_dir_dup_checked:
-
-    ; Alignment check
-    mov     rax, QWORD PTR [rdi + 08h]
-    test    rax, 3Fh
-    jnz     v4l_align
-
-    ; Bounds check: offset + length <= file_size
-    mov     rdx, QWORD PTR [rdi + 10h]
-    mov     rcx, rax
-    call    CheckedAdd64
-    jc      v4l_overflow
-    cmp     rax, QWORD PTR [rsp + 0180h]
-    ja      v4l_corrupt
-
-    ; Reserved fields zero
-    cmp     QWORD PTR [rdi + 28h], 0
-    jne     v4l_corrupt
-
-    add     rdi, RAMF_SECTION_DESC_SIZE
-    inc     r12d
-    jmp     v4l_dir_outer
-
-v4l_dir_done:
-
-    ; ------------------------------------------------------------------
-    ; Step 7: Section overlap check
-    ; ------------------------------------------------------------------
-    xor     r12, r12
-v4l_overlap_outer:
-    cmp     r12d, RAMF_SECTION_COUNT_V4
-    jae     v4l_overlap_done
-
-    lea     rdi, [rsp + 0020h]
-    mov     rax, r12
-    imul    rax, RAMF_SECTION_DESC_SIZE
-    add     rdi, rax
-    mov     rax, QWORD PTR [rdi + 08h]
-    mov     rdx, QWORD PTR [rdi + 10h]
-    add     rax, rdx
-    mov     r15, rax
-
-    xor     r13, r13
-v4l_overlap_inner:
-    cmp     r13d, RAMF_SECTION_COUNT_V4
-    jae     v4l_overlap_next_outer
-
-    cmp     r13d, r12d
-    je      v4l_overlap_inner_next
-
-    lea     rsi, [rsp + 0020h]
-    mov     rax, r13
-    imul    rax, RAMF_SECTION_DESC_SIZE
-    add     rsi, rax
-    mov     rcx, QWORD PTR [rsi + 08h]
-    mov     rdx, QWORD PTR [rsi + 10h]
-    add     rcx, rdx
-
-    mov     rax, QWORD PTR [rdi + 08h]
-    cmp     rax, rcx
-    jge     v4l_overlap_inner_next
-    mov     rax, QWORD PTR [rsi + 08h]
-    cmp     rax, r15
-    jge     v4l_overlap_inner_next
-    jmp     v4l_corrupt
-
-v4l_overlap_inner_next:
-    inc     r13d
-    jmp     v4l_overlap_inner
-v4l_overlap_next_outer:
-    inc     r12d
-    jmp     v4l_overlap_outer
-v4l_overlap_done:
-
-    ; ------------------------------------------------------------------
-    ; Step 8a: Preflight CRC check on all sections (from file image)
-    ; ------------------------------------------------------------------
-    xor     r12d, r12d
-    lea     rdi, [rsp + 0020h]
-v4l_preflight:
-    cmp     r12d, RAMF_SECTION_COUNT_V4
-    jae     v4l_preflight_file_crc
-
-    mov     rax, QWORD PTR [rdi + 08h]
-    mov     rdx, QWORD PTR [rdi + 10h]
-    mov     rsi, [rsp + 0178h]
-    add     rsi, rax
-    mov     rcx, rsi
+    mov     r14, [r15].RAMF_HDR.file_crc64
+    mov     QWORD PTR [r15].RAMF_HDR.file_crc64, 0
+    mov     rcx, r15
+    mov     rdx, r13
     call    GenesisCrc64_Compute
-
-    cmp     rax, QWORD PTR [rdi + 20h]
-    jne     v4l_checksum
-    add     rdi, RAMF_SECTION_DESC_SIZE
-    inc     r12d
-    jmp     v4l_preflight
-
-v4l_preflight_file_crc:
-    mov     rdi, [rsp + 0178h]
-    mov     r14, QWORD PTR [rdi + 28h]
-    mov     QWORD PTR [rdi + 28h], 0
-    mov     rcx, [rsp + 0178h]
-    mov     rdx, QWORD PTR [rsp + 0180h]
-    call    GenesisCrc64_Compute
-
-    mov     rdi, [rsp + 0178h]
-    mov     QWORD PTR [rdi + 28h], r14
+    mov     r12d, GEN_ERR_CHECKSUM
     cmp     rax, r14
-    jne     v4l_checksum
+    jne     l_done
 
-    ; ------------------------------------------------------------------
-    ; Step 8b: Copy payloads into candidate arenas (isolated context)
-    ; ------------------------------------------------------------------
-    xor     r12, r12
-    lea     rdi, [rsp + 0020h]
-
-v4l_section_loop:
-    cmp     r12d, RAMF_SECTION_COUNT_V4
-    jae     v4l_section_done
-
-    mov     eax, DWORD PTR [rdi + 00h]    ; sec_id
-
-    ; Section 7: creative properties (deserialize into global arena)
-    cmp     eax, SEC_ID_CREATIVE_PROPERTIES
-    je      v4l_sec7_candidate
-
-    ; Sections 1-6: allocate candidate arena, copy payload, verify CRC
-    mov     rdx, QWORD PTR [rdi + 10h]    ; byte_length
-    test    rdx, rdx
-    jz      v4l_sec_empty                 ; zero-length section
-
-    ; Allocate candidate arena (isolated from live context)
-    xor     ecx, ecx                      ; lpAddress = NULL
-    mov     r8d, MEM_RESERVE or MEM_COMMIT
-    mov     r9d, PAGE_READWRITE
-    call    VirtualAlloc
-    test    rax, rax
-    jz      v4l_oom_cand
-
-    mov     r13, rax                      ; r13 = candidate buffer
-
-    ; Copy payload from file image to candidate buffer
-    mov     rsi, [rsp + 0178h]            ; rsi = file image base
-    add     rsi, QWORD PTR [rdi + 08h]    ; + section file_offset
-    mov     rdx, QWORD PTR [rdi + 10h]    ; reload byte_length (VirtualAlloc clobbered rdx)
-    mov     rcx, rdx                      ; rcx = byte count
-    mov     rdi, r13                      ; rdi = dest (candidate)
-    rep     movsb                         ; copies payload (clobbers rdi, rsi)
-
-    ; Store candidate pointer in stack slot (section index * 8 + 0x190)
-    mov     rax, r12
-    imul    rax, 8
-    lea     rax, [rsp + rax + 0190h]
-    mov     [rax], r13                    ; store candidate pointer
-
-    ; Recompute directory pointer (clobbered by rep movsb)
-    mov     rax, r12
-    imul    rax, RAMF_SECTION_DESC_SIZE
-    lea     rdi, [rsp + 0020h]
-    add     rdi, rax
-
-    ; Verify CRC on candidate data
-    mov     rcx, r13                      ; candidate buffer
-    mov     rdx, QWORD PTR [rdi + 10h]    ; byte_length
-    call    GenesisCrc64_Compute
-
-    cmp     rax, QWORD PTR [rdi + 20h]
-    jne     v4l_checksum
-    jmp     v4l_sec_next
-
-v4l_sec_empty:
-    ; Zero-length section: store NULL candidate pointer
-    mov     rax, r12
-    imul    rax, 8
-    lea     rax, [rsp + rax + 0190h]
-    mov     QWORD PTR [rax], 0
-    add     rdi, RAMF_SECTION_DESC_SIZE
-    inc     r12d
-    jmp     v4l_section_loop
-
-v4l_sec7_candidate:
-    ; Section 7: deserialize creative properties into global arena
-    mov     rcx, [rsp + 0178h]            ; source = file image
-    add     rcx, QWORD PTR [rdi + 08h]    ; + section 7 offset
-    mov     rdx, QWORD PTR [rdi + 10h]    ; byte_length
-    call    Genesis_CreativeSectionDeserialize
-
+    lea     rcx, [r15 + RAMF_HEADER_SIZE]
+    mov     rdx, r13
+    mov     r8d, RAMF_FIRST_PAYLOAD_OFFSET_V4
+    call    Genesis_RamfV4ValidateDirectory
+    mov     r12d, eax
     test    eax, eax
-    jnz     v4l_checksum
+    jnz     l_done
 
-    ; Section 7: verify CRC on file image data (same data used during save)
-    mov     rcx, [rsp + 0178h]            ; file image base
-    add     rcx, QWORD PTR [rdi + 08h]    ; + section 7 offset
-    mov     rdx, QWORD PTR [rdi + 10h]    ; byte_length
+    ; Candidate view over the image for structural validation.
+    mov     rsi, rbx
+    lea     rdi, [rsp + F_CAND]
+    mov     ecx, SIZEOF GENESIS_CTX
+    rep     movsb
+    lea     rcx, [rsp + F_CAND]
+    mov     rdx, r15
+    call    HeaderToCounts
+
+    xor     r14d, r14d
+l_section:
+    imul    rsi, r14, RAMF_SECTION_DESC_SIZE
+    lea     rsi, [r15 + rsi + RAMF_HEADER_SIZE]
+    mov     r12d, GEN_ERR_CORRUPT
+    lea     eax, [r14 + 1]
+    cmp     [rsi].RAMF_SEC_DESC.sec_id, eax
+    jne     l_done
+    cmp     DWORD PTR [rsi].RAMF_SEC_DESC.sec_flags, 0
+    jne     l_done
+    cmp     QWORD PTR [rsi].RAMF_SEC_DESC.reserved0, 0
+    jne     l_done
+    mov     rdi, [rsi].RAMF_SEC_DESC.file_offset
+    mov     r12d, GEN_ERR_ALIGN
+    test    rdi, 3Fh
+    jnz     l_done
+    add     rdi, r15
+    mov     rcx, rdi
+    mov     rdx, [rsi].RAMF_SEC_DESC.byte_length
     call    GenesisCrc64_Compute
+    mov     r12d, GEN_ERR_CHECKSUM
+    cmp     rax, [rsi].RAMF_SEC_DESC.sec_crc64
+    jne     l_done
+    cmp     r14d, 6
+    je      l_sections_done
 
-    cmp     rax, QWORD PTR [rdi + 20h]
-    jne     v4l_checksum
+    mov     r12d, GEN_ERR_CORRUPT
+    mov     r8, r14
+    shl     r8, 4
+    lea     rax, V4_SECTIONS
+    add     r8, rax
+    mov     eax, DWORD PTR [r8 + 4]
+    mov     eax, DWORD PTR [r15 + rax]
+    add     eax, DWORD PTR [r8 + 12]
+    jc      l_done
+    cmp     [rsi].RAMF_SEC_DESC.record_count, eax
+    jne     l_done
+    mov     edx, DWORD PTR [r8 + 8]
+    cmp     [rsi].RAMF_SEC_DESC.record_stride, edx
+    jne     l_done
+    imul    rax, rdx
+    cmp     [rsi].RAMF_SEC_DESC.byte_length, rax
+    jne     l_done
+    mov     edx, DWORD PTR [r8]
+    mov     QWORD PTR [rsp + F_CAND + rdx], rdi
+    inc     r14d
+    jmp     l_section
+l_sections_done:
+    mov     r12d, GEN_ERR_CORRUPT
+    cmp     DWORD PTR [rsi].RAMF_SEC_DESC.record_stride, SIZEOF CREATIVE_PROPERTY_REC
+    jne     l_done
+    mov     ecx, [rsi].RAMF_SEC_DESC.record_count
+    cmp     ecx, 16
+    ja      l_done
+    call    Genesis_CreativeSectionMeasureCount
+    cmp     rax, [rsi].RAMF_SEC_DESC.byte_length
+    jne     l_done
 
-    ; Section 7 data is in g_CreativePropertyArena (global); no candidate buffer
-    mov     rax, r12
-    imul    rax, 8
-    lea     rax, [rsp + rax + 0190h]
-    mov     QWORD PTR [rax], 0            ; no candidate for section 7
+    lea     rcx, [rsp + F_CAND]
+    call    Genesis_Verify
+    mov     r12d, eax
+    test    eax, eax
+    jnz     l_done
 
-    add     rdi, RAMF_SECTION_DESC_SIZE
-    inc     r12d
-    jmp     v4l_section_loop
+    ; The creative codec validates fully before replacing its arena.
+    mov     rcx, rdi
+    mov     rdx, [rsi].RAMF_SEC_DESC.byte_length
+    call    Genesis_CreativeSectionDeserialize
+    mov     r12d, eax
+    test    eax, eax
+    jnz     l_done
 
-v4l_sec_next:
-    add     rdi, RAMF_SECTION_DESC_SIZE
-    inc     r12d
-    jmp     v4l_section_loop
+    ; Commit into the context's own arenas.
+    xor     r14d, r14d
+l_commit:
+    imul    r9, r14, RAMF_SECTION_DESC_SIZE
+    lea     r9, [r15 + r9 + RAMF_HEADER_SIZE]
+    mov     r8, r14
+    shl     r8, 4
+    lea     rax, V4_SECTIONS
+    mov     eax, DWORD PTR [rax + r8]
+    mov     rdi, QWORD PTR [rbx + rax]
+    mov     rsi, [r9].RAMF_SEC_DESC.file_offset
+    add     rsi, r15
+    mov     rcx, [r9].RAMF_SEC_DESC.byte_length
+    rep     movsb
+    inc     r14d
+    cmp     r14d, 6
+    jb      l_commit
+    mov     rcx, rbx
+    mov     rdx, r15
+    call    HeaderToCounts
 
-v4l_section_done:
-
-    ; ------------------------------------------------------------------
-    ; Step 9: Verify file CRC64
-    ; ------------------------------------------------------------------
-    mov     rdi, [rsp + 0178h]
-    mov     r14, QWORD PTR [rdi + 28h]
-    mov     QWORD PTR [rdi + 28h], 0
-    mov     rcx, [rsp + 0178h]
-    mov     rdx, QWORD PTR [rsp + 0180h]
-    call    GenesisCrc64_Compute
-
-    mov     rdi, [rsp + 0178h]
-    mov     QWORD PTR [rdi + 28h], r14
-    cmp     rax, r14
-    jne     v4l_checksum
-
-    ; ------------------------------------------------------------------
-    ; Step 10: Commit candidate arenas to live context
-    ; ------------------------------------------------------------------
-    mov     eax, DWORD PTR [rdi + 0Ch]
-    mov     [rbx].GENESIS_CTX.concept_count, eax
-    mov     eax, DWORD PTR [rdi + 10h]
-    mov     [rbx].GENESIS_CTX.edge_count, eax
-    mov     eax, DWORD PTR [rdi + 14h]
-    mov     [rbx].GENESIS_CTX.prov_count, eax
-    mov     eax, DWORD PTR [rdi + 18h]
-    mov     [rbx].GENESIS_CTX.triple_count, eax
-    mov     eax, DWORD PTR [rdi + 1Ch]
-    mov     [rbx].GENESIS_CTX.lexicon_used, eax
-    mov     rax, QWORD PTR [rdi + 38h]
-    mov     QWORD PTR [rbx].GENESIS_CTX.authoritative_generation, rax
-
-    ; Commit candidate buffers to live arena pointers
-    mov     rax, QWORD PTR [rsp + 0190h]  ; cand_concepts
-    mov     QWORD PTR [rbx].GENESIS_CTX.pConcepts, rax
-    mov     rax, QWORD PTR [rsp + 0198h]  ; cand_rowptr
-    mov     QWORD PTR [rbx].GENESIS_CTX.pRowPtr, rax
-    mov     rax, QWORD PTR [rsp + 01A0h]  ; cand_edges
-    mov     QWORD PTR [rbx].GENESIS_CTX.pEdges, rax
-    mov     rax, QWORD PTR [rsp + 01A8h]  ; cand_prov
-    mov     QWORD PTR [rbx].GENESIS_CTX.pProvenance, rax
-    mov     rax, QWORD PTR [rsp + 01B0h]  ; cand_lexicon
-    mov     QWORD PTR [rbx].GENESIS_CTX.pLexicon, rax
-    mov     rax, QWORD PTR [rsp + 01B8h]  ; cand_triples
-    mov     QWORD PTR [rbx].GENESIS_CTX.pTriples, rax
-
-    ; Rebuild hash table
     mov     r14, [rbx].GENESIS_CTX.pConceptHashTab
-    mov     ecx, [rbx].GENESIS_CTX.hash_cap
-    dec     ecx
-    mov     eax, -1
     mov     rdi, r14
-    rep     stosd
-    xor     r12d, r12d
-v4l_rehash:
-    cmp     r12d, [rbx].GENESIS_CTX.concept_count
-    jae     v4l_rehash_done
-    mov     rax, r12
-    imul    rax, SIZEOF CONCEPT_REC
-    mov     r13, [rbx].GENESIS_CTX.pConcepts
-    add     r13, rax
-    mov     eax, DWORD PTR [r13 + CONCEPT_REC.hash64]
     mov     ecx, [rbx].GENESIS_CTX.hash_cap
-    dec     ecx
-    and     eax, ecx
-v4l_rehash_probe:
-    cmp     DWORD PTR [r14 + rax*4], 0FFFFFFFFh
-    je      v4l_rehash_slot
+    mov     eax, -1
+    rep     stosd
+    mov     edx, [rbx].GENESIS_CTX.hash_cap
+    dec     edx
+    xor     ecx, ecx
+l_rehash:
+    cmp     ecx, [rbx].GENESIS_CTX.concept_count
+    jae     l_ok
+    mov     r8, rcx
+    shl     r8, 5
+    add     r8, [rbx].GENESIS_CTX.pConcepts
+    mov     eax, DWORD PTR [r8].CONCEPT_REC.hash64
+    and     eax, edx
+l_probe:
+    cmp     DWORD PTR [r14 + rax*4], INVALID_ID
+    je      l_slot
     inc     eax
-    and     eax, ecx
-    jmp     v4l_rehash_probe
-v4l_rehash_slot:
-    mov     DWORD PTR [r14 + rax*4], r12d
-    inc     r12d
-    jmp     v4l_rehash
-v4l_rehash_done:
-
-    xor     eax, eax
-    jmp     v4l_done
-
-; ----- error paths -----
-v4l_oom_cand:
-    ; OOM during candidate allocation: free previously allocated candidates,
-    ; then file image, then close handle
-    mov     DWORD PTR [rsp + 01D0h], eax      ; save error code (GEN_ERR_OOM)
-    jmp     v4l_cleanup_all
-
-v4l_checksum:
-    mov     eax, GEN_ERR_CHECKSUM
-    ; fall through to cleanup with candidates
-v4l_cleanup_all:
-    mov     DWORD PTR [rsp + 01D0h], eax      ; save error code
-    ; Free candidate buffers (sections 0..6)
-    xor     r13d, r13d
-v4l_free_cands:
-    cmp     r13d, 7
-    jae     v4l_free_cands_done
-    mov     rax, r13
-    imul    rax, 8
-    mov     rcx, [rsp + rax + 0190h]
-    test    rcx, rcx
-    jz      v4l_cand_free_next
-    xor     edx, edx
-    mov     r8d, MEM_RELEASE
-    call    VirtualFree
-v4l_cand_free_next:
-    inc     r13d
-    jmp     v4l_free_cands
-v4l_free_cands_done:
-    ; Free file image buffer
-    mov     rcx, [rsp + 0178h]
-    test    rcx, rcx
-    jz      v4l_close_handle_only
-    xor     edx, edx
-    mov     r8d, MEM_RELEASE
-    call    VirtualFree
-v4l_close_handle_only:
-    mov     rcx, [rsp + 0170h]
-    test    rcx, rcx
-    jz      v4l_return_err
+    and     eax, edx
+    jmp     l_probe
+l_slot:
+    mov     DWORD PTR [r14 + rax*4], ecx
+    inc     ecx
+    jmp     l_rehash
+l_ok:
+    xor     r12d, r12d
+l_done:
+    mov     rcx, QWORD PTR [rsp + F_IMAGE]
+    call    Free
+    mov     rcx, QWORD PTR [rsp + F_HANDLE]
+    cmp     rcx, INVALID_HANDLE_VALUE
+    je      l_ret
     call    CloseHandle
-v4l_return_err:
-    mov     eax, DWORD PTR [rsp + 01D0h]
-    jmp     v4l_done
-
-v4l_open_err:
-    mov     eax, GEN_ERR_IO
-    jmp     v4l_done
-
-v4l_close_io:
-    mov     rcx, [rsp + 0170h]
-    call    CloseHandle
-    mov     eax, GEN_ERR_IO
-    jmp     v4l_done
-
-v4l_free_io:
-    mov     rcx, [rsp + 0178h]
-    call    VirtualFree
-    mov     rcx, [rsp + 0170h]
-    call    CloseHandle
-    mov     eax, GEN_ERR_IO
-    jmp     v4l_done
-
-v4l_oom:
-    mov     rcx, [rsp + 0178h]
-    call    VirtualFree
-    mov     rcx, [rsp + 0170h]
-    call    CloseHandle
-    mov     eax, GEN_ERR_OOM
-    jmp     v4l_done
-
-v4l_magic:
-    mov     eax, GEN_ERR_MAGIC
-    jmp     v4l_cleanup_all
-
-v4l_version:
-    mov     eax, GEN_ERR_VERSION
-    jmp     v4l_cleanup_all
-
-v4l_corrupt:
-    mov     eax, GEN_ERR_CORRUPT
-    jmp     v4l_cleanup_all
-
-v4l_align:
-    mov     eax, GEN_ERR_ALIGN
-    jmp     v4l_cleanup_all
-
-v4l_overflow:
-    mov     eax, GEN_ERR_CAPACITY
-    jmp     v4l_cleanup_all
-
-v4l_bad:
-    mov     eax, GEN_ERR_ARGS
-    jmp     v4l_done
-
-v4l_done:
-    mov     DWORD PTR [rsp + 0178h], eax
-    add     rsp, 0700h
-    pop     r15
-    pop     r14
-    pop     r13
-    pop     r12
-    pop     rdi
-    pop     rsi
-    pop     rbx
-    ret
+l_ret:
+    mov     eax, r12d
+    LEAVEV
 Genesis_RamfV4Load ENDP
 
 END

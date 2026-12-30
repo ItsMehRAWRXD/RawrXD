@@ -11,13 +11,18 @@ class GgufModel;
 
 class Tokenizer {
 public:
+    Tokenizer() = default;
+    ~Tokenizer();
+    Tokenizer(const Tokenizer&) = delete;
+    Tokenizer& operator=(const Tokenizer&) = delete;
+    // Uses the MASM tokenizer when the model was loaded natively.
     bool load(const GgufModel& model, std::string& error);
     std::vector<int32_t> encode(const std::string& text) const;
     std::string decode(int32_t id) const;
     bool isStop(int32_t id) const;
     int32_t bos() const { return bos_; }
     int32_t eos() const { return eos_; }
-    size_t vocabSize() const { return tokens_.size(); }
+    size_t vocabSize() const { return native_ ? nativeVocab_ : tokens_.size(); }
     const std::string& pre() const { return pre_; }
 
 private:
@@ -36,6 +41,8 @@ private:
     bool kimi_ = false;
     bool addBos_ = false;
     int32_t bos_ = -1, eos_ = -1;
+    void* native_ = nullptr;
+    size_t nativeVocab_ = 0;
 };
 
 }  // namespace fabric_infer

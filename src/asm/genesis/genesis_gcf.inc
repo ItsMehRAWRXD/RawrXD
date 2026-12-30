@@ -385,4 +385,76 @@ EXTERNDEF GCF_DispatchLoop:PROC                 ; RCX = pState, RDX = max_iterat
 EXTERNDEF GCF_AcceptanceRunAll:PROC             ; RCX = pState -> RAX = gates_passed / err
 EXTERNDEF GCF_AcceptanceRunGate:PROC            ; RCX = pState, RDX = gate_id -> RAX = gate_result / err
 
+
+; ------------------------------------------------------------------------------
+; 7. Shared procedure frame for the cognitive GCF modules.
+; RBX = pState, RSI = RDX, RDI = R8, R12 = R9. Errors return EAX = -1.
+; ------------------------------------------------------------------------------
+GCF_FAIL                EQU 0FFFFFFFFh
+GCF_Q_FULL              EQU 0FFFFh
+GCF_FRAME               EQU 0C0h
+GCF_SCRATCH             EQU 40h
+
+GCF_ENTER MACRO name
+PUBLIC name
+name PROC FRAME
+    push    rbx
+    .PUSHREG rbx
+    push    rsi
+    .PUSHREG rsi
+    push    rdi
+    .PUSHREG rdi
+    push    r12
+    .PUSHREG r12
+    push    r13
+    .PUSHREG r13
+    push    r14
+    .PUSHREG r14
+    push    r15
+    .PUSHREG r15
+    sub     rsp, GCF_FRAME
+    .ALLOCSTACK GCF_FRAME
+    .ENDPROLOG
+    mov     rbx, rcx
+    mov     rsi, rdx
+    mov     rdi, r8
+    mov     r12, r9
+    test    rbx, rbx
+    jz      name&_fail
+    cmp     DWORD PTR [rbx].GCF_STATE.magic, GCF_MAGIC
+    jne     name&_fail
+ENDM
+
+GCF_LEAVE MACRO name
+    jmp     name&_done
+name&_fail:
+    mov     eax, GCF_FAIL
+name&_done:
+    add     rsp, GCF_FRAME
+    pop     r15
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+name ENDP
+ENDM
+
+; GCF_REC name, out, index32, table, count, rec
+GCF_REC MACRO name, out, idx, table, count, rec
+    cmp     idx, [rbx].GCF_STATE.count
+    jae     name&_fail
+    mov     eax, idx
+    imul    out, rax, SIZEOF rec
+    add     out, [rbx].GCF_STATE.table
+ENDM
+
+GCF_CORE MACRO name, out
+    mov     out, [rbx].GCF_STATE.pCtx
+    test    out, out
+    jz      name&_fail
+ENDM
+
 ENDIF ; GENESIS_GCF_INC

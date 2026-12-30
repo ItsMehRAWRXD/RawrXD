@@ -12,7 +12,7 @@ def main():
     spans=defaultdict(list); oor=[]; missing=set()
     for no,line in enumerate(Path(a.index).read_text(encoding='utf-8').splitlines(),1):
         if not line.strip(): continue
-        r=json.loads(line); sid=str(r.get('shard_id','')); off=int(r.get('offset',-1)); n=int(r.get('nbytes',0)); end=off+n
+        r=json.loads(line); sid=str(r.get('shard_id','')); off=int(r.get('offset',-1)); n=int(r['nbytes']) if r.get('nbytes') is not None else -1; end=off+n
         if sid not in sizes: missing.add(sid); continue
         if off<0 or n<0 or end>sizes[sid]: oor.append({'line':no,'shard_id':sid,'name':r.get('name'),'offset':off,'nbytes':n,'shard_bytes':sizes[sid]})
         else: spans[sid].append((off,end,str(r.get('name',''))))

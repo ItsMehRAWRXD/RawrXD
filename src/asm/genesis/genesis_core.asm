@@ -59,7 +59,7 @@ OFF_MODE_FLAGS          EQU 56          ; QWORD: 0=clean, 1=raw-acquired
 ; Dictionary Tables:
 OFF_HASH_SLOTS          EQU 64          ; 1024 * 8B = 8,192 B (0 = empty slot)
 OFF_VOCAB_ENTRIES       EQU 8256        ; 1024 * 32B = 32,768 B ([len:1B][chars:31B])
-OFF_EDGE_HEAD           EQU 43072       ; 1024 * 2B  = 2,048 B (-1 = no outgoing edge)
+OFF_EDGE_HEAD           EQU 41024       ; 1024 * 2B  = 2,048 B (-1 = no outgoing edge)
 
 ; Sparse Edge Pool (2,048 * 12B = 24,576 B):
 ;   [+0] dst_id    (WORD: 0..511)
@@ -170,73 +170,68 @@ GenesisDictLookup PROC FRAME
     .pushreg rbx
     push    rsi
     .pushreg rsi
+    push    rdi
+    .pushreg rdi
     push    r12
     .pushreg r12
     push    r13
     .pushreg r13
-    sub     rsp, 20h
-    .allocstack 20h
+    push    r14
+    .pushreg r14
+    sub     rsp, 28h
+    .allocstack 28h
     .endprolog
-
     test    rcx, rcx
-    jz      @@not_found
+    jz      dl_miss
     test    rdx, rdx
-    jz      @@not_found
+    jz      dl_miss
     test    r8, r8
-    jz      @@not_found
+    jz      dl_miss
     cmp     r8, 31
-    jbe     @@len_ok
+    jbe     dl_len
     mov     r8, 31
-@@len_ok:
-    mov     rbx, rcx                 ; rbx = state base
-    mov     r12, rdx                 ; r12 = input string
-    mov     r13, r8                  ; r13 = input length
-    mov     rcx, rdx                 ; rcx = str ptr
-    mov     rdx, r8                  ; rdx = len
-    call    ComputeHash              ; RAX = 64-bit hash
-
-    mov     rsi, rax                 ; rsi = hash value
-    and     esi, (MAX_DICT_SLOTS - 1) ; initial probe index
-    xor     ecx, ecx                 ; probe count = 0
-
-@@probe_loop:
-    cmp     ecx, MAX_DICT_SLOTS
-    jae     @@not_found
-    mov     rdx, QWORD PTR [rbx + OFF_HASH_SLOTS + rsi*8]
-    test    rdx, rdx
-    jz      @@not_found              ; Empty slot -> definitely absent
-    cmp     rdx, rax
-    jne     @@lookup_next
+dl_len:
+    mov     rbx, rcx
+    mov     r12, rdx
+    mov     r13, r8
+    mov     rcx, rdx
+    mov     rdx, r8
+    call    ComputeHash
+    mov     r14, rax
+    mov     esi, eax
+    and     esi, (MAX_DICT_SLOTS - 1)
+    xor     edi, edi
+dl_probe:
+    cmp     edi, MAX_DICT_SLOTS
+    jae     dl_miss
+    mov     rax, QWORD PTR [rbx + OFF_HASH_SLOTS + rsi*8]
+    test    rax, rax
+    jz      dl_miss
+    cmp     rax, r14
+    jne     dl_next
     mov     rcx, rbx
     mov     rdx, rsi
     mov     r8, r12
     mov     r9, r13
-    mov     [rsp], rax
     call    GenesisDictStringEquals
-    mov     rax, [rsp]
     test    eax, eax
-    jnz     @@found_slot
-@@lookup_next:
-
+    jnz     dl_found
+dl_next:
     inc     esi
     and     esi, (MAX_DICT_SLOTS - 1)
-    inc     ecx
-    jmp     @@probe_loop
-
-@@found_slot:
+    inc     edi
+    jmp     dl_probe
+dl_found:
     mov     eax, esi
-    add     rsp, 20h
-    pop     r13
-    pop     r12
-    pop     rsi
-    pop     rbx
-    ret
-
-@@not_found:
+    jmp     dl_done
+dl_miss:
     mov     rax, -1
-    add     rsp, 20h
+dl_done:
+    add     rsp, 28h
+    pop     r14
     pop     r13
     pop     r12
+    pop     rdi
     pop     rsi
     pop     rbx
     ret
@@ -290,156 +285,73 @@ GenesisDictIntern PROC FRAME
     .pushreg r13
     push    r14
     .pushreg r14
+    push    r15
+    .pushreg r15
     sub     rsp, 20h
     .allocstack 20h
     .endprolog
-
     test    rcx, rcx
-    jz      @@err
+    jz      di_err
     test    rdx, rdx
-    jz      @@err
+    jz      di_err
     test    r8, r8
-    jz      @@err
+    jz      di_err
     cmp     r8, 31
-    jbe     @@l_ok
+    jbe     di_len
     mov     r8, 31
-@@l_ok:
-    mov     rbx, rcx                 ; rbx = state base
-    mov     rsi, rdx                 ; rsi = str ptr
-    mov     r12, r8                  ; r12 = len
-    mov     r13, r8                  ; r13 = len preserved for collision check
-
-    mov     rcx, rsi
-    mov     rdx, r12
-    call    ComputeHash              ; RAX = 64-bit hash
-    mov     r14, rax                 ; r14 = hash64 preserved for collision check
-
-    mov     ecx, eax                   ; ecx = hash64 low bits
-    mov     r11d, [rbx].GENESIS_CTX.hash_cap
-    dec     r11d                     ; r11d = mask = hash_cap - 1
-    and     ecx, r11d                ; ecx = initial bucket index
-    mov     rdi, [rbx].GENESIS_CTX.pConceptHashTab   ; rdi = pConceptHashTab base
-
-@@ins_probe:
-    mov     edx, DWORD PTR [rdi + rcx*4]   ; read bucket: concept_id or 0xFFFFFFFF
-    cmp     edx, 0FFFFFFFFh
-    je      @@insert_new               ; Empty bucket -> insert here
-
-    ; Collision check: compare hash64 + exact bytes via CONCEPT_REC
-    mov     r8d, edx                   ; r8d = concept_id from bucket
-    mov     rax, rdx                   ; rax = concept_id (upper bits zero from 32-bit load)
-    imul    rax, SIZEOF CONCEPT_REC
-    add     rax, [rbx].GENESIS_CTX.pConcepts
-    cmp     QWORD PTR [rax + 10h], r14   ; CONCEPT_REC.hash64 at offset 10h
-    jne     @@next_bucket
-    movzx   edx, WORD PTR [rax + 0Ch]    ; CONCEPT_REC.lex_len at offset 0Ch
-    cmp     dx, r12w
-    jne     @@next_bucket
-
-    ; Compare exact bytes in lexicon
-    push    rcx
-    push    r8
-    mov     ecx, DWORD PTR [rax + 8]     ; ecx = lex_offset (zero-extends to rcx)
-    mov     rdx, [rbx].GENESIS_CTX.pLexicon   ; rdx = pLexicon base
-    add     rcx, rdx                      ; rcx = pLexicon + lex_offset
-    xor     edx, edx
-@@cmp_bytes:
-    cmp     edx, r12d
-    jae     @@matched_existing
-    mov     al, BYTE PTR [rcx + rdx]
-    cmp     al, BYTE PTR [rsi + rdx]
-    jne     @@mismatch_bytes
-    inc     edx
-    jmp     @@cmp_bytes
-@@matched_existing:
-    pop     r8
-    pop     rcx
-    ; Increment saturation frequency
-    movzx   eax, WORD PTR [rax + 0Eh]    ; CONCEPT_REC.freq_sat at offset 0Eh
-    cmp     ax, 0FFFFh
-    jae     @@ret_existing
-    inc     ax
-    mov     WORD PTR [rax + 0Eh], ax
-@@ret_existing:
-    mov     eax, r8d                     ; return concept_id
-    jmp     @@done
-@@mismatch_bytes:
-    pop     r8
-    pop     rcx
-@@next_bucket:
+di_len:
+    mov     rbx, rcx
+    mov     r12, rdx
+    mov     r13, r8
+    mov     rcx, rdx
+    mov     rdx, r8
+    call    ComputeHash
+    mov     r14, rax
+    mov     esi, eax
+    and     esi, (MAX_DICT_SLOTS - 1)
+    xor     r15d, r15d
+di_probe:
+    cmp     r15d, MAX_DICT_SLOTS
+    jae     di_err
+    mov     rax, QWORD PTR [rbx + OFF_HASH_SLOTS + rsi*8]
+    test    rax, rax
+    jz      di_insert
+    cmp     rax, r14
+    jne     di_next
+    mov     rcx, rbx
+    mov     rdx, rsi
+    mov     r8, r12
+    mov     r9, r13
+    call    GenesisDictStringEquals
+    test    eax, eax
+    jnz     di_ok
+di_next:
+    inc     esi
+    and     esi, (MAX_DICT_SLOTS - 1)
+    inc     r15d
+    jmp     di_probe
+di_insert:
+    mov     QWORD PTR [rbx + OFF_HASH_SLOTS + rsi*8], r14
+    mov     rdi, rsi
+    shl     rdi, 5
+    lea     rdi, [rbx + OFF_VOCAB_ENTRIES + rdi]
+    mov     BYTE PTR [rdi], r13b
+    xor     ecx, ecx
+di_copy:
+    mov     al, BYTE PTR [r12 + rcx]
+    mov     BYTE PTR [rdi + rcx + 1], al
     inc     ecx
-    and     ecx, r11d                  ; wrap within mask
-    jmp     @@ins_probe
-
-@@insert_new:
-    mov     edx, [rbx].GENESIS_CTX.concept_count   ; edx = concept_id = current count
-    cmp     edx, [rbx].GENESIS_CTX.cap_concepts
-    jae     @@cap_err
-
-    ; Lexicon capacity check: lexicon_used + len + 1 <= cap_lexicon
-    mov     eax, [rbx].GENESIS_CTX.lexicon_used
-    add     eax, r12d
-    add     eax, 1
-    cmp     eax, [rbx].GENESIS_CTX.cap_lexicon
-    ja      @@cap_err
-
-    ; Copy token string to pLexicon[lexicon_used]
-    mov     r8, [rbx].GENESIS_CTX.pLexicon
-    mov     eax, [rbx].GENESIS_CTX.lexicon_used   ; eax = old lexicon_used
-    add     r8, rax                                ; r8 = dest = pLexicon + lex_offset
-    mov     BYTE PTR [r8], r12b                     ; length byte
-    inc     r8
-    push    rdi                                     ; save pConceptHashTab
-    push    rcx                                     ; save bucket index
-    mov     rdi, r8
-    mov     rcx, r12
-    rep     movsb                                   ; copy string bytes
-    mov     BYTE PTR [rdi + rcx], 0                 ; NUL terminator
-    pop     rcx
-    pop     rdi
-
-    mov     r9d, [rbx].GENESIS_CTX.lexicon_used     ; r9d = lex_offset
-    mov     eax, [rbx].GENESIS_CTX.lexicon_used
-    add     eax, r12d
-    add     eax, 1
-    mov     [rbx].GENESIS_CTX.lexicon_used, eax     ; update lexicon_used
-
-    ; Bind bucket -> concept_id
-    mov     DWORD PTR [rdi + rcx*4], edx            ; rdi = pConceptHashTab
-
-    ; Fill CONCEPT_REC[concept_id]
-    mov     rax, rdx                   ; rax = concept_id (upper bits zero from 32-bit load)
-    imul    rax, SIZEOF CONCEPT_REC
-    add     rax, [rbx].GENESIS_CTX.pConcepts
-    mov     [rax].CONCEPT_REC.concept_id, edx
-    mov     WORD PTR [rax + 4], r13w                ; kind
-    mov     DWORD PTR [rax + 6], 0                   ; flags
-    mov     DWORD PTR [rax + 8], r9d                 ; lex_offset
-    mov     WORD PTR [rax + 0Ch], r12w               ; lex_len
-    mov     WORD PTR [rax + 0Eh], 1                  ; freq_sat
-    mov     QWORD PTR [rax + 10h], r14               ; hash64
-    mov     DWORD PTR [rax + 18h], -1                ; first_prov_id
-    mov     DWORD PTR [rax + 1Ch], 0                  ; reserved0
-
-    inc     DWORD PTR [rbx + 60h]                    ; GENESIS_CTX.concept_count++ (offset 60h)
-    mov     eax, edx                                 ; return concept_id
-    jmp     @@done
-
-@@cap_err:
-    mov     eax, -1
-@@done:
-    add     rsp, 20h
-    pop     r14
-    pop     r13
-    pop     r12
-    pop     rdi
-    pop     rsi
-    pop     rbx
-    ret
-
-@@err:
+    cmp     ecx, r13d
+    jb      di_copy
+    inc     QWORD PTR [rbx + OFF_WORD_COUNT]
+di_ok:
+    mov     eax, esi
+    jmp     di_done
+di_err:
     mov     rax, -1
+di_done:
     add     rsp, 20h
+    pop     r15
     pop     r14
     pop     r13
     pop     r12
@@ -529,13 +441,13 @@ GenesisEdgeAddTyped PROC FRAME
     .pushreg rbx
     push rsi
     .pushreg rsi
-    sub rsp, 20h
-    .allocstack 20h
+    sub rsp, 38h
+    .allocstack 38h
     .endprolog
 
-    mov [rsp], rcx
-    mov [rsp+8], rdx
-    mov [rsp+10h], r8
+    mov [rsp+20h], rcx
+    mov [rsp+28h], rdx
+    mov [rsp+30h], r8
     mov ebx, r9d
     mov r9d, ebx
     and r9d, 0FFFFh
@@ -545,9 +457,9 @@ GenesisEdgeAddTyped PROC FRAME
 
     mov r10d, ebx
     shr r10d, 16
-    mov rbx, [rsp]
-    mov rdx, [rsp+8]
-    mov r8, [rsp+10h]
+    mov rbx, [rsp+20h]
+    mov rdx, [rsp+28h]
+    mov r8, [rsp+30h]
     movzx ecx, WORD PTR [rbx + OFF_EDGE_HEAD + rdx*2]
 get_find:
     cmp ecx, 0FFFFh
@@ -562,7 +474,7 @@ get_find:
 get_store:
     mov DWORD PTR [rsi+8], r10d
 get_done:
-    add rsp, 20h
+    add rsp, 38h
     pop rsi
     pop rbx
     ret

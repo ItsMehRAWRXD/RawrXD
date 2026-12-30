@@ -1540,10 +1540,18 @@ void Win32IDE::onDiagnosticsReceived(const std::string& uri, const std::vector<L
             SendMessageA(m_hwndProblemsListView, LVM_SETITEMTEXTA, lvi.iItem, (LPARAM)&lviSet);
         }
         // Add new diagnostics (LSP: 1=Error, 2=Warning, 3=Info, 4=Hint → our 0=Error, 1=Warning, 2=Info)
+        // Background language-server diagnostics update Problems without opening the dock.
+        const bool wasOpen = m_outputPanelVisible;
+        const PanelTab previousTab = m_activePanelTab;
         for (const auto& d : diagnostics)
         {
             int sev = (d.severity == 1) ? 0 : (d.severity == 2) ? 1 : 2;
             addProblem(filePath, d.range.start.line + 1, d.range.start.character + 1, d.message, sev);
+        }
+        if (!diagnostics.empty() && (!wasOpen || previousTab != PanelTab::Problems)) {
+            m_activePanelTab = previousTab;
+            if (m_hwndPanelTabs && IsWindow(m_hwndPanelTabs)) TabCtrl_SetCurSel(m_hwndPanelTabs, static_cast<int>(previousTab));
+            m_outputPanelVisible = wasOpen;
         }
         updatePanelContent();
         updateEnhancedStatusBar();

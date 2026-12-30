@@ -415,6 +415,14 @@ bool AgentOrchestrator::verifyCandidate(const CandidateRevision& revision) {
         if (m_pool.queue.size() >= m_pool.max_queue_size) {
             return false;  // Queue saturated
         }
+        // A resubmitted id must not report the result of its earlier submission.
+        {
+            std::lock_guard<std::mutex> revLock(m_revisions_mtx);
+            m_completed_revisions.erase(
+                std::remove_if(m_completed_revisions.begin(), m_completed_revisions.end(),
+                               [&](const CandidateRevision& r) { return r.revision_id == revision.revision_id; }),
+                m_completed_revisions.end());
+        }
         m_pool.queue.push(VerificationTask{revision, {}});
         m_pool.cv_task.notify_one();
     }

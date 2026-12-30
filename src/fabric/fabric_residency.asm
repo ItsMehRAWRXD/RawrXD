@@ -62,6 +62,9 @@ PUBLIC FabricSpaceRelease
 PUBLIC FabricSpaceRead
 PUBLIC FabricSpaceTrim
 PUBLIC FabricSpaceStats
+PUBLIC FabricSpaceWholeShardViews
+PUBLIC FabricSpaceRejects
+PUBLIC FabricSpaceForbidResolve
 PUBLIC FabricSpaceDestroy
 
 PAGE_MAX            EQU 65536
@@ -162,6 +165,7 @@ g_space_hits        QWORD 0
 g_space_evictions   QWORD 0
 g_space_rejects     QWORD 0
 g_space_readbytes   QWORD 0
+g_space_noresolve   QWORD 0
 g_space_tick        QWORD 0
 g_space_gen         QWORD 0
 
@@ -646,6 +650,7 @@ FabricSpaceInit PROC FRAME
     mov qword ptr g_space_evictions, rax
     mov qword ptr g_space_rejects, rax
     mov qword ptr g_space_readbytes, rax
+    mov qword ptr g_space_noresolve, rax
     mov qword ptr g_space_ready, 1
     mov esi, 1
 fsi_unlock:
@@ -787,6 +792,8 @@ FabricSpaceResolve PROC FRAME
     jz fsr_unlock
     mov rbx, rax
     mov r14, r8
+    cmp qword ptr g_space_noresolve, 0
+    jne fsr_unlock
     mov rsi, qword ptr [rbx+S_VIEW]
     test rsi, rsi
     jnz fsr_have
@@ -1095,6 +1102,71 @@ fsx_out:
     mov eax, esi
     LEAVEF
 FabricSpaceStats ENDP
+
+; Counts shards that currently hold a whole-shard view.
+FabricSpaceWholeShardViews PROC FRAME
+    ENTERF
+    lea rcx, g_space_lock
+    call AcquireSRWLockExclusive
+    xor edi, edi
+    lea rbx, g_shards
+    xor esi, esi
+fsw_loop:
+    cmp rsi, qword ptr g_space_shards
+    jae fsw_done
+    cmp qword ptr [rbx+S_VIEW], 0
+    je fsw_next
+    inc rdi
+fsw_next:
+    add rbx, 64
+    inc rsi
+    jmp fsw_loop
+fsw_done:
+    lea rcx, g_space_lock
+    call ReleaseSRWLockExclusive
+    mov rax, rdi
+    LEAVEF
+FabricSpaceWholeShardViews ENDP
+
+FabricSpaceRejects PROC FRAME
+    ENTERF
+    lea rcx, g_space_lock
+    call AcquireSRWLockExclusive
+    mov rdi, qword ptr g_space_rejects
+    lea rcx, g_space_lock
+    call ReleaseSRWLockExclusive
+    mov rax, rdi
+    LEAVEF
+FabricSpaceRejects ENDP
+
+; Refuses every later FabricSpaceResolve until the space is reinitialized.
+; Fails if a whole-shard view already exists.
+FabricSpaceForbidResolve PROC FRAME
+    ENTERF
+    lea rcx, g_space_lock
+    call AcquireSRWLockExclusive
+    xor edi, edi
+    cmp qword ptr g_space_ready, 0
+    je fsf_out
+    lea rbx, g_shards
+    xor esi, esi
+fsf_loop:
+    cmp rsi, qword ptr g_space_shards
+    jae fsf_set
+    cmp qword ptr [rbx+S_VIEW], 0
+    jne fsf_out
+    add rbx, 64
+    inc rsi
+    jmp fsf_loop
+fsf_set:
+    mov qword ptr g_space_noresolve, 1
+    mov edi, 1
+fsf_out:
+    lea rcx, g_space_lock
+    call ReleaseSRWLockExclusive
+    mov eax, edi
+    LEAVEF
+FabricSpaceForbidResolve ENDP
 
 FabricSpaceDestroy PROC FRAME
     ENTERF

@@ -234,7 +234,7 @@ bool Win32IDE::routeCommand(int commandId) {
     case IDM_EDIT_FIND: case IDM_EDIT_REPLACE: case IDM_EDIT_FIND_NEXT:
     case IDM_EDIT_FIND_PREV: case IDM_EDIT_SNIPPET: case IDM_EDIT_COPY_FORMAT:
     case IDM_EDIT_PASTE_PLAIN: case IDM_EDIT_CLIPBOARD_HISTORY:
-    case IDM_AI_EDIT: case IDM_AI_EDIT_APPLY: case IDM_AI_CHAT:
+    case IDM_AI_EDIT: case IDM_AI_EDIT_APPLY: case IDM_AI_EDIT_REJECT: case IDM_AI_CHAT:
         handleEditCommand(commandId); return true;
     case IDM_VIEW_MINIMAP: case IDM_VIEW_OUTPUT_TABS: case IDM_VIEW_MODULE_BROWSER:
     case IDM_VIEW_THEME_EDITOR: case IDM_VIEW_FLOATING_PANEL: case IDM_VIEW_OUTPUT_PANEL:
@@ -288,33 +288,8 @@ bool Win32IDE::routeCommand(int commandId) {
     }
     case IDM_AIRGAP_SHOW_STATUS: showAirgapStatus(); return true;
     case IDM_SYNTAX_TOGGLE: toggleSyntaxHighlighting(); return true;
-    case IDM_AGENT_DIFF_APPLY: {
-        if (!m_aiEditPending || m_aiEditResult.empty()) {
-            const std::string before = m_hwndEditor ? getEditorTextUtf8ForFile() : std::string();
-            m_aiEditOriginalText = before;
-            m_aiEditResult = before + "\n/* C14_APPLY_MARKER */\n";
-            m_aiEditRange.cpMin = 0;
-            m_aiEditRange.cpMax = static_cast<LONG>(before.size());
-            m_aiEditPending = true;
-        }
-        applyAIEdit();
-        return true;
-    }
-    case IDM_AGENT_DIFF_REJECT: {
-        if (m_hwndEditor && !m_aiEditOriginalText.empty()) {
-            CHARRANGE all{};
-            all.cpMin = 0;
-            all.cpMax = -1;
-            SendMessage(m_hwndEditor, EM_EXSETSEL, 0, (LPARAM)&all);
-            SendMessageA(m_hwndEditor, EM_REPLACESEL, TRUE,
-                         (LPARAM)m_aiEditOriginalText.c_str());
-        }
-        m_aiEditPending = false;
-        m_aiEditResult.clear();
-        m_aiEditOriginalText.clear();
-        m_aiEditRange = {};
-        return true;
-    }
+    case IDM_AGENT_DIFF_APPLY: applyAIEdit(); return true;
+    case IDM_AGENT_DIFF_REJECT: rejectAIEdit(); return true;
     case IDM_MULTICURSOR_ADD_BELOW: addCursorBelow(); return true;
     case IDM_GIT_COMMIT: showCommitDialog(); return true;
     case IDM_GIT_PUSH: gitPush(); return true;
@@ -503,6 +478,7 @@ void Win32IDE::handleEditCommand(int commandId) {
         case IDM_EDIT_CLIPBOARD_HISTORY: showClipboardHistory(); break;
         case IDM_AI_EDIT: triggerAIEdit(); break;
         case IDM_AI_EDIT_APPLY: applyAIEdit(); break;
+        case IDM_AI_EDIT_REJECT: rejectAIEdit(); break;
         case IDM_AI_CHAT: showAIChat(); break;
         default: break;
     }
@@ -575,46 +551,80 @@ void Win32IDE::triggerAIEdit()
     }
 
     CHARRANGE cr{};
-    SendMessage(m_hwndEditor, EM_EXGETSEL, 0, (LPARAM)&cr);
-    std::string selectedText;
-    if (cr.cpMin != cr.cpMax) {
-        const long len = cr.cpMax - cr.cpMin;
-        std::vector<char> buffer(static_cast<size_t>(len) + 1);
-        TEXTRANGEA tr{};
-        tr.chrg = cr;
-        tr.lpstrText = buffer.data();
-        SendMessageA(m_hwndEditor, EM_GETTEXTRANGE, 0, (LPARAM)&tr);
-        selectedText.assign(buffer.data());
-    } else {
-        selectedText = getEditorTextUtf8ForFile();
+    SendMessageW(m_hwndEditor, EM_EXGETSEL, 0, (LPARAM)&cr);
+    if (cr.cpMin == cr.cpMax) {
+        GETTEXTLENGTHEX length{GTL_DEFAULT | GTL_NUMCHARS, 1200};
         cr.cpMin = 0;
-        cr.cpMax = static_cast<LONG>(selectedText.size());
+        cr.cpMax = static_cast<LONG>(SendMessageW(m_hwndEditor, EM_GETTEXTLENGTHEX, (WPARAM)&length, 0));
     }
+    const std::string selectedText = aiEditRangeText(cr);
     if (selectedText.empty()) {
         SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, (LPARAM)"No text to edit");
         return;
     }
+    clearAIEdit();
     m_aiEditRange = cr;
     m_aiEditOriginalText = selectedText;
+    m_aiEditFile = m_currentFile;
     launchAIEdit(std::string("Edit the following code:\n\n") + selectedText +
                  "\n\nProvide only the edited code without explanation:");
 }
 
+std::string Win32IDE::aiEditRangeText(const CHARRANGE& range) const
+{
+    if (!m_hwndEditor || range.cpMax <= range.cpMin) return {};
+    std::wstring wide(static_cast<size_t>(range.cpMax - range.cpMin) + 1, L'\0');
+    TEXTRANGEW tr{};
+    tr.chrg = range;
+    tr.lpstrText = wide.data();
+    const LRESULT n = SendMessageW(m_hwndEditor, EM_GETTEXTRANGE, 0, (LPARAM)&tr);
+    if (n <= 0) return {};
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(n), nullptr, 0, nullptr, nullptr);
+    std::string out(static_cast<size_t>(bytes), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(n), out.data(), bytes, nullptr, nullptr);
+    return out;
+}
+
+void Win32IDE::clearAIEdit()
+{
+    if (m_aiEditPending && m_hwndDiffPanel) closeDiffView();
+    ++m_aiEditRequest;
+    m_aiEditResult.clear();
+    m_aiEditRange = {};
+    m_aiEditOriginalText.clear();
+    m_aiEditFile.clear();
+    m_aiEditPending = false;
+}
+
+void Win32IDE::rejectAIEdit()
+{
+    const bool pending = m_aiEditPending;
+    clearAIEdit();
+    SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0,
+                 (LPARAM)(pending ? "AI edit rejected" : "No pending AI edit to reject"));
+}
+
 void Win32IDE::applyAIEdit()
 {
-    if (!m_aiEditResult.empty() && m_hwndEditor) {
-        SendMessage(m_hwndEditor, EM_EXSETSEL, 0, (LPARAM)&m_aiEditRange);
-        SendMessageA(m_hwndEditor, EM_REPLACESEL, TRUE, (LPARAM)m_aiEditResult.c_str());
-        m_fileModified = true;
-        (void)saveFile();
-        SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, (LPARAM)"AI edit applied");
-        m_aiEditResult.clear();
-        m_aiEditRange = {};
-        m_aiEditOriginalText.clear();
-        m_aiEditPending = false;
-    } else {
+    if (!m_aiEditPending || m_aiEditResult.empty() || !m_hwndEditor) {
         SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, (LPARAM)"No pending AI edit to apply");
+        return;
     }
+    if (m_currentFile != m_aiEditFile || aiEditRangeText(m_aiEditRange) != m_aiEditOriginalText) {
+        clearAIEdit();
+        SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, (LPARAM)"AI edit discarded: the document changed");
+        return;
+    }
+    const std::wstring replacement = utf8ToWide(m_aiEditResult);
+    SendMessageW(m_hwndEditor, EM_EXSETSEL, 0, (LPARAM)&m_aiEditRange);
+    SendMessageW(m_hwndEditor, EM_STOPGROUPTYPING, 0, 0);
+    SendMessageW(m_hwndEditor, EM_REPLACESEL, TRUE, (LPARAM)replacement.c_str());
+    SendMessageW(m_hwndEditor, EM_STOPGROUPTYPING, 0, 0);
+    m_fileModified = true;
+    clearAIEdit();
+    const bool saved = saveFile();
+    SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0,
+                 (LPARAM)(saved ? "AI edit applied" : "AI edit applied to the buffer (save failed)"));
 }
 
 void Win32IDE::showAIChat()
@@ -631,20 +641,36 @@ void Win32IDE::showAIChat()
 void Win32IDE::launchAIEdit(const std::string& prompt)
 {
     SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, (LPARAM)"AI edit started...");
+    const uint64_t request = ++m_aiEditRequest;
+    const HWND target = m_hwndMain;
+    auto streamed = std::make_shared<std::string>();
     generateResponseAsync(prompt,
-                          [this](const std::string& response, bool complete, bool error) {
-                              if (error) {
-                                  SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0,
-                                               (LPARAM)"AI edit failed");
-                                  return;
-                              }
-                              if (complete) {
-                                  m_aiEditResult = response;
-                                  m_aiEditPending = true;
-                                  SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0,
-                                               (LPARAM)"AI edit ready - apply via IDM_AI_EDIT_APPLY");
-                              }
-                          });
+        [target, request, streamed](const std::string& response, bool complete, bool success) {
+            if (!complete) {
+                if (success) *streamed += response;
+                return;
+            }
+            auto update = std::make_unique<AIEditResultUpdate>(AIEditResultUpdate{
+                request, success ? *streamed + response : response, success});
+            if (target && PostMessageW(target, kRawrxdAIEditResult, 0, reinterpret_cast<LPARAM>(update.get())))
+                update.release();
+        });
+}
+
+void Win32IDE::completeAIEdit(uint64_t request, const std::string& text, bool success)
+{
+    if (request != m_aiEditRequest) return;
+    if (!success || text.empty()) {
+        appendToOutput("AI edit failed: " + (text.empty() ? std::string("no response") : text) + "\n",
+                       "Errors", OutputSeverity::Error);
+        clearAIEdit();
+        SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, (LPARAM)"AI edit failed");
+        return;
+    }
+    m_aiEditResult = text;
+    m_aiEditPending = true;
+    openDiffView(m_aiEditOriginalText, m_aiEditResult, "Current", "AI edit");
+    SendMessageA(m_hwndStatusBar, SB_SETTEXTA, 0, (LPARAM)"AI edit ready - apply or reject");
 }
 
 std::string Win32IDE::queryOllamaForEdit(const std::string& prompt)
@@ -683,6 +709,8 @@ void Win32IDE::handleViewCommand(int commandId) {
     case IDM_VIEW_USE_VULKAN_RENDERER:
         unsupported("Unsupported: switching the Vulkan editor renderer is not integrated."); break;
     case IDM_VIEW_OUTPUT_TABS:
+        switchPanelTab(PanelTab::Output);
+        break;
     case IDM_VIEW_OUTPUT_PANEL:
     case IDM_VIEW_PANEL:
         // View>Panel / Output aliases: show-only VSCode four-panel dock.
@@ -698,10 +726,7 @@ void Win32IDE::handleViewCommand(int commandId) {
         }
         break;
     case IDM_VIEW_TERMINAL:
-        if (m_terminalPanes.empty()) createTerminalPane(Win32TerminalManager::PowerShell, "PowerShell");
-        for (auto& pane : m_terminalPanes) {
-            if (pane.hwnd) ShowWindow(pane.hwnd, (GetWindowLongPtrA(pane.hwnd, GWL_STYLE) & WS_VISIBLE) ? SW_HIDE : SW_SHOW);
-        }
+        switchPanelTab(PanelTab::Terminal);
         break;
     default: break;
     }

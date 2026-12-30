@@ -326,7 +326,9 @@ struct CopilotChatUiUpdate {
     bool complete = false;
 };
 
-inline constexpr UINT kRawrxdCopilotUiUpdate = WM_APP + 107;
+inline constexpr UINT kRawrxdCopilotUiUpdate = WM_APP + 107;
+inline constexpr UINT kRawrxdAIEditResult = WM_APP + 160;
+struct AIEditResultUpdate { uint64_t request; std::string text; bool success; };
 
 // Legacy AgenticBridge completion (isolated from AgenticLoop WM_APP+105).
 inline constexpr UINT kRawrxdLegacyAgentComplete = WM_APP + 109;
@@ -414,6 +416,7 @@ public:
         if (!m_deep2Bridge) initializeDeep2Bridge();
         return m_deep2Bridge;
     }
+    Deep2Bridge* existingDeep2Bridge() const { return m_deep2Bridge; }
     enum class OutputSeverity {
         Debug = 0,
         Info = 1,
@@ -1054,7 +1057,11 @@ private:
     void triggerAIEdit();
     void applyAIEdit();
     void showAIChat();
-    void launchAIEdit(const std::string& prompt);
+    void launchAIEdit(const std::string& prompt);
+    void completeAIEdit(uint64_t request, const std::string& text, bool success);
+    void rejectAIEdit();
+    void clearAIEdit();
+    std::string aiEditRangeText(const CHARRANGE& range) const;
     std::string queryOllamaForEdit(const std::string& prompt);
     void handleViewCommand(int commandId);
     void handleTerminalCommand(int commandId);
@@ -2956,7 +2963,14 @@ public:
     std::string m_chatSmokeBackend;
     std::atomic<bool> m_chatSmokeFinalized{false};
     bool m_chatSmokeWatchdogTokensWritten = false;
-    bool m_chatSmokeRetried = false;
+    bool m_chatSmokeRetried = false;
+    bool m_chatSmokeExplicitModel = false;
+    std::string m_chatSmokeFeatures;
+    bool m_chatSmokeFeaturesOk = true;
+    ULONGLONG m_chatSmokePhaseStart = 0;
+    // Outcome of the most recent chat request, recorded by the response callback.
+    std::atomic<uint32_t> m_chatTokenEvents{0};
+    std::atomic<int> m_chatLastOutcome{0};  // 0 pending, 1 success, -1 failure
     static LRESULT CALLBACK CopilotChatInputProc(HWND hwnd, UINT uMsg,
                                                  WPARAM wParam, LPARAM lParam);
     void installCopilotChatInputSubclass();
@@ -3032,10 +3046,12 @@ public:
     int m_nextChatSessionId = 1;
 
     // AI Edit State
-    CHARRANGE m_aiEditRange;
+    CHARRANGE m_aiEditRange{};
     std::string m_aiEditOriginalText;
     std::string m_aiEditResult;
-    bool m_aiEditPending = false;
+    bool m_aiEditPending = false;
+    uint64_t m_aiEditRequest = 0;
+    std::string m_aiEditFile;
 
     // AI Chat Panel
     HWND m_hwndAIChatPanel = nullptr;

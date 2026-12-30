@@ -46,6 +46,8 @@ inline std::string normalize(std::string s) {
 
 // Portable, writable application-state directory.
 inline std::filesystem::path stateDir() {
+    if (const char* ud = std::getenv("RAWRXD_USER_DATA_DIR"); ud && *ud)
+        return std::filesystem::path(ud);
     if (const char* la = std::getenv("LOCALAPPDATA"); la && *la)
         return std::filesystem::path(la) / "RawrXD";
     if (const char* up = std::getenv("USERPROFILE"); up && *up)
@@ -103,6 +105,7 @@ inline std::string loadPersisted() {
     const std::string v = readFirst(prefPath());
     if (v == "auto") return "auto";
     if (!v.empty()) return v;
+    if (const char* ud = std::getenv("RAWRXD_USER_DATA_DIR"); ud && *ud) return "auto";
     const std::string legacy = readFirst(legacyPrefPath());
     if (!legacy.empty()) {
         savePersisted(legacy);
@@ -126,6 +129,42 @@ inline std::string resolve(const std::string& explicitOrEmpty) {
         if (!v.empty() && v != "auto") return v;
     }
     return "auto";
+}
+
+// Index of a backend in the IDE selector (deep2, strata, ollama, colibri), or -1.
+inline int selectorIndex(const std::string& backend) {
+    if (backend == "deep2" || backend == "native" || backend == "fabric") return 0;
+    if (backend == "strata") return 1;
+    if (backend == "ollama") return 2;
+    if (backend == "colibri") return 3;
+    return -1;
+}
+
+// The IDE selector also offers colibri, which the CLI does not route. It is
+// stored in the shared file, where the CLI reads it as an unknown value.
+inline void saveIdePreference(const std::string& backend) {
+    if (backend != "colibri") {
+        savePersisted(backend);
+        return;
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(stateDir(), ec);
+    std::ofstream(prefPath(), std::ios::trunc) << backend << "\n";
+}
+
+inline std::string loadIdePreference() {
+    std::ifstream in(prefPath());
+    std::string s;
+    if (in && std::getline(in, s) && s == "colibri") return s;
+    in.close();
+    return loadPersisted();
+}
+
+// Route chat through `backend`. _putenv_s updates both the CRT and the Win32
+// environment blocks, so getenv and GetEnvironmentVariable readers agree.
+inline void applyChatBackend(const std::string& backend) {
+    const char* value = backend == "ollama" || backend == "auto" ? "" : backend.c_str();
+    _putenv_s("RAWRXD_CHAT_BACKEND", value);
 }
 
 } // namespace prefs

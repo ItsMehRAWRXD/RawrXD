@@ -13,7 +13,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace rawrxd::debug {
+namespace rawrxd::flight {
 inline uint64_t clock_ms() noexcept { return GetTickCount64(); }
 inline unsigned long tid() noexcept { return GetCurrentThreadId(); }
 
@@ -128,5 +128,5 @@ public:
     void progress(uint64_t n=1){r_->progress(id_,n);}
     void fail(){ok_=false;}
 };
-} // namespace rawrxd::debug
-#define DEEP2_TRACE_SCOPE(rec, label) ::rawrxd::debug::Scope deep2_trace_scope_##__LINE__((rec),(label))
+} // namespace rawrxd::flight
+#define DEEP2_TRACE_SCOPE(rec, label) ::rawrxd::flight::Scope deep2_trace_scope_##__LINE__((rec),(label))

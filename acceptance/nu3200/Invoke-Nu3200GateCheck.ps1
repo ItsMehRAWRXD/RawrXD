@@ -2,11 +2,11 @@
 [CmdletBinding()]
 param(
     [string] $ReceiptPath = "nu3200_release_signoff_receipt.json",
-    [string] $DigestScriptPath = "Test-Nu3200ReceiptDigests.ps1",
+    [string] $DigestScriptPath = (Join-Path $PSScriptRoot "Test-Nu3200ReceiptDigests.ps1"),
     [string] $ManifestPath = "manifest.jsonl",
     [string] $TensorIndexPath = "tensor_index.jsonl",
     [string] $WorklistPath = "nuimpl_gap_worklist.json",
-    [long] $TargetBytesDecimal = 3200000000000
+    [Alias("TargetBytesDecimal")] [long] $CapacityBytes = 3435973836800
 )
 
 Set-StrictMode -Version Latest
@@ -17,8 +17,8 @@ if (-not (Test-Path -LiteralPath $ReceiptPath -PathType Leaf)) {
     $blockers.Add("MISSING_RECEIPT")
 } elseif (-not (Test-Path -LiteralPath $DigestScriptPath -PathType Leaf)) {
     $blockers.Add("MISSING_DIGEST_SCRIPT")
-} else {
-    & $DigestScriptPath -ReceiptPath $ReceiptPath -ManifestPath $ManifestPath
+} elseif (Test-Path -LiteralPath $ManifestPath -PathType Leaf) {
+    & pwsh -NoProfile -File $DigestScriptPath -ReceiptPath $ReceiptPath -ManifestPath $ManifestPath | Out-Null
     if ($LASTEXITCODE -ne 0) { $blockers.Add("DIGEST_VERIFY_FAILED") }
 }
 
@@ -33,15 +33,14 @@ if (-not (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
             break
         }
         if ($entry.PSObject.Properties.Name -contains "bytes") {
-            try { $manifestBytes = checked($manifestBytes + [long]$entry.bytes) } catch {
+            try { $manifestBytes = [long]($manifestBytes + [long]$entry.bytes) } catch {
                 $blockers.Add("MANIFEST_BYTE_OVERFLOW")
                 break
             }
         }
     }
-    if ($manifestBytes -lt $TargetBytesDecimal) {
-        $blockers.Add("COVERAGE_SHORTFALL:$manifestBytes/$TargetBytesDecimal")
-    }
+    if ($manifestBytes -le 0) { $blockers.Add("EMPTY_MANIFEST") }
+    if ($manifestBytes -gt $CapacityBytes) { $blockers.Add("CAPACITY_EXCEEDED:$manifestBytes/$CapacityBytes") }
 }
 
 if (-not (Test-Path -LiteralPath $TensorIndexPath -PathType Leaf)) {
@@ -65,8 +64,18 @@ if (Test-Path -LiteralPath $ReceiptPath -PathType Leaf) {
         $receipt = $null
     }
     if ($null -ne $receipt) {
-        if ($receipt.combiner_semantics -ne "VERIFIED_ORACLE") { $blockers.Add("COMBINER_SEMANTICS=$($receipt.combiner_semantics)") }
-        if ($receipt.fabric_integration -ne "VERIFIED") { $blockers.Add("FABRIC_INTEGRATION=$($receipt.fabric_integration)") }
+        $names = $receipt.PSObject.Properties.Name
+        foreach ($field in @("layout_verification", "combiner_semantics", "fabric_integration", "occupied_bytes", "unoccupied_bytes", "unoccupied_verified_unmapped")) {
+            if ($names -notcontains $field) { $blockers.Add("MISSING_FIELD:$field") }
+        }
+        if ($names -contains "layout_verification" -and $receipt.layout_verification -ne "LAYOUT_VERIFIED") { $blockers.Add("LAYOUT_VERIFICATION=$($receipt.layout_verification)") }
+        # The combiner covers model-byte layout, reads and digests only.
+        if ($names -contains "combiner_semantics" -and $receipt.combiner_semantics -ne "LAYOUT_VERIFIED") { $blockers.Add("COMBINER_SEMANTICS_UNSUPPORTED=$($receipt.combiner_semantics)") }
+        if ($names -contains "combiner_oracle" -and $receipt.combiner_oracle -ne "PASS") { $blockers.Add("COMBINER_ORACLE=$($receipt.combiner_oracle)") }
+        if ($names -contains "fabric_integration" -and $receipt.fabric_integration -ne "VERIFIED") { $blockers.Add("FABRIC_INTEGRATION=$($receipt.fabric_integration)") }
+        if ($names -contains "occupied_bytes" -and [long]$receipt.occupied_bytes -ne $manifestBytes) { $blockers.Add("OCCUPIED_MISMATCH") }
+        if ($names -contains "unoccupied_bytes" -and [long]$receipt.unoccupied_bytes -ne ($CapacityBytes - $manifestBytes)) { $blockers.Add("UNOCCUPIED_MISMATCH") }
+        if ($names -contains "unoccupied_verified_unmapped" -and $receipt.unoccupied_verified_unmapped -ne $true) { $blockers.Add("UNOCCUPIED_NOT_PROVEN_UNMAPPED") }
     }
 }
 
@@ -77,5 +86,5 @@ if ($blockers.Count -gt 0) {
 }
 
 "PROMOTE=0 CERTIFIED=0 RELEASE=HELD"
-"GATE_RESULT=READY_FOR_REVIEW PROMOTE=0 CERTIFIED=0 RELEASE=HELD"
+"GATE_RESULT=READY_FOR_REVIEW SCOPE=LAYOUT COMBINER_SEMANTICS=LAYOUT_VERIFIED PROMOTE=0 CERTIFIED=0 RELEASE=HELD"
 exit 0

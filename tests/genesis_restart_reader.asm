@@ -11,7 +11,8 @@ EXTERN ExitProcess:PROC
 state DW 'g','c','0','2','_','r','e','s','t','a','r','t','.','r','a','m','f',0
 .data
 gctx GENESIS_CTX <>
-owner dq 0
+ALIGN 8
+owner dq 9 dup(0)
 desc db 104 dup(0)
 arena db 67648 dup(0)
 mapf dd 1024 dup(0FFFFFFFFh)
@@ -19,7 +20,8 @@ mapr dd 1024 dup(0FFFFFFFFh)
 prov db 65536 dup(0)
 ep dd 2048 dup(0)
 .code
-main PROC
+PUBLIC mainCRTStartup
+mainCRTStartup PROC
  sub rsp,58h
  lea rcx,gctx
  call Genesis_Create
@@ -32,6 +34,7 @@ main PROC
  jnz bad2
  lea rax,gctx
  mov owner,rax
+ mov DWORD PTR [owner+18h],1
  lea rcx,desc
  lea rdx,arena
  mov r8d,67648
@@ -53,8 +56,8 @@ main PROC
  lea rcx,owner
  lea rdx,desc
  call Genesis_UnifiedSync
- test eax,eax
- jnz bad5
+ cmp eax,1
+ jne bad5
  cmp QWORD PTR [arena],0
  je bad6
  cmp QWORD PTR [arena+8],0
@@ -84,5 +87,5 @@ bad8: mov ecx,518
 done: call ExitProcess
  add rsp,58h
  ret
-main ENDP
+mainCRTStartup ENDP
 END

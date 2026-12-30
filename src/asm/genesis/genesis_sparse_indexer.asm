@@ -362,8 +362,8 @@ GenesisIdx_BuildFromConcepts PROC FRAME
     .pushreg r14
     push    r15
     .pushreg r15
-    sub     rsp, 340h
-    .allocstack 340h
+    sub     rsp, 380h
+    .allocstack 380h
     .endprolog
 
     test    rcx, rcx
@@ -544,7 +544,7 @@ GenesisIdx_BuildFromConcepts PROC FRAME
 @@zero_ret:
     xor     eax, eax
 @@ret:
-    add     rsp, 340h
+    add     rsp, 380h
     pop     r15
     pop     r14
     pop     r13
@@ -720,8 +720,8 @@ GenesisIdx_MaterializeRecord PROC FRAME
     .pushreg r14
     push    r15
     .pushreg r15
-    sub     rsp, 340h                         ; 32B shadow + 256B key buf + 512B syn buf + align
-    .allocstack 340h
+    sub     rsp, 380h                         ; 32B shadow + 256B key buf + 512B syn buf + align
+    .allocstack 380h
     .endprolog
 
     test    rcx, rcx
@@ -733,7 +733,7 @@ GenesisIdx_MaterializeRecord PROC FRAME
     mov     r12, rdx                          ; R12 = pEntry
     mov     r14, r8                           ; R14 = pOutConceptId
     mov     r15, r9                           ; R15 = pOutSynopsisId
-    mov     r13, [rsp + 3A0h]                 ; R13 = caller-owned Genesis state
+    mov     r13, [rsp + 3E0h]                 ; R13 = caller-owned Genesis state
     test    r13, r13
     jz      @@fail
     mov     rsi, [rbx + DGST_INDEX_STATE.pView]
@@ -767,22 +767,24 @@ GenesisIdx_MaterializeRecord PROC FRAME
     pop     rsi
 
     ; Intern concept key: RCX=Genesis state, RDX=string, R8D=length.
-    mov     dword ptr [rsp + 304h], edx       ; preserve key length before loading RDX
-    mov     dword ptr [rsp + 314h], ecx       ; preserve full line length across call
+    mov     dword ptr [rsp + 344h], edx       ; preserve key length before loading RDX
+    mov     dword ptr [rsp + 354h], ecx       ; preserve full line length across call
     mov     rcx, r13                         ; Genesis core state pointer
     lea     rdx, [rsp + 30h]
-    mov     r8d, dword ptr [rsp + 304h]
+    mov     r8d, dword ptr [rsp + 344h]
     call    GenesisDictIntern
 
-    mov     dword ptr [rsp + 318h], eax       ; preserve concept ID without overlapping state pointer
+    cmp     rax, -1
+    je      @@fail
+    mov     dword ptr [rsp + 358h], eax       ; preserve concept ID without overlapping state pointer
     test    r14, r14
     jz      @@check_synopsis
     mov     [r14], eax
 
 @@check_synopsis:
     ; Check if record contains '|synopsis' after key_len
-    mov     edx, dword ptr [rsp + 304h]       ; restore key length
-    mov     ecx, dword ptr [rsp + 314h]       ; restore full line length
+    mov     edx, dword ptr [rsp + 344h]       ; restore key length
+    mov     ecx, dword ptr [rsp + 354h]       ; restore full line length
     mov     eax, edx                          ; EAX = key_len
     inc     eax                               ; Skip '|'
     cmp     eax, ecx
@@ -794,10 +796,10 @@ GenesisIdx_MaterializeRecord PROC FRAME
     mov     ecx, 511
 @@copy_syn:
     ; RSI still points at record start (popped above); advance past key + '|'
-    mov     DWORD PTR [rsp + 300h], eax       ; Save key_len + 1 in stack slot (R8 is volatile)
-    mov     r8d, DWORD PTR [rsp + 300h]       ; Load back into R8D for immediate use
+    mov     DWORD PTR [rsp + 340h], eax       ; Save key_len + 1 in stack slot (R8 is volatile)
+    mov     r8d, DWORD PTR [rsp + 340h]       ; Load back into R8D for immediate use
     add     rsi, r8                           ; RSI = synopsis start
-    mov     dword ptr [rsp + 310h], ecx       ; preserve synopsis length before rep movsb consumes RCX
+    mov     dword ptr [rsp + 350h], ecx       ; preserve synopsis length before rep movsb consumes RCX
     lea     rdi, [rsp + 130h]
     rep     movsb
     mov     byte ptr [rdi], 0
@@ -805,8 +807,10 @@ GenesisIdx_MaterializeRecord PROC FRAME
     ; Intern synopsis: RCX=Genesis state, RDX=string, R8D=synopsis length.
     mov     rcx, r13                         ; Genesis core state pointer
     lea     rdx, [rsp + 130h]
-    mov     r8d, dword ptr [rsp + 310h]
+    mov     r8d, dword ptr [rsp + 350h]
     call    GenesisDictIntern
+    cmp     rax, -1
+    je      @@fail
     mov     edi, eax                          ; EDI = synopsisSymbolId
 
     test    r15, r15
@@ -816,15 +820,17 @@ GenesisIdx_MaterializeRecord PROC FRAME
 @@add_edge:
     ; GenesisEdgeAdd(uint32_t srcId, uint32_t dstId, uint32_t weightQ16)
     mov     rcx, r13                         ; Genesis core state pointer
-    mov     edx, dword ptr [rsp + 318h]       ; source concept ID
+    mov     edx, dword ptr [rsp + 358h]       ; source concept ID
     mov     r8d, edi                          ; destination synopsis ID
     mov     r9d, 00010000h                    ; 1.0 in Q16.16 fixed point
     call    GenesisEdgeAdd
+    cmp     rax, -1
+    je      @@fail
 
 @@aim_only:
     ; GenesisAim(uint32_t targetSymbolId, uint32_t impulseQ16)
     mov     rcx, r13                         ; Genesis core state pointer
-    mov     edx, dword ptr [rsp + 318h]       ; target concept ID
+    mov     edx, dword ptr [rsp + 358h]       ; target concept ID
     mov     r8d, 00010000h                    ; impulse Q16.16
     call    GenesisAim
 
@@ -835,7 +841,7 @@ GenesisIdx_MaterializeRecord PROC FRAME
     xor     eax, eax
 
 @@exit:
-    add     rsp, 340h
+    add     rsp, 380h
     pop     r15
     pop     r14
     pop     r13
@@ -847,95 +853,60 @@ GenesisIdx_MaterializeRecord PROC FRAME
 GenesisIdx_MaterializeRecord ENDP
 
 ; ==============================================================================
-; GenesisIdx_ReadKey
-; RCX = DGST_ACTIVE_RECORD* pActiveRecord
-; RDX = GENESIS_IDX_CTX* pCtx
-; R8 = BYTE* pOutBuffer
-; R9 = DWORD outBufferCap
-; Returns EAX = bytes copied or 0 on error
+; IdxCopy: RCX = entry, RDX = state, R8 = out, R9D = cap, EAX = 0 key / 1 payload
 ; ==============================================================================
-ALIGN 16
-GenesisIdx_ReadKey PROC FRAME
-    push    rbx
-    .pushreg rbx
-    sub     rsp, 20h
-    .allocstack 20h
-    .endprolog
-
-    mov     rbx, rdx                      ; RBX = GENESIS_IDX_CTX*
-    mov     rax, [rcx + 0]                ; DGST_ACTIVE_RECORD.RecordId (placeholder offset)
-    ; NOTE: DGST_ACTIVE_RECORD layout must match genesis_sparse_indexer's struct
-    ; For now, key offset at +0, key len at +8
-    mov     rax, [rcx]
-    movzx   edx, word ptr [rcx + 8]
-
-    lea     rcx, [rax + rdx]
-    cmp     rcx, [rbx + 24]               ; FileSize at offset 24 in GENESIS_IDX_CTX
-    ja      @fail
+IdxCopy PROC
+    test    rcx, rcx
+    jz      ic_fail
+    test    rdx, rdx
+    jz      ic_fail
+    test    r8, r8
+    jz      ic_fail
+    mov     r10, [rdx + DGST_INDEX_STATE.pView]
+    test    r10, r10
+    jz      ic_fail
+    mov     r11, [rcx + DGST_SPARSE_ENTRY.file_offset]
+    movzx   edx, WORD PTR [rcx + DGST_SPARSE_ENTRY.key_len]
+    test    eax, eax
+    jz      ic_len
+    movzx   eax, WORD PTR [rcx + DGST_SPARSE_ENTRY.line_len]
+    inc     edx
+    sub     eax, edx
+    jbe     ic_fail
+    add     r11, rdx
+    mov     edx, eax
+ic_len:
     test    edx, edx
-    jz      @fail
+    jz      ic_fail
     cmp     edx, r9d
-    jae     @fail
-
-    mov     rcx, [rbx + 16]               ; pFileBase at offset 16
-    add     rcx, rax
-    mov     rax, r8                       ; RAX = dest ptr
-    mov     ecx, edx
-    rep     movsb
-    mov     BYTE PTR [r8 + rdx], 0
-
+    jae     ic_fail
+    add     r10, r11
+    xor     ecx, ecx
+ic_copy:
+    mov     al, BYTE PTR [r10 + rcx]
+    mov     BYTE PTR [r8 + rcx], al
+    inc     ecx
+    cmp     ecx, edx
+    jb      ic_copy
+    mov     BYTE PTR [r8 + rcx], 0
     mov     eax, edx
-    jmp     @done
-
-@fail:
-    xor     eax, eax
-@done:
-    add     rsp, 20h
-    pop     rbx
     ret
+ic_fail:
+    xor     eax, eax
+    ret
+IdxCopy ENDP
+
+; GenesisIdx_ReadKey / GenesisIdx_ReadPayload
+; RCX = DGST_SPARSE_ENTRY*, RDX = DGST_INDEX_STATE*, R8 = out, R9D = cap
+; Returns EAX = bytes copied (NUL-terminated) or 0 on error
+GenesisIdx_ReadKey PROC
+    xor     eax, eax
+    jmp     IdxCopy
 GenesisIdx_ReadKey ENDP
 
-; ==============================================================================
-; GenesisIdx_ReadPayload
-; RCX = DGST_ACTIVE_RECORD* pActiveRecord
-; RDX = GENESIS_IDX_CTX* pCtx
-; R8 = BYTE* pOutBuffer
-; R9 = DWORD outBufferCap
-; Returns EAX = bytes copied or 0 on error
-; ==============================================================================
-ALIGN 16
-GenesisIdx_ReadPayload PROC FRAME
-    push    rbx
-    .pushreg rbx
-    sub     rsp, 20h
-    .allocstack 20h
-    .endprolog
-
-    mov     rbx, rdx                      ; RBX = GENESIS_IDX_CTX*
-    mov     rax, [rcx]                    ; PayloadFileOffset
-    movzx   edx, word ptr [rcx + 8]       ; PayloadLen
-
-    lea     rcx, [rax + rdx]
-    cmp     rcx, [rbx + 24]               ; FileSize
-    ja      @fail
-    cmp     edx, r9d
-    jae     @fail
-
-    mov     rcx, [rbx + 16]               ; pFileBase
-    add     rcx, rax
-    mov     rax, r8                       ; RAX = dest ptr
-    mov     ecx, edx
-    rep     movsb
-
-    mov     eax, edx
-    jmp     @done
-
-@fail:
-    xor     eax, eax
-@done:
-    add     rsp, 20h
-    pop     rbx
-    ret
+GenesisIdx_ReadPayload PROC
+    mov     eax, 1
+    jmp     IdxCopy
 GenesisIdx_ReadPayload ENDP
 
 ; ==============================================================================
@@ -983,23 +954,23 @@ GenesisIdx_EvictBeaconStep PROC FRAME
     cmp     word ptr [r11 + DGST_SPARSE_ENTRY.flags], 1   ; DGST_SLOT_ACTIVE
     jne     @@advance
 
-    movzx   r12d, word ptr [r11 + DGST_SPARSE_ENTRY.heat]
-    test    r12d, r12d
+    movzx   ecx, word ptr [r11 + DGST_SPARSE_ENTRY.heat]
+    test    ecx, ecx
     jz      @@do_evict
 
-    dec     r12d
-    mov     word ptr [r11 + DGST_SPARSE_ENTRY.heat], r12w
+    dec     ecx
+    mov     word ptr [r11 + DGST_SPARSE_ENTRY.heat], cx
     jmp     @@advance
 
 @@do_evict:
     mov     word ptr [r11 + DGST_SPARSE_ENTRY.flags], 2   ; DGST_SLOT_EVICTED
     inc     eax
 
-    mov     r12d, [rbx + DGST_INDEX_STATE.count]
-    test    r12d, r12d
+    mov     ecx, [rbx + DGST_INDEX_STATE.count]
+    test    ecx, ecx
     jz      @@advance
-    dec     r12d
-    mov     [rbx + DGST_INDEX_STATE.count], r12d
+    dec     ecx
+    mov     [rbx + DGST_INDEX_STATE.count], ecx
 
 @@advance:
     inc     r10d

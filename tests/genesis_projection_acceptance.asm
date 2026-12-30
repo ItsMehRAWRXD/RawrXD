@@ -10,15 +10,16 @@ EXTERN ExitProcess:PROC
 
 .data
 ALIGN 8
-desc db 88 dup(0)
-desc2 db 88 dup(0)
+desc db 104 dup(0)
+desc2 db 104 dup(0)
 arena db 67648 dup(0)
 mapf dd 1024 dup(0FFFFFFFFh)
 mapr dd 1024 dup(0FFFFFFFFh)
 prov db 65536 dup(0)
 
 .code
-main PROC
+PUBLIC mainCRTStartup
+mainCRTStartup PROC
     sub rsp, 48h
     call Genesis_UnifiedSyncBytes
     cmp eax, 141504
@@ -49,6 +50,9 @@ main PROC
     jnz bad5
 
     lea rcx, desc
+    lea rdx, arena
+    mov r8d, 67648
+    lea r9, mapf
     call Genesis_UnifiedProjectionInit
     test eax, eax
     jz bad6
@@ -109,5 +113,5 @@ exit_bad:
     call ExitProcess
     add rsp, 48h
     ret
-main ENDP
+mainCRTStartup ENDP
 END

@@ -13,8 +13,8 @@
 INCLUDE genesis_g19.inc
 INCLUDE genesis_creative.inc
 
-IFNDEF GENESIS_CREATIVE_INC
-GENESIS_CREATIVE_INC EQU 1
+IFNDEF GENESIS_CREATIVE_ASM
+GENESIS_CREATIVE_ASM EQU 1
 
 ; ------------------------------------------------------------------------------
 ; Cross-module ABI (implemented in sibling modules)
@@ -163,6 +163,8 @@ PUBLIC Genesis_CreativeDestroy
 Genesis_CreativeDestroy PROC FRAME
     push    rbx
     .PUSHREG rbx
+    sub     rsp, 20h
+    .ALLOCSTACK 20h
     .ENDPROLOG
 
     mov     rbx, rcx
@@ -179,8 +181,18 @@ Genesis_CreativeDestroy PROC FRAME
     call    FreeArena
     mov     rcx, [rbx + CR_off_pScene]
     call    FreeArena
+    mov     rcx, [rbx + CR_off_pPromptA]
+    call    FreeArena
+    xor     eax, eax
+    mov     [rbx + CR_off_pHtmlBuf], rax
+    mov     [rbx + CR_off_pPathStr], rax
+    mov     [rbx + CR_off_pParts], rax
+    mov     [rbx + CR_off_pRels], rax
+    mov     [rbx + CR_off_pScene], rax
+    mov     [rbx + CR_off_pPromptA], rax
 
 cd_ret:
+    add     rsp, 20h
     pop     rbx
     ret
 Genesis_CreativeDestroy ENDP
@@ -214,12 +226,7 @@ Genesis_CreativeDraw PROC FRAME
     mov     rsi, rdx
     mov     r12d, r8d
     mov     r13, r9
-    mov     QWORD PTR [rsp + 20h], r13   ; save pSavePathW (r13 is volatile across callees)
     mov     DWORD PTR [Genesis_CreativeDrawEntered], 1
-
-    mov     rcx, [rbx + CR_off_hStdOut]
-    lea     rdx, [szDrawEntered]
-    call    PrintA
 
     test    rbx, rbx
     jz      cd_bad_args
@@ -228,16 +235,18 @@ Genesis_CreativeDraw PROC FRAME
     test    r12d, r12d
     jz      cd_bad_args
 
+    xor     eax, eax
+    mov     DWORD PTR [rbx + CR_off_scene_count], eax
+    mov     DWORD PTR [rbx + CR_off_rel_count], eax
+    mov     DWORD PTR [rbx + CR_off_parts_count], eax
+    mov     DWORD PTR [rbx + CR_off_path_off], eax
+    mov     DWORD PTR [rbx + CR_off_html_len], eax
     ; Stage 0: normalize prompt
     mov     rcx, rbx
     mov     rdx, rsi
     mov     r8d, r12d
-    lea     r9, [rsp + 20h]
     mov     DWORD PTR [Genesis_CreativeLastStage], 1
     call    Genesis_CreativeNormalizePrompt
-    mov     rcx, [rbx + CR_off_hStdOut]
-    lea     rdx, [szNpDoneRet]
-    call    PrintA
     mov     QWORD PTR [Genesis_CreativeCallAfter], rax
     test    eax, eax
     jnz     cd_ret
@@ -325,7 +334,7 @@ Genesis_CreativeDraw PROC FRAME
     ; Stage 9: emit
     
     mov     rcx, rbx
-    mov     rdx, [rsp + 20h]      ; reload pSavePathW (r13 may be clobbered by callees)
+    mov     rdx, r13
     mov     DWORD PTR [Genesis_CreativeLastStage], 10
     call    Genesis_CreativeEmitOutput
     
@@ -359,40 +368,33 @@ Genesis_CreativeGenerate PROC FRAME
     .PUSHREG rbx
     push    rsi
     .PUSHREG rsi
-    sub     rsp, 28h
-    .ALLOCSTACK 28h
+    push    rdi
+    .PUSHREG rdi
+    sub     rsp, 20h
+    .ALLOCSTACK 20h
     .ENDPROLOG
-
-    mov     rbx, rcx      ; pCtx
-    mov     rsi, rdx      ; pPromptW
-    mov     rdi, r8       ; pSavePathW
-
+    mov     rbx, rcx
+    mov     rsi, rdx
+    mov     rdi, r8
     test    rbx, rbx
     jz      cg_bad_args
     test    rsi, rsi
     jz      cg_bad_args
     test    rdi, rdi
     jz      cg_bad_args
-
-    ; Compute prompt length via WStrLenW (defined in genesis_persist.asm)
     mov     rcx, rsi
-    call    WStrLenW      ; RAX = character count (clobbers rcx, rdx)
-
-    ; Call Genesis_CreativeDraw with full argument set
-    ; WStrLenW clobbers rax, rcx, rdx - reload all arguments after the call
-    mov     rcx, rbx      ; pCtx      (reloaded after WStrLenW clobber)
-    mov     rdx, rsi      ; pPromptW  (reloaded after WStrLenW clobber)
-    mov     r8d, 8        ; R8D = prompt length (hardcoded for debug)
-    mov     r9, rdi       ; R9 = pSavePathW
-
+    call    WStrLenW
+    mov     r8d, eax
+    mov     rcx, rbx
+    mov     rdx, rsi
+    mov     r9, rdi
     call    Genesis_CreativeDraw
     jmp     cg_ret
-
 cg_bad_args:
-    mov     eax, 1
-
+    mov     eax, CR_ERR_ARGS
 cg_ret:
-    add     rsp, 28h
+    add     rsp, 20h
+    pop     rdi
     pop     rsi
     pop     rbx
     ret
@@ -411,129 +413,77 @@ Genesis_CreativeNormalizePrompt PROC FRAME
     .PUSHREG rdi
     push    r12
     .PUSHREG r12
-    push    r13
-    .PUSHREG r13
     sub     rsp, 28h
     .ALLOCSTACK 28h
     .ENDPROLOG
-
-    mov     rbx, rcx      ; pCtx
-    mov     rsi, rdx      ; pPromptW (input)
-    mov     edi, r8d      ; input WCHAR length
-
-    mov     rcx, [rbx + CR_off_hStdOut]
-    lea     rdx, [szNpEnter]
-    call    PrintA
-
-    mov     rcx, [rbx + CR_off_hStdOut]
-    lea     rdx, [szNpLen]
-    call    PrintA
-    mov     rcx, rbx
-    mov     edx, edi
-    call    Genesis_SvgAppendU32
-    mov     rcx, rbx
-    lea     rdx, [szNpLenNL]
-    call    Genesis_SvgAppendStr
-
-    mov     rcx, CR_MAX_PROMPT_BYTES
-    mov     edx, PAGE_READWRITE
+    mov     rbx, rcx
+    mov     rsi, rdx
+    mov     r12d, r8d
+    test    rbx, rbx
+    jz      np_bad
+    test    rsi, rsi
+    jz      np_bad
+    mov     eax, CR_ERR_CAPACITY
+    cmp     r12d, CR_MAX_PROMPT_BYTES - 1
+    ja      np_ret
+    mov     rdi, [rbx + CR_off_pPromptA]
+    test    rdi, rdi
+    jnz     np_have
+    mov     ecx, CR_MAX_PROMPT_BYTES
     call    AllocateArena
     test    rax, rax
     jz      np_oom
-    mov     rdi, rax      ; output buffer (nonvolatile)
     mov     [rbx + CR_off_pPromptA], rax
-    mov     rcx, [rbx + CR_off_hStdOut]
-    lea     rdx, [szNpAllocDone]
-    call    PrintA
-    mov     DWORD PTR [rbx + CR_off_prompt_len], 0
-
-    xor     r12d, r12d    ; input index (nonvolatile)
-    xor     r13d, r13d    ; output index (nonvolatile)
-
-    mov     rcx, [rbx + CR_off_hStdOut]
-    lea     rdx, [szNpLoop]
-    call    PrintA
-
+    mov     rdi, rax
+np_have:
+    xor     ecx, ecx
+    xor     edx, edx
 np_loop:
-    cmp     r12d, edi
+    cmp     ecx, r12d
     jae     np_done
-    cmp     r12d, 8
-    jae     np_done
-    movzx   eax, WORD PTR [rsi + r12*2]
-    mov     rcx, [rbx + CR_off_hStdOut]
-    lea     rdx, [szNpRead]
-    call    PrintA
+    movzx   eax, WORD PTR [rsi + rcx*2]
+    inc     ecx
     test    eax, eax
-    je      np_done
+    jz      np_done
     cmp     eax, 'A'
-    jb      np_check_lower
+    jb      np_digit
     cmp     eax, 'Z'
-    ja      np_check_lower
+    ja      np_lower
     add     eax, 32
-    jmp     np_emit
-np_check_lower:
+    jmp     np_put
+np_lower:
     cmp     eax, 'a'
-    jb      np_check_digit
+    jb      np_space
     cmp     eax, 'z'
-    ja      np_check_digit
-    jmp     np_emit
-np_check_digit:
+    jbe     np_put
+    jmp     np_space
+np_digit:
     cmp     eax, '0'
-    jb      np_check_space
+    jb      np_space
     cmp     eax, '9'
-    ja      np_check_space
-    jmp     np_emit
-np_check_space:
-    cmp     eax, 20h
-    je      np_emit
-    cmp     eax, 09h
-    je      np_emit
-    cmp     eax, 0Ah
-    je      np_emit
-    cmp     eax, 0Dh
-    je      np_emit
-    mov     eax, 20h
-np_emit:
-    cmp     eax, 20h
-    jne     np_write_char
-    cmp     rdi, [rbx + CR_off_pPromptA]
-    je      np_skip_space
-    mov     r9b, BYTE PTR [rdi - 1]
-    cmp     r9b, 20h
-    je      np_skip_space
-np_write_char:
-    mov     BYTE PTR [rdi], al
-    inc     rdi
-np_skip_space:
-    add     r12, 1
+    jbe     np_put
+np_space:
+    test    edx, edx
+    jz      np_loop
+    cmp     BYTE PTR [rdi + rdx - 1], ' '
+    je      np_loop
+    mov     eax, ' '
+np_put:
+    mov     BYTE PTR [rdi + rdx], al
+    inc     edx
     jmp     np_loop
-
 np_done:
-    mov     rcx, [rbx + CR_off_hStdOut]
-    lea     rdx, [szNpDone]
-    call    PrintA
-    mov     rcx, [rbx + CR_off_hStdOut]
-    lea     rdx, [szNpDoneRet]
-    call    PrintA
-    mov     BYTE PTR [rdi], 0
-    mov     rcx, [rbx + CR_off_pPromptA]
-    xor     eax, eax
-np_len_loop:
-    cmp     BYTE PTR [rcx + rax], 0
-    je      np_len_done
-    inc     eax
-    jmp     np_len_loop
-np_len_done:
-    mov     [rbx + CR_off_prompt_len], eax
-
+    mov     BYTE PTR [rdi + rdx], 0
+    mov     DWORD PTR [rbx + CR_off_prompt_len], edx
     xor     eax, eax
     jmp     np_ret
-
+np_bad:
+    mov     eax, CR_ERR_ARGS
+    jmp     np_ret
 np_oom:
     mov     eax, CR_ERR_OOM
 np_ret:
     add     rsp, 28h
-    pop     r13
     pop     r12
     pop     rdi
     pop     rsi
@@ -555,9 +505,6 @@ Genesis_CreativeParseObjects PROC FRAME
     .ENDPROLOG
 
     mov     rbx, rcx      ; pCtx
-    mov     rcx, [rbx + CR_off_hStdOut]
-    lea     rdx, [szParseEnter]
-    call    PrintA
     mov     rsi, [rbx + CR_off_pPromptA]
     test    rsi, rsi
     jz      po_bad
@@ -566,6 +513,7 @@ Genesis_CreativeParseObjects PROC FRAME
     mov     rcx, rbx      ; pCtx
     mov     rdx, rsi      ; pPromptA
     lea     r8, [szKwFlamingo]
+    call    Genesis_CreativeContains
     test    eax, eax
     jnz     po_add_flamingo
 
@@ -793,24 +741,28 @@ Genesis_CreativeParseRelationships PROC FRAME
     test    rsi, rsi
     jz      pr_bad
 
-    mov     rcx, rsi
-    lea     rdx, [szKwRiding]
+    mov     rcx, rbx
+    mov     rdx, rsi
+    lea     r8, [szKwRiding]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     pr_add_rides
-    mov     rcx, rsi
-    lea     rdx, [szKwRide]
+    mov     rcx, rbx
+    mov     rdx, rsi
+    lea     r8, [szKwRide]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     pr_add_rides
 
-    mov     rcx, rsi
-    lea     rdx, [szKwDriving]
+    mov     rcx, rbx
+    mov     rdx, rsi
+    lea     r8, [szKwDriving]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     pr_add_drives
-    mov     rcx, rsi
-    lea     rdx, [szKwDrive]
+    mov     rcx, rbx
+    mov     rdx, rsi
+    lea     r8, [szKwDrive]
     call    Genesis_CreativeContains
     test    eax, eax
     jnz     pr_add_drives
@@ -824,6 +776,7 @@ pr_add_rides:
     mov     edx, REL_RIDES
     mov     r8d, 0
     mov     r9d, 1
+    mov     rcx, rbx
     call    Genesis_SceneAddRel
     jmp     pr_done
 
@@ -834,6 +787,7 @@ pr_add_drives:
     mov     edx, REL_DRIVES
     mov     r8d, 0
     mov     r9d, 1
+    mov     rcx, rbx
     call    Genesis_SceneAddRel
     jmp     pr_done
 
@@ -861,8 +815,8 @@ Genesis_CreativeBuildGeometry PROC FRAME
     .PUSHREG rsi
     push    rdi
     .PUSHREG rdi
-    sub     rsp, 20h
-    .ALLOCSTACK 20h
+    sub     rsp, 30h
+    .ALLOCSTACK 30h
     .ENDPROLOG
 
     mov     rbx, rcx
@@ -969,7 +923,7 @@ bg_ok:
 bg_bad:
     mov     eax, CR_ERR_ARGS
 bg_ret:
-    add     rsp, 20h
+    add     rsp, 30h
     pop     rdi
     pop     rsi
     pop     rbx
@@ -987,25 +941,18 @@ Genesis_CreativeEmitOutput PROC FRAME
     .PUSHREG rsi
     push    rdi
     .PUSHREG rdi
-    sub     rsp, 20h
-    .ALLOCSTACK 20h
+    sub     rsp, 40h
+    .ALLOCSTACK 40h
     .ENDPROLOG
-
     mov     rbx, rcx
-    mov     rsi, rdx
     mov     rdi, [rbx + CR_off_pHtmlBuf]
-    mov     ecx, [rbx + CR_off_html_len]
-    mov     r10d, ecx
-    mov     DWORD PTR [rsp + 18h], r10d
     test    rdi, rdi
     jz      eo_bad
-    test    ecx, ecx
-    jz      eo_bad
-
-    test    rsi, rsi
+    cmp     DWORD PTR [rbx + CR_off_html_len], 0
+    je      eo_bad
+    test    rdx, rdx
     jz      eo_stdout
-
-    mov     rcx, rsi
+    mov     rcx, rdx
     mov     edx, GENERIC_WRITE
     xor     r8d, r8d
     xor     r9d, r9d
@@ -1015,42 +962,43 @@ Genesis_CreativeEmitOutput PROC FRAME
     call    CreateFileW
     cmp     rax, INVALID_HANDLE_VALUE
     je      eo_io
+    mov     rsi, rax
     mov     QWORD PTR [rsp + 20h], 0
-    lea     r9, [rsp + 28h]
     mov     DWORD PTR [rsp + 28h], 0
-    mov     rcx, rax
+    lea     r9, [rsp + 28h]
+    mov     rcx, rsi
     mov     rdx, rdi
-    mov     r8d, r10d
+    mov     r8d, DWORD PTR [rbx + CR_off_html_len]
     call    WriteFile
-    mov     rcx, rax
+    mov     DWORD PTR [rsp + 2Ch], eax
+    mov     rcx, rsi
     call    CloseHandle
     test    eax, eax
     jz      eo_io
-    mov     edx, DWORD PTR [rsp + 18h]
-    cmp     DWORD PTR [rsp + 28h], edx
+    cmp     DWORD PTR [rsp + 2Ch], 0
+    je      eo_io
+    mov     eax, DWORD PTR [rbx + CR_off_html_len]
+    cmp     DWORD PTR [rsp + 28h], eax
     jne     eo_io
     xor     eax, eax
     jmp     eo_ret
-
 eo_stdout:
     mov     rcx, [rbx + CR_off_hStdOut]
     mov     rdx, rdi
     call    PrintA
     xor     eax, eax
     jmp     eo_ret
-
 eo_io:
     mov     eax, CR_ERR_IO
+    jmp     eo_ret
+eo_bad:
+    mov     eax, CR_ERR_ARGS
 eo_ret:
-    add     rsp, 20h
+    add     rsp, 40h
     pop     rdi
     pop     rsi
     pop     rbx
     ret
-
-eo_bad:
-    mov     eax, CR_ERR_ARGS
-    jmp     eo_ret
 Genesis_CreativeEmitOutput ENDP
 
 ; ------------------------------------------------------------------------------
@@ -1173,7 +1121,7 @@ szNpDone       DB "NP_DONE", 13, 10, 0
 szNpDoneRet    DB "NP_DONE_RET", 13, 10, 0
 szParseEnter   DB "PARSE_ENTER", 13, 10, 0
 
-ENDIF ; GENESIS_CREATIVE_INC
+ENDIF ; GENESIS_CREATIVE_ASM
 
 .CODE
 END

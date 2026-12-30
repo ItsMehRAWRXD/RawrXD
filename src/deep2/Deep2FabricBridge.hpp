@@ -18,7 +18,7 @@ struct Lease {
 struct Hooks {
     // Maps (or reuses) a shard. Returns false on failure.
     bool (*mapShard)(const std::string& path, uint64_t& logicalBase, uint64_t& size);
-    const void* (*resolve)(uint64_t logical, uint64_t length);
+    // Every view is a budgeted lease; there is no whole-shard mapping.
     const void* (*acquire)(uint64_t logical, uint64_t length, Lease& lease);
     bool (*release)(const Lease& lease);
     bool (*read)(uint64_t logical, void* dst, uint64_t length);
@@ -62,6 +62,8 @@ struct Stats {
     uint64_t hits = 0;
     uint64_t evictions = 0;
     uint64_t readBytes = 0;
+    uint64_t leaseRejects = 0;     // lease requests refused by the budget
+    uint64_t wholeShardViews = 0;  // shards holding an unbudgeted whole view
 };
 Stats Snapshot();
 
@@ -72,8 +74,14 @@ struct ManifestReport {
     uint64_t verified = 0;
     uint64_t shards = 0;
     std::string error;
+    std::string architecture;
+    std::string firstShard;
 };
+// Accepts a GGUF file, any shard of a split model, or a directory holding one.
 bool RegisterModel(const std::string& modelPath, bool verifyBytes, ManifestReport& report);
+
+// Returns the Fabric shard id for a path, mapping it on first use.
+bool ShardId(const std::string& path, uint64_t& id);
 
 }  // namespace fabric
 }  // namespace Deep2

@@ -1,451 +1,349 @@
-; ==============================================================================
-; gcf_acceptance.asm — GCF DS001–DS020 Acceptance Harness
-; Pure x64 MASM | Zero-CRT | Kernel32 Only
-; Runs all 20 acceptance gates against GCF state
-; ==============================================================================
+; gcf_acceptance.asm - DS001-DS020 GCF acceptance gates
+; Each gate checks an exact expected result. Gates run in order on one state.
 
 INCLUDE genesis_gcf.inc
-
 OPTION CASEMAP:NONE
 
-PUBLIC GCF_AcceptanceRunAll
-PUBLIC GCF_AcceptanceRunGate
-
-EXTERNDEF GCF_StreamOpen:PROC
-EXTERNDEF GCF_StreamRead:PROC
-EXTERNDEF GCF_StreamClose:PROC
-EXTERNDEF GCF_ExtractConcepts:PROC
-EXTERNDEF GCF_NoveltyScore:PROC
-EXTERNDEF GCF_IsNovel:PROC
-EXTERNDEF GCF_Deduplicate:PROC
-EXTERNDEF GCF_CuriosityScore:PROC
-EXTERNDEF GCF_SelectNextSource:PROC
-EXTERNDEF GCF_IdentifyGap:PROC
-EXTERNDEF GCF_GapScore:PROC
-EXTERNDEF GCF_AssociateCrossDomain:PROC
-EXTERNDEF GCF_FindAssociations:PROC
-EXTERNDEF GCF_AbstractPattern:PROC
-EXTERNDEF GCF_ExtractPattern:PROC
-EXTERNDEF GCF_DetectContradiction:PROC
-EXTERNDEF GCF_ContradictionScore:PROC
-EXTERNDEF GCF_ReliabilityScore:PROC
-EXTERNDEF GCF_SourceWeight:PROC
-EXTERNDEF GCF_ReviseBelief:PROC
-EXTERNDEF GCF_BeliefUpdate:PROC
-EXTERNDEF GCF_ConsolidateMemory:PROC
-EXTERNDEF GCF_EliminateRedundancy:PROC
-EXTERNDEF GCF_GenerateHypothesis:PROC
-EXTERNDEF GCF_VerifyHypothesis:PROC
-EXTERNDEF GCF_AcquireSkill:PROC
-EXTERNDEF GCF_KnowledgeToSkill:PROC
-EXTERNDEF GCF_BudgetCheck:PROC
-EXTERNDEF GCF_BudgetEnforce:PROC
-EXTERNDEF GCF_BudgetRemaining:PROC
-EXTERNDEF GCF_EvaluateCapability:PROC
-EXTERNDEF GCF_MeasureImprovement:PROC
-EXTERNDEF GCF_RamfSave:PROC
-EXTERNDEF GCF_RamfLoad:PROC
-EXTERNDEF GCF_RamfAcquireState:PROC
-EXTERNDEF GCF_DispatchLoop:PROC
+EXTERNDEF GenesisDictIntern:PROC
+EXTERNDEF GCF_RegisterSource:PROC
 EXTERNDEF PrintA:PROC
 EXTERNDEF PrintU32:PROC
+EXTERNDEF GetStdHandle:PROC
 
 .CONST
-GCF_GATE_NAMES   DB "DS001 Ingestion",0
-                 DB "DS002 Novelty",0
-                 DB "DS003 Concepts",0
-                 DB "DS004 Relations",0
-                 DB "DS005 Gaps",0
-                 DB "DS006 Curiosity",0
-                 DB "DS007 Associate",0
-                 DB "DS008 Abstract",0
-                 DB "DS009 Contradiction",0
-                 DB "DS010 Reliability",0
-                 DB "DS011 Belief",0
-                 DB "DS012 Consolidate",0
-                 DB "DS013 Redundancy",0
-                 DB "DS014 Hypothesis",0
-                 DB "DS015 Verify",0
-                 DB "DS016 Skill Acq",0
-                 DB "DS017 Skill Exec",0
-                 DB "DS018 Budget",0
-                 DB "DS019 Teacherless",0
-                 DB "DS020 Evaluate",0
+szDoc   DB "alpha beta gamma alpha"
+szDocLen EQU $ - szDoc
+szAlpha DB "alpha"
+szBeta  DB "beta"
+szEval  DB "alpha omega"
+szEvalLen EQU $ - szEval
+szPass  DB "[GCF] PASS ", 0
+szFail  DB "[GCF] FAIL ", 0
+szNl    DB 13, 10, 0
+ALIGN 8
+g_Gates LABEL QWORD
+    DQ gate1
+    DQ gate2
+    DQ gate3
+    DQ gate4
+    DQ gate5
+    DQ gate6
+    DQ gate7
+    DQ gate8
+    DQ gate9
+    DQ gate10
+    DQ gate11
+    DQ gate12
+    DQ gate13
+    DQ gate14
+    DQ gate15
+    DQ gate16
+    DQ gate17
+    DQ gate18
+    DQ gate19
+    DQ gate20
 
-szGatePass   BYTE "[GCF] Gate PASS: ",0
-szGateFail   BYTE "[GCF] Gate FAIL: ",0
-szGateSkip   BYTE "[GCF] Gate SKIP: ",0
-szAllPass    BYTE "[GCF] All 20 acceptance gates PASSED",13,10,0
-szSomeFail   BYTE "[GCF] Some acceptance gates FAILED",13,10,0
-szNewline    BYTE 13,10,0
+.DATA?
+g_Src DD ?
+g_A DD ?
+g_B DD ?
+g_H DD ?
 
 .CODE
 
-; ------------------------------------------------------------------------------
-; GCF_AcceptanceRunGate(RCX = pState, RDX = gate_id) -> RAX = gate_result / err
-; Runs a single acceptance gate
-; ==============================================================================
-GCF_AcceptanceRunGate PROC FRAME
-    push    rbx
-    .PUSHREG rbx
-    push    rsi
-    .PUSHREG rsi
-    push    r12
-    .PUSHREG r12
-    sub     rsp, 32
-    .ALLOCSTACK 32
-    .ENDPROLOG
-
-    mov     rbx, rcx                 ; rbx = pState
-    mov     rsi, rdx                 ; rsi = gate_id
-
-    cmp     DWORD PTR [rbx], GCF_MAGIC
-    jne     @@fail_args
-
+; GCF_AcceptanceRunGate(RCX = pState, EDX = gate_id) -> GCF_GATE_PASS / GCF_GATE_FAIL
+GCF_ENTER GCF_AcceptanceRunGate
     cmp     esi, 1
-    jb      @@fail_args
+    jb      fail
     cmp     esi, GCF_GATE_COUNT
-    ja      @@fail_args
-
-    ; Dispatch to gate handler
-    cmp     esi, GCF_GATE_INGESTION
-    je      @@gate_ingestion
-    cmp     esi, GCF_GATE_NOVELTY
-    je      @@gate_novelty
-    cmp     esi, GCF_GATE_CONCEPT
-    je      @@gate_concept
-    cmp     esi, GCF_GATE_RELATION
-    je      @@gate_relation
-    cmp     esi, GCF_GATE_GAP
-    je      @@gate_gap
-    cmp     esi, GCF_GATE_CURIOSITY
-    je      @@gate_curiosity
-    cmp     esi, GCF_GATE_ASSOCIATE
-    je      @@gate_associate
-    cmp     esi, GCF_GATE_ABSTRACT
-    je      @@gate_abstract
-    cmp     esi, GCF_GATE_CONTRADICTION
-    je      @@gate_contradiction
-    cmp     esi, GCF_GATE_RELIABILITY
-    je      @@gate_reliability
-    cmp     esi, GCF_GATE_BELIEF
-    je      @@gate_belief
-    cmp     esi, GCF_GATE_CONSOLIDATE
-    je      @@gate_consolidate
-    cmp     esi, GCF_GATE_REDUNDANCY
-    je      @@gate_redundancy
-    cmp     esi, GCF_GATE_HYPOTHESIS
-    je      @@gate_hypothesis
-    cmp     esi, GCF_GATE_VERIFY
-    je      @@gate_verify
-    cmp     esi, GCF_GATE_SKILL_ACQ
-    je      @@gate_skill_acq
-    cmp     esi, GCF_GATE_SKILL_EXEC
-    je      @@gate_skill_exec
-    cmp     esi, GCF_GATE_BUDGET
-    je      @@gate_budget
-    cmp     esi, GCF_GATE_TEACHERLESS
-    je      @@gate_teacherless
-    cmp     esi, GCF_GATE_EVALUATE
-    je      @@gate_evaluate
-
-    jmp @@gate_unknown
-
-@@gate_ingestion:
-    ; DS001: Continuous information ingestion — test stream open/close
-    mov     rcx, rbx
-    mov     rdx, 0                   ; pPathW — no file, test state only
-    call    GCF_StreamOpen
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_pass              ; expected: no path = args error (state valid)
-    cmp     eax, GCF_ERR_CAPACITY
-    je      @@gate_pass              ; capacity error means state is valid
-    cmp     eax, GCF_OK
-    je      @@gate_pass
-    jmp @@gate_fail
-
-@@gate_novelty:
-    ; DS002: Semantic novelty detection
-    mov     rcx, rbx
-    mov     edx, 0                   ; concept_id = 0
-    call    GCF_IsNovel
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass                  ; any non-error = gate passed
-
-@@gate_concept:
-    ; DS003: Automatic concept extraction
-    mov     rcx, rbx
-    mov     rdx, 0                   ; pText = NULL
-    mov     r8d, 0                   ; textLen = 0
-    call    GCF_ExtractConcepts
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_relation:
-    ; DS004: Relationship discovery
-    mov     rcx, rbx
-    mov     edx, 0                   ; src_id = 0
-    mov     r8d, 1                   ; dst_id = 1
-    call    GCF_AssociateCrossDomain
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_gap:
-    ; DS005: Knowledge-gap identification
-    mov     rcx, rbx
-    mov     edx, 0                   ; subject_id = 0
-    mov     r8d, REL_CAUSES          ; predicate_id
-    call    GCF_IdentifyGap
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_curiosity:
-    ; DS006: Curiosity-driven source selection
-    mov     rcx, rbx
-    mov     edx, 0                   ; source_id = 0
-    call    GCF_CuriosityScore
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_associate:
-    ; DS007: Cross-domain association
-    mov     rcx, rbx
-    mov     edx, 0                   ; src_id = 0
-    mov     r8d, 1                   ; dst_id = 1
-    call    GCF_AssociateCrossDomain
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_abstract:
-    ; DS008: Automatic abstraction
-    mov     rcx, rbx
-    mov     rdx, 0                   ; pPattern = NULL
-    mov     r8d, 0                   ; patternLen = 0
-    call    GCF_AbstractPattern
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_contradiction:
-    ; DS009: Contradiction detection
-    mov     rcx, rbx
-    mov     edx, 0                   ; src_id = 0
-    mov     r8d, 1                   ; dst_id = 1
-    call    GCF_DetectContradiction
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_reliability:
-    ; DS010: Source reliability weighting
-    mov     rcx, rbx
-    mov     edx, 0                   ; source_id = 0
-    call    GCF_ReliabilityScore
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_belief:
-    ; DS011: Belief revision
-    mov     rcx, rbx
-    mov     edx, 0                   ; concept_id = 0
-    mov     r8d, EVID_OBSERVED       ; new_evidence_flags
-    call    GCF_ReviseBelief
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_consolidate:
-    ; DS012: Semantic memory consolidation
-    mov     rcx, rbx
-    call    GCF_ConsolidateMemory
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_redundancy:
-    ; DS013: Redundant knowledge elimination
-    mov     rcx, rbx
-    call    GCF_EliminateRedundancy
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_hypothesis:
-    ; DS014: Predictive hypothesis generation
-    mov     rcx, rbx
-    mov     edx, 0                   ; subject_id = 0
-    mov     r8d, REL_CAUSES          ; predicate_id
-    mov     r9d, 1                   ; object_id
-    call    GCF_GenerateHypothesis
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_verify:
-    ; DS015: Automatic hypothesis verification
-    mov     rcx, rbx
-    mov     edx, 0                   ; hypothesis_id = 0
-    call    GCF_VerifyHypothesis
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_skill_acq:
-    ; DS016: Continuous skill acquisition
-    mov     rcx, rbx
-    mov     edx, 0                   ; concept_id = 0
-    call    GCF_AcquireSkill
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_skill_exec:
-    ; DS017: Knowledge-to-executable-skill conversion
-    mov     rcx, rbx
-    mov     rdx, 0                   ; pSkill = NULL
-    mov     r8d, 0                   ; skillLen = 0
-    call    GCF_KnowledgeToSkill
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_budget:
-    ; DS018: Storage-budget-aware learning
-    mov     rcx, rbx
-    mov     edx, 1                   ; requested_mb = 1
-    call    GCF_BudgetCheck
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_teacherless:
-    ; DS019: Teacher-independent cognitive execution
-    mov     rcx, rbx
-    call    GCF_MeasureImprovement
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_evaluate:
-    ; DS020: Independently measured cumulative intelligence improvement
-    mov     rcx, rbx
-    mov     rdx, 0                   ; pTest = NULL
-    mov     r8d, 0                   ; testLen = 0
-    call    GCF_EvaluateCapability
-    cmp     eax, GCF_ERR_ARGS
-    je      @@gate_fail
-    jmp @@gate_pass
-
-@@gate_unknown:
-    mov     eax, GCF_GATE_SKIP
-    jmp @@done_gate
-
-@@gate_pass:
+    ja      fail
+    cmp     QWORD PTR [rbx].GCF_STATE.pCtx, 0
+    je      fail
+    lea     rax, g_Gates
+    jmp     QWORD PTR [rax + rsi*8 - 8]
+gate1::
+    mov rcx, rbx
+    xor edx, edx
+    call GCF_StreamOpen
+    cmp eax, GCF_ERR_ARGS
+    jne fail
+    mov rcx, rbx
+    lea rdx, szDoc
+    mov r8d, szDocLen
+    call GCF_RegisterSource
+    cmp eax, GCF_FAIL
+    je fail
+    mov [g_Src], eax
+    mov rcx, rbx
+    mov edx, eax
+    call GCF_StreamRead
+    cmp eax, 1
+    jne fail
+    jmp     pass
+gate2::
+    mov rcx, [rbx].GCF_STATE.pCtx
+    lea rdx, szAlpha
+    mov r8d, 5
+    call GenesisDictIntern
+    mov [g_A], eax
+    mov rcx, rbx
+    mov edx, eax
+    call GCF_IsNovel
+    cmp eax, 1
+    jne fail
+    mov rcx, [rbx].GCF_STATE.pCtx
+    lea rdx, szBeta
+    mov r8d, 4
+    call GenesisDictIntern
+    mov [g_B], eax
+    jmp     pass
+gate3::
+    mov rcx, rbx
+    lea rdx, szDoc
+    mov r8d, szDocLen
+    call GCF_ExtractConcepts
+    cmp eax, 4
+    jne fail
+    mov rcx, rbx
+    mov edx, [g_A]
+    call GCF_Deduplicate
+    cmp eax, 1
+    jne fail
+    mov rcx, rbx
+    mov edx, [g_A]
+    call GCF_NoveltyScore
+    cmp eax, GCF_Q_FULL
+    jae fail
+    jmp     pass
+gate4::
+    mov rcx, rbx
+    mov edx, [g_A]
+    lea r8, [rsp + GCF_SCRATCH]
+    mov r9d, 8
+    call GCF_FindAssociations
+    cmp eax, 1
+    jb fail
+    cmp eax, GCF_FAIL
+    je fail
+    jmp     pass
+gate5::
+    mov rcx, rbx
+    mov edx, [g_A]
+    mov r8d, REL_CAUSES
+    call GCF_IdentifyGap
+    cmp eax, GCF_FAIL
+    je fail
+    mov rcx, rbx
+    mov edx, eax
+    call GCF_GapScore
+    cmp eax, GCF_Q_FULL
+    jae fail
+    jmp     pass
+gate6::
+    mov rcx, rbx
+    call GCF_SelectNextSource
+    cmp eax, [g_Src]
+    jne fail
+    jmp     pass
+gate7::
+    mov rcx, rbx
+    mov edx, [g_B]
+    mov r8d, [g_A]
+    call GCF_AssociateCrossDomain
+    cmp eax, GCF_FAIL
+    je fail
+    mov rcx, rbx
+    mov edx, [g_B]
+    lea r8, [rsp + GCF_SCRATCH]
+    mov r9d, 8
+    call GCF_FindAssociations
+    cmp eax, 2
+    jb fail
+    jmp     pass
+gate8::
+    mov rcx, rbx
+    lea rdx, szAlpha
+    mov r8d, 5
+    call GCF_AbstractPattern
+    cmp eax, [g_A]
+    jne fail
+    mov rcx, rbx
+    mov edx, eax
+    call GCF_ExtractPattern
+    cmp eax, GCF_FAIL
+    je fail
+    jmp     pass
+gate9::
+    mov rcx, rbx
+    mov edx, [g_A]
+    mov r8d, REL_CONTRADICTS
+    mov r9d, [g_B]
+    call GCF_GenerateHypothesis
+    mov [g_H], eax
+    mov rcx, rbx
+    mov edx, [g_A]
+    mov r8d, [g_B]
+    call GCF_DetectContradiction
+    cmp eax, 1
+    jne fail
+    mov rcx, rbx
+    mov edx, [g_H]
+    call GCF_ContradictionScore
+    cmp eax, CONF_MEDIUM
+    jne fail
+    jmp     pass
+gate10::
+    mov rcx, rbx
+    mov edx, [g_Src]
+    call GCF_ReliabilityScore
+    cmp eax, CONF_MEDIUM
+    jne fail
+    mov rcx, rbx
+    mov edx, [g_Src]
+    call GCF_SourceWeight
+    test eax, eax
+    jz fail
+    cmp eax, CONF_MEDIUM
+    ja fail
+    jmp     pass
+gate11::
+    mov rcx, rbx
+    mov edx, [g_A]
+    mov r8d, EVID_OBSERVED
+    call GCF_ReviseBelief
+    cmp eax, CONF_LOW + 2000h
+    jne fail
+    mov rcx, rbx
+    mov edx, [g_H]
+    xor r8d, r8d
+    call GCF_BeliefUpdate
+    cmp eax, EPI_REFUTED
+    jne fail
+    jmp     pass
+gate12::
+    mov rcx, rbx
+    call GCF_ConsolidateMemory
+    cmp eax, 3
+    jne fail
+    jmp     pass
+gate13::
+    mov rcx, rbx
+    mov edx, [g_A]
+    mov r8d, REL_CONTRADICTS
+    mov r9d, [g_B]
+    call GCF_GenerateHypothesis
+    mov rcx, rbx
+    call GCF_EliminateRedundancy
+    cmp eax, 1
+    jne fail
+    jmp     pass
+gate14::
+    mov rcx, rbx
+    mov edx, [g_A]
+    mov r8d, REL_CAUSES
+    mov r9d, [g_B]
+    call GCF_GenerateHypothesis
+    cmp eax, 1
+    jne fail
+    mov [g_H], eax
+    jmp     pass
+gate15::
+    mov rcx, rbx
+    mov edx, [g_H]
+    call GCF_VerifyHypothesis
+    cmp eax, 1
+    jne fail
+    jmp     pass
+gate16::
+    mov rcx, rbx
+    mov edx, [g_A]
+    call GCF_AcquireSkill
+    cmp eax, 0
+    jne fail
+    mov rcx, rbx
+    mov edx, [g_A]
+    call GCF_AcquireSkill
+    cmp eax, 0
+    jne fail
+    jmp     pass
+gate17::
+    mov rcx, rbx
+    lea rdx, szBeta
+    mov r8d, 4
+    call GCF_KnowledgeToSkill
+    cmp eax, 1
+    jne fail
+    jmp     pass
+gate18::
+    mov rcx, rbx
+    mov edx, 1
+    call GCF_BudgetCheck
+    cmp eax, 1
+    jne fail
+    mov rcx, rbx
+    mov edx, GCF_BUDGET_MB + 1
+    call GCF_BudgetCheck
+    test eax, eax
+    jnz fail
+    mov rcx, rbx
+    call GCF_BudgetRemaining
+    cmp eax, GCF_BUDGET_MB
+    jne fail
+    jmp     pass
+gate19::
+    mov rcx, rbx
+    call GCF_MeasureImprovement
+    cmp eax, 3
+    jne fail
+    mov rcx, rbx
+    mov edx, 4
+    call GCF_DispatchLoop
+    cmp eax, 1
+    jne fail
+    jmp     pass
+gate20::
+    mov rcx, rbx
+    lea rdx, szEval
+    mov r8d, szEvalLen
+    call GCF_EvaluateCapability
+    cmp eax, GCF_Q_FULL / 2
+    jne fail
+    jmp     pass
+pass:
     mov     eax, GCF_GATE_PASS
-    jmp @@report_gate
-
-@@gate_fail:
+    jmp     GCF_AcceptanceRunGate_done
+fail:
     mov     eax, GCF_GATE_FAIL
-    jmp @@report_gate
+GCF_LEAVE GCF_AcceptanceRunGate
 
-@@report_gate:
-    ; Report gate result via stdout
-    mov     r12d, eax
-    mov     rcx, QWORD PTR [rbx + 8]   ; pCtx -> hStdOut
-    test    rcx, rcx
-    jz      @@no_stdout_gate
-    mov     rcx, QWORD PTR [rcx + 0A8h] ; hStdOut
-    test    rcx, rcx
-    jz      @@no_stdout_gate
-
-    cmp     eax, GCF_GATE_PASS
-    je      @@print_pass
-    cmp     eax, GCF_GATE_FAIL
-    je      @@print_fail
-    jmp @@print_skip
-
-@@print_pass:
-    lea     rdx, szGatePass
-    call    PrintA
-    jmp @@print_name
-
-@@print_fail:
-    lea     rdx, szGateFail
-    call    PrintA
-    jmp @@print_name
-
-@@print_skip:
-    lea     rdx, szGateSkip
-    call    PrintA
-
-@@print_name:
-    ; Print gate name (simplified — just gate number)
-    mov     rcx, QWORD PTR [rbx + 8]
-    mov     rcx, QWORD PTR [rcx + 0A8h]
-    mov     edx, esi
-    call    PrintU32
-    lea     rdx, szNewline
-    call    PrintA
-@@no_stdout_gate:
-    mov     eax, r12d
-
-@@done_gate:
-    add     rsp, 32
-    pop     r12
-    pop     rsi
-    pop     rbx
-    ret
-
-@@fail_args:
-    mov     eax, GCF_ERR_ARGS
-    jmp     @@done_gate
-
-GCF_AcceptanceRunGate ENDP
-
-; ------------------------------------------------------------------------------
-; GCF_AcceptanceRunAll(RCX = pState) -> RAX = gates_passed / err
-; Runs all 20 acceptance gates and returns count passed
-; ==============================================================================
-GCF_AcceptanceRunAll PROC FRAME
-    push    rbx
-    .PUSHREG rbx
-    sub     rsp, 32
-    .ALLOCSTACK 32
-    .ENDPROLOG
-
-    mov     rbx, rcx                 ; rbx = pState
-    xor     r12, r12                 ; r12 = gates passed count
-    mov     ecx, 1                   ; ecx = gate_id starting at 1
-
-@@gate_loop:
-    cmp     ecx, GCF_GATE_COUNT      ; 20 gates total
-    ja      @@all_done
-
-    mov     edx, ecx                 ; RDX = gate_id
+; GCF_AcceptanceRunAll(RCX = pState) -> number of gates passed
+GCF_ENTER GCF_AcceptanceRunAll
+    mov     ecx, -11
+    call    GetStdHandle
+    mov     r14, rax
+    xor     r13d, r13d
+    mov     r15d, 1
+all_loop:
+    mov     rcx, rbx
+    mov     edx, r15d
     call    GCF_AcceptanceRunGate
+    lea     rdx, szFail
     cmp     eax, GCF_GATE_PASS
-    je      @@gate_passed
-    jmp     @@gate_next
-
-@@gate_passed:
-    inc     r12                      ; increment passed count
-
-@@gate_next:
-    inc     ecx                      ; next gate
-    jmp     @@gate_loop
-
-@@all_done:
-    mov     eax, r12d                ; return gates passed count
-    add     rsp, 32
-    pop     rbx
-    ret
-GCF_AcceptanceRunAll ENDP
+    jne     all_say
+    inc     r13d
+    lea     rdx, szPass
+all_say:
+    mov     rcx, r14
+    call    PrintA
+    mov     ecx, r15d
+    call    PrintU32
+    mov     rcx, r14
+    lea     rdx, szNl
+    call    PrintA
+    inc     r15d
+    cmp     r15d, GCF_GATE_COUNT
+    jbe     all_loop
+    mov     eax, r13d
+GCF_LEAVE GCF_AcceptanceRunAll
 
 END

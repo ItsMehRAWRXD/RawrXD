@@ -95,6 +95,8 @@ public:
 
     using OutputCallback = std::function<void(const std::string&, const std::string&)>;
     void SetOutputCallback(OutputCallback callback);
+    // Outcome of the tool result currently being delivered to the output callback.
+    bool ToolOutputSucceeded() const { return m_toolOutputOk; }
 
     // Structured Strata runtime telemetry from the most recent Strata turn.
     // Populated from StrataChatStats; ok=false until a Strata inference has run.
@@ -143,6 +145,7 @@ private:
     HANDLE m_hStdinWrite;
 
     OutputCallback m_outputCallback;
+    bool m_toolOutputOk = true;
     std::thread m_agentThread;
     StrataTelemetry m_lastStrataTelemetry;          // structured, in-process
     std::atomic<bool> m_strataCancel{false};        // cooperative cancellation

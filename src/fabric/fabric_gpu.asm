@@ -3,8 +3,8 @@
 ; Target: Windows x64 / MASM ml64
 ;
 ; Backend-neutral memory interface for fabric tensor pages. The only
-; implemented backend is host memory; every accepted backend id is served
-; by host allocations.
+; implemented backend is host memory (GPU_BACKEND_CPU). Device backend ids
+; are refused so host memory is never reported as GPU residency.
 ;
 ; Public:
 ;   FabricGpuInit            (RCX=backend_id -> EAX=0 ok)
@@ -106,9 +106,7 @@ GpuFind ENDP
 FabricGpuInit PROC FRAME
     PROLOGUE
     cmp ecx, GPU_BACKEND_CPU
-    jb fgi_fail
-    cmp ecx, GPU_BACKEND_NVIDIA
-    ja fgi_fail
+    jne fgi_fail
     cmp qword ptr g_gpu_handle_table, 0
     jne fgi_fail
     xor ecx, ecx
