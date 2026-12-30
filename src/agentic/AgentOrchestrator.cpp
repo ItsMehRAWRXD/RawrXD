@@ -668,14 +668,17 @@ struct OwnedHandle {
 struct StepOutcome {
     bool launched = false;
     bool timedOut = false;
+    bool cancelled = false;
     int exitCode = -1;
     std::string output;
 };
 
 constexpr size_t MAX_STEP_OUTPUT = 16 * 1024;
 
-StepOutcome runStep(const RepairStep& step, const std::string& defaultDir) {
+StepOutcome runStep(const RepairStep& step, const std::string& defaultDir,
+                    const std::atomic<bool>* cancel = nullptr) {
     StepOutcome o;
+    if (cancel && cancel->load()) { o.cancelled = true; o.output = "cancelled"; return o; }
     if (step.argv.empty()) { o.output = "empty command"; return o; }
     const std::string dir = step.workingDir.empty() ? defaultDir : step.workingDir;
 #ifdef _WIN32
@@ -739,7 +742,22 @@ StepOutcome runStep(const RepairStep& step, const std::string& defaultDir) {
         const auto start = std::chrono::steady_clock::now();
         for (;;) {
             drain();
-            if (WaitForSingleObject(proc.h, 10) == WAIT_OBJECT_0) break;
+            const bool exited = WaitForSingleObject(proc.h, 10) == WAIT_OBJECT_0;
+            // Checked even after exit, so a cancelled step never reports success.
+            if (cancel && cancel->load()) {
+                o.cancelled = true;
+                TerminateJobObject(job.h, 1);
+                WaitForSingleObject(proc.h, 5000);
+                // Children must be gone before the caller rolls files back.
+                for (int i = 0; i < 500; ++i) {
+                    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION info{};
+                    if (!QueryInformationJobObject(job.h, JobObjectBasicAccountingInformation,
+                                                   &info, sizeof(info), nullptr) || info.ActiveProcesses == 0) break;
+                    Sleep(10);
+                }
+                break;
+            }
+            if (exited) break;
             const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - start).count();
             if (ms >= step.timeoutMs) {
@@ -753,7 +771,8 @@ StepOutcome runStep(const RepairStep& step, const std::string& defaultDir) {
         drain();
         DWORD code = 1;
         if (!GetExitCodeProcess(proc.h, &code)) code = 1;
-        o.exitCode = o.timedOut ? -1 : static_cast<int>(code);
+        o.exitCode = (o.timedOut || o.cancelled) ? -1 : static_cast<int>(code);
+        if (o.cancelled) o.output += "\n[cancelled]";
     } catch (const std::exception& e) {
         o.output = e.what();
         o.exitCode = -1;
@@ -1235,11 +1254,60 @@ std::string describeFailures(const std::vector<RepairCheckResult>& results) {
     return safeText(clip(out.str()));
 }
 
-bool runAllChecks(const RepairRequest& req, const std::string& root, std::vector<RepairCheckResult>& out) {
+// ---- FG116: progress, cancellation, escalation and reporting ----
+
+// A failing observer must not disturb the repair or its rollback.
+void notifyProgress(const RepairRequest& req, const char* stage, const std::string& detail) {
+    if (!req.onProgress) return;
+    try {
+        req.onProgress(stage, safeText(detail));
+    } catch (...) {
+    }
+}
+
+RepairCheckResult runCheckSteps(const RepairCheck& check, const std::string& workspaceRoot,
+                                const std::atomic<bool>* cancel, bool* cancelled) {
+    RepairCheckResult r;
+    r.name = check.name;
+    if (check.steps.empty()) { r.output = "check has no steps"; return r; }
+    for (size_t i = 0; i < check.steps.size(); ++i) {
+        StepOutcome s = runStep(check.steps[i], workspaceRoot, cancel);
+        r.launched = s.launched;
+        r.timedOut = s.timedOut;
+        r.exitCode = s.exitCode;
+        r.failedStep = i;
+        r.output = std::move(s.output);
+        if (s.cancelled) {
+            if (cancelled) *cancelled = true;
+            return r;
+        }
+        if (!s.launched || s.timedOut || s.exitCode != 0) return r;
+    }
+    r.passed = true;
+    return r;
+}
+
+RepairCheckResult runObservedCheck(const RepairRequest& req, const RepairCheck& check,
+                                   const std::string& root, bool& cancelled) {
+    notifyProgress(req, "check", check.name);
+    if (cancelled) {
+        RepairCheckResult r;
+        r.name = check.name;
+        r.output = "cancelled";
+        return r;
+    }
+    return runCheckSteps(check, root, req.cancel, &cancelled);
+}
+
+bool runAllChecks(const RepairRequest& req, const std::string& root, std::vector<RepairCheckResult>& out,
+                  bool& cancelled) {
     out.clear();
     bool all = !req.checks.empty();
     for (const auto& c : req.checks) {
-        out.push_back(AgentOrchestrator::runRepairCheck(c, root));
+        if (req.cancel && req.cancel->load()) cancelled = true;
+        if (cancelled) return false;
+        out.push_back(runObservedCheck(req, c, root, cancelled));
+        if (cancelled) return false;
         all = all && out.back().passed;
     }
     return all;
@@ -1316,27 +1384,199 @@ bool samePath(const rfs::path& a, const rfs::path& b) {
     return a == b || (rfs::equivalent(a, b, ec) && !ec);
 }
 
+bool aliasesPath(const rfs::path& a, const rfs::path& b) {
+    if (samePath(a, b)) return true;
+#ifdef _WIN32
+    const std::wstring x = rfs::path(a).make_preferred().wstring();
+    const std::wstring y = rfs::path(b).make_preferred().wstring();
+    return CompareStringOrdinal(x.c_str(), static_cast<int>(x.size()), y.c_str(), static_cast<int>(y.size()),
+                                TRUE) == CSTR_EQUAL;
+#else
+    return false;
+#endif
+}
+
+// Validates the report destination independently of the rest of the request,
+// so that rejected requests can be reported too. Leaves `out` empty on error.
+std::string resolveReportPath(const RepairRequest& req, const std::string& workspaceRoot, rfs::path& out) {
+    out.clear();
+    if (req.reportPath.empty()) return {};
+    try {
+        if (req.reportPath.find('\0') != std::string::npos) return "invalid report path";
+        const rfs::path given = rawrxd::tools::utf8_path(req.reportPath);
+        if (!given.is_absolute()) return "report path must be absolute";
+        if (!given.has_filename()) return "report path must name a file";
+#ifdef _WIN32
+        if (given.relative_path().wstring().find(L':') != std::wstring::npos) return "invalid report path";
+        const std::wstring leaf = given.filename().wstring();
+        if (leaf.back() == L'.' || leaf.back() == L' ') return "invalid report path";
+#endif
+        const rfs::path resolved = rfs::weakly_canonical(given);
+        std::error_code ec;
+        if (rfs::exists(resolved, ec) && !rfs::is_regular_file(resolved, ec)) return "report path is not a file";
+        const rfs::path root = rawrxd::tools::canonical_root(workspaceRootOf(workspaceRoot));
+        for (const auto& name : req.writableFiles) {
+            rfs::path file;
+            try {
+                const rfs::path rel = rawrxd::tools::utf8_path(rawrxd::tools::trim_path_argument(name));
+                if (rel.empty()) continue;
+                file = rfs::weakly_canonical(rel.is_absolute() ? rel : root / rel);
+            } catch (...) {
+                continue;
+            }
+            // write_atomic() stages each writable file beside it.
+            rfs::path staging = file;
+            staging += ".rawrxd_tmp";
+            if (aliasesPath(resolved, file) || aliasesPath(resolved, staging))
+                return "report path aliases writable file: " + name;
+        }
+        out = resolved;
+        return {};
+    } catch (const std::exception& e) {
+        return std::string("invalid report path: ") + e.what();
+    } catch (...) {
+        return "invalid report path";
+    }
+}
+
+bool writeReport(const RepairRequest& req, const std::string& workspaceRoot, const RepairResult& result) {
+    rfs::path tmp;
+    try {
+        rfs::path target;
+        if (!resolveReportPath(req, workspaceRoot, target).empty() || target.empty()) return false;
+        const std::string body = repairResultToJson(result).dump(2, ' ', false, json::error_handler_t::replace) + "\n";
+        rfs::create_directories(target.parent_path());
+        static std::atomic<uint32_t> counter{0};
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        tmp = target;
+        tmp += "." + std::to_string(stamp) + "." + std::to_string(counter.fetch_add(1)) + ".tmp";
+#ifdef _WIN32
+        {
+            OwnedHandle h(CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
+            if (!h.h) return false;
+            DWORD written = 0;
+            const bool ok = WriteFile(h.h, body.data(), static_cast<DWORD>(body.size()), &written, nullptr) &&
+                            written == body.size() && FlushFileBuffers(h.h);
+            h.reset();
+            if (ok && MoveFileExW(tmp.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+                return true;
+        }
+#else
+        {
+            std::ofstream o(tmp, std::ios::binary | std::ios::trunc);
+            o.write(body.data(), static_cast<std::streamsize>(body.size()));
+            o.close();
+            if (o) { rfs::rename(tmp, target); return true; }
+        }
+#endif
+    } catch (...) {
+    }
+    if (!tmp.empty()) { std::error_code ec; rfs::remove(tmp, ec); }
+    return false;
+}
+
+void fillBlocker(RepairResult& result, const RepairRequest& req, const std::vector<RepairFile>& files,
+                 const char* kind) {
+    RepairBlocker b;
+    b.escalated = true;
+    b.kind = kind;
+    b.attemptsUsed = static_cast<uint32_t>(result.attempts.size());
+    b.maxAttempts = req.maxAttempts;
+    for (const auto& f : files) b.files.push_back(f.name);
+
+    // Prefer the latest observed test failure over a bare stop reason.
+    for (auto it = result.attempts.rbegin(); it != result.attempts.rend() && b.lastFailure.empty(); ++it) {
+        if (it->evaluated && !it->checks.empty() && !it->passed) b.lastFailure = describeFailures(it->checks);
+        if (b.lastFailure.empty() && !it->passed) b.lastFailure = it->failure;
+    }
+    if (b.lastFailure.empty()) b.lastFailure = describeFailures(result.baseline);
+    if (b.lastFailure.empty()) b.lastFailure = result.reason;
+
+    const std::string used = std::to_string(b.attemptsUsed) + " of " + std::to_string(b.maxAttempts) + " attempts";
+    std::string what;
+    if (b.kind == "attempts_exhausted") what = "Automatic repair failed after " + used + ".";
+    else if (b.kind == "backend_failed") what = "Automatic repair stopped because the model backend failed (" + used + " used).";
+    else if (b.kind == "timeout") what = "Automatic repair ran out of time (" + used + " used).";
+    else if (b.kind == "cancelled") what = "Automatic repair was cancelled (" + used + " used).";
+    else if (b.kind == "rollback_failed") what = "Automatic repair failed and the original files could not be restored (" + used + " used).";
+    else what = "Automatic repair stopped on an error (" + used + " used).";
+    if (b.kind != "rollback_failed") what += " The original files are in place.";
+    b.summary = what + " Human review is needed. Reason: " + clip(result.reason, 500);
+    result.blocker = std::move(b);
+}
+
+json checksToJson(const std::vector<RepairCheckResult>& checks) {
+    json out = json::array();
+    for (const auto& c : checks)
+        out.push_back({{"name", safeText(c.name)}, {"launched", c.launched}, {"timed_out", c.timedOut},
+                       {"passed", c.passed}, {"exit_code", c.exitCode}, {"failed_step", c.failedStep},
+                       {"output", safeText(c.output)}});
+    return out;
+}
+
+json stringsToJson(const std::vector<std::string>& values) {
+    json out = json::array();
+    for (const auto& v : values) out.push_back(safeText(v));
+    return out;
+}
+
 }  // namespace
 
-RepairCheckResult AgentOrchestrator::runRepairCheck(const RepairCheck& check, const std::string& workspaceRoot) {
-    RepairCheckResult r;
-    r.name = check.name;
-    if (check.steps.empty()) { r.output = "check has no steps"; return r; }
-    for (size_t i = 0; i < check.steps.size(); ++i) {
-        StepOutcome s = runStep(check.steps[i], workspaceRoot);
-        r.launched = s.launched;
-        r.timedOut = s.timedOut;
-        r.exitCode = s.exitCode;
-        r.failedStep = i;
-        r.output = std::move(s.output);
-        if (!s.launched || s.timedOut || s.exitCode != 0) return r;
+const char* repairOutcomeName(RepairOutcome outcome) {
+    switch (outcome) {
+    case RepairOutcome::Repaired: return "repaired";
+    case RepairOutcome::RolledBack: return "rolled_back";
+    case RepairOutcome::RollbackFailed: return "rollback_failed";
+    case RepairOutcome::NotNeeded: return "not_needed";
+    case RepairOutcome::Rejected: return "rejected";
     }
-    r.passed = true;
-    return r;
+    return "rejected";
+}
+
+json repairResultToJson(const RepairResult& result) {
+    json attempts = json::array();
+    for (const auto& a : result.attempts) {
+        json actions = json::array();
+        for (const auto& x : a.actions)
+            actions.push_back({{"tool", safeText(x.tool)}, {"target", safeText(x.target)}, {"allowed", x.allowed},
+                               {"ok", x.ok}, {"detail", safeText(x.detail)}});
+        attempts.push_back({{"index", a.index}, {"feedback_given", safeText(a.feedbackGiven)},
+                            {"actions", std::move(actions)}, {"checks", checksToJson(a.checks)},
+                            {"revision_ids", stringsToJson(a.revisionIds)}, {"writes", a.writes},
+                            {"evaluated", a.evaluated}, {"passed", a.passed}, {"failure", safeText(a.failure)}});
+    }
+    const RepairBlocker& b = result.blocker;
+    json blocker = {{"escalated", b.escalated}, {"kind", safeText(b.kind)}, {"summary", safeText(b.summary)},
+                    {"last_failure", safeText(b.lastFailure)}, {"attempts_used", b.attemptsUsed},
+                    {"max_attempts", b.maxAttempts}, {"files", stringsToJson(b.files)}};
+    return {{"outcome", repairOutcomeName(result.outcome)}, {"reason", safeText(result.reason)},
+            {"baseline", checksToJson(result.baseline)}, {"attempts", std::move(attempts)},
+            {"backend_failed", result.backendFailed}, {"completion_tokens", result.completionTokens},
+            {"blocker", std::move(blocker)}};
+}
+
+RepairCheckResult AgentOrchestrator::runRepairCheck(const RepairCheck& check, const std::string& workspaceRoot) {
+    return runCheckSteps(check, workspaceRoot, nullptr, nullptr);
 }
 
 RepairResult AgentOrchestrator::repair(const RepairRequest& req) {
     RepairResult result;
+    rfs::path reportFile;
+    const std::string reportError = resolveReportPath(req, m_cfg.workspaceRoot, reportFile);
+    bool cancelSeen = false;
+    auto cancelled = [&]() {
+        if (req.cancel && req.cancel->load()) cancelSeen = true;
+        return cancelSeen;
+    };
+    bool attemptOpen = false;
+    auto endAttempt = [&]() {
+        if (!attemptOpen || result.attempts.empty()) return;
+        attemptOpen = false;
+        const RepairAttempt& at = result.attempts.back();
+        notifyProgress(req, "attempt_end", "attempt " + std::to_string(at.index) +
+                       (at.passed ? " passed" : " failed: " + clip(at.failure, 500)));
+    };
+    auto execute = [&]() -> RepairResult {
     auto reject = [&](const std::string& why) {
         result.outcome = RepairOutcome::Rejected;
         result.reason = why;
@@ -1388,6 +1628,7 @@ RepairResult AgentOrchestrator::repair(const RepairRequest& req) {
     } catch (const std::exception& e) {
         return reject(e.what());
     }
+    if (!reportError.empty()) return reject(reportError);
 
     InferenceBackend* backend = req.backend;
     if (!backend && m_router && m_router->IsInitialized()) {
@@ -1407,15 +1648,27 @@ RepairResult AgentOrchestrator::repair(const RepairRequest& req) {
     };
 
     RollbackGuard guard(writable);
-    auto fail = [&](const std::string& why) {
+    auto fail = [&](const std::string& why, const char* kind) {
+        if (attemptOpen && !result.attempts.empty()) {
+            RepairAttempt& at = result.attempts.back();
+            if (at.failure.empty()) at.failure = why;
+            endAttempt();
+        }
+        notifyProgress(req, "rollback", why);
         const bool restored = guard.restore();
         result.outcome = restored ? RepairOutcome::RolledBack : RepairOutcome::RollbackFailed;
         result.reason = restored ? why : why + "; rollback could not be verified";
+        fillBlocker(result, req, writable, restored ? kind : "rollback_failed");
         return result;
     };
+    auto stop = [&]() { return m_abortFlag.load() ? fail("aborted", "cancelled") : fail("cancelled", "cancelled"); };
 
     try {
-        if (runAllChecks(req, root, result.baseline)) {
+        if (cancelled()) return stop();
+        notifyProgress(req, "baseline", "running " + std::to_string(req.checks.size()) + " check(s)");
+        const bool baselinePassed = runAllChecks(req, root, result.baseline, cancelSeen);
+        if (cancelled()) return stop();
+        if (baselinePassed) {
             guard.commit();
             result.outcome = RepairOutcome::NotNeeded;
             result.reason = "all checks already pass";
@@ -1448,16 +1701,19 @@ RepairResult AgentOrchestrator::repair(const RepairRequest& req) {
         std::string history;
 
         for (uint32_t i = 1; i <= req.maxAttempts; ++i) {
+            if (cancelled()) return stop();
             result.attempts.emplace_back();
             RepairAttempt& at = result.attempts.back();
             at.index = i;
             at.feedbackGiven = feedback;
             std::string log;
+            attemptOpen = true;
+            notifyProgress(req, "attempt_start", "attempt " + std::to_string(i) + " of " + std::to_string(req.maxAttempts));
 
             // A turn that changes a file closes the attempt.
             for (uint32_t turn = 0; turn < req.maxTurnsPerAttempt && !at.writes; ++turn) {
-                if (m_abortFlag.load()) return fail("aborted");
-                if (expired()) return fail("repair time limit exceeded");
+                if (m_abortFlag.load() || cancelled()) return stop();
+                if (expired()) return fail("repair time limit exceeded", "timeout");
 
                 std::ostringstream prompt;
                 prompt << "Goal: " << req.goal << "\nRepair attempt " << i << " of " << req.maxAttempts << ".\n\n";
@@ -1473,11 +1729,11 @@ RepairResult AgentOrchestrator::repair(const RepairRequest& req) {
                 std::vector<ChatMessage> messages{{"system", system, "", json::array()},
                                                   {"user", safeText(prompt.str()), "", json::array()}};
                 InferenceResult reply = backend->ChatSync(messages, tools);
-                if (m_abortFlag.load()) return fail("aborted");
+                if (m_abortFlag.load() || cancelled()) return stop();
                 if (!reply.success) {
                     result.backendFailed = true;
                     at.failure = "inference failed: " + reply.error_message;
-                    return fail(at.failure);
+                    return fail(at.failure, "backend_failed");
                 }
                 result.completionTokens += reply.completion_tokens;
 
@@ -1489,12 +1745,14 @@ RepairResult AgentOrchestrator::repair(const RepairRequest& req) {
                 }
                 if (calls.empty()) {
                     at.actions.push_back({"", "", false, false, "no tool call"});
+                    notifyProgress(req, "action", "no tool call");
                     log += "- No tool call received. Use one of the provided tools.\n";
                     continue;
                 }
                 if (calls.size() > 4) calls.resize(4);
 
                 for (const auto& call : calls) {
+                    if (cancelled()) return stop();
                     RepairAction act;
                     act.tool = call.first;
                     const json& args = call.second;
@@ -1503,6 +1761,8 @@ RepairResult AgentOrchestrator::repair(const RepairRequest& req) {
                         act.detail = detail;
                         log += "- " + act.tool + " " + act.target + ": " + (ok ? "" : "ERROR ") + clip(detail, 1500) + "\n";
                         at.actions.push_back(act);
+                        notifyProgress(req, "action", act.tool + " " + act.target + ": " +
+                                       (ok ? "" : "ERROR ") + clip(detail, 500));
                     };
                     std::vector<std::string> expected;
                     if (act.tool == "read_file") expected = {"path"};
@@ -1524,8 +1784,9 @@ RepairResult AgentOrchestrator::repair(const RepairRequest& req) {
                         if (known == req.checks.end()) { finish(false, "test command not permitted"); continue; }
                         act.allowed = true;
                         if (at.writes) { finish(true, "tests scheduled"); break; }
-                        const RepairCheckResult probe = runRepairCheck(*known, root);
+                        const RepairCheckResult probe = runObservedCheck(req, *known, root, cancelSeen);
                         finish(probe.passed, probe.passed ? "passed" : describeFailures({probe}));
+                        if (cancelled()) return stop();
                         continue;
                     }
 
@@ -1567,6 +1828,7 @@ RepairResult AgentOrchestrator::repair(const RepairRequest& req) {
                         const std::string why = req.validateContent(file->name, after);
                         if (!why.empty()) { act.allowed = false; finish(false, "content refused: " + why); continue; }
                     }
+                    if (cancelled()) return stop();
                     rawrxd::tools::write_atomic(file->path, after);
                     ++at.writes;
                     at.revisionIds.push_back(computeRevisionId(file->name, after, m_submission_generation.fetch_add(1),
@@ -1580,26 +1842,37 @@ RepairResult AgentOrchestrator::repair(const RepairRequest& req) {
                 feedback = at.failure + "\n" + describeFailures(result.baseline);
                 for (auto prev = result.attempts.rbegin(); prev != result.attempts.rend(); ++prev)
                     if (prev->evaluated) { feedback = at.failure + "\n" + describeFailures(prev->checks); break; }
+                endAttempt();
                 continue;
             }
-            if (m_abortFlag.load()) return fail("aborted");
+            if (m_abortFlag.load() || cancelled()) return stop();
             // The controller evaluates every change, whether or not the model asked.
             at.evaluated = true;
-            at.passed = runAllChecks(req, root, at.checks);
-            if (m_abortFlag.load()) return fail("aborted");
+            at.passed = runAllChecks(req, root, at.checks, cancelSeen);
+            if (m_abortFlag.load()) return fail("aborted", "cancelled");
+            if (cancelled()) { at.passed = false; return stop(); }
             if (at.passed) {
                 guard.commit();
                 result.outcome = RepairOutcome::Repaired;
                 result.reason = "all checks passed on attempt " + std::to_string(i);
+                endAttempt();
                 return result;
             }
             history += clip(feedback, 1500) + "\n";
             at.failure = feedback = describeFailures(at.checks);
+            endAttempt();
         }
-        return fail("repair attempt limit reached (" + std::to_string(req.maxAttempts) + ")");
+        return fail("repair attempt limit reached (" + std::to_string(req.maxAttempts) + ")", "attempts_exhausted");
     } catch (const std::exception& e) {
-        return fail(std::string("repair error: ") + e.what());
+        return fail(std::string("repair error: ") + e.what(), "error");
+    } catch (...) {
+        return fail("repair error: unknown exception", "error");
     }
+    };
+    execute();
+    if (!reportFile.empty()) result.reportWritten = writeReport(req, m_cfg.workspaceRoot, result);
+    notifyProgress(req, "done", std::string(repairOutcomeName(result.outcome)) + ": " + result.reason);
+    return result;
 }
 
 void AgentOrchestrator::abort() {

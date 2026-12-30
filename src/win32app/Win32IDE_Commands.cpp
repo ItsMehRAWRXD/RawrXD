@@ -345,6 +345,8 @@ bool Win32IDE::routeCommand(int commandId) {
         handleHotpatchCommand(commandId); return true;
     case IDM_GENESIS_FIND_SYMBOL: case IDM_GENESIS_DEFINITION: case IDM_GENESIS_INDEX: case IDM_GENESIS_EVAL: case IDM_GENESIS_LEARN: case IDM_GENESIS_ASK: case IDM_GENESIS_HISTORY: case IDM_GENESIS_RUN: case IDM_GENESIS_CANCEL:
         handleGenesisCommand(commandId); return true;
+    case IDM_REPAIR_PLAN: case IDM_REPAIR_RUN: case IDM_REPAIR_CANCEL:
+        handleRepairCommand(commandId); return true;
     case IDM_AGENTIC_LOOP_RUN: onAgenticLoopRunTask(); return true;
     case IDM_AGENTIC_LOOP_CANCEL: onAgenticLoopCancel(); return true;
     case IDM_AGENTIC_LOOP_STATUS: onAgenticLoopStatus(); return true;
@@ -1433,6 +1435,10 @@ void Win32IDE::buildCommandRegistry()
     m_commandRegistry.push_back({IDM_GENESIS_HISTORY, "Genesis: Knowledge History", "", "Genesis"});
     m_commandRegistry.push_back({IDM_GENESIS_RUN, "Genesis: Run Command", "", "Genesis"});
     m_commandRegistry.push_back({IDM_GENESIS_CANCEL, "Genesis: Cancel", "", "Genesis"});
+
+    m_commandRegistry.push_back({IDM_REPAIR_PLAN, "Agent: Plan Task", "", "Agent"});
+    m_commandRegistry.push_back({IDM_REPAIR_RUN, "Agent: Run Bounded Repair", "", "Agent"});
+    m_commandRegistry.push_back({IDM_REPAIR_CANCEL, "Agent: Cancel Repair", "", "Agent"});
 
     // Audit / security
     m_commandRegistry.push_back({IDM_AUDIT_SHOW_DASHBOARD, "Audit: Show Dashboard", "", "Audit"});

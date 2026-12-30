@@ -687,6 +687,9 @@ void CommandProvider::BuildIndex() {
     addCmd(IDM_GENESIS_HISTORY, "genesis.history", L"Genesis");
     addCmd(IDM_GENESIS_RUN, "genesis.run", L"Genesis");
     addCmd(IDM_GENESIS_CANCEL, "genesis.cancel", L"Genesis");
+    addCmd(IDM_REPAIR_PLAN, "agent.planTask", L"Agent");
+    addCmd(IDM_REPAIR_RUN, "agent.runBoundedRepair", L"Agent");
+    addCmd(IDM_REPAIR_CANCEL, "agent.cancelRepair", L"Agent");
 }
 
 std::wstring CommandProvider::CanonicalToDisplay(const std::string& canonical) {

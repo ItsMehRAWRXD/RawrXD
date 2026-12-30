@@ -169,6 +169,11 @@
 #define IDM_GENESIS_RUN 9108
 #define IDM_GENESIS_CANCEL 9109
 
+// 9200-9208 belong to the LSP server.
+#define IDM_REPAIR_PLAN 9251
+#define IDM_REPAIR_RUN 9252
+#define IDM_REPAIR_CANCEL 9253
+
 // Audit / security dashboards (must match vscode_extension_api command map)
 #define IDM_AUDIT_SHOW_DASHBOARD 9500
 #define IDM_AUDIT_RUN_FULL 9501

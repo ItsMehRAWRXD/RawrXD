@@ -6597,6 +6597,10 @@ void Win32IDE::createMenuBar(HWND hwnd)
     AppendMenuA(hAgentMenu, MF_STRING, IDM_AGENTIC_LOOP_CANCEL, "&Cancel Agentic Task");
 
     AppendMenuA(hAgentMenu, MF_STRING, IDM_AGENTIC_LOOP_STATUS, "Agentic Loop S&tatus");
+    AppendMenuA(hAgentMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuA(hAgentMenu, MF_STRING, IDM_REPAIR_PLAN, "&Plan Task...");
+    AppendMenuA(hAgentMenu, MF_STRING, IDM_REPAIR_RUN, "Run &Bounded Repair...");
+    AppendMenuA(hAgentMenu, MF_STRING, IDM_REPAIR_CANCEL, "Cance&l Repair");
 
     AppendMenuA(m_hMenu, MF_POPUP, (UINT_PTR)hAgentMenu, "&Agent");
 

@@ -5132,6 +5132,7 @@ src/win32app/Win32IDE_Commands.cpp
         src/win32app/Win32IDE_SyntaxHighlight.cpp
         src/win32app/Win32IDE_EditKeys.cpp
         src/win32app/Win32IDE_Genesis.cpp
+        src/win32app/Win32IDE_Repair.cpp
         src/win32app/Win32IDE_MultiCursor.cpp
         src/win32app/Win32IDE_Minimap.cpp
         src/win32app/Win32IDE_Breadcrumbs.cpp
@@ -6544,6 +6545,34 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND EXISTS "${CMAKE_SOURCE_DIR}/tests/ag
     set_tests_properties(agentic_bugfix_live PROPERTIES
         SKIP_RETURN_CODE 77 LABELS external_service TIMEOUT 1200
         ENVIRONMENT "RAWRXD_OLLAMA_KEEP_ALIVE=2m")
+endif()
+
+# FG111 planning, FG116 escalation and the repair host used by the IDE.
+if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+    set(RAWRXD_FG178_ENDPOINT "http://127.0.0.1:11434" CACHE STRING "Ollama endpoint for the FG178 repair test")
+    set(RAWRXD_FG178_MODEL "qwen3:8b" CACHE STRING "Ollama model for the FG178 repair test")
+    enable_testing()
+    function(_agent_exe name)
+        add_executable(${name} ${ARGN})
+        target_link_libraries(${name} PRIVATE rawrxd_agentic_backend)
+        if(TARGET deep2_engine_lib)
+            target_link_libraries(${name} PRIVATE deep2_engine_lib)
+        endif()
+        target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/deep2 ${CMAKE_SOURCE_DIR}/include)
+        target_compile_features(${name} PRIVATE cxx_std_20)
+        target_compile_options(${name} PRIVATE /EHsc /W4)
+        target_compile_definitions(${name} PRIVATE NOMINMAX _WIN32_WINNT=0x0A00 _CRT_SECURE_NO_WARNINGS)
+        set_target_properties(${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
+        set_property(GLOBAL APPEND PROPERTY RAWRXD_AGENT_EXES ${name})
+    endfunction()
+    foreach(_frag fg111_planner fg116_repair_loop agent_repair_host)
+        include("${CMAKE_SOURCE_DIR}/cmake/${_frag}.cmake" OPTIONAL)
+    endforeach()
+    get_property(_agent_exes GLOBAL PROPERTY RAWRXD_AGENT_EXES)
+    add_custom_target(agent_gate_tests DEPENDS ${_agent_exes})
+    if(TARGET test_agentic_bugfix)
+        add_dependencies(agent_gate_tests test_agentic_bugfix)
+    endif()
 endif()
 
 # Deep2 device-loss quarantine state machine â?" CPU-only failure-injection
@@ -8890,6 +8919,13 @@ if(TARGET RawrXD-Win32IDE-Native AND TARGET deep2_bridge_lifecycle_test)
         "if (-not (Test-Path '${RAWRXD_IDE_TEST_MODEL}')) { exit 77 }; & '$<TARGET_FILE:deep2_bridge_lifecycle_test>' '${RAWRXD_IDE_TEST_MODEL}' --chat; exit $LASTEXITCODE")
     set_tests_properties(ide_bridge_chat PROPERTIES LABELS ide TIMEOUT 600 SKIP_RETURN_CODE 77 WORKING_DIRECTORY ${_ide_work} RESOURCE_LOCK ide_gui)
     add_custom_target(ide_tests DEPENDS RawrXD-Win32IDE-Native deep2_bridge_lifecycle_test)
+    if(TARGET rawrxd_repair AND EXISTS "${CMAKE_SOURCE_DIR}/tests/ide_repair.ps1")
+        add_dependencies(ide_tests rawrxd_repair)
+        add_test(NAME ide_repair COMMAND ${_ide_ps} ${CMAKE_SOURCE_DIR}/tests/ide_repair.ps1
+            -Exe $<TARGET_FILE:RawrXD-Win32IDE-Native> -WorkDir ${_ide_work}
+            -Endpoint ${RAWRXD_FG178_ENDPOINT} -Model ${RAWRXD_FG178_MODEL})
+        set_tests_properties(ide_repair PROPERTIES LABELS ide TIMEOUT 900 SKIP_RETURN_CODE 77 RESOURCE_LOCK ide_gui)
+    endif()
     if(TARGET RawrXD-CLI-V2 AND TARGET quant_parity_cert)
         add_custom_target(gate2_manifest_deps DEPENDS RawrXD-CLI-V2 quant_parity_cert)
         add_dependencies(ide_tests gate2_manifest_deps)

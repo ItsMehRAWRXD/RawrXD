@@ -80,10 +80,12 @@ GATE_TESTS = {
     'FG092': ['ide_lifecycle'],
     'FG093': ['native_debug_session', 'DapService_test'],
     'FG097': ['CallStackIntegration_test'],
+    'FG111': ['agent_planner_controller', 'agent_planner_live'],
     'FG112': ['ide_features'],
     'FG113': ['agent_tool_exec_smoke'],
     'FG114': ['agent_acceptance_smoke_negative', 'agent_acceptance_smoke_positive'],
     'FG115': ['agent_ledger_undo_smoke'],
+    'FG116': ['agent_repair_loop_controller', 'agent_repair_loop_live'],
     'FG117': ['native_tool_protocol_smoke', 'workspace_path_policy_smoke', 'computer_use_policy_smoke', 'ide_features'],
     'FG118': ['ide_features'],
     'FG120': ['ide_features'],
@@ -122,6 +124,8 @@ GATE_TESTS = {
 
 # Sources that now own a gate on this branch, replacing stale citations.
 OWNERS = {
+    'FG111': ['src/agentic/TaskPlanner.cpp', 'tests/agentic/test_agent_planner.cpp'],
+    'FG116': ['src/agentic/AgentOrchestrator.cpp', 'tests/agentic/test_agent_repair_loop.cpp'],
     'FG178': ['src/agentic/AgentOrchestrator.cpp', 'tests/agentic/test_agentic_bugfix.cpp'],
     'FG067': ['src/deep2/ModelIntegrity.hpp', 'src/deep2/Deep2Engine.cpp', 'tests/deep2_model_gates_test.cpp'],
     'FG068': ['src/deep2/Deep2Engine.cpp', 'src/win32app/Win32IDE_AgenticBridge.cpp', 'tests/deep2_model_gates_test.cpp'],
@@ -155,7 +159,7 @@ UNSUPPORTED = {
     'FG150': 'synthesis snapshot replay is outside the Genesis capability boundary',
 }
 # Gates that need every mapped test to pass.
-ALL_REQUIRED = {'FG178'}
+ALL_REQUIRED = {'FG111', 'FG116', 'FG178'}
 for g in list(UNSUPPORTED):
     r = [tests.get(t, {}).get('result') for t in GATE_TESTS[g]]
     if all(x == 'PASSED' for x in r) or 'FAILED' in r:
@@ -175,6 +179,8 @@ RUNTIME = {
 }
 
 NOTES = {
+    **{t: 'RAWRXD_FG178_MODEL was not available at RAWRXD_FG178_ENDPOINT'
+       for t in ('agent_planner_live', 'agent_repair_loop_live', 'ide_repair')},
     'agentic_bugfix_live': 'RAWRXD_FG178_MODEL was not available at RAWRXD_FG178_ENDPOINT',
     'deep2_h11_prefill_parity': 'no DEEP2_H11_MODEL configured',
     'deep2_persistent_kv_smoke': 'no RAWRXD_PERSISTENT_KV_MODEL configured',
@@ -191,6 +197,8 @@ for n, t in tests.items():
 src = open(os.path.join(repo, 'acceptance', 'FG_180_ACCEPTANCE_GATES.md'), encoding='utf-8').read()
 parts = re.split(r'^\*\*(FG\d{3}) — (.*?)\*\*\s*$', src, flags=re.M)
 cmake = open(os.path.join(repo, 'CMakeLists.txt'), encoding='utf-8', errors='replace').read()
+for frag in ('fg111_planner', 'fg116_repair_loop', 'agent_repair_host'):
+    cmake += open(os.path.join(repo, 'cmake', frag + '.cmake'), encoding='utf-8').read()
 
 by_name = {}
 for p in tracked | set(UNTRACKED):
