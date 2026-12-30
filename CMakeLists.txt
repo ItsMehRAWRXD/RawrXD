@@ -343,6 +343,44 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     add_library(rawrxd_gcf STATIC ${_gcf_sources})
     _genesis_asm(rawrxd_gcf ${_gcf_sources})
 
+    # Recovered Genesis V3 engines plus their freestanding command-line layer.
+    set(_gv3_dir ${_genesis_dir}/v3)
+    set(_gv3_mods
+        genesis_abstraction genesis_adaptive genesis_causal genesis_cognitive_dispatch
+        genesis_compose genesis_depth genesis_dev_codegen genesis_epistemic_persist
+        genesis_executive genesis_expression genesis_finish genesis_frontier_b01
+        genesis_frontier_b02 genesis_frontier_b03 genesis_frontier_b04 genesis_inquiry
+        genesis_intelligence genesis_language genesis_ngram genesis_semantics
+        genesis_side_tables genesis_skill_dispatch genesis_skill_ramf genesis_skill_registry
+        genesis_state genesis_truth genesis_unified gv3_rt)
+    set(_gv3_hosts
+        genesis_closure_test genesis_frontier_b01_test genesis_frontier_b02_test genesis_frontier_b03_test
+        genesis_frontier_b04_test genesis_epistemic_persist_harness genesis_side_tables_harness test_revision)
+    # test_generated is assembled by tests/genesis_v3_test.py against freshly emitted code.
+    set(_gv3_all ${_gv3_mods} ${_gv3_hosts} test_generated)
+    file(GLOB _gv3_present RELATIVE ${_gv3_dir} ${_gv3_dir}/*.asm)
+    foreach(_g IN LISTS _gv3_present)
+        string(REGEX REPLACE "\\.asm$" "" _g "${_g}")
+        if(NOT _g IN_LIST _gv3_all)
+            message(FATAL_ERROR "Genesis V3 module ${_g}.asm is not wired into the root build")
+        endif()
+    endforeach()
+    set(_gv3_sources)
+    foreach(_g IN LISTS _gv3_mods)
+        if(NOT EXISTS "${_gv3_dir}/${_g}.asm")
+            message(FATAL_ERROR "Missing Genesis V3 source ${_g}.asm")
+        endif()
+        list(APPEND _gv3_sources ${_gv3_dir}/${_g}.asm)
+    endforeach()
+    set(_gv3_c ${_gv3_dir}/gv3_util.c ${_gv3_dir}/gv3_eval.c ${_gv3_dir}/gv3_ingest.c ${_gv3_dir}/gv3_cli.c)
+    add_library(rawrxd_genesis_v3 STATIC ${_gv3_sources} ${_gv3_c})
+    set_source_files_properties(${_gv3_sources} PROPERTIES LANGUAGE ASM_MASM)
+    target_include_directories(rawrxd_genesis_v3 PRIVATE ${_gv3_dir} ${_genesis_dir})
+    target_compile_options(rawrxd_genesis_v3 PRIVATE /W3 /WX
+        $<$<COMPILE_LANGUAGE:C>:/O2 /GS- /Gs1000000 /Zl>)
+    set_target_properties(rawrxd_genesis_v3 PROPERTIES
+        ARCHIVE_OUTPUT_DIRECTORY "${_genesis_out}")
+
     # Link every library module into one image so no unresolved symbol hides.
     add_library(rawrxd_genesis_ext SHARED ${_genesis_sources} ${_gcf_sources})
     _genesis_asm(rawrxd_genesis_ext ${_genesis_sources} ${_gcf_sources})
@@ -358,7 +396,19 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     configure_file(${_genesis_dir}/fixtures/gcf_positive_fixture.txt ${_genesis_run}/acceptance/gcf_positive_fixture.txt COPYONLY)
     configure_file(${_genesis_dir}/fixtures/gc01_learn.txt ${_genesis_run}/gc01_learn.txt COPYONLY)
 
-    _genesis_exe(genesis ${_genesis_dir}/genesis_main.asm)
+    _genesis_exe(genesis ${_genesis_dir}/genesis_main.asm rawrxd_genesis_v3)
+
+    foreach(_t IN LISTS _gv3_hosts)
+        _genesis_exe(${_t} ${_gv3_dir}/${_t}.asm rawrxd_genesis_v3)
+        target_include_directories(${_t} BEFORE PRIVATE ${_gv3_dir})
+        _genesis_test(${_t} ${_t})
+    endforeach()
+    add_library(rawrxd_genesis_v3_api SHARED ${_gv3_dir}/gv3_api.def ${_gv3_dir}/gv3_rt.asm)
+    _genesis_asm(rawrxd_genesis_v3_api ${_gv3_dir}/gv3_rt.asm)
+    target_link_libraries(rawrxd_genesis_v3_api PRIVATE rawrxd_genesis_v3 kernel32.lib)
+    set_target_properties(rawrxd_genesis_v3_api PROPERTIES
+        LINKER_LANGUAGE CXX
+        LINK_FLAGS "/MACHINE:X64 /NOENTRY /NODEFAULTLIB /INCREMENTAL:NO")
     _genesis_test(genesis_cli genesis --learn acceptance/runtime/sg002_witness.txt --prove "is-a sparrow animal" --verify --inspect --certify)
     set_tests_properties(genesis_cli PROPERTIES PASS_REGULAR_EXPRESSION "RESULT_CLASS=2.*Genesis pipeline completed cleanly")
 
@@ -393,9 +443,26 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     set_tests_properties(genesis_dependency_check PROPERTIES LABELS genesis TIMEOUT 120)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(NAME genesis_abi_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/masm_abi_check.py
-        "src/asm/genesis/*.asm" "src/asm/genesis/candidates/*.asm" "tests/genesis_*.asm"
+        "src/asm/genesis/*.asm" "src/asm/genesis/candidates/*.asm" "src/asm/genesis/v3/*.asm" "tests/genesis_*.asm"
         genesis_conversation_accept.asm "src/fabric/*.asm")
     set_tests_properties(genesis_abi_check PROPERTIES LABELS genesis TIMEOUT 120 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    add_test(NAME genesis_sg002_oracle COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/genesis_sg002_oracle.py
+        $<TARGET_FILE:genesis> ${_genesis_run}/sg002_oracle)
+    add_test(NAME genesis_v3_engines COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/genesis_v3_engines.py
+        $<TARGET_FILE:rawrxd_genesis_v3_api> ${_genesis_run}/v3_engines)
+    set_tests_properties(genesis_sg002_oracle genesis_v3_engines PROPERTIES LABELS genesis TIMEOUT 300)
+    get_filename_component(_gv3_tools "${CMAKE_ASM_MASM_COMPILER}" DIRECTORY)
+    find_library(RAWRXD_GENESIS_KERNEL32 kernel32)
+    if(NOT RAWRXD_GENESIS_KERNEL32)
+        message(FATAL_ERROR "kernel32.lib is required for the Genesis synthesis tests")
+    endif()
+    foreach(_s expr synth snapshot ingest repo e2e)
+        add_test(NAME genesis_v3_${_s} COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/genesis_v3_test.py
+            ${_s} $<TARGET_FILE:genesis> ${_genesis_run} ${CMAKE_SOURCE_DIR}
+            ${_gv3_tools}/ml64.exe ${_gv3_tools}/link.exe ${RAWRXD_GENESIS_KERNEL32})
+        set_tests_properties(genesis_v3_${_s} PROPERTIES LABELS genesis TIMEOUT 300)
+    endforeach()
+    set_tests_properties(genesis_v3_repo PROPERTIES TIMEOUT 3600)
 
     # The beaconism bridge adapts the C++ Deep2 residency scheduler, so this one
     # target links the C++ runtime and is kept out of the zero-CRT output directory.
@@ -409,7 +476,7 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     _genesis_test(genesis_beaconism_bridge_test genesis_beaconism_bridge_test)
 
     get_property(_genesis_targets GLOBAL PROPERTY GENESIS_TARGETS)
-    add_custom_target(genesis_tests DEPENDS rawrxd_genesis_ext genesis_beaconism_bridge_test ${_genesis_targets})
+    add_custom_target(genesis_tests DEPENDS rawrxd_genesis_ext rawrxd_genesis_v3_api genesis_beaconism_bridge_test ${_genesis_targets})
 endif()
 
 # ============================================================

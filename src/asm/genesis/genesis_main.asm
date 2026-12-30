@@ -27,6 +27,10 @@ EXTERNDEF DS001_InstallVeh:PROC
 EXTERNDEF DS001_RemoveVeh:PROC
 EXTERNDEF Genesis_CreativeGenerate:PROC
 EXTERNDEF Genesis_QueryProof:PROC
+EXTERNDEF Gv3_Parse:PROC
+EXTERNDEF Gv3_Run:PROC
+EXTERNDEF Gv3_Usage:PROC
+MODE_V3             EQU 00002000h
 szGhbStage          BYTE "GHB_MatcherStage=",0
 szGhbMask           BYTE "GHB_MatcherMask=",0
 szGhbIntermediate   BYTE "MATCH_INTERMEDIATE_ID=",0
@@ -434,9 +438,20 @@ ParseCliArgs PROC FRAME
     lea     rdx, wOptHelp
     call    StrCmpW
     test    eax, eax
-    jnz     @@bad_args
+    jnz     @@chk_v3
     or      [rbx].GENESIS_CTX.mode_flags, MODE_HELP
     inc     r12d
+    jmp     @@arg_loop
+
+@@chk_v3:
+    mov     ecx, esi
+    mov     rdx, rdi
+    mov     r8d, r12d
+    call    Gv3_Parse
+    test    eax, eax
+    jz      @@bad_args
+    or      [rbx].GENESIS_CTX.mode_flags, MODE_V3
+    add     r12d, eax
     jmp     @@arg_loop
 
 @@validate:
@@ -607,6 +622,7 @@ mainCRTStartup PROC FRAME
     mov     rcx, r13
     lea     rdx, szUsage
     call    PrintA
+    call    Gv3_Usage
     jmp     @@cleanup_ok
 
     ; Step 1: --load <state.ramf> (hydrate from existing RAMF)
@@ -991,7 +1007,7 @@ mainCRTStartup PROC FRAME
 
 @@step_creative:
     test    [rbx].GENESIS_CTX.mode_flags, MODE_CREATIVE
-    jz      @@step_certify
+    jz      @@step_v3
     mov     rcx, rbx
     mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
     mov     r8,  [rbx].GENESIS_CTX.pSavePathW
@@ -1000,6 +1016,15 @@ mainCRTStartup PROC FRAME
     mov     rcx, r13
     lea     rdx, szMkCreativeEnd
     call    PrintA
+    test    r12d, r12d
+    jnz     @@fail_step
+
+@@step_v3:
+    test    [rbx].GENESIS_CTX.mode_flags, MODE_V3
+    jz      @@step_certify
+    mov     rcx, rbx
+    call    Gv3_Run
+    mov     r12d, eax
     test    r12d, r12d
     jnz     @@fail_step
 
@@ -1044,6 +1069,7 @@ mainCRTStartup PROC FRAME
     mov     rcx, [rbx].GENESIS_CTX.hStdErr
     lea     rdx, szUsage
     call    PrintA
+    call    Gv3_Usage
     mov     r12d, GEN_ERR_ARGS            ; exit_code = GEN_ERR_ARGS
     jmp     @@common_cleanup
 

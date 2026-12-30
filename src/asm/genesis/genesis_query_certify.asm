@@ -73,6 +73,7 @@ Q_RESULT       EQU 0B8h
 Q_QUEUE_IDS    EQU 0D0h
 Q_QUEUE_DEPTH  EQU 1D0h
 Q_VISITED      EQU 2D0h
+Q_LONG         EQU 0C8h
 Q_FRAME        EQU 6D0h
 
 .DATA
@@ -183,6 +184,7 @@ qn_skip:
     add     rsi, 2
     jmp     qn_skip
 qn_start:
+    mov     DWORD PTR [rsp + 8 + Q_LONG], 0
     xor     edx, edx
 qn_scan:
     cmp     rsi, r12
@@ -193,7 +195,10 @@ qn_scan:
     jz      qn_end
     add     rsi, 2
     cmp     edx, 63
-    jae     qn_scan
+    jb      qn_keep
+    mov     DWORD PTR [rsp + 8 + Q_LONG], 1
+    jmp     qn_scan
+qn_keep:
     cmp     eax, 'A'
     jb      qn_put
     cmp     eax, 'Z'
@@ -368,6 +373,10 @@ q_lookup:
     je      q_plain_tok
     cmp     ecx, 2
     jae     q_err_args
+    ; An operand longer than any concept cannot name one.
+    cmp     DWORD PTR [rsp + Q_LONG], 0
+    je      q_store_tok
+    mov     eax, INVALID_ID
     jmp     q_store_tok
 q_plain_tok:
     cmp     eax, INVALID_ID
@@ -423,6 +432,16 @@ q_prove_go:
     cmp     r14d, r15d
     je      q_abstain
 
+    mov     eax, [rbx].GENESIS_CTX.triple_count
+    cmp     eax, [rbx].GENESIS_CTX.cap_triples
+    ja      q_err_corrupt
+    mov     eax, [rbx].GENESIS_CTX.edge_count
+    cmp     eax, [rbx].GENESIS_CTX.cap_edges
+    ja      q_err_corrupt
+    cmp     r14d, [rbx].GENESIS_CTX.concept_count
+    jae     q_err_corrupt
+    cmp     r15d, [rbx].GENESIS_CTX.concept_count
+    jae     q_err_corrupt
     ; Direct evidence.
     mov     eax, r14d
     call    QEdges
@@ -673,6 +692,16 @@ Genesis_Certify PROC FRAME
     mov     r12d, [rbx].GENESIS_CTX.concept_count
     mov     r13d, [rbx].GENESIS_CTX.edge_count
     xor     ecx, ecx
+    cmp     r12d, [rbx].GENESIS_CTX.cap_concepts
+    ja      c_fail
+    cmp     r13d, [rbx].GENESIS_CTX.cap_edges
+    ja      c_fail
+    mov     eax, [rbx].GENESIS_CTX.triple_count
+    cmp     eax, [rbx].GENESIS_CTX.cap_triples
+    ja      c_fail
+    mov     eax, [rbx].GENESIS_CTX.prov_count
+    cmp     eax, [rbx].GENESIS_CTX.cap_prov
+    ja      c_fail
 c_ptr:
     cmp     QWORD PTR [rbx + rcx], 0
     je      c_fail

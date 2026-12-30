@@ -2,7 +2,8 @@
 
 Genesis is a symbolic knowledge-graph runtime written in x64 MASM. It stores typed
 relations extracted from text, persists them, and answers questions from those
-relations. It is not a neural language model.
+relations. Its V3 layer adds arithmetic, program synthesis, repository indexing
+and a small byte-level sequence model for experiments.
 
 ## Build
 
@@ -46,6 +47,90 @@ Capacity per context is fixed at 8,192 concepts, 8,192 triples, 16,384 edges,
 - Integer results from the bounded execution-graph language, which supports
   assignment, arithmetic, assertions and output.
 
+## V3 capabilities
+
+`v3/` holds modules recovered from `codex/genesis-v3-convergence` and the root
+copies, plus a freestanding C layer (`gv3_*.c`) for evaluation, ingestion and the
+command line. `v3/PROVENANCE.tsv` records each module's origin, hashes and changes.
+They build into `rawrxd_genesis_v3` with the same zero-CRT, Kernel32-only rules.
+
+`genesis.exe` runs up to 64 of these options in the order given, after `--creative`
+and before `--certify`. Any failure exits with a nonzero code.
+
+| Option | Behavior |
+|---|---|
+| `--eval <expr>` | Signed 64-bit arithmetic with `+ - * / %`, unary signs, parentheses, `min max abs add sub mul div mod` and learned skills. |
+| `--train <file>` | Fits one program per `skill` block from `train`, `test` and optional `check` lines. |
+| `--emit <skill> <asm>` | Writes the skill as MASM source exporting `genesis_generated(x, y)`. |
+| `--snapshot <file>` | Saves all skills through a temporary file. |
+| `--replay <file>` | Restores skills from a snapshot. |
+| `--ingest <dir> <index>` | Builds an on-disk symbol index of a source tree. |
+| `--lookup <index> <symbol>` | Lists where a symbol is defined, called and referenced. |
+| `--chat <corpus> <question>` | Answers from a corpus through the V3 executive. |
+| `--solve <request>` | Runs a synthesis, skill, planning or prediction request. |
+
+**Expressions.** Input is limited to 4,096 bytes and 64 nesting levels. Overflow,
+division by zero and malformed input are errors. Legacy forms such as `min 20 9`
+go through `ExprParse`. `gx_calc` accepts only postfix input, so it is not used here.
+
+**Synthesis.** A training file contains blocks like:
+
+```
+skill fstep 2
+train 2 3 8
+train 4 2 12
+train 0 7 0
+train 5 5 30
+test 7 9 70
+test 1 8 9
+check 6 7 48
+```
+
+Each block takes 2 to 8 `train` lines, 1 to 8 `test` lines and up to 8 `check`
+lines. The search covers programs of up to 7 postfix instructions over `x`, `y`,
+constants 0 to 2, and `add sub mul xor and or min max`, modulo 2^64 with unsigned
+comparisons. A program that fails a `test` line is discarded. A `check` line that
+disagrees joins the training set and the program is refitted.
+
+**Snapshots.** Up to 256 skills are stored in a `GSKILLS1` file with a version and
+an FNV-1a checksum. Loading rebuilds every entry through the registry validator
+before replacing live state. The checksum detects corruption and is not a signature.
+
+**Repository index.** Files are read in 64 KiB chunks into fixed buffers of about
+6 MiB. Relations are stored in 32 KiB pages inside 8 MiB shard files, and
+`index.gix` maps 1,024 hash buckets to page chains, so a lookup reads one chain.
+Extraction is line-based and heuristic for C-family, assembly, Python, PowerShell
+and shell sources. Calls and references are recorded once per enclosing function,
+references only for distinctive identifiers, and lines are cut at 1,024 bytes.
+`.git`, build output, nested worktrees, dependency directories, reparse points and
+binary files are skipped and counted. A lookup prints up to 40 relations per kind
+and adds up to 8 per kind to the in-memory graph.
+
+**Chat.** Short statements such as `otter eat clam` and `A x is a y.` become facts
+(up to 256). Other accepted lines become passages (up to 512), and the rest are
+counted in `CHAT_SKIPPED`. `CHAT_STATUS` is 0 unknown, 1 supported, 2 retrieved
+passage, 3 result of a postfix `calc 6 7 *`, or 4 unverified continuation for
+`continue <text>`.
+
+**Solve requests.**
+
+- `fit x,y,o x,y,o | x,y,o`
+- `run <skill> x [y]` and `chain x y <skill> <skill> ...`
+- `grid <64 digits>><64 digits> ... | <pair> <64 digits>`
+- `plan <from> <goal> <horizon> s,a,t[,count] ...`
+- `next <text> <prefix>`
+- `raw <op> <infile> <outbytes> <outfile>` for a binary `genesis_solve` request
+  of up to 70,000 bytes, such as the causal and counterfactual operations.
+
+**Other engines.** `genesis_closure_test` runs the 13 V3 self-test groups. The
+Frontier, epistemic and side-table engines have their own hosts, and
+`tests/genesis_v3_engines.py` checks every engine against independent expectations
+through `rawrxd_genesis_v3_api.dll`. The Frontier, semantic, truth, inquiry,
+routing, checkpoint, epistemic and side-table engines are available through that
+library interface only, as is mapping, whose 67,592-byte model can be trained
+only there. Epistemic containers get structural validation; their
+SHA-256 fields are not computed.
+
 ## Input and output contracts
 
 | Contract | Input | Output |
@@ -80,7 +165,9 @@ calls; other values are the `GEN_ERR_*` codes in `genesis_g19.inc`.
 
 The held-out set in `fixtures/sg002_heldout.txt` has 12 proof queries. Every one
 must return the expected class and depth. Repeated identical queries must produce
-identical bytes. The full `genesis` CTest label must pass.
+identical bytes. `tests/genesis_sg002_oracle.py` compares 223 further answers on
+seeded graphs, 120 of them unknown queries, with an independent reference.
+The full `genesis` CTest label must pass.
 
 ## Not supported
 
@@ -88,6 +175,5 @@ identical bytes. The full `genesis` CTest label must pass.
 - Proofs deeper than two hops.
 - Image input, vision, raster text-to-image and video. Creative output is limited
   to the seven procedural SVG objects.
-- Code synthesis, general arithmetic expression parsing and synthesis snapshot
-  export or replay.
-- Growth beyond the fixed arena capacities.
+- Floating-point expressions, and synthesis beyond the bounded search above.
+- Growth of the in-memory graph beyond the fixed arena capacities.

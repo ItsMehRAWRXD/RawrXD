@@ -1,0 +1,81 @@
+/* Freestanding support layer for the Genesis V3 command line. Kernel32 only. */
+#ifndef GV3_H
+#define GV3_H
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+typedef unsigned long long u64;
+typedef long long i64;
+typedef unsigned int u32;
+typedef unsigned char u8;
+
+enum { GV3_OK = 0, GV3_ARGS = 1, GV3_IO = 2, GV3_CAPACITY = 7, GV3_CORRUPT = 8, GV3_FAIL = 9, GV3_OOM = 10 };
+
+typedef struct { u32 op, imm; } GvIns;
+typedef struct { u32 count, reserved; GvIns ins[7]; } GvProg;
+typedef struct { u64 x, y, out; } GvEx;
+typedef struct { u32 ntrain, ntest; GvEx train[8], test[8]; } GvDesc;
+#pragma pack(push, 4)
+typedef struct {
+    char name[32];
+    unsigned short len, argc;
+    GvProg prog;
+    u32 bytes;
+    u64 sig;
+    u32 valid, pad[3];
+} GvSkill;
+typedef struct { u32 count, reserved; GvSkill e[256]; } GvReg;
+typedef struct { char op[32]; unsigned short len, argc; u64 args[8]; u32 pad; } GvCall;
+#pragma pack(pop)
+typedef char gv_chk1[sizeof(GvSkill) == 128 ? 1 : -1];
+typedef char gv_chk2[sizeof(GvCall) == 104 ? 1 : -1];
+typedef struct { u32 op, inbytes, outbytes, reserved; const void *in; void *out; } GvSolve;
+
+int gs_fit(const GvDesc *d, u32 bytes, GvProg *p);
+int gs_eval(const GvProg *p, u64 x, u64 y, u64 *out);
+u64 gd_emit_masm(const GvProg *p, u32 bytes, char *out, u32 cap);
+int ExprParse(const char *s, GvCall *out, u32 cap);
+u64 SkillHash(const void *p, u64 n);
+GvSkill *SkillLookup(GvReg *r, const char *name);
+int SkillRegister(GvReg *r, const char *name, const GvProg *p, u32 argc);
+int SkillDispatch(GvReg *r, const char *name, const u64 *args, u32 argc, u64 *out);
+int ComposeRun(GvReg *r, const char *const *names, u32 n, u64 *state);
+int SkillRamfSave(GvReg *r, const wchar_t *path);
+int SkillRamfLoad(GvReg *r, const wchar_t *path);
+int genesis_solve(GvSolve *q);
+
+void *gv_alloc(u64 n);
+void gv_free(void *p);
+void gv_copy(void *d, const void *s, u64 n);
+void gv_zero(void *d, u64 n);
+u32 gv_len(const char *s);
+int gv_eq(const char *a, const char *b);
+int gv_ieq(const char *a, const char *b);
+int gv_starts(const char *s, const char *prefix);
+int gv_isid(int c);
+int gv_isid0(int c);
+int gv_isspace(int c);
+int gv_u64(const char *s, u64 *out);
+
+void gv_puts(const char *s);
+void gv_putn(const char *s, u32 n);
+void gv_putu(u64 v);
+void gv_puti(i64 v);
+void gv_kv(const char *k, u64 v);
+void gv_flush(void);
+int gv_error(int code, const char *msg);
+
+char *gv_utf8(const wchar_t *w);
+char *gv_read(const wchar_t *path, u32 max, u32 *len);
+int gv_write(const wchar_t *path, const void *data, u32 len);
+
+enum { EV_OK, EV_SYNTAX, EV_DIV0, EV_OVERFLOW, EV_DEPTH, EV_UNKNOWN };
+int gv3_eval(const char *s, GvReg *reg, i64 *out);
+const char *gv3_eval_error(int code);
+int gv3_revise(GvDesc *d, GvProg *p, const GvEx *ex);
+
+int gv3_ingest(const wchar_t *root, const wchar_t *index);
+int gv3_lookup(const wchar_t *index, const char *symbol, void *ctx);
+int gv3_chat(const wchar_t *corpus, const char *question);
+int gv3_solve(const char *request);
+#endif

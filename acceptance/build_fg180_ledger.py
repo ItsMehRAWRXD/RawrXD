@@ -93,10 +93,19 @@ GATE_TESTS = {
     'FG130': ['ide_deep2', 'ide_unavailable_backend'],
     'FG131': ['snap_process_guard_test'],
     'FG136': ['flight_recorder_smoke_test'],
+    'FG139': ['genesis_v3_expr', 'genesis_v3_engines'],
+    'FG140': ['genesis_v3_ingest', 'genesis_v3_repo'],
+    'FG145': ['genesis_v3_synth', 'test_revision', 'genesis_v3_e2e'],
+    'FG146': ['genesis_v3_synth'],
+    'FG147': ['genesis_v3_expr'],
+    'FG148': ['genesis_v3_ingest', 'genesis_v3_repo'],
+    'FG149': ['genesis_v3_snapshot'],
+    'FG150': ['genesis_v3_snapshot', 'genesis_v3_e2e'],
+    'FG155': ['genesis_v3_snapshot'],
     'FG141': ['genesis_restart_writer', 'genesis_restart_reader', 'genesis_generation_persistence_acceptance'],
     'FG142': ['genesis_conversation_accept', 'genesis_sg002_acceptance', 'genesis_curriculum_acceptance'],
-    'FG143': ['genesis_conversation_accept', 'genesis_sg002_acceptance', 'genesis_query_response_acceptance'],
-    'FG144': ['genesis_conversation_accept', 'genesis_sg002_acceptance', 'genesis_cli'],
+    'FG143': ['genesis_conversation_accept', 'genesis_sg002_acceptance', 'genesis_query_response_acceptance', 'genesis_sg002_oracle'],
+    'FG144': ['genesis_conversation_accept', 'genesis_sg002_acceptance', 'genesis_cli', 'genesis_sg002_oracle'],
     'FG151': ['fg071_integration', 'RwalJournalTest', 'genesis_projection_transaction_acceptance'],
     'FG152': ['fg071_integration', 'RampReconTest', 'genesis_projection_acceptance'],
     'FG153': ['RidxPostingStoreTest', 'genesis_restart_reader'],
@@ -111,13 +120,22 @@ GATE_TESTS = {
 OWNERS = {
     'FG067': ['src/deep2/ModelIntegrity.hpp', 'src/deep2/Deep2Engine.cpp', 'tests/deep2_model_gates_test.cpp'],
     'FG068': ['src/deep2/Deep2Engine.cpp', 'src/win32app/Win32IDE_AgenticBridge.cpp', 'tests/deep2_model_gates_test.cpp'],
+    'FG139': ['src/asm/genesis/v3/genesis_expression.asm', 'src/asm/genesis/v3/gv3_eval.c'],
+    'FG140': ['src/asm/genesis/v3/gv3_ingest.c'],
+    'FG145': ['src/asm/genesis/v3/genesis_intelligence.asm', 'src/asm/genesis/v3/genesis_dev_codegen.asm'],
+    'FG146': ['src/asm/genesis/v3/genesis_dev_codegen.asm', 'src/asm/genesis/v3/test_generated.asm'],
+    'FG147': ['src/asm/genesis/v3/gv3_eval.c'],
+    'FG148': ['src/asm/genesis/v3/gv3_ingest.c'],
+    'FG149': ['src/asm/genesis/v3/genesis_skill_ramf.asm'],
+    'FG150': ['src/asm/genesis/v3/genesis_skill_ramf.asm', 'src/asm/genesis/v3/genesis_skill_dispatch.asm'],
+    'FG155': ['src/asm/genesis/v3/genesis_skill_ramf.asm', 'src/asm/genesis/v3/genesis_skill_registry.asm'],
     'FG141': ['src/asm/genesis/genesis_persist.asm', 'src/asm/genesis/genesis_generation.asm'],
     'FG142': ['src/asm/genesis/genesis_learn.asm', 'src/asm/genesis/genesis_conv.asm'],
     'FG143': ['src/asm/genesis/genesis_query_response.asm', 'src/asm/genesis/genesis_conv.asm'],
     'FG144': ['src/asm/genesis/genesis_query_certify.asm', 'src/asm/genesis/genesis_conv.asm'],
 }
 
-# Gates outside the capability boundary documented in src/asm/genesis/GENESIS_CAPABILITIES.md.
+# Formerly unsupported gates. Each stays unsupported until all of its tests pass.
 UNSUPPORTED = {
     'FG139': 'genesis_expression.asm is not part of this branch; general expressions are unsupported',
     'FG145': 'code synthesis is outside the Genesis capability boundary',
@@ -127,6 +145,12 @@ UNSUPPORTED = {
     'FG149': 'synthesis snapshot export is outside the Genesis capability boundary',
     'FG150': 'synthesis snapshot replay is outside the Genesis capability boundary',
 }
+for g in list(UNSUPPORTED):
+    r = [tests.get(t, {}).get('result') for t in GATE_TESTS[g]]
+    if all(x == 'PASSED' for x in r) or 'FAILED' in r:
+        del UNSUPPORTED[g]
+    else:
+        UNSUPPORTED[g] = 'required tests did not run: ' + ', '.join(GATE_TESTS[g])
 
 RUNTIME = {
     'FG069': 'DeepSeek R1 and Kimi K2 ran concurrently in one FabricSpace',

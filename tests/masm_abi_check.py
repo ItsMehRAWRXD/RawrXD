@@ -124,7 +124,18 @@ def parse(path):
 def analyze(p, equs):
     body = p['body']
     pushed, frame, aligned_base = [], 0, 8
-    for b in body:
+    # Argument guards may run before the prologue. Skip them only when they
+    # leave the stack and nonvolatile registers alone and make no calls.
+    start = 0
+    for i, b in enumerate(body):
+        lo = b.lower()
+        if lo.startswith('push') or re.match(r'^sub\s+rsp', lo):
+            start = i
+            break
+        m = WRITE.match(b)
+        if 'rsp' in lo or lo.startswith('call') or (m and m.group(2).lower() in ALIAS):
+            break
+    for b in body[start:]:
         lo = b.lower()
         if lo.startswith('.') or re.match(r'^mov\s+rbp\s*,\s*rsp$', lo):
             continue

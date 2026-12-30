@@ -4,6 +4,9 @@ $ErrorActionPreference = 'Stop'
 $files = @(Get-ChildItem -LiteralPath $Directory -File | Where-Object { $_.Extension -in '.exe', '.dll' })
 if ($files.Count -eq 0) { Write-Error "no Genesis binaries in $Directory" }
 $failed = 0
+foreach ($need in 'genesis.exe', 'rawrxd_genesis_v3_api.dll', 'genesis_closure_test.exe') {
+    if ($files.Name -notcontains $need) { Write-Host "[FAIL] missing $need"; $failed++ }
+}
 foreach ($f in $files) {
     $b = [IO.File]::ReadAllBytes($f.FullName)
     $pe = [BitConverter]::ToInt32($b, 0x3C)
