@@ -1,22 +1,21 @@
 # FG180 ledger
 
 - Branch: `codex/genesis-native-push`
-- Commit: `7d50122a2bb156ccd901bc57e9c9f0e92923ac10`
+- Commit: `53df81f73965f5f6b9b95bf1b628b484f4bf58ec`
 - Uncommitted changes: 0 tracked files, diff SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
 - Untracked dependencies: 0 files (SHA-256 in FG_180_LEDGER.json)
 - Gate definitions: `acceptance/FG_180_ACCEPTANCE_GATES.md` SHA-256 `8a28b738c0f94d599e6ab819e0b0cbeed2d8642cfba55ac0a7b73c0e9dea967c`
-- CTest: 152 passed, 0 failed, 5 skipped of 157
+- CTest: 170 passed, 0 failed, 5 skipped of 175
 - Release: PROMOTE=0 CERTIFIED=0 RELEASE=HELD
 
 No gate is certified. `PARTIAL_RUNTIME_EVIDENCE` means at least one mapped test or runtime run exercised part of the gate; it does not mean the full acceptance criterion was met.
 
 | Status | Gates |
 |---|---|
-| NO_SOURCE_FOUND | 64 |
-| PARTIAL_RUNTIME_EVIDENCE | 63 |
-| SOURCE_IN_ROOT_BUILD | 27 |
+| NO_SOURCE_FOUND | 63 |
+| PARTIAL_RUNTIME_EVIDENCE | 72 |
+| SOURCE_IN_ROOT_BUILD | 26 |
 | SOURCE_PRESENT | 19 |
-| UNSUPPORTED | 7 |
 
 | Gate | Title | Status | Tests / evidence | Missing sources |
 |---|---|---|---|---|
@@ -158,23 +157,23 @@ No gate is certified. `PARTIAL_RUNTIME_EVIDENCE` means at least one mapped test 
 | FG136 | Failure evidence capture | PARTIAL_RUNTIME_EVIDENCE | flight_recorder_smoke_test=PASSED | src/system_integrity_audit_trail.cpp, src/watchdog_service.cpp |
 | FG137 | Recovery to last known good | SOURCE_IN_ROOT_BUILD |  |  |
 | FG138 | Failure suppression of noise | SOURCE_PRESENT |  |  |
-| FG139 | Genesis expression dispatch crash (blocker) | UNSUPPORTED | genesis_expression.asm is not part of this branch; general expressions are unsupported | src/asm/genesis/genesis_expression.asm |
-| FG140 | Repository-scale ingestion (blocker) | NO_SOURCE_FOUND |  | src/semantic_search_impl.cpp, src/vector_index.cpp |
+| FG139 | Genesis expression dispatch crash (blocker) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_expr=PASSED, genesis_v3_engines=PASSED |  |
+| FG140 | Repository-scale ingestion (blocker) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_ingest=PASSED, genesis_v3_repo=PASSED |  |
 | FG141 | Genesis cold start / restoration | PARTIAL_RUNTIME_EVIDENCE | genesis_restart_writer=PASSED, genesis_restart_reader=PASSED, genesis_generation_persistence_acceptance=PASSED |  |
 | FG142 | Genesis knowledge acquisition (new subject) | PARTIAL_RUNTIME_EVIDENCE | genesis_conversation_accept=PASSED, genesis_sg002_acceptance=PASSED, genesis_curriculum_acceptance=PASSED |  |
-| FG143 | Genesis unknown-subject abstention | PARTIAL_RUNTIME_EVIDENCE | genesis_conversation_accept=PASSED, genesis_sg002_acceptance=PASSED, genesis_query_response_acceptance=PASSED |  |
-| FG144 | Genesis bounded compositional reasoning | PARTIAL_RUNTIME_EVIDENCE | genesis_conversation_accept=PASSED, genesis_sg002_acceptance=PASSED, genesis_cli=PASSED |  |
-| FG145 | Genesis native code synthesis | UNSUPPORTED | code synthesis is outside the Genesis capability boundary |  |
-| FG146 | Genesis generated-code correctness | UNSUPPORTED | code synthesis is outside the Genesis capability boundary |  |
-| FG147 | Genesis general expression execution (blocker) | UNSUPPORTED | general arithmetic expressions are outside the Genesis capability boundary | src/asm/genesis/genesis_expression.asm |
-| FG148 | Genesis repository-scale ingestion (blocker) | UNSUPPORTED | repository-scale ingestion exceeds the fixed Genesis arenas | src/semantic_search_impl.cpp, src/vector_index.cpp |
-| FG149 | Genesis synthesis snapshot export (blocker) | UNSUPPORTED | synthesis snapshot export is outside the Genesis capability boundary |  |
-| FG150 | Genesis synthesis snapshot replay (blocker) | UNSUPPORTED | synthesis snapshot replay is outside the Genesis capability boundary |  |
+| FG143 | Genesis unknown-subject abstention | PARTIAL_RUNTIME_EVIDENCE | genesis_conversation_accept=PASSED, genesis_sg002_acceptance=PASSED, genesis_query_response_acceptance=PASSED, genesis_sg002_oracle=PASSED |  |
+| FG144 | Genesis bounded compositional reasoning | PARTIAL_RUNTIME_EVIDENCE | genesis_conversation_accept=PASSED, genesis_sg002_acceptance=PASSED, genesis_cli=PASSED, genesis_sg002_oracle=PASSED |  |
+| FG145 | Genesis native code synthesis | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_synth=PASSED, test_revision=PASSED, genesis_v3_e2e=PASSED |  |
+| FG146 | Genesis generated-code correctness | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_synth=PASSED |  |
+| FG147 | Genesis general expression execution (blocker) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_expr=PASSED |  |
+| FG148 | Genesis repository-scale ingestion (blocker) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_ingest=PASSED, genesis_v3_repo=PASSED |  |
+| FG149 | Genesis synthesis snapshot export (blocker) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_snapshot=PASSED |  |
+| FG150 | Genesis synthesis snapshot replay (blocker) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_snapshot=PASSED, genesis_v3_e2e=PASSED |  |
 | FG151 | RAMF transactional write | PARTIAL_RUNTIME_EVIDENCE | fg071_integration=PASSED, RwalJournalTest=PASSED, genesis_projection_transaction_acceptance=PASSED | src/rawrxd_state_mmf.cpp, src/shared_memory_manager.cpp |
 | FG152 | RAMF read consistency | PARTIAL_RUNTIME_EVIDENCE | fg071_integration=PASSED, RampReconTest=PASSED, genesis_projection_acceptance=PASSED | src/genesis_csr_ramf.asm, src/rawrxd_state_mmf.cpp |
 | FG153 | RAMF persistence across restart | PARTIAL_RUNTIME_EVIDENCE | RidxPostingStoreTest=PASSED, genesis_restart_reader=PASSED | src/rawrxd_state_mmf.cpp |
 | FG154 | RAMF expert registry (for HexMag/Genesis) | SOURCE_IN_ROOT_BUILD |  |  |
-| FG155 | RAMF skill persistence (Genesis learned skills) | SOURCE_IN_ROOT_BUILD |  |  |
+| FG155 | RAMF skill persistence (Genesis learned skills) | PARTIAL_RUNTIME_EVIDENCE | genesis_v3_snapshot=PASSED |  |
 | FG156 | RAMF rollback / versioning | NO_SOURCE_FOUND |  | src/rawrxd_state_mmf.cpp, src/transaction_journal.cpp |
 | FG157 | RAMF size bound / eviction | PARTIAL_RUNTIME_EVIDENCE | logical_arena_100x=PASSED | src/genesis_csr_ramf.asm, src/rawrxd_state_mmf.cpp |
 | FG158 | RAMF concurrent access safety | NO_SOURCE_FOUND |  | src/shared_memory_manager.cpp, src/thread_pool.cpp |
@@ -203,4 +202,4 @@ No gate is certified. `PARTIAL_RUNTIME_EVIDENCE` means at least one mapped test 
 
 ## CTests not mapped to a gate
 
-CompactPostingTest, adaptive_throughput_lock_smoke_test, agent_acceptance_propagation_smoke, agent_esp_test, backend_modifiers_smoke, compression_roundtrip_test, computer_use_ide_verify, cursor_parity_registry_smoke, deep2_attention_geometry_nan_regression, deep2_download_ownership_test, deep2_gdn_reference_contract, deep2_h11_prefill_parity, deep2_mla_geometry_test, deep2_mla_lifecycle_test, deep2_oneshot_ownership_test, deep2_qwen4exp_operator_contract, deep2_ring_ownership_test, deep2_snap_test, deep2_transfer_preflight_test, fabric_e2e_demo, fabric_phys_accept_test, gate2_manifest_consistency, genesis_beaconism_bridge_test, genesis_cert_harness, genesis_creative_codec_test, genesis_gcf_accept, genesis_rawr, genesis_unified_sync_acceptance, hexmag_reap_live_fail_closed, ltt_q4k_gemv_proof, markdown_rtf_test, modelgenie_provider_parity, physical_backend_tensor_provider, q8k_dispatch_smoke, q8k_edge_tests, quant_scalar_smoke, rawr_fuzz_parsers, rawr_provider_acceptance_contract, rawr_reap_autofit_ir, rawr_reap_autofit_policy, rawr_reap_cli_contract, rawr_reap_execution_seal, rawr_reap_expert_layout, rawr_reap_runtime_plan, rawr_run_self_test, rawrxd_native_action_executor_test, rawrxd_production_hardening, reap-floor-audit-smoke, reap_activation_optimizer_test, reap_activation_score_regression, reap_bank_contract_test, reap_budget_selection_regression, reap_calibration_state_test, reap_canonical_ir_test, reap_capture_policy_test, reap_cpu_capture_test, reap_export_budget_test, reap_general_encoder, reap_graph_compile_test, reap_logit_quality_regression, reap_mixed_precision_plan_test, reap_moe_routing_core_test, reap_moe_transform, reap_moerouter_link_test, reap_partial_loop_graph_test, reap_production_contracts, reap_q3k_codec_test, reap_q4k_to_q2k_test, reap_quant_profile_regression, reap_resume_integration_test, reap_saliency_accumulator_test, reap_selection_pipeline_regression, reap_selection_plan_regression, reap_transfer_failure_injection_test, reap_visit_schedule_test, reap_writer_general_convert, strata_chat_smoke
+CompactPostingTest, adaptive_throughput_lock_smoke_test, agent_acceptance_propagation_smoke, agent_esp_test, backend_modifiers_smoke, compression_roundtrip_test, computer_use_ide_verify, cursor_parity_registry_smoke, deep2_attention_geometry_nan_regression, deep2_download_ownership_test, deep2_gdn_reference_contract, deep2_h11_prefill_parity, deep2_mla_geometry_test, deep2_mla_lifecycle_test, deep2_oneshot_ownership_test, deep2_qwen4exp_operator_contract, deep2_ring_ownership_test, deep2_snap_test, deep2_transfer_preflight_test, fabric_e2e_demo, fabric_phys_accept_test, gate2_manifest_consistency, genesis_beaconism_bridge_test, genesis_cert_harness, genesis_closure_test, genesis_creative_codec_test, genesis_epistemic_persist_harness, genesis_frontier_b01_test, genesis_frontier_b02_test, genesis_frontier_b03_test, genesis_frontier_b04_test, genesis_gcf_accept, genesis_rawr, genesis_side_tables_harness, genesis_unified_sync_acceptance, hexmag_reap_live_fail_closed, ide_bridge_chat, ide_editing, ltt_q4k_gemv_proof, markdown_rtf_test, modelgenie_provider_parity, physical_backend_tensor_provider, q8k_dispatch_smoke, q8k_edge_tests, quant_scalar_smoke, rawr_fuzz_parsers, rawr_provider_acceptance_contract, rawr_reap_autofit_ir, rawr_reap_autofit_policy, rawr_reap_cli_contract, rawr_reap_execution_seal, rawr_reap_expert_layout, rawr_reap_runtime_plan, rawr_run_self_test, rawrxd_native_action_executor_test, rawrxd_production_hardening, reap-floor-audit-smoke, reap_activation_optimizer_test, reap_activation_score_regression, reap_bank_contract_test, reap_budget_selection_regression, reap_calibration_state_test, reap_canonical_ir_test, reap_capture_policy_test, reap_cpu_capture_test, reap_export_budget_test, reap_general_encoder, reap_graph_compile_test, reap_logit_quality_regression, reap_mixed_precision_plan_test, reap_moe_routing_core_test, reap_moe_transform, reap_moerouter_link_test, reap_partial_loop_graph_test, reap_production_contracts, reap_q3k_codec_test, reap_q4k_to_q2k_test, reap_quant_profile_regression, reap_resume_integration_test, reap_saliency_accumulator_test, reap_selection_pipeline_regression, reap_selection_plan_regression, reap_transfer_failure_injection_test, reap_visit_schedule_test, reap_writer_general_convert, strata_chat_smoke

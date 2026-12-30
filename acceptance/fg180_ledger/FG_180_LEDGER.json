@@ -1,24 +1,23 @@
 {
  "schema": "rawrxd.fg180.ledger.v2",
  "branch": "codex/genesis-native-push",
- "commit": "7d50122a2bb156ccd901bc57e9c9f0e92923ac10",
+ "commit": "53df81f73965f5f6b9b95bf1b628b484f4bf58ec",
  "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
  "modified_tracked_files": [],
  "untracked_dependencies": {},
  "definitions_from": "acceptance/FG_180_ACCEPTANCE_GATES.md",
  "definitions_sha256": "8a28b738c0f94d599e6ab819e0b0cbeed2d8642cfba55ac0a7b73c0e9dea967c",
  "ctest": {
-  "total": 157,
-  "passed": 152,
+  "total": 175,
+  "passed": 170,
   "failed": 0,
   "skipped": 5
  },
  "gate_summary": {
-  "NO_SOURCE_FOUND": 64,
-  "PARTIAL_RUNTIME_EVIDENCE": 63,
-  "SOURCE_IN_ROOT_BUILD": 27,
-  "SOURCE_PRESENT": 19,
-  "UNSUPPORTED": 7
+  "NO_SOURCE_FOUND": 63,
+  "PARTIAL_RUNTIME_EVIDENCE": 72,
+  "SOURCE_IN_ROOT_BUILD": 26,
+  "SOURCE_PRESENT": 19
  },
  "release": {
   "PROMOTE": 0,
@@ -2356,33 +2355,37 @@
    "id": "FG139",
    "title": "Genesis expression dispatch crash (blocker)",
    "acceptance": "dispatch expression → no AV; result or error returned.",
-   "ownership": "`src/asm/genesis/genesis_expression.asm`, `src/genesis_native_runner.cpp`.",
+   "ownership": "`src/asm/genesis/v3/genesis_expression.asm`, `src/asm/genesis/v3/gv3_eval.c`",
    "sources_present": [
-    "src/genesis_native_runner.cpp"
+    "src/asm/genesis/v3/genesis_expression.asm",
+    "src/asm/genesis/v3/gv3_eval.c"
    ],
-   "sources_missing": [
-    "src/asm/genesis/genesis_expression.asm"
-   ],
-   "tests": {},
+   "sources_missing": [],
+   "tests": {
+    "genesis_v3_expr": "PASSED",
+    "genesis_v3_engines": "PASSED"
+   },
    "runtime_evidence": null,
-   "unsupported_reason": "genesis_expression.asm is not part of this branch; general expressions are unsupported",
-   "status": "UNSUPPORTED",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
    "certified": false
   },
   {
    "id": "FG140",
    "title": "Repository-scale ingestion (blocker)",
    "acceptance": "ingest repo → completes, no crash, memory bounded.",
-   "ownership": "`src/semantic_search_impl.cpp`, `src/vector_index.cpp`, Genesis ingestion.",
-   "sources_present": [],
-   "sources_missing": [
-    "src/semantic_search_impl.cpp",
-    "src/vector_index.cpp"
+   "ownership": "`src/asm/genesis/v3/gv3_ingest.c`",
+   "sources_present": [
+    "src/asm/genesis/v3/gv3_ingest.c"
    ],
-   "tests": {},
+   "sources_missing": [],
+   "tests": {
+    "genesis_v3_ingest": "PASSED",
+    "genesis_v3_repo": "PASSED"
+   },
    "runtime_evidence": null,
    "unsupported_reason": null,
-   "status": "NO_SOURCE_FOUND",
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
    "certified": false
   },
   {
@@ -2438,7 +2441,8 @@
    "tests": {
     "genesis_conversation_accept": "PASSED",
     "genesis_sg002_acceptance": "PASSED",
-    "genesis_query_response_acceptance": "PASSED"
+    "genesis_query_response_acceptance": "PASSED",
+    "genesis_sg002_oracle": "PASSED"
    },
    "runtime_evidence": null,
    "unsupported_reason": null,
@@ -2458,7 +2462,8 @@
    "tests": {
     "genesis_conversation_accept": "PASSED",
     "genesis_sg002_acceptance": "PASSED",
-    "genesis_cli": "PASSED"
+    "genesis_cli": "PASSED",
+    "genesis_sg002_oracle": "PASSED"
    },
    "runtime_evidence": null,
    "unsupported_reason": null,
@@ -2469,85 +2474,109 @@
    "id": "FG145",
    "title": "Genesis native code synthesis",
    "acceptance": "synthesized code compiles and produces correct output.",
-   "ownership": "`src/asm/genesis/genesis_generation.asm`, audit: \"Bounded native code synthesis: Demonstrated\".",
+   "ownership": "`src/asm/genesis/v3/genesis_intelligence.asm`, `src/asm/genesis/v3/genesis_dev_codegen.asm`",
    "sources_present": [
-    "src/asm/genesis/genesis_generation.asm"
+    "src/asm/genesis/v3/genesis_dev_codegen.asm",
+    "src/asm/genesis/v3/genesis_intelligence.asm"
    ],
    "sources_missing": [],
-   "tests": {},
+   "tests": {
+    "genesis_v3_synth": "PASSED",
+    "test_revision": "PASSED",
+    "genesis_v3_e2e": "PASSED"
+   },
    "runtime_evidence": null,
-   "unsupported_reason": "code synthesis is outside the Genesis capability boundary",
-   "status": "UNSUPPORTED",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
    "certified": false
   },
   {
    "id": "FG146",
    "title": "Genesis generated-code correctness",
    "acceptance": "re-run → 10,064 passing (or corrected count with evidence).",
-   "ownership": "audit reports 10,064 passing checks.",
-   "sources_present": [],
+   "ownership": "`src/asm/genesis/v3/genesis_dev_codegen.asm`, `src/asm/genesis/v3/test_generated.asm`",
+   "sources_present": [
+    "src/asm/genesis/v3/genesis_dev_codegen.asm",
+    "src/asm/genesis/v3/test_generated.asm"
+   ],
    "sources_missing": [],
-   "tests": {},
+   "tests": {
+    "genesis_v3_synth": "PASSED"
+   },
    "runtime_evidence": null,
-   "unsupported_reason": "code synthesis is outside the Genesis capability boundary",
-   "status": "UNSUPPORTED",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
    "certified": false
   },
   {
    "id": "FG147",
    "title": "Genesis general expression execution (blocker)",
    "acceptance": "`2+3*4` → `14`; no AV.",
-   "ownership": "`src/asm/genesis/genesis_expression.asm`; audit: \"General expression execution: Blocked\".",
-   "sources_present": [],
-   "sources_missing": [
-    "src/asm/genesis/genesis_expression.asm"
+   "ownership": "`src/asm/genesis/v3/gv3_eval.c`",
+   "sources_present": [
+    "src/asm/genesis/v3/gv3_eval.c"
    ],
-   "tests": {},
+   "sources_missing": [],
+   "tests": {
+    "genesis_v3_expr": "PASSED"
+   },
    "runtime_evidence": null,
-   "unsupported_reason": "general arithmetic expressions are outside the Genesis capability boundary",
-   "status": "UNSUPPORTED",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
    "certified": false
   },
   {
    "id": "FG148",
    "title": "Genesis repository-scale ingestion (blocker)",
    "acceptance": "repo ingested → queryable knowledge.",
-   "ownership": "same as FG140; audit: \"Repository-scale ingestion: Blocked\".",
-   "sources_present": [],
-   "sources_missing": [
-    "src/semantic_search_impl.cpp",
-    "src/vector_index.cpp"
+   "ownership": "`src/asm/genesis/v3/gv3_ingest.c`",
+   "sources_present": [
+    "src/asm/genesis/v3/gv3_ingest.c"
    ],
-   "tests": {},
+   "sources_missing": [],
+   "tests": {
+    "genesis_v3_ingest": "PASSED",
+    "genesis_v3_repo": "PASSED"
+   },
    "runtime_evidence": null,
-   "unsupported_reason": "repository-scale ingestion exceeds the fixed Genesis arenas",
-   "status": "UNSUPPORTED",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
    "certified": false
   },
   {
    "id": "FG149",
    "title": "Genesis synthesis snapshot export (blocker)",
    "acceptance": "export → file exists and is valid.",
-   "ownership": "audit: \"Snapshot export: No output file produced — Critical\".",
-   "sources_present": [],
+   "ownership": "`src/asm/genesis/v3/genesis_skill_ramf.asm`",
+   "sources_present": [
+    "src/asm/genesis/v3/genesis_skill_ramf.asm"
+   ],
    "sources_missing": [],
-   "tests": {},
+   "tests": {
+    "genesis_v3_snapshot": "PASSED"
+   },
    "runtime_evidence": null,
-   "unsupported_reason": "synthesis snapshot export is outside the Genesis capability boundary",
-   "status": "UNSUPPORTED",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
    "certified": false
   },
   {
    "id": "FG150",
    "title": "Genesis synthesis snapshot replay (blocker)",
    "acceptance": "replay → identical results to original.",
-   "ownership": "audit: \"Snapshot replay: Not executed — Critical\".",
-   "sources_present": [],
+   "ownership": "`src/asm/genesis/v3/genesis_skill_ramf.asm`, `src/asm/genesis/v3/genesis_skill_dispatch.asm`",
+   "sources_present": [
+    "src/asm/genesis/v3/genesis_skill_dispatch.asm",
+    "src/asm/genesis/v3/genesis_skill_ramf.asm"
+   ],
    "sources_missing": [],
-   "tests": {},
+   "tests": {
+    "genesis_v3_snapshot": "PASSED",
+    "genesis_v3_e2e": "PASSED"
+   },
    "runtime_evidence": null,
-   "unsupported_reason": "synthesis snapshot replay is outside the Genesis capability boundary",
-   "status": "UNSUPPORTED",
+   "unsupported_reason": null,
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
    "certified": false
   },
   {
@@ -2632,16 +2661,18 @@
    "id": "FG155",
    "title": "RAMF skill persistence (Genesis learned skills)",
    "acceptance": "skill learned → restart → skill executes correctly.",
-   "ownership": "`src/asm/genesis/genesis_learn.asm`, `genesis_persist.asm`.",
+   "ownership": "`src/asm/genesis/v3/genesis_skill_ramf.asm`, `src/asm/genesis/v3/genesis_skill_registry.asm`",
    "sources_present": [
-    "src/asm/genesis/genesis_learn.asm",
-    "src/asm/genesis/genesis_persist.asm"
+    "src/asm/genesis/v3/genesis_skill_ramf.asm",
+    "src/asm/genesis/v3/genesis_skill_registry.asm"
    ],
    "sources_missing": [],
-   "tests": {},
+   "tests": {
+    "genesis_v3_snapshot": "PASSED"
+   },
    "runtime_evidence": null,
    "unsupported_reason": null,
-   "status": "SOURCE_IN_ROOT_BUILD",
+   "status": "PARTIAL_RUNTIME_EVIDENCE",
    "certified": false
   },
   {
@@ -3036,795 +3067,885 @@
   }
  ],
  "tests": {
-  "deep2_gpu_code31_pnp_probe": {
+  "genesis_closure_test": {
    "result": "PASSED",
-   "seconds": 0.0457388,
-   "junit": "ctest_all.xml"
+   "seconds": 0.168096,
+   "junit": "genesis_ctest.xml"
   },
-  "fabric_core_test": {
+  "genesis_frontier_b01_test": {
    "result": "PASSED",
-   "seconds": 0.0069091,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0190462,
+   "junit": "genesis_ctest.xml"
   },
-  "fabric_f1_lifecycle_test": {
+  "genesis_frontier_b02_test": {
    "result": "PASSED",
-   "seconds": 0.0097802,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0316425,
+   "junit": "genesis_ctest.xml"
   },
-  "fabric_phys_accept_test": {
+  "genesis_frontier_b03_test": {
    "result": "PASSED",
-   "seconds": 0.010209,
-   "junit": "ctest_all.xml"
+   "seconds": 0.018323,
+   "junit": "genesis_ctest.xml"
   },
-  "fabric_residency_test": {
+  "genesis_frontier_b04_test": {
    "result": "PASSED",
-   "seconds": 0.11531,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0180956,
+   "junit": "genesis_ctest.xml"
   },
-  "fabric_e2e_demo": {
+  "genesis_epistemic_persist_harness": {
    "result": "PASSED",
-   "seconds": 0.0103229,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0215345,
+   "junit": "genesis_ctest.xml"
   },
-  "fabric_nu3200_layout": {
+  "genesis_side_tables_harness": {
    "result": "PASSED",
-   "seconds": 0.110176,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0153599,
+   "junit": "genesis_ctest.xml"
   },
-  "fabric_nu_combiner": {
+  "test_revision": {
    "result": "PASSED",
-   "seconds": 0.146747,
-   "junit": "ctest_all.xml"
+   "seconds": 0.136944,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_cli": {
    "result": "PASSED",
-   "seconds": 0.0154337,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0050011,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_conversation_accept": {
    "result": "PASSED",
-   "seconds": 0.0223184,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0227045,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_cert_harness": {
    "result": "PASSED",
-   "seconds": 0.0159983,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0171198,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_creative_codec_test": {
    "result": "PASSED",
-   "seconds": 0.014939,
-   "junit": "ctest_all.xml"
+   "seconds": 0.021032,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_rawr": {
    "result": "PASSED",
-   "seconds": 0.0150453,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0146383,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_gcf_accept": {
    "result": "PASSED",
-   "seconds": 0.0372076,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0468303,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_sg002_acceptance": {
    "result": "PASSED",
-   "seconds": 0.0547229,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0841161,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_curriculum_acceptance": {
    "result": "PASSED",
-   "seconds": 0.0218584,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0272688,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_query_response_acceptance": {
    "result": "PASSED",
-   "seconds": 0.0166155,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0269034,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_projection_acceptance": {
    "result": "PASSED",
-   "seconds": 0.0148275,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0220026,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_projection_transaction_acceptance": {
    "result": "PASSED",
-   "seconds": 0.114243,
-   "junit": "ctest_all.xml"
+   "seconds": 0.138405,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_unified_sync_acceptance": {
    "result": "PASSED",
-   "seconds": 0.016443,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0196717,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_generation_persistence_acceptance": {
    "result": "PASSED",
-   "seconds": 0.0266812,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0312118,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_restart_writer": {
    "result": "PASSED",
-   "seconds": 0.0170308,
-   "junit": "ctest_all.xml"
+   "seconds": 0.121741,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_restart_reader": {
    "result": "PASSED",
-   "seconds": 0.015672,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0161448,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_dependency_check": {
    "result": "PASSED",
-   "seconds": 0.345332,
-   "junit": "ctest_all.xml"
+   "seconds": 0.505461,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_abi_check": {
    "result": "PASSED",
-   "seconds": 0.437566,
-   "junit": "ctest_all.xml"
+   "seconds": 0.886395,
+   "junit": "genesis_ctest.xml"
+  },
+  "genesis_sg002_oracle": {
+   "result": "PASSED",
+   "seconds": 0.351147,
+   "junit": "genesis_ctest.xml"
+  },
+  "genesis_v3_engines": {
+   "result": "PASSED",
+   "seconds": 0.298721,
+   "junit": "genesis_ctest.xml"
+  },
+  "genesis_v3_expr": {
+   "result": "PASSED",
+   "seconds": 0.549441,
+   "junit": "genesis_ctest.xml"
+  },
+  "genesis_v3_synth": {
+   "result": "PASSED",
+   "seconds": 0.572444,
+   "junit": "genesis_ctest.xml"
+  },
+  "genesis_v3_snapshot": {
+   "result": "PASSED",
+   "seconds": 0.189066,
+   "junit": "genesis_ctest.xml"
+  },
+  "genesis_v3_ingest": {
+   "result": "PASSED",
+   "seconds": 0.711039,
+   "junit": "genesis_ctest.xml"
+  },
+  "genesis_v3_repo": {
+   "result": "PASSED",
+   "seconds": 32.5929,
+   "junit": "genesis_ctest.xml"
+  },
+  "genesis_v3_e2e": {
+   "result": "PASSED",
+   "seconds": 0.22505,
+   "junit": "genesis_ctest.xml"
   },
   "genesis_beaconism_bridge_test": {
    "result": "PASSED",
-   "seconds": 0.0206874,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0247948,
+   "junit": "genesis_ctest.xml"
+  },
+  "deep2_gpu_code31_pnp_probe": {
+   "result": "PASSED",
+   "seconds": 0.0343494,
+   "junit": "ctest_rest.xml"
+  },
+  "fabric_core_test": {
+   "result": "PASSED",
+   "seconds": 0.0119055,
+   "junit": "ctest_rest.xml"
+  },
+  "fabric_f1_lifecycle_test": {
+   "result": "PASSED",
+   "seconds": 0.0107055,
+   "junit": "ctest_rest.xml"
+  },
+  "fabric_phys_accept_test": {
+   "result": "PASSED",
+   "seconds": 0.0152855,
+   "junit": "ctest_rest.xml"
+  },
+  "fabric_residency_test": {
+   "result": "PASSED",
+   "seconds": 0.121482,
+   "junit": "ctest_rest.xml"
+  },
+  "fabric_e2e_demo": {
+   "result": "PASSED",
+   "seconds": 0.0141149,
+   "junit": "ctest_rest.xml"
+  },
+  "fabric_nu3200_layout": {
+   "result": "PASSED",
+   "seconds": 0.119129,
+   "junit": "ctest_rest.xml"
+  },
+  "fabric_nu_combiner": {
+   "result": "PASSED",
+   "seconds": 0.144963,
+   "junit": "ctest_rest.xml"
   },
   "fabric_quant_test": {
    "result": "PASSED",
-   "seconds": 0.0074571,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0083176,
+   "junit": "ctest_rest.xml"
   },
   "fabric_ops_test": {
    "result": "PASSED",
-   "seconds": 0.0096797,
-   "junit": "ctest_all.xml"
+   "seconds": 0.009446,
+   "junit": "ctest_rest.xml"
   },
   "fabric_model_test": {
    "result": "PASSED",
-   "seconds": 0.0243894,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0426047,
+   "junit": "ctest_rest.xml"
   },
   "fabric_runtime_test": {
    "result": "PASSED",
-   "seconds": 0.200043,
-   "junit": "ctest_all.xml"
+   "seconds": 0.189693,
+   "junit": "ctest_rest.xml"
   },
   "fabric_pool_test": {
    "result": "PASSED",
-   "seconds": 0.0986232,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0891563,
+   "junit": "ctest_rest.xml"
   },
   "rawrxd_native_action_executor_test": {
    "result": "PASSED",
-   "seconds": 0.0502971,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0307979,
+   "junit": "ctest_rest.xml"
   },
   "compression_roundtrip_test": {
    "result": "PASSED",
-   "seconds": 0.0182485,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0093481,
+   "junit": "ctest_rest.xml"
   },
   "deep2_argmax_fixtures": {
    "result": "PASSED",
-   "seconds": 1.25445,
-   "junit": "ctest_all.xml"
+   "seconds": 0.876202,
+   "junit": "ctest_rest.xml"
   },
   "deep2_gdn_reference_contract": {
    "result": "PASSED",
-   "seconds": 0.0205154,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0088239,
+   "junit": "ctest_rest.xml"
   },
   "deep2_qwen4exp_operator_contract": {
    "result": "PASSED",
-   "seconds": 0.0336195,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0236858,
+   "junit": "ctest_rest.xml"
   },
   "deep2_vulkan_gdn_dispatch": {
    "result": "PASSED",
-   "seconds": 1.44384,
-   "junit": "ctest_all.xml"
+   "seconds": 0.911583,
+   "junit": "ctest_rest.xml"
   },
   "fabric_deep2_bridge": {
    "result": "PASSED",
-   "seconds": 0.015102,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0272665,
+   "junit": "ctest_rest.xml"
   },
   "fabric_boundary": {
    "result": "PASSED",
-   "seconds": 0.0912324,
-   "junit": "ctest_all.xml"
+   "seconds": 0.102748,
+   "junit": "ctest_rest.xml"
   },
   "deep2_h11_prefill_parity": {
    "result": "SKIPPED",
-   "seconds": 0.0327246,
-   "junit": "ctest_all.xml",
+   "seconds": 0.0304846,
+   "junit": "ctest_rest.xml",
    "note": "no DEEP2_H11_MODEL configured"
   },
   "backend_modifiers_smoke": {
    "result": "PASSED",
-   "seconds": 0.0204756,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0082997,
+   "junit": "ctest_rest.xml"
   },
   "workspace_path_policy_smoke": {
    "result": "PASSED",
-   "seconds": 0.0227063,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0231554,
+   "junit": "ctest_rest.xml"
   },
   "agent_acceptance_propagation_smoke": {
    "result": "PASSED",
-   "seconds": 3.88211,
-   "junit": "ctest_all.xml"
+   "seconds": 3.90105,
+   "junit": "ctest_rest.xml"
   },
   "rawrxd_dual_agent_acceptance": {
    "result": "SKIPPED",
-   "seconds": 4.10325,
-   "junit": "ctest_all.xml",
+   "seconds": 4.10336,
+   "junit": "ctest_rest.xml",
    "note": "BackendRouter could not initialize its dual Ollama endpoints; the endpoint on 127.0.0.1:8000 was not running"
   },
   "deep2_lostseq_failure_injection": {
    "result": "PASSED",
-   "seconds": 0.0181166,
-   "junit": "ctest_all.xml"
+   "seconds": 0.012862,
+   "junit": "ctest_rest.xml"
   },
   "reap_activation_score_regression": {
    "result": "PASSED",
-   "seconds": 0.201896,
-   "junit": "ctest_all.xml"
+   "seconds": 0.175278,
+   "junit": "ctest_rest.xml"
   },
   "reap_selection_plan_regression": {
    "result": "PASSED",
-   "seconds": 0.171184,
-   "junit": "ctest_all.xml"
+   "seconds": 0.173407,
+   "junit": "ctest_rest.xml"
   },
   "reap_selection_pipeline_regression": {
    "result": "PASSED",
-   "seconds": 0.0507841,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0489116,
+   "junit": "ctest_rest.xml"
   },
   "reap_budget_selection_regression": {
    "result": "PASSED",
-   "seconds": 0.154671,
-   "junit": "ctest_all.xml"
+   "seconds": 0.168675,
+   "junit": "ctest_rest.xml"
   },
   "reap_tensor_bounds_test": {
    "result": "PASSED",
-   "seconds": 0.0193914,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0085817,
+   "junit": "ctest_rest.xml"
   },
   "quant_scalar_smoke": {
    "result": "PASSED",
-   "seconds": 0.0178056,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0079231,
+   "junit": "ctest_rest.xml"
   },
   "CompactPostingTest": {
    "result": "PASSED",
-   "seconds": 29.7623,
-   "junit": "ctest_all.xml"
+   "seconds": 28.7093,
+   "junit": "ctest_rest.xml"
   },
   "RidxPostingStoreTest": {
    "result": "PASSED",
-   "seconds": 0.0833948,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0688061,
+   "junit": "ctest_rest.xml"
   },
   "RwalJournalTest": {
    "result": "PASSED",
-   "seconds": 0.0552237,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0407297,
+   "junit": "ctest_rest.xml"
   },
   "RampReconTest": {
    "result": "PASSED",
-   "seconds": 0.641763,
-   "junit": "ctest_all.xml"
+   "seconds": 0.626685,
+   "junit": "ctest_rest.xml"
   },
   "reap_production_contracts": {
    "result": "PASSED",
-   "seconds": 0.0190785,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0091424,
+   "junit": "ctest_rest.xml"
   },
   "reap_q4k_to_q2k_test": {
    "result": "PASSED",
-   "seconds": 0.0172428,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0085446,
+   "junit": "ctest_rest.xml"
   },
   "reap_quant_range_test": {
    "result": "PASSED",
-   "seconds": 0.0186381,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0095994,
+   "junit": "ctest_rest.xml"
   },
   "reap_general_encoder": {
    "result": "PASSED",
-   "seconds": 0.0205901,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0225766,
+   "junit": "ctest_rest.xml"
   },
   "reap_writer_general_convert": {
    "result": "PASSED",
-   "seconds": 0.0460793,
-   "junit": "ctest_all.xml"
+   "seconds": 0.053545,
+   "junit": "ctest_rest.xml"
   },
   "reap_q3k_codec_test": {
    "result": "PASSED",
-   "seconds": 0.0167291,
-   "junit": "ctest_all.xml"
+   "seconds": 0.020342,
+   "junit": "ctest_rest.xml"
   },
   "reap_mixed_precision_plan_test": {
    "result": "PASSED",
-   "seconds": 0.0175484,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0110341,
+   "junit": "ctest_rest.xml"
   },
   "reap_activation_optimizer_test": {
    "result": "PASSED",
-   "seconds": 0.0179277,
-   "junit": "ctest_all.xml"
+   "seconds": 0.011739,
+   "junit": "ctest_rest.xml"
   },
   "reap_quant_profile_regression": {
    "result": "PASSED",
-   "seconds": 0.0926144,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0964938,
+   "junit": "ctest_rest.xml"
   },
   "reap_export_budget_test": {
    "result": "PASSED",
-   "seconds": 0.0167543,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0087713,
+   "junit": "ctest_rest.xml"
   },
   "reap_saliency_accumulator_test": {
    "result": "PASSED",
-   "seconds": 0.0175789,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0100746,
+   "junit": "ctest_rest.xml"
   },
   "reap_calibration_state_test": {
    "result": "PASSED",
-   "seconds": 0.0255573,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0231075,
+   "junit": "ctest_rest.xml"
   },
   "reap_resume_integration_test": {
    "result": "PASSED",
-   "seconds": 0.0183657,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0109135,
+   "junit": "ctest_rest.xml"
   },
   "reap_capture_policy_test": {
    "result": "PASSED",
-   "seconds": 0.0175509,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0082544,
+   "junit": "ctest_rest.xml"
   },
   "reap_bank_contract_test": {
    "result": "PASSED",
-   "seconds": 0.0165634,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0078939,
+   "junit": "ctest_rest.xml"
   },
   "reap_transfer_failure_injection_test": {
    "result": "PASSED",
-   "seconds": 0.015822,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0096763,
+   "junit": "ctest_rest.xml"
   },
   "reap_moe_routing_core_test": {
    "result": "PASSED",
-   "seconds": 0.0169417,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0105328,
+   "junit": "ctest_rest.xml"
   },
   "reap_moerouter_link_test": {
    "result": "PASSED",
-   "seconds": 0.0187713,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0093967,
+   "junit": "ctest_rest.xml"
   },
   "deep2_mla_geometry_test": {
    "result": "PASSED",
-   "seconds": 0.0159323,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0076375,
+   "junit": "ctest_rest.xml"
   },
   "deep2_download_ownership_test": {
    "result": "PASSED",
-   "seconds": 0.0170466,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0100642,
+   "junit": "ctest_rest.xml"
   },
   "deep2_ring_ownership_test": {
    "result": "PASSED",
-   "seconds": 0.0177204,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0072987,
+   "junit": "ctest_rest.xml"
   },
   "deep2_oneshot_ownership_test": {
    "result": "PASSED",
-   "seconds": 0.0170679,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0110607,
+   "junit": "ctest_rest.xml"
   },
   "deep2_transfer_preflight_test": {
    "result": "PASSED",
-   "seconds": 0.0168256,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0099437,
+   "junit": "ctest_rest.xml"
   },
   "deep2_submission_completion_test": {
    "result": "PASSED",
-   "seconds": 0.01694,
-   "junit": "ctest_all.xml"
+   "seconds": 0.009536,
+   "junit": "ctest_rest.xml"
   },
   "deep2_submission_lifecycle": {
    "result": "PASSED",
-   "seconds": 0.191284,
-   "junit": "ctest_all.xml"
+   "seconds": 0.22182,
+   "junit": "ctest_rest.xml"
   },
   "native_debug_session": {
    "result": "PASSED",
-   "seconds": 0.0417233,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0181134,
+   "junit": "ctest_rest.xml"
   },
   "quarantine_registry_test": {
    "result": "PASSED",
-   "seconds": 0.0200916,
-   "junit": "ctest_all.xml"
+   "seconds": 0.00943,
+   "junit": "ctest_rest.xml"
   },
   "reap_logit_quality_regression": {
    "result": "PASSED",
-   "seconds": 0.131683,
-   "junit": "ctest_all.xml"
+   "seconds": 0.141846,
+   "junit": "ctest_rest.xml"
   },
   "reap_cpu_capture_test": {
    "result": "PASSED",
-   "seconds": 0.0226114,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0132308,
+   "junit": "ctest_rest.xml"
   },
   "reap_visit_schedule_test": {
    "result": "PASSED",
-   "seconds": 0.0173987,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0090873,
+   "junit": "ctest_rest.xml"
   },
   "reap_partial_loop_graph_test": {
    "result": "PASSED",
-   "seconds": 0.0200967,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0121924,
+   "junit": "ctest_rest.xml"
   },
   "reap_canonical_ir_test": {
    "result": "PASSED",
-   "seconds": 0.0220505,
-   "junit": "ctest_all.xml"
+   "seconds": 0.009107,
+   "junit": "ctest_rest.xml"
   },
   "reap_graph_compile_test": {
    "result": "PASSED",
-   "seconds": 0.0329796,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0093746,
+   "junit": "ctest_rest.xml"
   },
   "g52_problems_acceptance": {
    "result": "PASSED",
-   "seconds": 0.0411608,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0283014,
+   "junit": "ctest_rest.xml"
   },
   "g51_inline_completion_acceptance": {
    "result": "PASSED",
-   "seconds": 0.047468,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0281181,
+   "junit": "ctest_rest.xml"
   },
   "agent_ledger_undo_smoke": {
    "result": "PASSED",
-   "seconds": 0.0440819,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0503579,
+   "junit": "ctest_rest.xml"
   },
   "native_tool_protocol_smoke": {
    "result": "PASSED",
-   "seconds": 0.0180636,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0105673,
+   "junit": "ctest_rest.xml"
   },
   "cursor_parity_registry_smoke": {
    "result": "PASSED",
-   "seconds": 0.0519349,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0462664,
+   "junit": "ctest_rest.xml"
   },
   "q8k_edge_tests": {
    "result": "PASSED",
-   "seconds": 0.0182547,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0087953,
+   "junit": "ctest_rest.xml"
   },
   "q8k_byte_parity": {
    "result": "PASSED",
-   "seconds": 0.0189125,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0082521,
+   "junit": "ctest_rest.xml"
   },
   "quant_parity_cert": {
    "result": "PASSED",
-   "seconds": 0.0181352,
-   "junit": "ctest_all.xml"
+   "seconds": 0.008194,
+   "junit": "ctest_rest.xml"
   },
   "kquant_dot_parity": {
    "result": "PASSED",
-   "seconds": 0.0172053,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0078883,
+   "junit": "ctest_rest.xml"
   },
   "ltt_q4k_gemv_proof": {
    "result": "PASSED",
-   "seconds": 0.0051415,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0053193,
+   "junit": "ctest_rest.xml"
   },
   "gate2_manifest_consistency": {
    "result": "PASSED",
-   "seconds": 30.7076,
-   "junit": "ctest_all.xml"
+   "seconds": 19.3602,
+   "junit": "ctest_rest.xml"
   },
   "rawr_reap_cli_contract": {
    "result": "PASSED",
-   "seconds": 0.0215945,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0133677,
+   "junit": "ctest_rest.xml"
   },
   "rawr_reap_expert_layout": {
    "result": "PASSED",
-   "seconds": 0.0197196,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0094016,
+   "junit": "ctest_rest.xml"
   },
   "rawr_reap_execution_seal": {
    "result": "PASSED",
-   "seconds": 0.0188214,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0089984,
+   "junit": "ctest_rest.xml"
   },
   "rawr_reap_runtime_plan": {
    "result": "PASSED",
-   "seconds": 0.0203121,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0194585,
+   "junit": "ctest_rest.xml"
   },
   "rawr_reap_autofit_policy": {
    "result": "PASSED",
-   "seconds": 0.0202296,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0096209,
+   "junit": "ctest_rest.xml"
   },
   "rawr_reap_autofit_ir": {
    "result": "PASSED",
-   "seconds": 0.0196186,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0075737,
+   "junit": "ctest_rest.xml"
   },
   "rawr_provider_acceptance_contract": {
    "result": "PASSED",
-   "seconds": 0.0239257,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0087828,
+   "junit": "ctest_rest.xml"
   },
   "rawr_tensor_residency_budget": {
    "result": "PASSED",
-   "seconds": 0.025898,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0137871,
+   "junit": "ctest_rest.xml"
   },
   "hexmag_reap_live_fail_closed": {
    "result": "PASSED",
-   "seconds": 0.0221843,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0177237,
+   "junit": "ctest_rest.xml"
   },
   "reap_moe_transform": {
    "result": "PASSED",
-   "seconds": 0.374419,
-   "junit": "ctest_all.xml"
+   "seconds": 0.29935,
+   "junit": "ctest_rest.xml"
   },
   "deep2_mla_lifecycle_test": {
    "result": "PASSED",
-   "seconds": 0.0199307,
-   "junit": "ctest_all.xml"
+   "seconds": 0.008306,
+   "junit": "ctest_rest.xml"
   },
   "reap_gguf_independent_reader_test": {
    "result": "PASSED",
-   "seconds": 0.0232096,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0095832,
+   "junit": "ctest_rest.xml"
   },
   "reap-floor-audit-smoke": {
    "result": "PASSED",
-   "seconds": 0.0255579,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0077033,
+   "junit": "ctest_rest.xml"
   },
   "deep2_attention_geometry_nan_regression": {
    "result": "PASSED",
-   "seconds": 0.0363673,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0200074,
+   "junit": "ctest_rest.xml"
   },
   "deep2_persistent_kv_smoke": {
    "result": "SKIPPED",
-   "seconds": 0.0336439,
-   "junit": "ctest_all.xml",
+   "seconds": 0.0295899,
+   "junit": "ctest_rest.xml",
    "note": "no RAWRXD_PERSISTENT_KV_MODEL configured"
   },
   "deep2_multitoken_decode_parity": {
    "result": "PASSED",
-   "seconds": 190.692,
-   "junit": "ctest_all.xml"
+   "seconds": 192.066,
+   "junit": "ctest_rest.xml"
   },
   "q4_0_gpu_parity_test": {
    "result": "PASSED",
-   "seconds": 0.937356,
-   "junit": "ctest_all.xml"
+   "seconds": 1.11747,
+   "junit": "ctest_rest.xml"
   },
   "deep2_q5k_gpu_stress": {
    "result": "PASSED",
-   "seconds": 1.55787,
-   "junit": "ctest_all.xml"
+   "seconds": 1.08645,
+   "junit": "ctest_rest.xml"
   },
   "agent_acceptance_smoke_negative": {
    "result": "PASSED",
-   "seconds": 0.0501906,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0312048,
+   "junit": "ctest_rest.xml"
   },
   "agent_acceptance_smoke_positive": {
    "result": "PASSED",
-   "seconds": 0.0287028,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0298625,
+   "junit": "ctest_rest.xml"
   },
   "logical_arena_100x": {
    "result": "PASSED",
-   "seconds": 0.255774,
-   "junit": "ctest_all.xml"
+   "seconds": 0.245891,
+   "junit": "ctest_rest.xml"
   },
   "fg071_integration": {
    "result": "PASSED",
-   "seconds": 0.0260529,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0149419,
+   "junit": "ctest_rest.xml"
   },
   "agent_tool_exec_smoke": {
    "result": "PASSED",
-   "seconds": 19.0555,
-   "junit": "ctest_all.xml"
+   "seconds": 22.6666,
+   "junit": "ctest_rest.xml"
   },
   "native_logit_parity_test": {
    "result": "PASSED",
-   "seconds": 0.0270526,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0173373,
+   "junit": "ctest_rest.xml"
   },
   "DapService_test": {
    "result": "PASSED",
-   "seconds": 0.0179093,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0086006,
+   "junit": "ctest_rest.xml"
   },
   "CallStackIntegration_test": {
    "result": "PASSED",
-   "seconds": 0.0249453,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0141539,
+   "junit": "ctest_rest.xml"
   },
   "markdown_rtf_test": {
    "result": "PASSED",
-   "seconds": 0.0232125,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0087587,
+   "junit": "ctest_rest.xml"
   },
   "strata_chat_smoke": {
    "result": "SKIPPED",
-   "seconds": 0.0223635,
-   "junit": "ctest_all.xml",
+   "seconds": 0.0248213,
+   "junit": "ctest_rest.xml",
    "note": "no model argument supplied"
   },
   "q8k_dispatch_smoke": {
    "result": "PASSED",
-   "seconds": 1.96474,
-   "junit": "ctest_all.xml"
+   "seconds": 1.70406,
+   "junit": "ctest_rest.xml"
   },
   "config_core_test": {
    "result": "PASSED",
-   "seconds": 0.0386205,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0298261,
+   "junit": "ctest_rest.xml"
   },
   "tts_engine_test": {
    "result": "PASSED",
-   "seconds": 0.122298,
-   "junit": "ctest_all.xml"
+   "seconds": 0.198407,
+   "junit": "ctest_rest.xml"
   },
   "stt_engine_test": {
    "result": "PASSED",
-   "seconds": 0.598391,
-   "junit": "ctest_all.xml"
+   "seconds": 0.782606,
+   "junit": "ctest_rest.xml"
   },
   "modelgenie_provider_parity": {
    "result": "SKIPPED",
-   "seconds": 0.0204585,
-   "junit": "ctest_all.xml",
+   "seconds": 0.0240011,
+   "junit": "ctest_rest.xml",
    "note": "no RAWRXD_MODELGENIE_PARITY_MODEL configured"
   },
   "physical_backend_tensor_provider": {
    "result": "PASSED",
-   "seconds": 0.0187808,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0227269,
+   "junit": "ctest_rest.xml"
   },
   "ide_lifecycle": {
    "result": "PASSED",
-   "seconds": 13.3913,
-   "junit": "ctest_all.xml"
+   "seconds": 13.4586,
+   "junit": "ctest_rest.xml"
+  },
+  "ide_editing": {
+   "result": "PASSED",
+   "seconds": 42.1891,
+   "junit": "ctest_rest.xml"
   },
   "ide_ollama": {
    "result": "PASSED",
-   "seconds": 18.7778,
-   "junit": "ctest_all.xml"
+   "seconds": 18.9571,
+   "junit": "ctest_rest.xml"
   },
   "ide_deep2": {
    "result": "PASSED",
-   "seconds": 25.1486,
-   "junit": "ctest_all.xml"
+   "seconds": 18.7829,
+   "junit": "ctest_rest.xml"
   },
   "ide_fabric": {
    "result": "PASSED",
-   "seconds": 24.8669,
-   "junit": "ctest_all.xml"
+   "seconds": 19.5642,
+   "junit": "ctest_rest.xml"
   },
   "ide_features": {
    "result": "PASSED",
-   "seconds": 52.3071,
-   "junit": "ctest_all.xml"
+   "seconds": 26.7585,
+   "junit": "ctest_rest.xml"
   },
   "ide_unavailable_backend": {
    "result": "PASSED",
-   "seconds": 11.5947,
-   "junit": "ctest_all.xml"
+   "seconds": 13.275,
+   "junit": "ctest_rest.xml"
   },
   "ide_invalid_model": {
    "result": "PASSED",
-   "seconds": 5.62558,
-   "junit": "ctest_all.xml"
+   "seconds": 7.13912,
+   "junit": "ctest_rest.xml"
   },
   "ide_invalid_budget": {
    "result": "PASSED",
-   "seconds": 5.28933,
-   "junit": "ctest_all.xml"
+   "seconds": 7.18508,
+   "junit": "ctest_rest.xml"
   },
   "ide_under_budget": {
    "result": "PASSED",
-   "seconds": 7.3744,
-   "junit": "ctest_all.xml"
+   "seconds": 8.90058,
+   "junit": "ctest_rest.xml"
   },
   "ide_unknown_backend": {
    "result": "PASSED",
-   "seconds": 5.64507,
-   "junit": "ctest_all.xml"
+   "seconds": 7.13439,
+   "junit": "ctest_rest.xml"
   },
   "ide_timeout": {
    "result": "PASSED",
-   "seconds": 10.6343,
-   "junit": "ctest_all.xml"
+   "seconds": 10.9001,
+   "junit": "ctest_rest.xml"
   },
   "ide_bridge_concurrent": {
    "result": "PASSED",
-   "seconds": 54.6596,
-   "junit": "ctest_all.xml"
+   "seconds": 26.9179,
+   "junit": "ctest_rest.xml"
+  },
+  "ide_bridge_chat": {
+   "result": "PASSED",
+   "seconds": 21.7272,
+   "junit": "ctest_rest.xml"
   },
   "fg067_model_integrity": {
    "result": "PASSED",
-   "seconds": 13.7267,
-   "junit": "ctest_all.xml"
+   "seconds": 12.6144,
+   "junit": "ctest_rest.xml"
   },
   "fg068_model_metadata": {
    "result": "PASSED",
-   "seconds": 4.91119,
-   "junit": "ctest_all.xml"
+   "seconds": 5.35139,
+   "junit": "ctest_rest.xml"
   },
   "deep2_snap_test": {
    "result": "PASSED",
-   "seconds": 0.0202468,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0094118,
+   "junit": "ctest_rest.xml"
   },
   "snap_process_guard_test": {
    "result": "PASSED",
-   "seconds": 1.44113,
-   "junit": "ctest_all.xml"
+   "seconds": 0.897622,
+   "junit": "ctest_rest.xml"
   },
   "flight_recorder_smoke_test": {
    "result": "PASSED",
-   "seconds": 0.199814,
-   "junit": "ctest_all.xml"
+   "seconds": 0.194818,
+   "junit": "ctest_rest.xml"
   },
   "adaptive_throughput_lock_smoke_test": {
    "result": "PASSED",
-   "seconds": 0.0229581,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0147916,
+   "junit": "ctest_rest.xml"
   },
   "rawr_run_self_test": {
    "result": "PASSED",
-   "seconds": 0.0339077,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0203046,
+   "junit": "ctest_rest.xml"
   },
   "rawr_fuzz_parsers": {
    "result": "PASSED",
-   "seconds": 0.234002,
-   "junit": "ctest_all.xml"
+   "seconds": 0.184879,
+   "junit": "ctest_rest.xml"
   },
   "rawrxd_production_hardening": {
    "result": "PASSED",
-   "seconds": 0.094327,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0775735,
+   "junit": "ctest_rest.xml"
   },
   "computer_use_policy_smoke": {
    "result": "PASSED",
-   "seconds": 0.242341,
-   "junit": "ctest_all.xml"
+   "seconds": 0.217809,
+   "junit": "ctest_rest.xml"
   },
   "computer_use_ide_verify": {
    "result": "PASSED",
-   "seconds": 13.1918,
-   "junit": "ctest_all.xml"
+   "seconds": 0.160352,
+   "junit": "ctest_rest.xml"
   },
   "agent_esp_test": {
    "result": "PASSED",
-   "seconds": 0.0216531,
-   "junit": "ctest_all.xml"
+   "seconds": 0.0093898,
+   "junit": "ctest_rest.xml"
   }
  },
  "unmapped_tests": [
@@ -3852,11 +3973,20 @@
   "gate2_manifest_consistency",
   "genesis_beaconism_bridge_test",
   "genesis_cert_harness",
+  "genesis_closure_test",
   "genesis_creative_codec_test",
+  "genesis_epistemic_persist_harness",
+  "genesis_frontier_b01_test",
+  "genesis_frontier_b02_test",
+  "genesis_frontier_b03_test",
+  "genesis_frontier_b04_test",
   "genesis_gcf_accept",
   "genesis_rawr",
+  "genesis_side_tables_harness",
   "genesis_unified_sync_acceptance",
   "hexmag_reap_live_fail_closed",
+  "ide_bridge_chat",
+  "ide_editing",
   "ltt_q4k_gemv_proof",
   "markdown_rtf_test",
   "modelgenie_provider_parity",

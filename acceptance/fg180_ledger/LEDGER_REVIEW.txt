@@ -1,14 +1,13 @@
 FG180 ledger for the committed tree
 branch=codex/genesis-native-push
-commit=7d50122a2bb156ccd901bc57e9c9f0e92923ac10
+commit=53df81f73965f5f6b9b95bf1b628b484f4bf58ec
 source=E:\rawrxd_clone_20261229
 worktree=clean
-required_dependencies=118 files listed in acceptance/UNTRACKED_DEPENDENCIES.txt, all tracked in this commit
 uncommitted_changes=0
-build=Release build of the bundle-derived clone
-ctest=152 passed, 5 skipped, 0 failed
-fabric_tests=14/14 matched the frozen output
-q4_0_isolated_repeats=20 passed
+build=Release build of the bundle-derived clone, fast-forwarded to this commit; Genesis binaries rebuilt from scratch
+ctest=170 passed, 5 skipped, 0 failed
+genesis_ctest=34/34 (acceptance/genesis_receipts/GENESIS_RECEIPTS.json)
+genesis_gates_previously_unsupported=FG139, FG145, FG146, FG147, FG148, FG149, FG150 now PARTIAL_RUNTIME_EVIDENCE
 FG088=PARTIAL_RUNTIME_EVIDENCE
 certified_gates=0
 PROMOTE=0
@@ -16,4 +15,4 @@ CERTIFIED=0
 RELEASE=HELD
 timing=single-run/cache-sensitive
 skipped=rawrxd_dual_agent_acceptance (external Ollama services unreachable), deep2_h11_prefill_parity, deep2_persistent_kv_smoke, strata_chat_smoke, modelgenie_provider_parity (model configuration absent)
-note=The ledger reports 0 untracked dependencies because those 118 files are now tracked. This ledger commit is later than 7d50122a2b; the validated source commit remains 7d50122a2b.
+note=This ledger commit is later than 53df81f739; the validated source commit remains 53df81f739.
