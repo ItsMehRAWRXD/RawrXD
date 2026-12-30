@@ -1,15 +1,16 @@
 FG180 ledger for the committed tree
 branch=codex/genesis-native-push
-commit=70b460b0cf2bfcbddea46feb4aabd122d56ac635
+commit=edd9f0843af41e7dce0b11bb7b66fafff14d824f
 source=E:\rawrxd_clone_20261229
 worktree=clean
 uncommitted_changes=0
-build=Release build of the bundle-derived clone, fast-forwarded to this commit; Genesis binaries rebuilt from scratch
-ctest=178 passed, 5 skipped, 0 failed
+build=Release build of the bundle-derived clone, fast-forwarded to this commit; incremental rebuild
+ctest=180 passed, 5 skipped, 0 failed
 genesis_ctest=36/36 (acceptance/genesis_receipts/GENESIS_RECEIPTS.json)
 genesis_gates_previously_unsupported=FG139, FG145, FG146, FG147, FG148, FG149, FG150 now PARTIAL_RUNTIME_EVIDENCE
 ramf_gates_newly_evidenced=FG154, FG156, FG158, FG160 now PARTIAL_RUNTIME_EVIDENCE
 ide_genesis=PASSED
+fg178_newly_evidenced=FG178 now PARTIAL_RUNTIME_EVIDENCE; agentic_bugfix_controller and agentic_bugfix_live passed 2/2 runs (acceptance/fg178_receipts/fg178_bugfix_receipt.ini)
 FG088=PARTIAL_RUNTIME_EVIDENCE
 certified_gates=0
 PROMOTE=0
@@ -17,4 +18,4 @@ CERTIFIED=0
 RELEASE=HELD
 timing=single-run/cache-sensitive
 skipped=rawrxd_dual_agent_acceptance (external Ollama services unreachable), deep2_h11_prefill_parity, deep2_persistent_kv_smoke, strata_chat_smoke, modelgenie_provider_parity (model configuration absent)
-note=This ledger commit is later than 70b460b0cf; the validated source commit remains 70b460b0cf.
+note=This ledger commit is later than edd9f0843a; the validated source commit remains edd9f0843a.

@@ -1,11 +1,11 @@
 # FG180 ledger
 
 - Branch: `codex/genesis-native-push`
-- Commit: `70b460b0cf2bfcbddea46feb4aabd122d56ac635`
+- Commit: `edd9f0843af41e7dce0b11bb7b66fafff14d824f`
 - Uncommitted changes: 0 tracked files, diff SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
 - Untracked dependencies: 0 files (SHA-256 in FG_180_LEDGER.json)
 - Gate definitions: `acceptance/FG_180_ACCEPTANCE_GATES.md` SHA-256 `8a28b738c0f94d599e6ab819e0b0cbeed2d8642cfba55ac0a7b73c0e9dea967c`
-- CTest: 178 passed, 0 failed, 5 skipped of 183
+- CTest: 180 passed, 0 failed, 5 skipped of 185
 - Release: PROMOTE=0 CERTIFIED=0 RELEASE=HELD
 
 No gate is certified. `PARTIAL_RUNTIME_EVIDENCE` means at least one mapped test or runtime run exercised part of the gate; it does not mean the full acceptance criterion was met.
@@ -13,8 +13,8 @@ No gate is certified. `PARTIAL_RUNTIME_EVIDENCE` means at least one mapped test 
 | Status | Gates |
 |---|---|
 | NO_SOURCE_FOUND | 60 |
-| PARTIAL_RUNTIME_EVIDENCE | 76 |
-| SOURCE_IN_ROOT_BUILD | 25 |
+| PARTIAL_RUNTIME_EVIDENCE | 77 |
+| SOURCE_IN_ROOT_BUILD | 24 |
 | SOURCE_PRESENT | 19 |
 
 | Gate | Title | Status | Tests / evidence | Missing sources |
@@ -196,10 +196,10 @@ No gate is certified. `PARTIAL_RUNTIME_EVIDENCE` means at least one mapped test 
 | FG175 | Daily-use workflows pass | NO_SOURCE_FOUND |  |  |
 | FG176 | Deep2 end-to-end inference (all 24 layers + tokens) | SOURCE_IN_ROOT_BUILD |  |  |
 | FG177 | Multi-GPU execution and teardown | SOURCE_IN_ROOT_BUILD |  | Deep2DualGpuBalancer.cpp |
-| FG178 | Agentic engineering acceptance (bounded repair) | SOURCE_IN_ROOT_BUILD | rawrxd_dual_agent_acceptance=SKIPPED |  |
+| FG178 | Agentic engineering acceptance (bounded repair) | PARTIAL_RUNTIME_EVIDENCE | agentic_bugfix_controller=PASSED, agentic_bugfix_live=PASSED |  |
 | FG179 | REAP bounded recovery passes | SOURCE_IN_ROOT_BUILD |  |  |
 | FG180 | Production release certified | NO_SOURCE_FOUND |  |  |
 
 ## CTests not mapped to a gate
 
-CompactPostingTest, adaptive_throughput_lock_smoke_test, agent_acceptance_propagation_smoke, agent_esp_test, backend_modifiers_smoke, compression_roundtrip_test, computer_use_ide_verify, cursor_parity_registry_smoke, deep2_attention_geometry_nan_regression, deep2_download_ownership_test, deep2_gdn_reference_contract, deep2_h11_prefill_parity, deep2_mla_geometry_test, deep2_mla_lifecycle_test, deep2_oneshot_ownership_test, deep2_qwen4exp_operator_contract, deep2_ring_ownership_test, deep2_snap_test, deep2_transfer_preflight_test, fabric_e2e_demo, fabric_phys_accept_test, gate2_manifest_consistency, genesis_beaconism_bridge_test, genesis_cert_harness, genesis_closure_test, genesis_creative_codec_test, genesis_epistemic_persist_harness, genesis_frontier_b01_test, genesis_frontier_b02_test, genesis_frontier_b03_test, genesis_frontier_b04_test, genesis_gcf_accept, genesis_rawr, genesis_side_tables_harness, genesis_unified_sync_acceptance, genesis_v3_engine, hexmag_reap_live_fail_closed, ide_bridge_chat, ide_editing, ide_genesis, ltt_q4k_gemv_proof, markdown_rtf_test, modelgenie_provider_parity, physical_backend_tensor_provider, q8k_dispatch_smoke, q8k_edge_tests, quant_scalar_smoke, rawr_fuzz_parsers, rawr_provider_acceptance_contract, rawr_reap_autofit_ir, rawr_reap_autofit_policy, rawr_reap_cli_contract, rawr_reap_execution_seal, rawr_reap_expert_layout, rawr_reap_runtime_plan, rawr_run_self_test, rawrxd_native_action_executor_test, rawrxd_production_hardening, reap-floor-audit-smoke, reap_activation_optimizer_test, reap_activation_score_regression, reap_bank_contract_test, reap_budget_selection_regression, reap_calibration_state_test, reap_canonical_ir_test, reap_capture_policy_test, reap_cpu_capture_test, reap_export_budget_test, reap_general_encoder, reap_graph_compile_test, reap_logit_quality_regression, reap_mixed_precision_plan_test, reap_moe_routing_core_test, reap_moe_transform, reap_moerouter_link_test, reap_partial_loop_graph_test, reap_production_contracts, reap_q3k_codec_test, reap_q4k_to_q2k_test, reap_quant_profile_regression, reap_resume_integration_test, reap_saliency_accumulator_test, reap_selection_pipeline_regression, reap_selection_plan_regression, reap_transfer_failure_injection_test, reap_visit_schedule_test, reap_writer_general_convert, strata_chat_smoke, x1111_bridge_cpu_test, x1111_bridge_test, x1111_hotpatch_test, x1111_kernel_test, x1111_real_model_test
+CompactPostingTest, adaptive_throughput_lock_smoke_test, agent_acceptance_propagation_smoke, agent_esp_test, backend_modifiers_smoke, compression_roundtrip_test, computer_use_ide_verify, cursor_parity_registry_smoke, deep2_attention_geometry_nan_regression, deep2_download_ownership_test, deep2_gdn_reference_contract, deep2_h11_prefill_parity, deep2_mla_geometry_test, deep2_mla_lifecycle_test, deep2_oneshot_ownership_test, deep2_qwen4exp_operator_contract, deep2_ring_ownership_test, deep2_snap_test, deep2_transfer_preflight_test, fabric_e2e_demo, fabric_phys_accept_test, gate2_manifest_consistency, genesis_beaconism_bridge_test, genesis_cert_harness, genesis_closure_test, genesis_creative_codec_test, genesis_epistemic_persist_harness, genesis_frontier_b01_test, genesis_frontier_b02_test, genesis_frontier_b03_test, genesis_frontier_b04_test, genesis_gcf_accept, genesis_rawr, genesis_side_tables_harness, genesis_unified_sync_acceptance, genesis_v3_engine, hexmag_reap_live_fail_closed, ide_bridge_chat, ide_editing, ide_genesis, ltt_q4k_gemv_proof, markdown_rtf_test, modelgenie_provider_parity, physical_backend_tensor_provider, q8k_dispatch_smoke, q8k_edge_tests, quant_scalar_smoke, rawr_fuzz_parsers, rawr_provider_acceptance_contract, rawr_reap_autofit_ir, rawr_reap_autofit_policy, rawr_reap_cli_contract, rawr_reap_execution_seal, rawr_reap_expert_layout, rawr_reap_runtime_plan, rawr_run_self_test, rawrxd_dual_agent_acceptance, rawrxd_native_action_executor_test, rawrxd_production_hardening, reap-floor-audit-smoke, reap_activation_optimizer_test, reap_activation_score_regression, reap_bank_contract_test, reap_budget_selection_regression, reap_calibration_state_test, reap_canonical_ir_test, reap_capture_policy_test, reap_cpu_capture_test, reap_export_budget_test, reap_general_encoder, reap_graph_compile_test, reap_logit_quality_regression, reap_mixed_precision_plan_test, reap_moe_routing_core_test, reap_moe_transform, reap_moerouter_link_test, reap_partial_loop_graph_test, reap_production_contracts, reap_q3k_codec_test, reap_q4k_to_q2k_test, reap_quant_profile_regression, reap_resume_integration_test, reap_saliency_accumulator_test, reap_selection_pipeline_regression, reap_selection_plan_regression, reap_transfer_failure_injection_test, reap_visit_schedule_test, reap_writer_general_convert, strata_chat_smoke, x1111_bridge_cpu_test, x1111_bridge_test, x1111_hotpatch_test, x1111_kernel_test, x1111_real_model_test
