@@ -151,16 +151,24 @@ Genesis_CreativeDestroy PROC FRAME
     test    rbx, rbx
     jz      cd_ret
 
+    mov     rcx, [rbx + CR_off_pPromptA]
+    call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pPromptA], 0
     mov     rcx, [rbx + CR_off_pHtmlBuf]
     call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pHtmlBuf], 0
     mov     rcx, [rbx + CR_off_pPathStr]
     call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pPathStr], 0
     mov     rcx, [rbx + CR_off_pParts]
     call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pParts], 0
     mov     rcx, [rbx + CR_off_pRels]
     call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pRels], 0
     mov     rcx, [rbx + CR_off_pScene]
     call    FreeArena
+    mov     QWORD PTR [rbx + CR_off_pScene], 0
 
 cd_ret:
     pop     rbx
@@ -295,6 +303,7 @@ Genesis_CreativeNormalizePrompt PROC FRAME
     mov     rbx, rcx
     mov     rsi, rdx
     mov     edi, r8d
+    mov     QWORD PTR [rsp + 20h], r9
 
     mov     rcx, CR_MAX_PROMPT_BYTES
     mov     edx, PAGE_READWRITE
