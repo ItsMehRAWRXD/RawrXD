@@ -4231,6 +4231,10 @@ endif()
 if(ENABLE_VULKAN AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.cpp AND EXISTS ${CMAKE_SOURCE_DIR}/src/deep2/vulkan_compute.h)
     add_library(rawrxd_gpu_compute STATIC
         src/deep2/vulkan_compute.cpp
+        # VulkanCompute dispatches GenericVulkan::MatVec / MatVecBatch. Keep the
+        # production adapter in this library so consumers such as
+        # reap_zero_mla_test do not need executable-specific symbol injection.
+        src/deep2/generic_vulkan_matmul.cpp
         # quant_dot_dispatch.cpp intentionally includes the device-level
         # ::VulkanCompute contract from include/vulkan_compute.h.  The Deep2
         # VulkanCompute above is a separate class in namespace Deep2, so the
@@ -8976,4 +8980,26 @@ if(TARGET deep2_engine_lib)
     add_test(NAME fg068_model_metadata COMMAND deep2_model_gates_test metadata "${CMAKE_BINARY_DIR}/model_gates" "${RAWRXD_IDE_TEST_MODEL}")
     set_tests_properties(fg067_model_integrity fg068_model_metadata PROPERTIES LABELS model_gates TIMEOUT 600
         SKIP_RETURN_CODE 77 WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/model_gates")
+endif()
+
+# Deep2 direct-source linkage closure. Apply after all root-directory targets
+# have been declared so every executable compiling vulkan_compute.cpp is audited.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Deep2DirectVulkanLinkage.cmake")
+rawrxd_close_deep2_direct_vulkan_linkage("${CMAKE_CURRENT_SOURCE_DIR}")
+
+# Regression coverage for automatic owner-TU attachment and helper ordering.
+if(RAWRXD_BUILD_TESTS)
+    add_test(NAME deep2_direct_vulkan_linkage_contract
+        COMMAND "${CMAKE_COMMAND}"
+            "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/deep2_linkage_fixture"
+            "-DBINARY_DIR=${CMAKE_BINARY_DIR}/deep2_linkage_fixture"
+            "-DLINKAGE_MODULE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/Deep2DirectVulkanLinkage.cmake"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/run_deep2_linkage_fixture.cmake")
+    set_tests_properties(deep2_direct_vulkan_linkage_contract PROPERTIES TIMEOUT 120)
+
+    add_test(NAME deep2_linkage_registration_audit
+        COMMAND "${CMAKE_COMMAND}"
+            "-DRAWRXD_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/verify_deep2_linkage_registration.cmake")
+    set_tests_properties(deep2_linkage_registration_audit PROPERTIES TIMEOUT 30)
 endif()
