@@ -20,7 +20,6 @@
 #include "hexmag_resilience_bridge.hpp"
 #include "../Deep2Engine.h"
 #include "ToolRegistry.hpp"
-#include "AgentOllamaClient.h"
 #include "FIMPromptBuilder.h"
 
 #include <algorithm>
