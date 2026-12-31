@@ -44,6 +44,27 @@ int SkillRamfSave(GvReg *r, const wchar_t *path);
 int SkillRamfLoad(GvReg *r, const wchar_t *path);
 int genesis_solve(GvSolve *q);
 
+/* Bounded generalization synthesizer (gv3_gen.c). */
+enum { GEN_NONE, GEN_SCALAR, GEN_EXT, GEN_BRANCH, GEN_LOOP, GEN_RECUR, GEN_FOLD, GEN_PAIR, GEN_CHAIN };
+enum { GF_SUM, GF_PROD, GF_MIN, GF_MAX, GF_XOR, GF_FIRST, GF_LAST, GF_COUNT };
+typedef struct {
+    u32 magic, kind, arity, nins, pred, init, stop, update, result, fold, aux;
+    u32 ins[24][2];
+    GvProg left, right, body;
+    char helper[32];
+} GvGen;
+int gen_fit(const GvEx *ex, u32 n, u32 arity, GvGen *g);
+int gen_fit_fold(const u32 *lens, const u64 *outs, const u64 *vals, u32 rows, u32 width, GvGen *g);
+int gen_eval(const GvGen *g, u64 x, u64 y, u64 *out);
+int gen_eval_vec(const GvGen *g, const u64 *v, u32 n, u64 *out);
+int gen_valid(const GvGen *g);
+u32 gen_emit(const GvGen *g, char *out, u32 cap);
+u32 gen_emit_helper(const GvGen *g, const GvProg *p, u32 arity, char *out, u32 cap);
+u32 gen_emit_chain(const GvProg *progs, u32 n, char *out, u32 cap);
+u32 gen_explain(const GvGen *g, const char *skill, char *out, u32 cap);
+int gen_extract_doc(const char *text, GvEx *ex, u32 cap, u32 *n);
+int gen_text(const GvGen *g, char *out, u32 cap);
+
 void *gv_alloc(u64 n);
 void gv_free(void *p);
 void gv_copy(void *d, const void *s, u64 n);

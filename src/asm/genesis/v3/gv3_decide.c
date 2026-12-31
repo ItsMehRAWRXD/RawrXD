@@ -72,27 +72,51 @@ static void kprog(const char *k, const GvProg *p) { bs(&out, k); bs(&out, " "); 
 /* What a verified session taught about one skill. */
 typedef struct { u32 magic, arity; u64 base; u32 revisions, uses; GvProg prog; GvDesc d; } Know;
 /* Decision state that survives an interrupted session. */
-typedef struct { u32 magic, attempts, repairs, proposed; GvProg prog; GvDesc d; } Ckpt;
+typedef struct { u32 magic, attempts, repairs, proposed; GvProg prog; GvDesc d; u32 wide; GvGen gen; u32 composed, nskill; char names[8][32]; } Ckpt;
 
-enum { NONE, IMPLEMENT, REPAIR, COMPOSE };
+enum { NONE, IMPLEMENT, REPAIR, COMPOSE, EXPLAIN };
 static struct {
-    int open, readonly, intent, resumed, verified, baseline, known, pending, composed;
-    char name[32], pair[32], target[256], knowsrc[16];
-    u32 arity, maxsteps, maxattempts;
+    int open, readonly, intent, resumed, verified, baseline, known, pending, composed, wide, vec, pairf, explain;
+    char name[32], pair[32], names[8][32], target[256], target2[256], knowsrc[16], expl[512];
+    u32 arity, maxsteps, maxattempts, nskill;
     u64 base;
     GvProg start;
+    GvGen gen;
     Know k;
     Ckpt c;
     GvEx c_[CASES]; u32 nc;
-    char src[SRCMAX]; u32 srclen;
+    u32 vlen[CASES]; u64 vval[CASES][16];
+    char src[SRCMAX], aux[SRCMAX]; u32 srclen, auxlen;
 } S;
+static GvGen wide[64];
+static char widename[64][32];
+static u32 nwide;
+static u32 chainn[64];
+static char chainsk[64][8][32];
 static GvReg reg;
 static RamfStore *db;
 static u8 arena[9600];
 static char req[1 << 17];
+static wchar_t g_store[MAX_PATH], g_snap[MAX_PATH];
+static int g_hassnap;
+static u64 g_verified;
+static struct {
+    int on, mode, fitted, wide, had, hadwide;
+    char name[32];
+    u32 arity, n;
+    GvEx ex[32];
+    GvProg prog;
+    GvGen gen, oldg;
+    Know oldk;
+} P;
+static struct {
+    int proposed, verified, authorized, deployed;
+    char live[260], good[260], cand[260], live_sha[65], cand_sha[65], good_sha[65];
+} X;
 
 /* ---- interpretation ---- */
-static const char *const intents[4] = { "", "implement", "repair", "compose" };
+static const char *const intents[5] = { "", "implement", "repair", "compose", "explain" };
+static const char *const verbs_explain[] = { "explain", "describe", "summarize" };
 static const char *const verbs_impl[] = {
     "implement", "write", "generate", "emit", "apply", "put", "create", "add", "produce",
     "make", "define", "code", "place", "learn", "teach", "build" };
@@ -131,11 +155,92 @@ static GvSkill *findskill(const char *name) {
 }
 
 static void key(char *k, const char *pre, const char *s) { Buf o; binit(&o, k, 64); bs(&o, pre); bs(&o, s); }
+static GvGen *findwide(const char *name);
+static int validdesc(const GvDesc *d);
+static int emit(const GvProg *p, char *o, u32 *n);
 
 static int validprog(const GvProg *p) { u64 v; return p->count >= 1 && p->count <= 7 && gs_eval(p, 1, 1, &v); }
+static int chain_eval(u64 x, u64 y, u64 *v) {
+    u32 s, ns = S.nskill ? S.nskill : (S.wide && S.gen.kind == GEN_CHAIN ? S.gen.nins : 0); u64 state[2];
+    if (ns < 2 || ns > 8) return 0;
+    state[0] = x; state[1] = S.arity == 1 ? 0 : y;
+    for (s = 0; s < ns; s++) {
+        GvSkill *sk = findskill(S.names[s]); GvGen *w = findwide(S.names[s]); u64 outv;
+        if (sk) {
+            if (!SkillDispatch(&reg, S.names[s], state, sk->argc, &outv)) return 0;
+        } else if (!w || !gen_eval(w, state[0], state[1], &outv)) return 0;
+        state[0] = outv;
+    }
+    *v = state[0];
+    return 1;
+}
+static int evalnow(u64 x, u64 y, u64 *v) {
+    if (S.composed || (S.wide && S.gen.kind == GEN_CHAIN)) return chain_eval(x, y, v);
+    return S.wide ? gen_eval(&S.gen, x, y, v) : gs_eval(&S.c.prog, x, y, v);
+}
+static int emitnow(void) {
+    if (S.wide && S.gen.kind == GEN_CHAIN) {
+        GvProg progs[8]; u32 i, ns = S.nskill ? S.nskill : S.gen.nins;
+        if (ns < 2 || ns > 8) return 0;
+        for (i = 0; i < ns; i++) {
+            GvSkill *sk = findskill(S.names[i]);
+            if (!sk) return 0;
+            progs[i] = sk->prog;
+        }
+        S.srclen = gen_emit_chain(progs, ns, S.src, SRCMAX);
+        return S.srclen != 0;
+    }
+    if (S.wide || S.c.wide) {
+        S.srclen = gen_emit(S.c.wide ? &S.c.gen : &S.gen, S.src, SRCMAX);
+        return S.srclen != 0;
+    }
+    return emit(&S.c.prog, S.src, &S.srclen);
+}
+static int ckpt_ok(const Ckpt *k) {
+    if (k->magic != CKPT_MAGIC || !validdesc(&k->d)) return 0;
+    if (k->wide) return gen_valid(&k->gen);
+    if (k->composed && k->nskill >= 2 && k->nskill <= 8) return 1;
+    return validprog(&k->prog);
+}
+static void ckpt_save(void) {
+    S.c.wide = S.wide; if (S.wide) S.c.gen = S.gen;
+    S.c.composed = (u32)S.composed; S.c.nskill = S.nskill;
+    if (S.nskill) memcpy(S.c.names, S.names, sizeof S.names);
+}
+static void ckpt_load(const Ckpt *k) {
+    S.c = *k; S.wide = k->wide; if (k->wide) S.gen = k->gen;
+    S.composed = (int)k->composed; S.nskill = k->nskill;
+    if (k->nskill) memcpy(S.names, k->names, sizeof S.names);
+}
+static GvGen *findwide(const char *name) {
+    u32 i; for (i = 0; i < nwide; i++) if (gv_ieq(widename[i], name)) return &wide[i]; return 0;
+}
+static void keepchain(u32 i) {
+    u32 s;
+    chainn[i] = S.nskill;
+    for (s = 0; s < 8; s++) cpy(chainsk[i][s], s < S.nskill ? S.names[s] : "", 32);
+}
+static void usechain(const char *name) {
+    u32 i, s;
+    for (i = 0; i < nwide; i++) if (gv_ieq(widename[i], name) && wide[i].kind == GEN_CHAIN) {
+        S.nskill = chainn[i] ? chainn[i] : wide[i].nins;
+        for (s = 0; s < 8; s++) cpy(S.names[s], chainsk[i][s], 32);
+        S.composed = S.nskill >= 2;
+        return;
+    }
+}
+static int storewide(const char *name, const GvGen *g) {
+    u32 i;
+    for (i = 0; i < nwide; i++) if (gv_ieq(widename[i], name)) {
+        wide[i] = *g; if (g->kind == GEN_CHAIN) keepchain(i); return 1;
+    }
+    if (nwide == 64 || !cpy(widename[nwide], name, 32)) return 0;
+    wide[nwide] = *g; if (g->kind == GEN_CHAIN) keepchain(nwide); nwide++; return 1;
+}
 static int validdesc(const GvDesc *d) { return d->ntrain <= 8 && d->ntest <= 8; }
 static int fitsall(const GvProg *p, const GvEx *x, u32 n);
 static int fit(const GvDesc *d, GvProg *p);
+static int restore(void);
 
 static int loadknow(const GvSkill *s, Know *k) {
     char kk[64]; u32 n = 0; GvSkill c;
@@ -164,27 +269,33 @@ static void adoptprog(const GvSkill *s, const char *src) {
 
 static void accept(void) {
     S.c.magic = CKPT_MAGIC; S.c.prog = S.start; S.c.d = S.k.d;
+    ckpt_save();
     ks("decision", "accept");
     ks("intent", intents[S.intent]);
     ks("skill", S.name);
     if (S.composed) ks("pair", S.pair);
     kn("arity", S.arity);
     ks("target", S.target);
+    if (S.pairf) ks("helper", S.target2);
     ks("knowledge", S.knowsrc);
-    kprog("program", &S.start);
+    if (S.wide) { char t[32]; gen_text(&S.gen, t, sizeof t); ks("program", t); }
+    else kprog("program", &S.start);
+    if (S.explain && S.expl[0]) ks("explanation", S.expl);
 }
 
 /* Interprets one sentence by locating an intent, skill names and a target
    path. Filler words are ignored; unknown identifiers are treated as skills
    that can be learned from the tests. The host decides whether a path is allowed. */
 static int interpret(char *text) {
-    char *t[40], *skills[4], *path = 0; u32 n = gv_len(text); int k, i, nskill = 0, intent = NONE, seen_then = 0;
-    GvSkill *s, *u;
+    char *t[40], *skills[8], *paths[2]; u32 n = gv_len(text); int k, i, nskill = 0, npath = 0, intent = NONE, seen_then = 0;
+    GvSkill *s;
     S.intent = NONE; S.nc = 0; S.resumed = S.verified = S.baseline = S.known = S.pending = S.composed = 0;
-    S.pair[0] = 0; S.knowsrc[0] = 0;
+    S.wide = S.vec = S.pairf = S.explain = 0; S.nskill = 0; S.auxlen = 0;
+    S.pair[0] = 0; S.knowsrc[0] = 0; S.expl[0] = 0; S.target2[0] = 0;
     memset(&S.c, 0, sizeof S.c);
     memset(&S.k, 0, sizeof S.k);
     memset(&S.start, 0, sizeof S.start);
+    memset(&S.gen, 0, sizeof S.gen);
     if (n > 400) return abstain("the task is longer than Genesis can interpret");
     while (n && (text[n - 1] == '.' || text[n - 1] == '!' || gv_isspace(text[n - 1]))) text[--n] = 0;
     k = gv_split(text, t, 40, "");
@@ -195,11 +306,15 @@ static int interpret(char *text) {
         if (listed(t[i], verbs_forbid, sizeof verbs_forbid / sizeof verbs_forbid[0]))
             return abstain("Genesis does not recognize this kind of task");
         if (pathlike(t[i])) {
-            if (path) return abstain("the task names more than one target file");
-            path = t[i];
+            if (npath == 2) return abstain("the task names more than two target files");
+            paths[npath++] = t[i];
             continue;
         }
         if (!ident(t[i])) return abstain("Genesis does not recognize this kind of task");
+        if (listed(t[i], verbs_explain, sizeof verbs_explain / sizeof verbs_explain[0])) {
+            if (intent && intent != EXPLAIN) return abstain("the task is ambiguous");
+            intent = EXPLAIN; continue;
+        }
         if (listed(t[i], verbs_compose, sizeof verbs_compose / sizeof verbs_compose[0])) {
             if (intent && intent != COMPOSE) return abstain("the task is ambiguous");
             intent = COMPOSE; continue;
@@ -215,32 +330,56 @@ static int interpret(char *text) {
         }
         if (connector(t[i])) { seen_then = 1; continue; }
         if (stopword(t[i])) continue;
-        if (nskill == 4) return abstain("the task names too many skills");
+        if (gv_ieq(t[i], "across") || gv_ieq(t[i], "files") || gv_ieq(t[i], "into")) continue;
+        if (nskill == 8) return abstain("the task names too many skills");
         skills[nskill++] = t[i];
     }
-    if (!path) return abstain("the task does not name a target file");
-    if (!cpy(S.target, path, sizeof S.target)) return abstain("the target path is too long");
-    if (!intent) intent = (nskill == 2 && seen_then) ? COMPOSE : IMPLEMENT;
-    if (intent == COMPOSE || (nskill == 2 && seen_then)) {
-        if (nskill != 2) return abstain("a composition needs exactly two skills");
-        s = findskill(skills[0]); u = findskill(skills[1]);
-        if (!s || !u) return abstain("Genesis has no skill by that name");
-        if (s->len > 31 || u->len > 31 || !validprog(&s->prog) || !validprog(&u->prog))
-            return abstain("the selected skill is unusable");
-        S.intent = COMPOSE; S.composed = 1;
-        if (!cpy(S.pair, u->name, sizeof S.pair)) return abstain("the selected skill is unusable");
-        adoptprog(s, "snapshot");
+    if (!npath) return abstain("the task does not name a target file");
+    if (!cpy(S.target, paths[0], sizeof S.target)) return abstain("the target path is too long");
+    if (npath == 2) {
+        if (!cpy(S.target2, paths[1], sizeof S.target2)) return abstain("the target path is too long");
+        S.pairf = 1;
+    }
+    if (!intent) intent = (nskill >= 2 && seen_then) ? COMPOSE : IMPLEMENT;
+    if (intent == COMPOSE || (nskill >= 2 && seen_then)) {
+        if (nskill < 2) return abstain("a composition needs at least two skills");
+        for (i = 0; i < nskill; i++) {
+            s = findskill(skills[i]);
+            if (!s && !findwide(skills[i])) return abstain("Genesis has no skill by that name");
+            if (s && (s->len > 31 || !validprog(&s->prog))) return abstain("the selected skill is unusable");
+            if (!cpy(S.names[i], skills[i], 32)) return abstain("the selected skill is unusable");
+            lower(S.names[i]);
+        }
+        S.nskill = (u32)nskill; S.intent = COMPOSE; S.composed = 1;
+        s = findskill(skills[0]);
+        if (s) adoptprog(s, "snapshot");
+        else { cpy(S.name, skills[0], sizeof S.name); lower(S.name); }
+        if (!cpy(S.pair, skills[nskill - 1], sizeof S.pair)) return abstain("the selected skill is unusable");
         cpy(S.knowsrc, "composed", sizeof S.knowsrc);
         S.pending = 1;
         accept();
         return 0;
     }
     if (nskill != 1) return abstain(nskill ? "the task is ambiguous" : "Genesis does not recognize this kind of task");
-    S.intent = intent;
+    S.intent = intent == EXPLAIN ? EXPLAIN : intent;
+    if (intent == EXPLAIN) S.explain = 1;
     s = findskill(skills[0]);
     if (s) {
         if (s->len > 31 || !validprog(&s->prog)) return abstain("the selected skill is unusable");
         adoptprog(s, "snapshot");
+        accept();
+        return 0;
+    }
+    if (findwide(skills[0])) {
+        GvGen *w = findwide(skills[0]);
+        cpy(S.name, skills[0], sizeof S.name); lower(S.name);
+        S.gen = *w; S.wide = 1; S.arity = w->arity; S.pending = 0;
+        if (w->kind == GEN_FOLD) S.vec = 1;
+        if (w->kind == GEN_PAIR) S.pairf = 1;
+        if (w->kind == GEN_CHAIN) usechain(S.name);
+        cpy(S.knowsrc, "learned", sizeof S.knowsrc);
+        if (w->kind == GEN_SCALAR) S.start = w->left;
+        if (S.explain) gen_explain(w, S.name, S.expl, sizeof S.expl);
         accept();
         return 0;
     }
@@ -278,21 +417,46 @@ static int rule(const char *s, u64 x, u64 y, u64 *res) {
 /* Expands the tests file into concrete cases for the host to enforce. */
 static int tests(char *c) {
     static const u64 edge[6][2] = { { 0, 0 }, { 0, 1 }, { 1, 0 }, { 1, 1 }, { 7, 7 }, { 1000, 999 } };
-    char *line, *t[6], *rl = 0; int k; u32 i, j, given; u64 rng = 0x9E3779B97F4A7C15ull, v;
-    S.nc = 0;
+    static char doc[8192];
+    char *line, *t[20], *rl = 0, *raw = c; int k; u32 i, j, given; u64 rng = 0x9E3779B97F4A7C15ull, v;
+    S.nc = 0; S.vec = 0; doc[0] = 0;
     while ((line = gv_line(&c)) != 0) {
-        GvEx x;
+        GvEx x; char keep[512]; u32 ln;
         if (!*line || *line == '#') continue;
+        ln = gv_len(line);
+        if (ln >= sizeof keep) return refuse(GV3_ARGS, "a tests line is too long");
+        gv_copy(keep, line, ln + 1);
         if (gv_starts(line, "rule ")) {
             if (rl || gv_len(line) > 400) return refuse(GV3_ARGS, "invalid or repeated rule in the tests");
             rl = line + 5; continue;
         }
-        k = gv_split(line, t, 6, ",");
-        if (k != 4 || !gv_eq(t[0], "case") || !parse3(t + 1, &x)) return refuse(GV3_ARGS, "malformed test line");
-        if (S.nc == CASES - 32) return refuse(GV3_CAPACITY, "too many test cases");
-        for (i = 0; i < S.nc; i++) if (same(&x, &S.c_[i]) && x.out != S.c_[i].out) return refuse(GV3_ARGS, "test cases contradict each other");
-        S.c_[S.nc++] = x;
+        k = gv_split(line, t, 20, ",");
+        if (k >= 4 && gv_eq(t[0], "vec")) {
+            u32 n = 0, z;
+            if (!gv_u32(t[1], &n) || n < 1 || n > 16 || k != (int)n + 3) return refuse(GV3_ARGS, "malformed vector test");
+            if (S.nc == CASES - 32) return refuse(GV3_CAPACITY, "too many test cases");
+            S.vec = 1; S.vlen[S.nc] = n;
+            if (!gv_u64(t[2], &S.c_[S.nc].out)) return refuse(GV3_ARGS, "malformed vector test");
+            for (z = 0; z < n; z++) if (!gv_u64(t[3 + z], &S.vval[S.nc][z])) return refuse(GV3_ARGS, "malformed vector test");
+            S.c_[S.nc].x = n; S.c_[S.nc].y = 0; S.nc++;
+            continue;
+        }
+        if (k == 4 && gv_eq(t[0], "case") && parse3(t + 1, &x)) {
+            if (S.nc == CASES - 32) return refuse(GV3_CAPACITY, "too many test cases");
+            for (i = 0; i < S.nc; i++) if (same(&x, &S.c_[i]) && x.out != S.c_[i].out) return refuse(GV3_ARGS, "test cases contradict each other");
+            S.c_[S.nc++] = x;
+            continue;
+        }
+        if (gv_len(doc) + gv_len(line) + 2 < sizeof doc) {
+            if (doc[0]) { u32 n = gv_len(doc); doc[n] = '\n'; doc[n + 1] = 0; }
+            gv_copy(doc + gv_len(doc), keep, ln + 1);
+        }
     }
+    if (!S.nc && !rl && doc[0]) {
+        if (!gen_extract_doc(doc, S.c_, CASES - 32, &S.nc)) return refuse(GV3_ARGS, "the document did not yield enough consistent examples");
+        cpy(S.knowsrc, "document", sizeof S.knowsrc);
+    }
+    (void)raw;
     given = S.nc;
     if (!S.arity) {
         S.arity = rl ? 2 : 1;
@@ -315,58 +479,161 @@ static int tests(char *c) {
     }
     if (!S.nc) return refuse(GV3_ARGS, "the tests file has no tests");
     if (S.pending || S.composed) {
-        GvDesc d; GvProg p; u32 seen = 0;
+        GvDesc d; GvProg p; GvGen g; u32 seen = 0; int fitted = 0;
+        memset(&p, 0, sizeof p); memset(&g, 0, sizeof g);
         if (S.composed) {
-            const char *names[2];
-            names[0] = S.name; names[1] = S.pair;
-            if (!findskill(S.name) || !findskill(S.pair)) {
+            const char *names[8];
+            u32 ns = S.nskill ? S.nskill : 2;
+            if (ns < 2) { names[0] = S.name; names[1] = S.pair; ns = 2; }
+            else for (i = 0; i < ns; i++) names[i] = S.names[i];
+            for (i = 0; i < ns; i++) if (!findskill(names[i]) && !findwide(names[i])) {
                 ks("decision", "abstain"); ks("reason", "Genesis has no skill by that name"); return 0;
             }
             for (i = 0; i < S.nc; i++) {
                 u64 state[2];
                 state[0] = S.c_[i].x; state[1] = S.arity == 1 ? 0 : S.c_[i].y;
-                if (!ComposeRun(&reg, names, 2, state) || state[0] != S.c_[i].out) {
-                    ks("decision", "abstain"); ks("reason", "the tests do not match the composition"); return 0;
+                if (ns == 2 && findskill(names[0]) && findskill(names[1])) {
+                    if (!ComposeRun(&reg, names, 2, state) || state[0] != S.c_[i].out) {
+                        ks("decision", "abstain"); ks("reason", "the tests do not match the composition"); return 0;
+                    }
+                } else {
+                    u32 s;
+                    for (s = 0; s < ns; s++) {
+                        GvSkill *sk = findskill(names[s]); GvGen *w = findwide(names[s]); u64 outv;
+                        if (sk) {
+                            if (!SkillDispatch(&reg, names[s], state, sk->argc, &outv)) {
+                                ks("decision", "abstain"); ks("reason", "the tests do not match the composition"); return 0;
+                            }
+                        } else if (!w || !gen_eval(w, state[0], state[1], &outv)) {
+                            ks("decision", "abstain"); ks("reason", "the tests do not match the composition"); return 0;
+                        }
+                        state[0] = outv;
+                    }
+                    if (state[0] != S.c_[i].out) {
+                        ks("decision", "abstain"); ks("reason", "the tests do not match the composition"); return 0;
+                    }
                 }
             }
             {
                 Buf b; char label[32];
                 binit(&b, label, sizeof label);
-                bs(&b, S.name); bs(&b, "_"); bs(&b, S.pair);
+                bs(&b, names[0]); bs(&b, "_"); bs(&b, names[ns - 1]);
                 if (b.over || !ident(label) || !cpy(S.name, label, sizeof S.name))
                     return refuse(GV3_FAIL, "the composition names are unusable");
             }
+            if (S.pairf && ns == 2 && findskill(names[0]) && findskill(names[1])) {
+                GvSkill *a = findskill(names[0]), *bsk = findskill(names[1]);
+                gv_zero(&g, sizeof g);
+                g.magic = 0x314E4547u; g.kind = GEN_PAIR; g.arity = S.arity; g.left = a->prog; g.right = bsk->prog;
+                S.gen = g; S.wide = 1;
+                if (!storewide(S.name, &g)) return refuse(GV3_CAPACITY, "the skill registry is full");
+                fitted = 1;
+            } else {
+                u32 s, all = 1;
+                for (s = 0; s < ns; s++) if (!findskill(names[s])) all = 0;
+                if (all) {
+                    gv_zero(&g, sizeof g);
+                    g.magic = 0x314E4547u; g.kind = GEN_CHAIN; g.arity = S.arity; g.nins = ns;
+                    S.gen = g; S.wide = 1;
+                    if (!storewide(S.name, &g)) return refuse(GV3_CAPACITY, "the skill registry is full");
+                    fitted = 1;
+                }
+            }
+        }
+        if (!fitted && S.vec) {
+            u32 lens[32]; u64 outs[32], vals[32 * 16]; u32 r, z, rows = S.nc < 32 ? S.nc : 32;
+            for (r = 0; r < rows; r++) {
+                lens[r] = S.vlen[r]; outs[r] = S.c_[r].out;
+                for (z = 0; z < 16; z++) vals[r * 16 + z] = S.vval[r][z];
+            }
+            if (!gen_fit_fold(lens, outs, vals, rows, 16, &g)) {
+                ks("decision", "abstain"); ks("reason", "Genesis could not learn an array operation from the tests"); return 0;
+            }
+            S.gen = g; S.wide = 1; S.arity = 1;
+            if (!storewide(S.name, &g)) return refuse(GV3_CAPACITY, "the skill registry is full");
+            fitted = 1;
         }
         memset(&d, 0, sizeof d);
         for (i = 0; i < S.nc; i++) {
-            u32 j, dup = 0;
-            for (j = 0; j < d.ntrain; j++) if (same(&d.train[j], &S.c_[i])) { dup = 1; break; }
-            for (j = 0; !dup && j < d.ntest; j++) if (same(&d.test[j], &S.c_[i])) { dup = 1; break; }
+            u32 jj, dup = 0;
+            for (jj = 0; jj < d.ntrain; jj++) if (same(&d.train[jj], &S.c_[i])) { dup = 1; break; }
+            for (jj = 0; !dup && jj < d.ntest; jj++) if (same(&d.test[jj], &S.c_[i])) { dup = 1; break; }
             if (dup) continue;
             seen++;
             if (d.ntrain < 8) d.train[d.ntrain++] = S.c_[i];
             else if (d.ntest < 8) d.test[d.ntest++] = S.c_[i];
         }
         if (d.ntrain >= 2 && !d.ntest) { d.test[d.ntest++] = d.train[--d.ntrain]; }
-        if (seen < 3 || d.ntrain < 2 || d.ntest < 1 || !fit(&d, &p) || !fitsall(&p, S.c_, S.nc)) {
+        if (!fitted) {
+            if (seen >= 3 && d.ntrain >= 2 && d.ntest >= 1 && fit(&d, &p) && fitsall(&p, S.c_, S.nc)) fitted = 1;
+            else if (gen_fit(S.c_, S.nc, S.arity ? S.arity : 2, &g)) {
+                if (g.kind == GEN_SCALAR && fitsall(&g.left, S.c_, S.nc)) { p = g.left; fitted = 1; }
+                else {
+                    u32 z; int ok = 1;
+                    for (z = 0; z < S.nc; z++) {
+                        u64 got;
+                        if (!gen_eval(&g, S.c_[z].x, S.c_[z].y, &got) || got != S.c_[z].out) { ok = 0; break; }
+                    }
+                    if (ok) { S.gen = g; S.wide = 1; fitted = 1; if (!storewide(S.name, &g)) return refuse(GV3_CAPACITY, "the skill registry is full"); }
+                }
+            }
+        }
+        if (!fitted) {
             ks("decision", "abstain");
             ks("reason", S.composed ? "Genesis could not synthesize the composition" : "Genesis could not learn a skill from the tests");
             return 0;
         }
-        if (SkillRegister(&reg, S.name, &p, S.arity) != 1)
-            return refuse(GV3_CAPACITY, "the skill registry is full");
+        if (!S.wide) {
+            if (SkillRegister(&reg, S.name, &p, S.arity) != 1)
+                return refuse(GV3_CAPACITY, "the skill registry is full");
+            S.start = p; S.c.prog = p;
+        } else {
+            S.c.prog = S.gen.kind == GEN_SCALAR ? S.gen.left : S.start;
+            if (S.gen.kind == GEN_SCALAR) S.start = S.gen.left;
+            S.c.wide = 1; S.c.gen = S.gen;
+        }
         memset(&S.k, 0, sizeof S.k);
-        S.k.magic = KNOW_MAGIC; S.k.arity = S.arity; S.k.prog = p; S.k.d = d;
+        S.k.magic = KNOW_MAGIC; S.k.arity = S.arity; S.k.prog = S.start; S.k.d = d;
         {
             GvSkill *got = findskill(S.name);
             S.base = got ? got->sig : 0; S.k.base = S.base;
         }
-        S.start = p; S.c.prog = p; S.c.d = d; S.pending = 0; S.known = 0;
-        cpy(S.knowsrc, S.composed ? "composed" : "fitted", sizeof S.knowsrc);
+        S.c.d = d; S.pending = 0; S.known = 0;
+        if (!S.composed) cpy(S.knowsrc, gv_eq(S.knowsrc, "document") ? "document" : "fitted", sizeof S.knowsrc);
+        else cpy(S.knowsrc, "composed", sizeof S.knowsrc);
         ks("skill", S.name);
         kn("arity", S.arity);
         ks("knowledge", S.knowsrc);
-        kprog("program", &S.start);
+        if (S.wide) { char t[32]; gen_text(&S.gen, t, sizeof t); ks("program", t); }
+        else kprog("program", &S.start);
+        if (S.explain || S.wide) {
+            {
+                GvGen eg;
+                if (S.wide) eg = S.gen;
+                else { gv_zero(&eg, sizeof eg); eg.magic = 0x314E4547u; eg.kind = GEN_SCALAR; eg.left = S.start; eg.arity = S.arity; }
+                gen_explain(&eg, S.name, S.expl, sizeof S.expl);
+            }
+            if (S.expl[0]) ks("explanation", S.expl);
+        }
+        if (S.pairf) { ks("helper", S.target2[0] ? S.target2 : S.target); }
+        if (S.vec) ks("domain", "vec");
+        if (S.pairf) ks("domain", "pair");
+    } else {
+        ks("skill", S.name);
+        kn("arity", S.arity);
+        ks("knowledge", S.knowsrc[0] ? S.knowsrc : "learned");
+        if (S.wide) { char t[32]; gen_text(&S.gen, t, sizeof t); ks("program", t); }
+        else kprog("program", &S.start);
+        if ((S.explain || S.wide) && !S.expl[0]) {
+            GvGen eg;
+            if (S.wide) eg = S.gen;
+            else { gv_zero(&eg, sizeof eg); eg.magic = 0x314E4547u; eg.kind = GEN_SCALAR; eg.left = S.start; eg.arity = S.arity; }
+            gen_explain(&eg, S.name, S.expl, sizeof S.expl);
+        }
+        if (S.expl[0]) ks("explanation", S.expl);
+        if (S.vec) ks("domain", "vec");
+        if (S.pairf) ks("domain", "pair");
+        ckpt_save();
     }
     for (i = 0; i < S.nc; i++) { bs(&out, "case "); triple(&out, &S.c_[i]); bs(&out, "\n"); }
     return 0;
@@ -428,14 +695,23 @@ static int plan(u32 world, const char *tag) {
 
 static int inspect(const char *content) {
     int rc;
-    if (!validprog(&S.start)) return refuse(GV3_FAIL, "no skill program is available");
-    if (!emit(&S.start, S.src, &S.srclen)) return refuse(GV3_FAIL, "code generation failed");
+    S.c.prog = S.start;
+    ckpt_save();
+    if (S.wide && S.gen.kind != GEN_CHAIN && !S.c.prog.count) S.c.prog = S.start;
+    if (!emitnow()) return refuse(GV3_FAIL, "code generation failed");
+    if (S.pairf) {
+        S.auxlen = gen_emit_helper(&S.gen, &S.gen.left, S.arity, S.aux, SRCMAX);
+        if (!S.auxlen) return refuse(GV3_FAIL, "helper code generation failed");
+    }
     S.baseline = samecode(content, S.src);
     if (S.intent == REPAIR && !S.baseline) return abstain("the target does not hold code Genesis generated for this skill");
     if ((rc = plan(S.baseline ? HAVE | WRITTEN : 0, "plan")) != 0) return rc;
     ks("decision", "proceed");
     ks("baseline", S.baseline ? "generated" : "foreign");
     if (S.baseline) ksrc();
+    if (S.auxlen) { bs(&out, "aux "); bhex(&out, S.aux, S.auxlen); bs(&out, "\n"); ks("helper", S.target2); }
+    if (S.vec) ks("domain", "vec");
+    if (S.pairf) ks("domain", "pair");
     bs(&out, "checkpoint "); bhex(&out, &S.c, sizeof S.c); bs(&out, "\n");
     return 0;
 }
@@ -466,7 +742,14 @@ static int observe(char *c, int *consistent) {
         if (!*line) continue;
         if (gv_split(line, t, 6, "") != 4 || !parse3(t, &x) || !gv_u64(t[3], &got)) return 0;
         if (ngood + nbad == CASES) return 0;
-        if (!gs_eval(&S.c.prog, x.x, x.y, &want) || want != got) *consistent = 0;
+        if (S.vec) {
+            u32 z, hit = 0;
+            for (z = 0; z < S.nc; z++) if (S.c_[z].x == x.x && S.c_[z].out == x.out) {
+                if (!gen_eval_vec(&S.gen, S.vval[z], S.vlen[z], &want) || want != got) *consistent = 0;
+                hit = 1; break;
+            }
+            if (!hit) *consistent = 0;
+        } else if (!evalnow(x.x, x.y, &want) || want != got) *consistent = 0;
         if (got == x.out) good[ngood++] = x; else bad[nbad++] = x;
     }
     return 1;
@@ -538,43 +821,58 @@ static int propose(char *c) {
     } else if (nbad) {
         if ((rc = plan(SEEN | BROKEN, "plan")) != 0) return rc;
         bs(&out, "counterexample "); triple(&out, &bad[0]); bs(&out, "\n");
-        if (!repair(&how)) return giveup("Genesis could not synthesize a repair");
+            if (S.wide || S.c.wide) {
+            GvEx all[CASES]; u32 na = 0, z; GvGen g;
+            for (z = 0; z < ngood && na < CASES; z++) all[na++] = good[z];
+            for (z = 0; z < nbad && na < CASES; z++) all[na++] = bad[z];
+            if (S.vec || !gen_fit(all, na, S.arity, &g)) return giveup("Genesis could not synthesize a repair");
+            S.gen = g; S.c.gen = g; S.wide = 1; S.c.wide = 1; how = "resynthesize";
+        } else if (!repair(&how)) return giveup("Genesis could not synthesize a repair");
         S.c.repairs++;
     } else if (S.c.proposed || S.baseline) return giveup("the failing check gave Genesis no counterexample");
     S.resumed = 0;
-    if (!emit(&S.c.prog, S.src, &S.srclen)) return giveup("code generation failed");
+    ckpt_save();
+    if (!emitnow()) return giveup("code generation failed");
+    if (S.pairf) {
+        S.auxlen = gen_emit_helper(&S.gen, &S.gen.left, S.arity, S.aux, SRCMAX);
+        if (!S.auxlen) return giveup("helper code generation failed");
+    }
     S.c.attempts++; S.c.proposed = 1;
+    ckpt_save();
     ks("decision", "write");
     ks("method", how);
     kn("attempt", S.c.attempts);
-    kprog("program", &S.c.prog);
+    if (S.wide) { char t[32]; gen_text(&S.gen, t, sizeof t); ks("program", t); }
+    else kprog("program", &S.c.prog);
     ksrc();
+    if (S.auxlen) { bs(&out, "aux "); bhex(&out, S.aux, S.auxlen); bs(&out, "\n"); }
     bs(&out, "checkpoint "); bhex(&out, &S.c, sizeof S.c); bs(&out, "\n");
     return 0;
 }
 
 static int resume(const char *hex) {
     Ckpt k;
-    if (!unhex(hex, &k, sizeof k) || k.magic != CKPT_MAGIC || !validprog(&k.prog) || !validdesc(&k.d) ||
+    if (!unhex(hex, &k, sizeof k) || !ckpt_ok(&k) ||
         !k.attempts || k.attempts > S.maxattempts || k.repairs > k.attempts)
         return refuse(GV3_CORRUPT, "the saved session state is invalid");
-    S.c = k;
+    ckpt_load(&k);
     /* The interrupted attempt never finished, so it is run again. */
     S.c.attempts--;
     S.resumed = 1;
     kn("attempts_done", S.c.attempts);
-    kprog("program", &S.c.prog);
+    if (S.wide) { char t[32]; gen_text(&S.gen, t, sizeof t); ks("program", t); }
+    else kprog("program", &S.c.prog);
     return 0;
 }
 
 /* Adopts decision state handed over by the host for a separate verification process. */
 static int adopt(const char *hex) {
     Ckpt k;
-    if (!unhex(hex, &k, sizeof k) || k.magic != CKPT_MAGIC || !validprog(&k.prog) || !validdesc(&k.d) ||
+    if (!unhex(hex, &k, sizeof k) || !ckpt_ok(&k) ||
         k.attempts > S.maxattempts || k.repairs > k.attempts)
         return refuse(GV3_CORRUPT, "the saved session state is invalid");
-    S.c = k; S.verified = 0;
-    if (!emit(&S.c.prog, S.src, &S.srclen)) return refuse(GV3_FAIL, "code generation failed");
+    ckpt_load(&k); S.verified = 0;
+    if (!emitnow()) return refuse(GV3_FAIL, "code generation failed");
     ksrc();
     return 0;
 }
@@ -583,12 +881,22 @@ static int adopt(const char *hex) {
 static const u64 probes[8][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 255, 256 }, { 65535, 3 }, { 123456789, 987654321 },
                                   { 0xFFFFFFFFull, 7 }, { 0x100000000ull, 0xFFFFFFFFull } };
 
+static u32 nprobe(void) { return S.vec ? (S.nc < 8 ? S.nc : 8) : 8; }
+static void probe_in(u32 i, GvEx *x) {
+    if (S.wide && S.gen.kind == GEN_RECUR) { x->x = i; x->y = 0; }
+    else { x->x = probes[i][0]; x->y = S.arity == 1 ? 0 : probes[i][1]; }
+}
+
 /* Inputs the host must run through a fresh build before anything is kept. */
 static int probe(void) {
-    u32 i; GvEx x;
-    for (i = 0; i < 8; i++) {
-        x.x = probes[i][0]; x.y = S.arity == 1 ? 0 : probes[i][1];
-        if (!gs_eval(&S.c.prog, x.x, x.y, &x.out)) return refuse(GV3_FAIL, "evaluation failed");
+    u32 i, np = nprobe(); GvEx x;
+    for (i = 0; i < np; i++) {
+        probe_in(i, &x);
+        if (S.vec) {
+            if (!gen_eval_vec(&S.gen, S.vval[i], S.vlen[i], &x.out)) return refuse(GV3_FAIL, "evaluation failed");
+            x.x = S.c_[i].x; x.y = 0; x.out = S.c_[i].out;
+        } else if (!evalnow(x.x, x.y, &x.out))
+            return refuse(GV3_FAIL, "evaluation failed");
         bs(&out, "probe "); triple(&out, &x); bs(&out, "\n");
     }
     for (i = 0; i < S.c.d.ntrain; i++) { bs(&out, "probe "); triple(&out, &S.c.d.train[i]); bs(&out, "\n"); }
@@ -600,23 +908,37 @@ static int reject(const char *why) { S.verified = 0; ks("decision", "reject"); k
 
 /* Evidence: one "x y expected actual" line per test case, then per probe. */
 static int verify(char *c) {
-    char *line, *t[6]; u32 i = 0, want = S.nc + 8 + S.c.d.ntrain + S.c.d.ntest; u64 got, v;
+    char *line, *t[6]; u32 i = 0, np = nprobe(), want = S.nc + np + S.c.d.ntrain + S.c.d.ntest; u64 got, v;
     S.verified = 0;
     if (!S.nc) return reject("there are no tests to verify against");
-    if (!fitsall(&S.c.prog, S.c.d.train, S.c.d.ntrain) || !fitsall(&S.c.prog, S.c.d.test, S.c.d.ntest))
+    if (!S.wide && (!fitsall(&S.c.prog, S.c.d.train, S.c.d.ntrain) || !fitsall(&S.c.prog, S.c.d.test, S.c.d.ntest)))
         return reject("the program no longer fits what it learned");
     while ((line = gv_line(&c)) != 0) {
         GvEx x, e;
         if (!*line) continue;
         if (i == want || gv_split(line, t, 6, "") != 4 || !parse3(t, &x) || !gv_u64(t[3], &got)) return reject("the verification evidence is malformed");
         if (i < S.nc) e = S.c_[i];
-        else if (i < S.nc + 8) {
-            e.x = probes[i - S.nc][0]; e.y = S.arity == 1 ? 0 : probes[i - S.nc][1];
-            if (!gs_eval(&S.c.prog, e.x, e.y, &e.out)) return reject("evaluation failed");
-        } else if (i < S.nc + 8 + S.c.d.ntrain) e = S.c.d.train[i - S.nc - 8];
-        else e = S.c.d.test[i - S.nc - 8 - S.c.d.ntrain];
+        else if (i < S.nc + np) {
+            probe_in(i - S.nc, &e);
+            if (S.vec) {
+                u32 z = i - S.nc;
+                if (z >= S.nc) return reject("evaluation failed");
+                e = S.c_[z];
+                if (!gen_eval_vec(&S.gen, S.vval[z], S.vlen[z], &e.out)) return reject("evaluation failed");
+            } else if (!evalnow(e.x, e.y, &e.out))
+                return reject("evaluation failed");
+        } else if (i < S.nc + np + S.c.d.ntrain) e = S.c.d.train[i - S.nc - np];
+        else e = S.c.d.test[i - S.nc - np - S.c.d.ntrain];
         if (x.x != e.x || x.y != e.y || x.out != e.out) return reject("the verification evidence covers other inputs");
-        if (!gs_eval(&S.c.prog, x.x, x.y, &v) || v != got) return reject("the built code disagrees with the Genesis evaluator");
+        if (S.vec) {
+            u32 z; int ok = 0;
+            for (z = 0; z < S.nc; z++) if (S.c_[z].x == x.x && S.c_[z].out == x.out) {
+                if (!gen_eval_vec(&S.gen, S.vval[z], S.vlen[z], &v) || v != got) return reject("the built code disagrees with the Genesis evaluator");
+                ok = 1; break;
+            }
+            if (!ok) return reject("the verification evidence covers other inputs");
+        } else if (!evalnow(x.x, x.y, &v) || v != got)
+            return reject("the built code disagrees with the Genesis evaluator");
         if (got != x.out) return reject("the built code fails verification");
         i++;
     }
@@ -643,6 +965,304 @@ static int indexhas(const char *idx, const char *name) {
     return 0;
 }
 
+static void dropwide(const char *name) {
+    u32 i, j;
+    for (i = 0; i < nwide; i++) if (gv_ieq(widename[i], name)) {
+        for (j = i + 1; j < nwide; j++) {
+            wide[j - 1] = wide[j]; cpy(widename[j - 1], widename[j], 32);
+            chainn[j - 1] = chainn[j]; memcpy(chainsk[j - 1], chainsk[j], sizeof chainsk[j]);
+        }
+        nwide--; return;
+    }
+}
+static int liveskill(const char *name, u64 x, u64 y, u64 *v, u32 *arity) {
+    GvGen *w = findwide(name); GvSkill *s;
+    if (w) { if (arity) *arity = w->arity; return gen_eval(w, x, y, v); }
+    s = findskill(name);
+    if (!s) return 0;
+    if (arity) *arity = s->argc;
+    { u64 a[2]; a[0] = x; a[1] = y; return SkillDispatch(&reg, name, a, s->argc, v); }
+}
+static int storeskill(u64 ver, const char *name, u64 x, u64 y, u64 *v) {
+    char kk[64]; Know k; GvGen g; u32 n = 0;
+    key(kk, "wide/", name);
+    if (!RAMF_Read(db, ver, kk, &g, sizeof g, &n) && n == sizeof g && gen_valid(&g)) return gen_eval(&g, x, y, v);
+    key(kk, "skill/", name);
+    if (!RAMF_Read(db, ver, kk, &k, sizeof k, &n) && n == sizeof k && k.magic == KNOW_MAGIC && validprog(&k.prog))
+        return gs_eval(&k.prog, x, y, v);
+    return 0;
+}
+static int parse_patch_cases(char *c) {
+    char *line, *t[6]; int k; u32 i;
+    P.n = 0; P.arity = 1;
+    while ((line = gv_line(&c)) != 0) {
+        GvEx x;
+        if (!*line || *line == '#') continue;
+        if (P.n == 32) return refuse(GV3_CAPACITY, "too many hotpatch cases");
+        k = gv_split(line, t, 6, "");
+        if (k == 4 && gv_eq(t[0], "case") && parse3(t + 1, &x)) {
+            for (i = 0; i < P.n; i++) if (P.ex[i].x == x.x && P.ex[i].y == x.y && P.ex[i].out != x.out)
+                return refuse(GV3_ARGS, "the hotpatch cases contradict each other");
+            if (x.y) P.arity = 2;
+            P.ex[P.n++] = x;
+        } else return refuse(GV3_ARGS, "malformed hotpatch case");
+    }
+    return P.n ? 0 : refuse(GV3_ARGS, "the hotpatch has no cases");
+}
+static int fit_patch(void) {
+    GvDesc d; GvProg p; GvGen g; u32 i, seen = 0;
+    memset(&d, 0, sizeof d); memset(&p, 0, sizeof p); memset(&g, 0, sizeof g);
+    for (i = 0; i < P.n; i++) {
+        if (d.ntrain < 8) d.train[d.ntrain++] = P.ex[i];
+        else if (d.ntest < 8) d.test[d.ntest++] = P.ex[i];
+        seen++;
+    }
+    if (d.ntrain >= 2 && !d.ntest) d.test[d.ntest++] = d.train[--d.ntrain];
+    P.fitted = 0; P.wide = 0;
+    if (seen >= 3 && d.ntrain >= 2 && d.ntest >= 1 && fit(&d, &p) && fitsall(&p, P.ex, P.n)) {
+        P.prog = p; P.fitted = 1; return 1;
+    }
+    if (gen_fit(P.ex, P.n, P.arity, &g)) {
+        u32 z; int ok = 1; u64 got;
+        for (z = 0; z < P.n; z++) if (!gen_eval(&g, P.ex[z].x, P.ex[z].y, &got) || got != P.ex[z].out) { ok = 0; break; }
+        if (ok && g.kind == GEN_SCALAR && fitsall(&g.left, P.ex, P.n)) { P.prog = g.left; P.fitted = 1; return 1; }
+        if (ok) { P.gen = g; P.wide = 1; P.fitted = 1; return 1; }
+    }
+    return 0;
+}
+static int cand_eval(u64 x, u64 y, u64 *v) {
+    return P.wide ? gen_eval(&P.gen, x, y, v) : gs_eval(&P.prog, x, y, v);
+}
+static void reload_live(void) {
+    memset(&reg, 0, sizeof reg); nwide = 0; memset(wide, 0, sizeof wide);
+    memset(chainn, 0, sizeof chainn); memset(chainsk, 0, sizeof chainsk);
+    if (g_hassnap) SkillRamfLoad(&reg, g_snap);
+    restore();
+}
+static int query_cmd(char **t, int k, u64 ver) {
+    const char *name; u64 x = 0, y = 0, v = 0; u32 arity = 0;
+    if (ver) {
+        if (k < 4 || !gv_u64(t[1], &ver) || !ident(t[2]) || !gv_u64(t[3], &x)) return refuse(GV3_ARGS, "malformed query");
+        name = t[2]; if (k >= 5 && !gv_u64(t[4], &y)) return refuse(GV3_ARGS, "malformed query");
+        if (!storeskill(ver, name, x, y, &v)) return refuse(GV3_FAIL, "the skill cannot be evaluated");
+    } else {
+        if (k < 3 || !ident(t[1]) || !gv_u64(t[2], &x)) return refuse(GV3_ARGS, "malformed query");
+        name = t[1]; if (k >= 4 && !gv_u64(t[3], &y)) return refuse(GV3_ARGS, "malformed query");
+        if (!liveskill(name, x, y, &v, &arity)) return refuse(GV3_FAIL, "the skill cannot be evaluated");
+    }
+    ks("skill", name); kn("result", v); kn("version", ver ? ver : RAMF_Head(db));
+    if (P.on) ks("pending", P.name);
+    return 0;
+}
+static int patch_begin(char **t, int k) {
+    if (S.readonly || !db) return refuse(GV3_ARGS, "this session cannot store knowledge");
+    if (k < 3 || !ident(t[2])) return refuse(GV3_ARGS, "malformed hotpatch");
+    memset(&P, 0, sizeof P);
+    if (!cpy(P.name, t[2], sizeof P.name)) return refuse(GV3_ARGS, "malformed hotpatch");
+    lower(P.name);
+    P.mode = (k >= 4 && gv_eq(t[3], "update")) ? 1 : 0;
+    P.on = 1; P.had = findwide(P.name) || findskill(P.name);
+    if (findwide(P.name)) { P.hadwide = 1; P.oldg = *findwide(P.name); P.arity = P.oldg.arity; }
+    else if (findskill(P.name)) P.arity = findskill(P.name)->argc;
+    ks("decision", "staged"); ks("skill", P.name); ks("mode", P.mode ? "update" : "replace");
+    kn("version", RAMF_Head(db));
+    return 0;
+}
+static int patch_propose(char *c) {
+    int rc;
+    if (!P.on) return refuse(GV3_ARGS, "no hotpatch is staged");
+    if ((rc = parse_patch_cases(c)) != 0) return rc;
+    if (P.mode && P.had) {
+        u32 i; u64 v;
+        for (i = 0; i < P.n; i++) if (!liveskill(P.name, P.ex[i].x, P.ex[i].y, &v, 0) || v != P.ex[i].out)
+            return refuse(GV3_FAIL, "the update contradicts the current skill");
+    }
+    if (!fit_patch()) return refuse(GV3_FAIL, "Genesis could not synthesize a validated candidate");
+    ks("decision", "proposed"); ks("skill", P.name);
+    if (P.wide) { char t[32]; gen_text(&P.gen, t, sizeof t); ks("program", t); }
+    else kprog("program", &P.prog);
+    return 0;
+}
+static int patch_compare(char *c) {
+    u32 i, old_ok = 0, new_ok = 0; u64 v;
+    if (!P.on || !P.fitted) return refuse(GV3_ARGS, "no candidate is ready to compare");
+    if (c && *c) { int rc = parse_patch_cases(c); if (rc) return rc; }
+    for (i = 0; i < P.n; i++) {
+        if (P.had && liveskill(P.name, P.ex[i].x, P.ex[i].y, &v, 0) && v == P.ex[i].out) old_ok++;
+        if (cand_eval(P.ex[i].x, P.ex[i].y, &v) && v == P.ex[i].out) new_ok++;
+    }
+    kn("existing_ok", old_ok); kn("candidate_ok", new_ok); kn("cases", P.n);
+    ks("decision", new_ok == P.n && new_ok >= old_ok ? "candidate" : "reject");
+    return 0;
+}
+static int patch_accept(void) {
+    char kk[64], idx[8192], rec[256]; Know k; u32 n = 0, i; int rc; u64 ver = 0, v; Buf b;
+    if (S.readonly || !db) return refuse(GV3_ARGS, "this session cannot store knowledge");
+    if (!P.on || !P.fitted) return refuse(GV3_ARGS, "no validated candidate is ready");
+    for (i = 0; i < P.n; i++) if (!cand_eval(P.ex[i].x, P.ex[i].y, &v) || v != P.ex[i].out)
+        return refuse(GV3_FAIL, "the candidate failed independent evaluation");
+    memset(&k, 0, sizeof k);
+    k.magic = KNOW_MAGIC; k.arity = P.arity; k.prog = P.wide ? P.prog : P.prog; k.revisions = 1; k.uses = 1;
+    for (i = 0; i < P.n && i < 8; i++) k.d.train[k.d.ntrain++] = P.ex[i];
+    key(kk, "skill/", P.name);
+    if (!RAMF_Read(db, 0, kk, &P.oldk, sizeof P.oldk, &n) && n == sizeof P.oldk) k.revisions = P.oldk.revisions + 1;
+    idx[0] = 0; n = 0;
+    if (RAMF_Read(db, 0, "learned/index", idx, sizeof idx - 1, &n) == 0 && n < sizeof idx) idx[n] = 0;
+    else { idx[0] = 0; n = 0; }
+    if (!indexhas(idx, P.name)) {
+        binit(&b, idx + n, (u32)(sizeof idx - n));
+        if (n) bs(&b, "\n");
+        bs(&b, P.name);
+        if (b.over) return refuse(GV3_CAPACITY, "the learned skill index is full");
+        n += b.n;
+    }
+    rc = RAMF_Begin(db);
+    if (rc) return refuse(rc, "cannot open a knowledge transaction");
+    rc = RAMF_Write(db, kk, &k, sizeof k);
+    if (!rc && P.had) { key(kk, "skillprev/", P.name); rc = RAMF_Write(db, kk, &P.oldk, sizeof P.oldk); }
+    if (!rc && P.wide) { key(kk, "wide/", P.name); rc = RAMF_Write(db, kk, &P.gen, sizeof P.gen); }
+    if (!rc && !P.wide && P.hadwide) { key(kk, "wide/", P.name); rc = RAMF_Delete(db, kk); }
+    if (!rc) rc = RAMF_Write(db, "learned/index", idx, n);
+    binit(&b, rec, sizeof rec); bs(&b, "accept "); bs(&b, P.name); bs(&b, P.mode ? " update" : " replace");
+    if (!rc) rc = RAMF_Write(db, "hotpatch/last", rec, b.n);
+    if (rc) RAMF_Abort(db); else rc = RAMF_Commit(db, &ver);
+    if (rc) return refuse(rc, "cannot store the hotpatch");
+    if (P.wide) { dropwide(P.name); storewide(P.name, &P.gen); }
+    else { dropwide(P.name); if (SkillRegister(&reg, P.name, &P.prog, P.arity) != 1) return refuse(GV3_CAPACITY, "the skill registry is full"); }
+    g_verified = ver; P.on = 0;
+    ks("decision", "accepted"); ks("skill", P.name); kn("version", ver); ks("provenance", rec);
+    return 0;
+}
+static int patch_reject(void) {
+    if (!P.on) return refuse(GV3_ARGS, "no hotpatch is staged");
+    memset(&P, 0, sizeof P);
+    ks("decision", "rejected"); kn("version", RAMF_Head(db));
+    return 0;
+}
+static int patch_rollback(char **t, int k) {
+    u64 ver = g_verified, created = 0; int rc;
+    if (S.readonly || !db) return refuse(GV3_ARGS, "this session cannot store knowledge");
+    if (P.on) memset(&P, 0, sizeof P);
+    if (k >= 3 && !gv_u64(t[2], &ver)) return refuse(GV3_ARGS, "malformed rollback version");
+    if (!ver) return refuse(GV3_ARGS, "there is no verified version to restore");
+    rc = RAMF_Rollback(db, ver, &created);
+    if (rc) return refuse(rc, "cannot roll back the knowledge store");
+    reload_live();
+    g_verified = RAMF_Head(db);
+    ks("decision", "rolled_back"); kn("version", g_verified); kn("restored", ver);
+    return 0;
+}
+static int hotpatch(char **t, int k, char *c) {
+    if (k < 2) return refuse(GV3_ARGS, "malformed hotpatch");
+    if (gv_eq(t[1], "begin")) return patch_begin(t, k);
+    if (gv_eq(t[1], "propose")) return patch_propose(c);
+    if (gv_eq(t[1], "compare")) return patch_compare(c);
+    if (gv_eq(t[1], "accept")) return patch_accept();
+    if (gv_eq(t[1], "reject")) return patch_reject();
+    if (gv_eq(t[1], "rollback")) return patch_rollback(t, k);
+    return refuse(GV3_ARGS, "unknown hotpatch command");
+}
+
+static void hex32(char *o, const u8 *h) {
+    static const char *d = "0123456789abcdef"; u32 i;
+    for (i = 0; i < 32; i++) { o[i * 2] = d[h[i] >> 4]; o[i * 2 + 1] = d[h[i] & 15]; } o[64] = 0;
+}
+static int filehash(const char *path, char *hex) {
+    wchar_t *w = gv_wide(path); u32 n = 0; char *b; u8 h[32];
+    if (!w) return 0;
+    b = gv_read(w, 8u << 20, &n); gv_free(w);
+    if (!b) return 0;
+    gv_sha(b, n, h); gv_free(b); hex32(hex, h); return 1;
+}
+static int filecopy(const char *src, const char *dst) {
+    wchar_t *a = gv_wide(src), *b = gv_wide(dst); int ok;
+    if (!a || !b) { gv_free(a); gv_free(b); return 0; }
+    ok = CopyFileW(a, b, FALSE); gv_free(a); gv_free(b); return ok;
+}
+static int hasword(const char *s, const char *w) {
+    u32 i, j;
+    for (i = 0; s[i]; i++) {
+        for (j = 0; w[j] && s[i + j] == w[j]; j++) {}
+        if (!w[j]) return 1;
+    }
+    return 0;
+}
+static int forbidden_exec(const char *p) {
+    char low[260]; const char *base = p; u32 i;
+    for (; *p; p++) if (*p == '/' || *p == '\\') base = p + 1;
+    if (!cpy(low, base, sizeof low)) return 1;
+    for (i = 0; low[i]; i++) if (low[i] >= 'A' && low[i] <= 'Z') low[i] += 32;
+    return hasword(low, "gate") || hasword(low, "authoriz") || hasword(low, "verif") ||
+           hasword(low, "certif") || hasword(low, "acceptance");
+}
+static int exec_vault(char **t, int k) {
+    char good[260];
+    if (k < 4 || !cpy(X.live, t[2], sizeof X.live) || !cpy(X.good, t[3], sizeof X.good)) return refuse(GV3_ARGS, "malformed exec vault");
+    if (!filehash(X.live, X.live_sha)) return refuse(GV3_IO, "cannot hash the live executable");
+    if (!filecopy(X.live, X.good) || !filehash(X.good, X.good_sha)) return refuse(GV3_IO, "cannot preserve the original executable");
+    X.proposed = X.verified = X.authorized = X.deployed = 0;
+    ks("decision", "vaulted"); ks("live_sha256", X.live_sha); ks("good_sha256", X.good_sha);
+    (void)good;
+    return 0;
+}
+static int exec_propose(char **t, int k) {
+    if (k < 3 || !cpy(X.cand, t[2], sizeof X.cand)) return refuse(GV3_ARGS, "malformed exec propose");
+    if (forbidden_exec(X.cand) || forbidden_exec(X.live)) return refuse(GV3_ARGS, "authorization or verification boundaries cannot be modified");
+    if (!filehash(X.cand, X.cand_sha)) return refuse(GV3_IO, "cannot hash the candidate executable");
+    X.proposed = 1; X.verified = X.authorized = 0;
+    ks("decision", "proposed"); ks("candidate_sha256", X.cand_sha);
+    return 0;
+}
+static int exec_verify(void) {
+    wchar_t *w; HMODULE m; FARPROC fn; char sha[65];
+    if (!X.proposed) return refuse(GV3_ARGS, "no executable candidate is proposed");
+    if (!filehash(X.cand, sha) || !gv_eq(sha, X.cand_sha)) return refuse(GV3_CORRUPT, "the candidate executable changed");
+    w = gv_wide(X.cand); if (!w) return refuse(GV3_ARGS, "invalid candidate path");
+    m = LoadLibraryW(w); gv_free(w);
+    if (!m) return refuse(GV3_FAIL, "the candidate executable cannot be loaded");
+    fn = GetProcAddress(m, "gv3_decide");
+    FreeLibrary(m);
+    if (!fn) return refuse(GV3_FAIL, "the candidate does not export the Genesis decision engine");
+    X.verified = 1;
+    ks("decision", "verified"); ks("candidate_sha256", X.cand_sha);
+    return 0;
+}
+static int exec_authorize(char **t, int k) {
+    if (!X.verified) return refuse(GV3_ARGS, "the candidate is not verified");
+    if (k < 3 || !gv_eq(t[2], X.cand_sha)) return refuse(GV3_ARGS, "explicit authorization does not match the candidate");
+    X.authorized = 1;
+    ks("decision", "authorized"); ks("candidate_sha256", X.cand_sha);
+    return 0;
+}
+static int exec_deploy(char **t, int k) {
+    const char *live = k >= 3 ? t[2] : X.live;
+    if (!X.proposed || !X.verified || !X.authorized) return refuse(GV3_ARGS, "executable replacement requires verification and explicit authorization");
+    if (forbidden_exec(live)) return refuse(GV3_ARGS, "authorization or verification boundaries cannot be modified");
+    if (!filecopy(X.cand, live) || !filehash(live, X.live_sha) || !gv_eq(X.live_sha, X.cand_sha))
+        return refuse(GV3_IO, "cannot deploy the authorized executable");
+    X.deployed = 1;
+    ks("decision", "deployed"); ks("live_sha256", X.live_sha); ks("good_sha256", X.good_sha);
+    return 0;
+}
+static int exec_rollback(char **t, int k) {
+    const char *live = k >= 3 ? t[2] : X.live;
+    if (!X.good[0] || !filecopy(X.good, live) || !filehash(live, X.live_sha) || !gv_eq(X.live_sha, X.good_sha))
+        return refuse(GV3_IO, "cannot restore the known-good executable");
+    X.deployed = 0; X.authorized = 0;
+    ks("decision", "rolled_back"); ks("live_sha256", X.live_sha);
+    return 0;
+}
+static int exec_cmd(char **t, int k) {
+    if (k < 2) return refuse(GV3_ARGS, "malformed exec command");
+    if (gv_eq(t[1], "vault")) return exec_vault(t, k);
+    if (gv_eq(t[1], "propose")) return exec_propose(t, k);
+    if (gv_eq(t[1], "verify")) return exec_verify();
+    if (gv_eq(t[1], "authorize")) return exec_authorize(t, k);
+    if (gv_eq(t[1], "deploy")) return exec_deploy(t, k);
+    if (gv_eq(t[1], "rollback")) return exec_rollback(t, k);
+    return refuse(GV3_ARGS, "unknown exec command");
+}
+
 static int commit(const char *session) {
     char kk[64], idx[8192]; Know k = S.k; int rc, changed; u32 n = 0;
     if (S.readonly || !db) return refuse(GV3_ARGS, "this session cannot store knowledge");
@@ -665,6 +1285,15 @@ static int commit(const char *session) {
     rc = RAMF_Begin(db);
     if (rc) return refuse(rc, "cannot open a knowledge transaction");
     rc = RAMF_Write(db, kk, &k, sizeof k);
+    if (!rc && S.wide) { key(kk, "wide/", S.name); rc = RAMF_Write(db, kk, &S.gen, sizeof S.gen); }
+    if (!rc && S.wide && S.gen.kind == GEN_CHAIN) {
+        struct { u32 n; char names[8][32]; } rec;
+        u32 s;
+        rec.n = S.nskill;
+        for (s = 0; s < 8; s++) cpy(rec.names[s], s < S.nskill ? S.names[s] : "", 32);
+        key(kk, "chain/", S.name);
+        rc = RAMF_Write(db, kk, &rec, sizeof rec);
+    }
     if (!rc) rc = RAMF_Write(db, "learned/index", idx, n);
     if (!rc) rc = RAMF_Write(db, "session/committed", session, gv_len(session));
     if (rc) RAMF_Abort(db); else rc = RAMF_Commit(db, 0);
@@ -679,7 +1308,11 @@ static int commit(const char *session) {
     return 0;
 }
 
-static void shut(void) { if (db) RAMF_Close(db); db = 0; memset(&S, 0, sizeof S); memset(&reg, 0, sizeof reg); }
+static void shut(void) {
+    if (db) RAMF_Close(db); db = 0; memset(&S, 0, sizeof S); memset(&reg, 0, sizeof reg);
+    nwide = 0; memset(wide, 0, sizeof wide); memset(chainn, 0, sizeof chainn); memset(chainsk, 0, sizeof chainsk);
+    memset(&P, 0, sizeof P);
+}
 
 static int restore(void) {
     char idx[8192], kk[64], *p; u32 n = 0;
@@ -696,6 +1329,23 @@ static int restore(void) {
             if (!RAMF_Read(db, 0, kk, &k, sizeof k, &kn) && kn == sizeof k &&
                 k.magic == KNOW_MAGIC && validprog(&k.prog) && k.arity >= 1 && k.arity <= 2)
                 SkillRegister(&reg, p, &k.prog, k.arity);
+            else {
+                GvGen g; u32 gn = 0;
+                key(kk, "wide/", p);
+                if (!RAMF_Read(db, 0, kk, &g, sizeof g, &gn) && gn == sizeof g && gen_valid(&g)) {
+                    storewide(p, &g);
+                    if (g.kind == GEN_CHAIN) {
+                        struct { u32 n; char names[8][32]; } rec; u32 rn = 0, s, wi;
+                        key(kk, "chain/", p);
+                        if (!RAMF_Read(db, 0, kk, &rec, sizeof rec, &rn) && rn == sizeof rec && rec.n >= 2 && rec.n <= 8) {
+                            for (wi = 0; wi < nwide; wi++) if (gv_ieq(widename[wi], p)) {
+                                chainn[wi] = rec.n;
+                                for (s = 0; s < 8; s++) cpy(chainsk[wi][s], rec.names[s], 32);
+                            }
+                        }
+                    }
+                }
+            }
         }
         p = e;
     }
@@ -706,16 +1356,19 @@ static int restore(void) {
 static int openup(const char *mode, char *c) {
     char *store = gv_line(&c), *snap = gv_line(&c); wchar_t *w; int rc = 0, there;
     shut();
+    g_hassnap = 0; g_store[0] = 0; g_snap[0] = 0; g_verified = 0;
     if (!store || !snap || (!gv_eq(mode, "run") && !gv_eq(mode, "plan"))) return refuse(GV3_ARGS, "malformed open request");
     S.readonly = gv_eq(mode, "plan");
     if (!gv_eq(snap, "-")) {
         w = gv_wide(snap);
+        if (w) { u32 i; for (i = 0; i < MAX_PATH - 1 && w[i]; i++) g_snap[i] = w[i]; g_snap[i] = 0; g_hassnap = 1; }
         rc = w ? SkillRamfLoad(&reg, w) : 0;
         gv_free(w);
         if (rc != 1 || reg.count > 256) { shut(); return refuse(rc == 2 ? GV3_CORRUPT : GV3_IO, "cannot load the skill snapshot"); }
     }
     w = gv_wide(store);
     if (!w) { shut(); return refuse(GV3_ARGS, "invalid knowledge store path"); }
+    { u32 i; for (i = 0; i < MAX_PATH - 1 && w[i]; i++) g_store[i] = w[i]; g_store[i] = 0; }
     there = GetFileAttributesW(w) != INVALID_FILE_ATTRIBUTES;
     if (there || !S.readonly) {
         db = RAMF_Open(w, 16, KNOW_BYTES, &rc);
@@ -725,21 +1378,27 @@ static int openup(const char *mode, char *c) {
     gv_free(w);
     restore();
     S.open = 1;
+    g_verified = db ? RAMF_Head(db) : 0;
     kn("skills", reg.count);
     kn("knowledge_bytes", KNOW_BYTES);
+    kn("version", g_verified);
     return 0;
 }
 
 int gv3_decide(const char *request, char *reply, u32 cap) {
-    char *c = req, *head, *t[4], *line; int k, rc;
+    char *c = req, *head, *t[8], *line; int k, rc;
     if (!request || !reply || cap < 256) return GV3_ARGS;
     binit(&out, reply, cap);
     if (!cpy(req, request, sizeof req)) return refuse(GV3_CAPACITY, "request too large");
     head = gv_line(&c);
-    if (!head || (k = gv_split(head, t, 4, "")) < 1) return refuse(GV3_ARGS, "malformed request");
+    if (!head || (k = gv_split(head, t, 8, "")) < 1) return refuse(GV3_ARGS, "malformed request");
     if (gv_eq(t[0], "open") && k == 2) rc = openup(t[1], c);
     else if (gv_eq(t[0], "close")) { shut(); rc = 0; }
+    else if (gv_eq(t[0], "exec")) rc = exec_cmd(t, k);
     else if (!S.open) rc = refuse(GV3_ARGS, "no open session");
+    else if (gv_eq(t[0], "query")) rc = query_cmd(t, k, 0);
+    else if (gv_eq(t[0], "queryat")) rc = query_cmd(t, k, 1);
+    else if (gv_eq(t[0], "hotpatch")) rc = hotpatch(t, k, c);
     else if (gv_eq(t[0], "task") && k == 3) {
         if (!gv_u32(t[1], &S.maxsteps) || !gv_u32(t[2], &S.maxattempts) || !S.maxsteps || !S.maxattempts || S.maxattempts > 10)
             rc = refuse(GV3_ARGS, "invalid limits");

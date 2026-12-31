@@ -550,18 +550,59 @@ bool tool(const Stage& st, std::vector<std::string> argv) {
 
 bool build(const Stage& st, const std::string& source) {
     std::error_code ec;
-    for (const wchar_t* n : {L"built.json", L"feature.obj", L"feature.dll", L"feature.exp", L"feature.lib"}) fs::remove(st.at(n), ec);
+    for (const wchar_t* n : {L"built.json", L"feature.obj", L"feature.dll", L"feature.exp", L"feature.lib",
+                             L"helper.obj", L"helper.asm"})
+        fs::remove(st.at(n), ec);
     const fs::path src = st.at(L"feature.asm"), obj = st.at(L"feature.obj"), dll = st.at(L"feature.dll");
     if (!writeFile(src, source)) return false;
     if (!tool(st, {utf8(st.toolchain / L"ml64.exe"), "/nologo", "/c", "/W3", "/WX", "/Fo" + utf8(obj), utf8(src)}) || !isFile(obj))
         return false;
-    return tool(st, {utf8(st.toolchain / L"link.exe"), "/nologo", "/DLL", "/NOENTRY", "/NODEFAULTLIB", "/INCREMENTAL:NO",
-                     "/EXPORT:genesis_generated", "/OUT:" + utf8(dll), utf8(obj)}) && isFile(dll);
+    std::vector<std::string> link = {utf8(st.toolchain / L"link.exe"), "/nologo", "/DLL", "/NOENTRY", "/NODEFAULTLIB",
+                                     "/INCREMENTAL:NO", "/EXPORT:genesis_generated"};
+    if (st.ctx.value("domain", "") == "vec") link.push_back("/EXPORT:genesis_fold");
+    link.push_back("/OUT:" + utf8(dll));
+    link.push_back(utf8(obj));
+    if (st.ctx.value("domain", "") == "pair") {
+        std::string helper;
+        if (!readFile(fromUtf8(st.ctx.at("helper").get<std::string>()), helper, MAX_FILE)) return false;
+        const fs::path hsrc = st.at(L"helper.asm"), hobj = st.at(L"helper.obj");
+        if (!writeFile(hsrc, helper)) return false;
+        if (!tool(st, {utf8(st.toolchain / L"ml64.exe"), "/nologo", "/c", "/W3", "/WX", "/Fo" + utf8(hobj), utf8(hsrc)}) || !isFile(hobj))
+            return false;
+        link.push_back(utf8(hobj));
+    }
+    return tool(st, std::move(link)) && isFile(dll);
 }
 
 bool execute(const Stage& st, const std::vector<Case>& in, std::vector<uint64_t>& out) {
     HMODULE m = LoadLibraryExW(st.at(L"feature.dll").c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!m) return false;
+    if (st.ctx.value("domain", "") == "vec") {
+        using Fold = uint64_t (*)(const uint64_t*, uint64_t);
+        const auto f = reinterpret_cast<Fold>(reinterpret_cast<void*>(GetProcAddress(m, "genesis_fold")));
+        std::string tests;
+        if (!f || !readFile(fromUtf8(st.ctx.at("tests").get<std::string>()), tests, MAX_FILE)) { FreeLibrary(m); return false; }
+        struct Row { uint64_t n = 0, expect = 0; std::vector<uint64_t> v; };
+        std::vector<Row> rows;
+        for (const auto& line : split(withoutCr(tests), '\n')) {
+            if (line.rfind("vec ", 0) != 0) continue;
+            std::istringstream inLine(line.substr(4));
+            Row row;
+            if (!(inLine >> row.n >> row.expect) || !row.n || row.n > 16) { FreeLibrary(m); return false; }
+            row.v.resize(static_cast<size_t>(row.n));
+            for (uint64_t i = 0; i < row.n; ++i) if (!(inLine >> row.v[static_cast<size_t>(i)])) { FreeLibrary(m); return false; }
+            rows.push_back(std::move(row));
+        }
+        if (rows.empty()) { FreeLibrary(m); return false; }
+        for (const auto& c : in) {
+            const Row* hit = nullptr;
+            for (const auto& row : rows) if (row.n == c.x && row.expect == c.out) { hit = &row; break; }
+            if (!hit) { FreeLibrary(m); return false; }
+            out.push_back(f(hit->v.data(), hit->v.size()));
+        }
+        FreeLibrary(m);
+        return true;
+    }
     using Fn = uint64_t (*)(uint64_t, uint64_t);
     const auto f = reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(m, "genesis_generated")));
     if (f) for (const auto& c : in) out.push_back(f(c.x, c.y));
@@ -816,6 +857,7 @@ private:
     json m_journal, m_resume, m_ctx;
     fs::path m_target, m_stage;
     std::string m_rel, m_skill, m_original, m_taskSha, m_checkpoint, m_candidate, m_gaveUp;
+    std::string m_rel2, m_original2, m_aux, m_domain;
     uint64_t m_session = 0;
     bool m_started = false, m_keepJournal = false, m_resuming = false, m_skipObserved = false;
     AutonomyResult m_result;
@@ -888,6 +930,11 @@ InferenceResult Session::propose() {
         return InferenceResult::Error(m_gaveUp);
     }
     if (!unhex(r.get("source"), m_candidate) || m_candidate.empty()) internal("the engine returned no code");
+    if (!r.get("aux").empty() && !unhex(r.get("aux"), m_aux)) internal("the engine returned invalid helper code");
+    if (!m_aux.empty() && !m_rel2.empty()) {
+        try { rawrxd::tools::write_atomic(m_spec.files[m_rel2], m_aux); }
+        catch (const std::exception&) { internal("cannot write the helper file"); }
+    }
     m_checkpoint = r.get("checkpoint");
     const std::string digest = sha256(m_candidate);
     event("candidate", {{"attempt", r.num("attempt")}, {"method", r.get("method")}, {"program", r.get("program")},
@@ -998,6 +1045,7 @@ void Session::body(const fs::path& store, const std::string& testsText) {
     const std::string asked = r.get("target");
     m_receipt["interpretation"] = {{"intent", r.get("intent")}, {"skill", m_skill}, {"arity", r.num("arity")},
                                    {"target", asked}, {"knowledge", r.get("knowledge")}, {"program", r.get("program")}};
+    if (!r.get("explanation").empty()) m_receipt["interpretation"]["explanation"] = r.get("explanation");
     progress("genesis", "selected skill " + m_skill);
 
     // The host judges the chosen path before anything is read.
@@ -1012,6 +1060,18 @@ void Session::body(const fs::path& store, const std::string& testsText) {
     }
     m_rel = rel;
     m_target = m_spec.files[rel];
+    if (!r.get("helper").empty()) {
+        std::string helper = r.get("helper");
+        std::string rel2;
+        if (!helper.empty()) {
+            if (!plainPath(helper, rel2) || std::find(m_spec.writable.begin(), m_spec.writable.end(), rel2) == m_spec.writable.end()) {
+                event("forbidden", {{"path", helper}});
+                reject("forbidden path: helper is not an allowlisted writable file");
+            }
+            m_rel2 = rel2;
+            if (!readFile(m_spec.files[rel2], m_original2, MAX_FILE)) reject("the helper target is unreadable or larger than 16 KiB");
+        }
+    }
 
     r = m_engine.call("tests\n" + testsText);
     if (!r.ok) reject(r.get("error"));
@@ -1023,8 +1083,19 @@ void Session::body(const fs::path& store, const std::string& testsText) {
         m_receipt["interpretation"]["knowledge"] = r.get("knowledge");
         m_receipt["interpretation"]["program"] = r.get("program");
     }
+    if (!r.get("explanation").empty()) m_receipt["interpretation"]["explanation"] = r.get("explanation");
+    m_domain = r.get("domain");
     const std::vector<std::string> testCases = r.all("case");
     m_receipt["test_cases"] = testCases.size();
+
+    if (m_receipt["interpretation"].value("intent", "") == "explain") {
+        const std::string explanation = m_receipt["interpretation"].value("explanation", "");
+        if (explanation.empty()) abstain("Genesis could not explain this skill");
+        if (!readFile(m_target, m_original, MAX_FILE)) reject("the target is unreadable or larger than 16 KiB");
+        m_receipt["explanation"] = explanation;
+        m_receipt["target"] = {{"path", m_rel}, {"before_sha256", sha256(m_original)}, {"after_sha256", sha256(m_original)}};
+        throw Stop{AutonomyExit::Ok, "verified", "Genesis explained the skill without changing the workspace"};
+    }
 
     if (!readFile(m_target, m_original, MAX_FILE)) reject("the target is unreadable or larger than 16 KiB");
     if (m_original.find('\0') != std::string::npos) reject("the target is not a text file");
@@ -1033,6 +1104,18 @@ void Session::body(const fs::path& store, const std::string& testsText) {
     if (r.get("decision") != "proceed") abstain(r.get("reason"));
     const bool generated = r.get("baseline") == "generated";
     m_checkpoint = r.get("checkpoint");
+    if (!r.get("domain").empty()) m_domain = r.get("domain");
+    if (!r.get("aux").empty() && !unhex(r.get("aux"), m_aux)) reject("the engine returned invalid helper code");
+    if (!r.get("helper").empty() && m_rel2.empty()) {
+        std::string rel2;
+        if (!plainPath(r.get("helper"), rel2) || std::find(m_spec.writable.begin(), m_spec.writable.end(), rel2) == m_spec.writable.end()) {
+            event("forbidden", {{"path", r.get("helper")}});
+            reject("forbidden path: helper is not an allowlisted writable file");
+        }
+        m_rel2 = rel2;
+        if (m_original2.empty() && !readFile(m_spec.files[rel2], m_original2, MAX_FILE))
+            reject("the helper target is unreadable or larger than 16 KiB");
+    }
 
     const json steps = planSteps(r.get("plan"), m_skill, m_rel);
     GenesisBackend planner([&] { return InferenceResult::Ok(dump(json{{"steps", steps}})); });
@@ -1077,7 +1160,8 @@ void Session::body(const fs::path& store, const std::string& testsText) {
     m_ctx = {{"target", utf8(m_target)}, {"toolchain", utf8(m_spec.toolchain)}, {"cases", testCases},
              {"tests", utf8(m_spec.files[m_spec.tests])}, {"tests_sha256", sha256(testsText)},
              {"open", "open plan" + where}, {"task", task}, {"checkpoint", m_checkpoint},
-             {"source_sha256", generated ? sha256(m_original) : std::string()}};
+             {"source_sha256", generated ? sha256(m_original) : std::string()},
+             {"domain", m_domain}, {"helper", m_rel2.empty() ? std::string() : utf8(m_spec.files[m_rel2])}};
     stage();
 
     GenesisBackend backend([this] { return propose(); });
@@ -1144,6 +1228,14 @@ void Session::body(const fs::path& store, const std::string& testsText) {
     auto restore = [&] {
         std::string now;
         try { rawrxd::tools::write_atomic(m_target, m_original); } catch (const std::exception&) {}
+        if (!m_rel2.empty()) {
+            try { rawrxd::tools::write_atomic(m_spec.files[m_rel2], m_original2); } catch (const std::exception&) {}
+            std::string helperNow;
+            if (!readFile(m_spec.files[m_rel2], helperNow, MAX_FILE) || helperNow != m_original2) {
+                m_keepJournal = true;
+                throw Stop{AutonomyExit::RollbackFailed, "rollback_failed", "the original helper file could not be restored"};
+            }
+        }
         if (readFile(m_target, now, MAX_FILE) && now == m_original) return;
         m_keepJournal = true;
         throw Stop{AutonomyExit::RollbackFailed, "rollback_failed", "the original file could not be restored"};
@@ -1175,6 +1267,15 @@ void Session::body(const fs::path& store, const std::string& testsText) {
             m_receipt["knowledge"] = {{"skill", m_skill}, {"change", kept.get("change")}, {"before", kept.get("before")},
                                       {"after", kept.get("after")}, {"revisions", kept.num("revisions")},
                                       {"uses", kept.num("uses")}, {"examples", kept.num("examples")}};
+            if (!m_receipt["interpretation"].value("explanation", "").empty())
+                m_receipt["explanation"] = m_receipt["interpretation"]["explanation"];
+            {
+                std::error_code fec;
+                const auto storePath = stateFile(L"knowledge.ramf");
+                if (isFile(storePath))
+                    m_receipt["knowledge_store"] = {{"used", static_cast<uint64_t>(fs::file_size(storePath, fec))},
+                                                    {"capacity", 50ull << 20}};
+            }
             throw Stop{AutonomyExit::Ok, "verified", res.outcome == RepairOutcome::NotNeeded
                            ? "the existing code passed every check" : "all checks passed and Genesis verified the result"};
         }

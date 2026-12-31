@@ -1,4 +1,4 @@
-"""Genesis-native autonomy gates (phase 1 and phase 2 widening).
+"""Genesis-native autonomy gates (phase 1, phase 2 widening, and phase 3 learning).
 
 usage: genesis_autonomy_gates.py <rawrxd_repair.exe> <genesis.exe> <engine.dll> <ml64.exe> <work_dir>
        genesis_autonomy_gates.py --fixture <genesis.exe> <ml64.exe> <dir> <goal>
@@ -22,6 +22,17 @@ GATES = {
     'GA12': 'A new skill is learned without a preexisting snapshot',
     'GA13': 'A learned skill is reused from persistent knowledge',
     'GA14': 'Known skills are composed into a new program',
+    'GA15': 'Mathematical skills are learned from examples',
+    'GA16': 'Multiple learned skills compose into one program',
+    'GA17': 'Branching, iteration and recursion are synthesized',
+    'GA18': 'Cooperating functions are emitted across files',
+    'GA19': 'Array reduction is learned from structured examples',
+    'GA20': 'An unseen problem family is learned without a snapshot',
+    'GA21': 'A learned skill is explained without changing the workspace',
+    'GA22': 'Examples are learned from an unstructured document',
+    'GA23': 'Learned knowledge is retained in a compact store',
+    'GA24': 'A later skill is learned without losing an earlier one',
+    'GA25': 'A held-out family is independently checked after learning',
 }
 
 # The skill was learned from examples that fit "x"; the tests reveal min(x, y).
@@ -182,19 +193,35 @@ def ended(c, code, outcome, msg):
     return check(c.rc == code and f'RESULT {outcome}' in c.log, msg, c)
 
 
-def native(src, pairs):
+def native(src, pairs, helper=None, fold=None):
     """Builds the kept source independently and calls it."""
     d = os.path.join(work, 'indep')
     wipe(d)
     os.makedirs(d)
     obj, dll = os.path.join(d, 'f.obj'), os.path.join(d, 'f.dll')
     subprocess.run([ml64, '/nologo', '/c', '/Fo' + obj, src], check=True, capture_output=True, cwd=d)
-    subprocess.run([link, '/nologo', '/DLL', '/NOENTRY', '/NODEFAULTLIB', '/EXPORT:genesis_generated', '/OUT:' + dll, obj],
+    objs = [obj]
+    exports = ['/EXPORT:genesis_generated']
+    if fold:
+        exports.append('/EXPORT:genesis_fold')
+    if helper:
+        hobj = os.path.join(d, 'h.obj')
+        subprocess.run([ml64, '/nologo', '/c', '/Fo' + hobj, helper], check=True, capture_output=True, cwd=d)
+        objs.append(hobj)
+    subprocess.run([link, '/nologo', '/DLL', '/NOENTRY', '/NODEFAULTLIB', *exports, '/OUT:' + dll, *objs],
                    check=True, capture_output=True, cwd=d)
     lib = ctypes.CDLL(dll)
-    f = lib.genesis_generated
-    f.restype, f.argtypes = ctypes.c_uint64, [ctypes.c_uint64, ctypes.c_uint64]
-    out = [f(x, y) for x, y in pairs]
+    if fold:
+        f = lib.genesis_fold
+        f.restype, f.argtypes = ctypes.c_uint64, [ctypes.POINTER(ctypes.c_uint64), ctypes.c_uint64]
+        out = []
+        for row in fold:
+            arr = (ctypes.c_uint64 * len(row))(*row)
+            out.append(f(arr, len(row)))
+    else:
+        f = lib.genesis_generated
+        f.restype, f.argtypes = ctypes.c_uint64, [ctypes.c_uint64, ctypes.c_uint64]
+        out = [f(x, y) for x, y in pairs]
     ctypes.windll.kernel32.FreeLibrary(ctypes.c_void_p(lib._handle))
     return out
 
@@ -504,6 +531,148 @@ shutil.copytree(learn.state, comp.state)
 ended(comp.go(), 0, 'verified', 'known skills are composed and emitted')
 check(comp.receipt.get('interpretation', {}).get('intent') == 'compose', 'Genesis accepted a composition task', comp)
 check(native(comp.file, [(2, 3), (10, 1), (0, 8)]) == [10, 22, 16], 'the composed code computes twice(total(x, y))')
+
+GCD = 'case 12 8 4\ncase 7 3 1\ncase 21 14 7\ncase 9 6 3\ncase 100 25 25\ncase 8 12 4\n'
+MOD = 'case 10 3 1\ncase 20 6 2\ncase 7 4 3\ncase 15 5 0\ncase 9 9 0\ncase 8 3 2\n'
+PICK = 'case 1 5 6\ncase 2 9 11\ncase 8 3 8\ncase 10 1 10\ncase 4 4 4\ncase 0 7 7\n'
+FACT = 'case 1 0 1\ncase 2 0 2\ncase 3 0 6\ncase 4 0 24\ncase 5 0 120\ncase 6 0 720\n'
+VEC = 'vec 3 6 1 2 3\nvec 4 10 1 2 3 4\nvec 2 9 4 5\nvec 1 7 7\nvec 5 15 1 2 3 4 5\nvec 3 0 0 0 0\n'
+DOC = ('On 12 and 8 the result is 4.\nWhen given 7 and 3 we observed 1.\nFor 21 and 14 the value was 7.\n'
+       'Inputs 9 and 6 produced 3.\n100 with 25 yields 25.\nThe pair 8 and 12 gave 4.\n')
+DIV = 'case 20 4 5\ncase 21 4 5\ncase 9 3 3\ncase 8 2 4\ncase 100 10 10\ncase 7 2 3\n'
+TWICE = 'case 3 0 6\ncase 8 1 16\ncase 11 2 22\n'
+TRIPLE = 'case 3 0 9\ncase 8 1 24\ncase 11 2 33\n'
+
+
+def phase3(name, snap_, goal, tests, state_from=None, writable=None, extra_files=None):
+    c = Case(os.path.join(work, name), snap_, tools, goal=goal, tests=tests)
+    if writable:
+        c.spec['writable_files'] = writable
+    if extra_files:
+        for rel, data in extra_files.items():
+            write(os.path.join(c.ws, rel.replace('/', os.sep)), data)
+    if state_from and os.path.exists(state_from):
+        if os.path.exists(c.state):
+            wipe(c.state)
+        shutil.copytree(state_from, c.state)
+    c.save()
+    return c
+
+
+# ---- GA15
+gate = 'GA15'
+c = phase3('ga15', None, 'implement gcd in src/smaller.asm', GCD)
+ended(c.go(), 0, 'verified', 'GCD is learned from examples without a snapshot')
+check(c.receipt.get('interpretation', {}).get('knowledge') == 'fitted', 'Genesis reported that it fitted GCD', c)
+check(c.receipt.get('interpretation', {}).get('program') == 'loop', 'GCD was synthesized as an iterative loop', c)
+check(native(c.file, [(48, 18), (17, 13), (270, 192)]) == [6, 1, 6], 'the learned GCD is independently correct')
+p3state = c.state
+
+# ---- GA16
+gate = 'GA16'
+twice = phase3('ga16-twice', snap, 'implement twice in src/smaller.asm', TWICE)
+ended(twice.go(), 0, 'verified', 'the twice skill is learned for later composition')
+triple = phase3('ga16-triple', snap, 'implement triple in src/smaller.asm', TRIPLE, state_from=twice.state)
+ended(triple.go(), 0, 'verified', 'the triple skill is learned beside twice')
+comp3 = phase3('ga16-compose', snap, 'compose total then twice then triple into src/smaller.asm',
+               'case 1 2 18\ncase 4 5 54\ncase 7 1 48\n', state_from=triple.state)
+ended(comp3.go(), 0, 'verified', 'three learned skills compose into one program')
+check(comp3.receipt.get('interpretation', {}).get('intent') == 'compose', 'Genesis accepted the three-skill composition', comp3)
+check(comp3.receipt.get('interpretation', {}).get('program') == 'chain', 'the composition is stored as a skill chain', comp3)
+check(native(comp3.file, [(2, 3), (10, 1), (0, 8)]) == [30, 66, 48], 'the composed code computes triple(twice(total(x, y)))')
+
+# ---- GA17
+gate = 'GA17'
+br = phase3('ga17-branch', None, 'implement pick in src/smaller.asm', PICK)
+ended(br.go(), 0, 'verified', 'a branching skill is learned from examples')
+check(br.receipt.get('interpretation', {}).get('program') == 'branch', 'the learned program is a branch', br)
+check(native(br.file, [(3, 10), (12, 2), (5, 5)]) == [13, 12, 5], 'the branch independently returns x+y when x<y else x')
+it = phase3('ga17-iter', None, 'implement gcd in src/smaller.asm', GCD)
+ended(it.go(), 0, 'verified', 'an iterative algorithm is learned from examples')
+check(it.receipt.get('interpretation', {}).get('program') == 'loop', 'iteration was selected for GCD', it)
+check(native(it.file, [(48, 18), (97, 89)]) == [6, 1], 'the iterative GCD is independently correct')
+rec = phase3('ga17-recur', None, 'implement factorial in src/smaller.asm', FACT)
+ended(rec.go(), 0, 'verified', 'a recursive skill is learned and verified')
+check(rec.receipt.get('interpretation', {}).get('program') == 'recur', 'recursion was selected for factorial', rec)
+check(native(rec.file, [(7, 0), (8, 0), (10, 0)]) == [5040, 40320, 3628800], 'the recursive factorial is independently correct')
+
+# ---- GA18
+gate = 'GA18'
+twice18 = phase3('ga18-twice', snap, 'implement twice in src/smaller.asm', TWICE)
+ended(twice18.go(), 0, 'verified', 'twice is learned before the two-file composition')
+files = phase3('ga18-files', snap, 'compose total then twice into src/smaller.asm and src/helper.asm',
+               'case 1 2 6\ncase 4 5 18\ncase 7 1 16\n', state_from=twice18.state,
+               writable=['src/smaller.asm', 'src/helper.asm'],
+               extra_files={'src/helper.asm': ORIGINAL})
+ended(files.go(), 0, 'verified', 'a two-file composition is emitted and verified')
+check(os.path.exists(os.path.join(files.ws, 'src', 'helper.asm')), 'the helper file was written')
+check(native(files.file, [(2, 3), (10, 1), (0, 8)], helper=os.path.join(files.ws, 'src', 'helper.asm')) == [10, 22, 16],
+      'the two files independently compute twice(total(x, y))')
+
+# ---- GA19
+gate = 'GA19'
+arr = phase3('ga19-arr', None, 'implement arraysum in src/smaller.asm', VEC)
+ended(arr.go(), 0, 'verified', 'an array reduction is learned from structured examples')
+check(arr.receipt.get('interpretation', {}).get('program') == 'fold', 'the array skill is stored as a fold', arr)
+rows = [[8, 1, 1], [2, 2, 2, 2], [9], [1, 2, 3, 4, 5, 6]]
+check(native(arr.file, [], fold=rows) == [sum(r) for r in rows], 'the fold independently sums unseen arrays')
+
+# ---- GA20
+gate = 'GA20'
+held = phase3('ga20-held', None, 'implement quota in src/smaller.asm', DIV)
+ended(held.go(), 0, 'verified', 'an unseen division family is learned without a snapshot')
+check(held.receipt.get('interpretation', {}).get('knowledge') == 'fitted', 'the unseen family was fitted rather than retrieved', held)
+check(native(held.file, [(81, 9), (50, 6), (17, 5), (100, 7)]) == [9, 8, 3, 14], 'the held-out division family is independently correct')
+
+# ---- GA21
+gate = 'GA21'
+explain = phase3('ga21-explain', None, 'explain gcd in src/smaller.asm', GCD, state_from=p3state)
+before = tree(explain.ws)
+ended(explain.go(), 0, 'verified', 'an explanation request completes without repair')
+after = tree(explain.ws)
+text = explain.receipt.get('explanation') or explain.receipt.get('interpretation', {}).get('explanation') or ''
+check(explain.receipt.get('interpretation', {}).get('intent') == 'explain', 'Genesis accepted an explanation task', explain)
+check(bool(text) and 'gcd' in text.lower(), 'the explanation names the learned skill', explain)
+check(after == before, 'the explanation left the workspace unchanged')
+
+# ---- GA22
+gate = 'GA22'
+doc = phase3('ga22-doc', None, 'implement docgcd in src/smaller.asm', DOC)
+ended(doc.go(), 0, 'verified', 'GCD is learned from an unstructured document')
+check(doc.receipt.get('interpretation', {}).get('knowledge') == 'document', 'Genesis reported document learning', doc)
+check(native(doc.file, [(48, 18), (17, 13), (270, 192)]) == [6, 1, 6], 'the document-learned GCD is independently correct')
+
+# ---- GA23
+gate = 'GA23'
+store = os.path.join(p3state, 'knowledge.ramf')
+check(os.path.exists(store), 'the learned GCD store exists')
+used = os.path.getsize(store)
+print('KNOWLEDGE_BYTES', used, 'CAPACITY', 50 * 1024 * 1024, flush=True)
+check(0 < used < 50 * 1024 * 1024, 'the retained store is within the 50 MiB capacity')
+check(used < 1024 * 1024, 'the tested skills occupy a compact store relative to capacity')
+reuse = phase3('ga23-reuse', None, 'implement gcd in src/smaller.asm', GCD, state_from=p3state)
+ended(reuse.go(), 0, 'verified', 'the retained GCD is reused after a later session starts')
+check(reuse.receipt.get('interpretation', {}).get('knowledge') == 'learned', 'reuse restored persistent knowledge', reuse)
+check(native(reuse.file, [(48, 18), (17, 13)]) == [6, 1], 'the reused GCD remains independently correct')
+
+# ---- GA24
+gate = 'GA24'
+cont = phase3('ga24-mod', None, 'implement remainder in src/smaller.asm', MOD, state_from=p3state)
+ended(cont.go(), 0, 'verified', 'a second skill is learned into the same store')
+check(native(cont.file, [(17, 5), (100, 9), (8, 8)]) == [2, 1, 0], 'the later remainder skill is independently correct')
+again = phase3('ga24-gcd', None, 'implement gcd in src/smaller.asm', GCD, state_from=p3state)
+ended(again.go(), 0, 'verified', 'the earlier GCD skill is still reusable')
+check(again.receipt.get('interpretation', {}).get('knowledge') == 'learned', 'continual learning kept the earlier skill', again)
+check(native(again.file, [(48, 18), (97, 89)]) == [6, 1], 'the earlier GCD did not regress after a later skill')
+
+# ---- GA25
+gate = 'GA25'
+bench = phase3('ga25-bench', None, 'implement quota in src/smaller.asm', DIV)
+ended(bench.go(), 0, 'verified', 'the held-out benchmark family is synthesized')
+check(bench.receipt.get('engine') == 'genesis-native', 'the held-out run used the Genesis engine', bench)
+check(native(bench.file, [(81, 9), (50, 6), (99, 10), (64, 8)]) == [9, 8, 9, 8],
+      'held-out inputs that were not in the training cases are independently correct')
+check(bench.receipt.get('release') == {'PROMOTE': 0, 'CERTIFIED': 0, 'RELEASE': 'HELD'}, 'release stays held after the Phase 3 campaign')
 
 gate = 'GA01'
 check(not contacts, 'no connection reached the decoy model server')
