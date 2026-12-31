@@ -5,63 +5,63 @@
 	disabled="0"
 	skipped="0"
 	hostname=""
-	time="14"
-	timestamp="2026-12-30T17:55:21"
+	time="21"
+	timestamp="2026-12-31T10:04:23"
 	>
-	<testcase name="genesis_closure_test" classname="genesis_closure_test" time="0.136764" status="run">
+	<testcase name="genesis_closure_test" classname="genesis_closure_test" time="0.125043" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_frontier_b01_test" classname="genesis_frontier_b01_test" time="0.0063007" status="run">
+	<testcase name="genesis_frontier_b01_test" classname="genesis_frontier_b01_test" time="0.0085965" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_frontier_b02_test" classname="genesis_frontier_b02_test" time="0.010581" status="run">
+	<testcase name="genesis_frontier_b02_test" classname="genesis_frontier_b02_test" time="0.0089797" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_frontier_b03_test" classname="genesis_frontier_b03_test" time="0.0067631" status="run">
+	<testcase name="genesis_frontier_b03_test" classname="genesis_frontier_b03_test" time="0.0063058" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_frontier_b04_test" classname="genesis_frontier_b04_test" time="0.0070464" status="run">
+	<testcase name="genesis_frontier_b04_test" classname="genesis_frontier_b04_test" time="0.00582" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_epistemic_persist_harness" classname="genesis_epistemic_persist_harness" time="0.0144827" status="run">
+	<testcase name="genesis_epistemic_persist_harness" classname="genesis_epistemic_persist_harness" time="0.0135231" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_side_tables_harness" classname="genesis_side_tables_harness" time="0.0094415" status="run">
+	<testcase name="genesis_side_tables_harness" classname="genesis_side_tables_harness" time="0.0088861" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="test_revision" classname="test_revision" time="0.0096186" status="run">
+	<testcase name="test_revision" classname="test_revision" time="0.0080765" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_cli" classname="genesis_cli" time="0.0058996" status="run">
+	<testcase name="genesis_cli" classname="genesis_cli" time="0.0063333" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out>GENESIS_ENTRY
-MODULE_BASE_HI=32759MODULE_BASE_LO=2178809856Genesis B19 Native Engine (x64 MASM64 Zero-CRT)
+MODULE_BASE_HI=32758MODULE_BASE_LO=1784741888Genesis B19 Native Engine (x64 MASM64 Zero-CRT)
 ARGV_ALLOCATED
 PARSE_OK
 ARGV_PARSED
@@ -100,7 +100,7 @@ ARGV_RELEASED
 PROCESS_EXIT
 </system-out>
 	</testcase>
-	<testcase name="genesis_conversation_accept" classname="genesis_conversation_accept" time="0.0140265" status="run">
+	<testcase name="genesis_conversation_accept" classname="genesis_conversation_accept" time="0.0124423" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -141,21 +141,11 @@ norvak wind -&gt; norvak belongs to selmar. wind is movement, air.
 veltrin wind -&gt; veltrin is wind. veltrin belongs to norvak. wind is movement, air. norvak belongs to selmar.
 What is a veltrin? -&gt; veltrin is wind. veltrin belongs to norvak. wind is movement, air. norvak belongs to selmar.
 What is wind? -&gt; wind is movement, air.
-What does Veltrin indirectly belong to? -&gt; veltrin belongs to norvak. norvak belongs to selmar.
-What color is a veltrin? -&gt; I don't know.
-What is GCD? -&gt; gcd is greatest, common, divisor.
-[PASS] query
-[PASS] flash mode depth
-[PASS] GenesisConvGetCapabilities
-[PASS] GenesisConvGetMetrics
-[PASS] GenesisConvCancel
-[PASS] GenesisConvSessionDestroy
-[PASS] Genesis_LearnSource
-[PASS] Genesis_Destroy
-=== All tests complete ===
+What does Veltrin indirectly belo...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="genesis_cert_harness" classname="genesis_cert_harness" time="0.0074529" status="run">
+	<testcase name="genesis_cert_harness" classname="genesis_cert_harness" time="0.0063944" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -163,13 +153,13 @@ What is GCD? -&gt; gcd is greatest, common, divisor.
 === ALL CT01 CHECKS PASSED ===
 </system-out>
 	</testcase>
-	<testcase name="genesis_creative_codec_test" classname="genesis_creative_codec_test" time="0.0097829" status="run">
+	<testcase name="genesis_creative_codec_test" classname="genesis_creative_codec_test" time="0.0080781" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_rawr" classname="genesis_rawr" time="0.0071377" status="run">
+	<testcase name="genesis_rawr" classname="genesis_rawr" time="0.0060673" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -209,7 +199,7 @@ OBJECTIVE: list your skills
 RAWR_DONE
 </system-out>
 	</testcase>
-	<testcase name="genesis_gcf_accept" classname="genesis_gcf_accept" time="0.0351037" status="run">
+	<testcase name="genesis_gcf_accept" classname="genesis_gcf_accept" time="0.0325505" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -235,7 +225,7 @@ RAWR_DONE
 [GCF] PASS 20
 </system-out>
 	</testcase>
-	<testcase name="genesis_sg002_acceptance" classname="genesis_sg002_acceptance" time="0.0552437" status="run">
+	<testcase name="genesis_sg002_acceptance" classname="genesis_sg002_acceptance" time="0.0474524" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -260,55 +250,55 @@ RAWR_DONE
 === Genesis SG002 acceptance complete ===
 </system-out>
 	</testcase>
-	<testcase name="genesis_curriculum_acceptance" classname="genesis_curriculum_acceptance" time="0.0100847" status="run">
+	<testcase name="genesis_curriculum_acceptance" classname="genesis_curriculum_acceptance" time="0.0092888" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_query_response_acceptance" classname="genesis_query_response_acceptance" time="0.0099072" status="run">
+	<testcase name="genesis_query_response_acceptance" classname="genesis_query_response_acceptance" time="0.0095447" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_projection_acceptance" classname="genesis_projection_acceptance" time="0.0093122" status="run">
+	<testcase name="genesis_projection_acceptance" classname="genesis_projection_acceptance" time="0.008555" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_projection_transaction_acceptance" classname="genesis_projection_transaction_acceptance" time="0.0799517" status="run">
+	<testcase name="genesis_projection_transaction_acceptance" classname="genesis_projection_transaction_acceptance" time="0.0786668" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_unified_sync_acceptance" classname="genesis_unified_sync_acceptance" time="0.0096709" status="run">
+	<testcase name="genesis_unified_sync_acceptance" classname="genesis_unified_sync_acceptance" time="0.0102596" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_generation_persistence_acceptance" classname="genesis_generation_persistence_acceptance" time="0.0171652" status="run">
+	<testcase name="genesis_generation_persistence_acceptance" classname="genesis_generation_persistence_acceptance" time="0.0185169" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_restart_writer" classname="genesis_restart_writer" time="0.0190583" status="run">
+	<testcase name="genesis_restart_writer" classname="genesis_restart_writer" time="0.0091681" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_restart_reader" classname="genesis_restart_reader" time="0.0071967" status="run">
+	<testcase name="genesis_restart_reader" classname="genesis_restart_reader" time="0.0078572" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="genesis_dependency_check" classname="genesis_dependency_check" time="0.532274" status="run">
+	<testcase name="genesis_dependency_check" classname="genesis_dependency_check" time="0.429204" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -329,31 +319,25 @@ RAWR_DONE
 [PASS] genesis_query_response_acceptance.exe imports KERNEL32.dll
 [PASS] genesis_rawr.exe imports KERNEL32.dll
 [PASS] genesis_restart_reader.exe imports KERNEL32.dll
-[PASS] genesis_restart_writer.exe imports KERNEL32.dll
-[PASS] genesis_sg002_acceptance.exe imports KERNEL32.dll
-[PASS] genesis_side_tables_harness.exe imports KERNEL32.dll
-[PASS] genesis_unified_sync_acceptance.exe imports KERNEL32.dll
-[PASS] genesis.exe imports KERNEL32.dll
-[PASS] rawrxd_genesis_ext.dll imports KERNEL32.dll
-[PASS] rawrxd_genesis_v3_api.dll imports KERNEL32.dll
-[PASS] test_revision.exe imports KERNEL32.dll
+[PASS] gene...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="genesis_abi_check" classname="genesis_abi_check" time="0.833172" status="run">
+	<testcase name="genesis_abi_check" classname="genesis_abi_check" time="0.723701" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out>files=150 procedures=914 public=597 failures=0
 </system-out>
 	</testcase>
-	<testcase name="genesis_sg002_oracle" classname="genesis_sg002_oracle" time="0.43259" status="run">
+	<testcase name="genesis_sg002_oracle" classname="genesis_sg002_oracle" time="0.490175" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
 		<system-out>checked=223 direct=33 derived=22 abstain=168 unknown=120 unknown_abstained=120 failures=0
 </system-out>
 	</testcase>
-	<testcase name="genesis_v3_engines" classname="genesis_v3_engines" time="2.13038" status="run">
+	<testcase name="genesis_v3_engines" classname="genesis_v3_engines" time="2.24744" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -390,7 +374,7 @@ RAWR_DONE
 engines passed=30/30
 </system-out>
 	</testcase>
-	<testcase name="genesis_v3_expr" classname="genesis_v3_expr" time="0.664216" status="run">
+	<testcase name="genesis_v3_expr" classname="genesis_v3_expr" time="0.758339" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -398,7 +382,7 @@ engines passed=30/30
 expr: failures=0
 </system-out>
 	</testcase>
-	<testcase name="genesis_v3_synth" classname="genesis_v3_synth" time="0.631716" status="run">
+	<testcase name="genesis_v3_synth" classname="genesis_v3_synth" time="0.641678" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -412,7 +396,7 @@ fstep: 10064/10064
 synth: failures=0
 </system-out>
 	</testcase>
-	<testcase name="genesis_v3_snapshot" classname="genesis_v3_snapshot" time="0.295179" status="run">
+	<testcase name="genesis_v3_snapshot" classname="genesis_v3_snapshot" time="0.243166" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -420,7 +404,7 @@ synth: failures=0
 snapshot: failures=0
 </system-out>
 	</testcase>
-	<testcase name="genesis_v3_ingest" classname="genesis_v3_ingest" time="1.23059" status="run">
+	<testcase name="genesis_v3_ingest" classname="genesis_v3_ingest" time="1.24354" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -428,36 +412,36 @@ snapshot: failures=0
 ingest: failures=0
 </system-out>
 	</testcase>
-	<testcase name="genesis_v3_repo" classname="genesis_v3_repo" time="14.7751" status="run">
+	<testcase name="genesis_v3_repo" classname="genesis_v3_repo" time="8.57523" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
-		<system-out>INGEST_FILES=9361
-INGEST_BYTES=117632687
-INGEST_DEFINES=121298
-INGEST_CALLS=416321
-INGEST_REFERENCES=867051
+		<system-out>INGEST_FILES=9382
+INGEST_BYTES=116006757
+INGEST_DEFINES=122064
+INGEST_CALLS=417459
+INGEST_REFERENCES=868639
 INGEST_SHARDS=9
-INGEST_PAGES=2183
+INGEST_PAGES=2180
 INGEST_TRUNCATED_LINES=163
-SKIPPED_GIT=1
+SKIPPED_GIT=0
 SKIPPED_BUILD=10
 SKIPPED_WORKTREE=0
-SKIPPED_DEPENDENCIES=0
+SKIPPED_DEPENDENCIES=1
 SKIPPED_REPARSE=0
 SKIPPED_BINARY=143
-SKIPPED_NONSOURCE=3787
+SKIPPED_NONSOURCE=3946
 SKIPPED_UNREADABLE=0
 SKIPPED_TOO_DEEP=0
 INGEST_BUFFER_BYTES=5854072
-INGEST_PEAK_BYTES=11268096
+INGEST_PEAK_BYTES=11259904
 Genesis_LearnText: defines=3 calls=16 pages=2
 Genesis_QueryProof: defines=1 calls=1 pages=3
-gv3_eval: defines=1 calls=1 pages=1
+gv3_eval: defines=1 calls=2 pages=1
 repo: failures=0
 </system-out>
 	</testcase>
-	<testcase name="genesis_v3_e2e" classname="genesis_v3_e2e" time="0.303842" status="run">
+	<testcase name="genesis_v3_e2e" classname="genesis_v3_e2e" time="0.274442" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -465,7 +449,7 @@ repo: failures=0
 e2e: failures=0
 </system-out>
 	</testcase>
-	<testcase name="genesis_v3_ramf" classname="genesis_v3_ramf" time="0.967798" status="run">
+	<testcase name="genesis_v3_ramf" classname="genesis_v3_ramf" time="1.07231" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -473,7 +457,7 @@ e2e: failures=0
 ramf: failures=0
 </system-out>
 	</testcase>
-	<testcase name="genesis_v3_engine" classname="genesis_v3_engine" time="0.379001" status="run">
+	<testcase name="genesis_v3_engine" classname="genesis_v3_engine" time="0.35968" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -481,11 +465,11 @@ ramf: failures=0
 engine: failures=0
 </system-out>
 	</testcase>
-	<testcase name="genesis_v3_durable" classname="genesis_v3_durable" time="3.81583" status="run">
+	<testcase name="genesis_v3_durable" classname="genesis_v3_durable" time="3.79231" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
-		<system-out>FG151 before=d535629b99916010 after=83e3c203a0fb3060
+		<system-out>FG151 before=c8b5ea6fd205f497 after=298fd4f9ab06357c
 FG152 consistent_reads=150
 FG153 value=kept
 FG155 fmul(6,7)=42 after restart
@@ -494,7 +478,7 @@ FG159 recovered=4 rejected=1
 durable: failures=0
 </system-out>
 	</testcase>
-	<testcase name="genesis_v3_session" classname="genesis_v3_session" time="0.649877" status="run">
+	<testcase name="genesis_v3_session" classname="genesis_v3_session" time="0.565512" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
@@ -502,7 +486,7 @@ durable: failures=0
 session: failures=0
 </system-out>
 	</testcase>
-	<testcase name="genesis_beaconism_bridge_test" classname="genesis_beaconism_bridge_test" time="0.0108389" status="run">
+	<testcase name="genesis_beaconism_bridge_test" classname="genesis_beaconism_bridge_test" time="0.0112767" status="run">
 		<properties>
 			<property name="cmake_labels" value="genesis"/>
 		</properties>
