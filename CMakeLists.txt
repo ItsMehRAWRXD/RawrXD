@@ -3846,7 +3846,6 @@ if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/src/agentic/HexMagSwarmOrchestrator.cpp
         src/agent_policy.cpp
         src/subagent_core.cpp
         src/agentic/SubAgentManager.cpp
-        src/deep2/Deep2InferenceService.cpp
     )
     target_link_libraries(hexmag_acceptance PRIVATE deep2_engine_lib)
     target_include_directories(hexmag_acceptance PRIVATE
@@ -6408,6 +6407,12 @@ else()
     target_link_libraries(rawrxd_agentic_backend PUBLIC Threads::Threads)
 endif()
     message(STATUS "rawrxd_agentic_backend: Deep2 + Ollama unified backend library enabled")
+    if(TARGET hexmag_acceptance)
+        # AgentOrchestrator.cpp is compiled into hexmag_acceptance and calls
+        # BackendRouter. Link the production agentic library instead of leaving
+        # those router symbols unresolved.
+        target_link_libraries(hexmag_acceptance PRIVATE rawrxd_agentic_backend)
+    endif()
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/agentic/backend_modifiers_smoke.cpp")
     add_executable(backend_modifiers_smoke
