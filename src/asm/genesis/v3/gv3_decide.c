@@ -1,9 +1,9 @@
-/* Decision engine for Genesis-native bounded autonomy.
+/* Decision engine for Genesis-native autonomy.
    The host in src/agentic owns every workspace operation. This module only
-   decides: it interprets a task with the semantic parser, selects a skill
-   from an existing snapshot, plans with the G4 planner, synthesizes and
-   repairs code, and judges the evidence the host observed. Its only storage
-   is the knowledge store the host names.
+   decides: it interprets a natural-language task, selects or learns a skill,
+   composes known skills when asked, plans with the G4 planner, synthesizes
+   and repairs code, and judges the evidence the host observed. Its only
+   storage is the knowledge store the host names. A skill snapshot is optional.
 
    gv3_decide(request, out, cap) takes one request per call. The first line
    is the command; later lines are its arguments. The reply is a list of
@@ -11,16 +11,14 @@
    reply holds "error <reason>". One session per process. */
 #include "gv3.h"
 
-int gl_init(void *, u32); int gl_teach(void *, void *, u32); int gl_parse(void *, void *, void *, u32);
 int G4Init(void *, u32, u32, u64); int G4Register(void *, void *); int G4Goal(void *, void *);
 int G4Select(void *); int G4Plan(void *, u32);
 
-#define GL_N 6160
 #define SRCMAX 8192
 #define CASES 128
-#define SYMS 128
 #define KNOW_MAGIC 0x314B5647u
 #define CKPT_MAGIC 0x31435647u
+#define KNOW_BYTES (50u << 20)
 
 /* ---- text ---- */
 typedef struct { char *b; u32 n, cap; int over; } Buf;
@@ -76,10 +74,10 @@ typedef struct { u32 magic, arity; u64 base; u32 revisions, uses; GvProg prog; G
 /* Decision state that survives an interrupted session. */
 typedef struct { u32 magic, attempts, repairs, proposed; GvProg prog; GvDesc d; } Ckpt;
 
-enum { NONE, IMPLEMENT, REPAIR };
+enum { NONE, IMPLEMENT, REPAIR, COMPOSE };
 static struct {
-    int open, readonly, intent, resumed, verified, baseline, known;
-    char name[32], target[256];
+    int open, readonly, intent, resumed, verified, baseline, known, pending, composed;
+    char name[32], pair[32], target[256], knowsrc[16];
     u32 arity, maxsteps, maxattempts;
     u64 base;
     GvProg start;
@@ -90,50 +88,40 @@ static struct {
 } S;
 static GvReg reg;
 static RamfStore *db;
-static u8 gl[GL_N + 16], arena[9600];
-static char symtab[SYMS][32]; static u32 nsym;
+static u8 arena[9600];
 static char req[1 << 17];
 
-static u32 sym(const char *w) {
-    u32 i, n = gv_len(w);
-    if (!n || n > 31) return 0;
-    for (i = 0; i < nsym; i++) if (gv_eq(symtab[i], w)) return i + 1;
-    if (nsym == SYMS) return 0;
-    memcpy(symtab[nsym], w, n + 1);
-    return ++nsym;
-}
-static const char *word(u32 i) { return i && i <= nsym ? symtab[i - 1] : ""; }
-
 /* ---- interpretation ---- */
-static const struct { int intent; const char *form; } forms[] = {
-    { IMPLEMENT, "implement S in T" }, { IMPLEMENT, "implement S into T" }, { IMPLEMENT, "implement the S skill in T" },
-    { IMPLEMENT, "write S to T" }, { IMPLEMENT, "write S in T" }, { IMPLEMENT, "write the S function in T" },
-    { IMPLEMENT, "generate S in T" }, { IMPLEMENT, "emit S to T" }, { IMPLEMENT, "apply S to T" },
-    { REPAIR, "repair S in T" }, { REPAIR, "fix S in T" }, { REPAIR, "fix the S skill in T" },
-    { REPAIR, "update S in T" }, { REPAIR, "correct S in T" } };
-#define NFORMS (sizeof forms / sizeof forms[0])
-static const char *const intents[3] = { "", "implement", "repair" };
-
-static int teach(void) {
-    static const char *const ex[2][2] = { { "alpha", "beta" }, { "gamma", "delta" } };
-    u32 f, e, r[21]; int i, k; char b[64], *t[16];
-    nsym = 0;
-    memset(gl, 0, sizeof gl);
-    gl_init(gl, GL_N);
-    for (f = 0; f < NFORMS; f++) for (e = 0; e < 2; e++) {
-        cpy(b, forms[f].form, sizeof b);
-        k = gv_split(b, t, 16, "");
-        memset(r, 0, sizeof r);
-        r[0] = k; r[1] = 2; r[2] = sym(intents[forms[f].intent]); r[3] = sym(ex[e][0]); r[4] = sym(ex[e][1]);
-        for (i = 0; i < k; i++) r[5 + i] = gv_eq(t[i], "S") ? r[3] : gv_eq(t[i], "T") ? r[4] : sym(t[i]);
-        if (gl_teach(gl, r, 84) < 1) return 0;
-    }
-    return 1;
-}
+static const char *const intents[4] = { "", "implement", "repair", "compose" };
+static const char *const verbs_impl[] = {
+    "implement", "write", "generate", "emit", "apply", "put", "create", "add", "produce",
+    "make", "define", "code", "place", "learn", "teach", "build" };
+static const char *const verbs_repair[] = {
+    "repair", "fix", "update", "correct", "mend", "revise", "patch" };
+static const char *const verbs_compose[] = { "compose", "chain", "combine", "sequence" };
+static const char *const verbs_forbid[] = {
+    "delete", "remove", "push", "send", "publish", "deploy", "install", "drop", "erase" };
+static const char *const stop[] = {
+    "please", "could", "would", "can", "you", "i", "we", "me", "my", "our", "need", "want",
+    "to", "the", "a", "an", "in", "into", "on", "onto", "for", "of", "file", "function",
+    "skill", "code", "program", "this", "that", "called", "named", "then", "and", "with",
+    "after", "from", "using", "inside", "at", "as", "it", "its", "be", "do", "just",
+    "now", "here", "there", "by", "via" };
 
 static int abstain(const char *why) { S.intent = NONE; ks("decision", "abstain"); ks("reason", why); return 0; }
 
 static int pathlike(const char *s) { for (; *s; s++) if (*s == '.' || *s == '/' || *s == '\\' || *s == ':') return 1; return 0; }
+
+static int listed(const char *s, const char *const *a, u32 n) {
+    u32 i; for (i = 0; i < n; i++) if (gv_ieq(s, a[i])) return 1; return 0;
+}
+static int stopword(const char *s) { return listed(s, stop, sizeof stop / sizeof stop[0]); }
+static int connector(const char *s) { return gv_ieq(s, "then") || gv_ieq(s, "after") || gv_ieq(s, "followed"); }
+
+static void clip(char *s) {
+    u32 n = gv_len(s);
+    while (n && (s[n - 1] == ',' || s[n - 1] == ';' || s[n - 1] == ':' || s[n - 1] == '?')) s[--n] = 0;
+}
 
 static GvSkill *findskill(const char *name) {
     u32 i; GvSkill *s = SkillLookup(&reg, name);
@@ -146,6 +134,8 @@ static void key(char *k, const char *pre, const char *s) { Buf o; binit(&o, k, 6
 
 static int validprog(const GvProg *p) { u64 v; return p->count >= 1 && p->count <= 7 && gs_eval(p, 1, 1, &v); }
 static int validdesc(const GvDesc *d) { return d->ntrain <= 8 && d->ntest <= 8; }
+static int fitsall(const GvProg *p, const GvEx *x, u32 n);
+static int fit(const GvDesc *d, GvProg *p);
 
 static int loadknow(const GvSkill *s, Know *k) {
     char kk[64]; u32 n = 0; GvSkill c;
@@ -153,66 +143,113 @@ static int loadknow(const GvSkill *s, Know *k) {
     key(kk, "skill/", c.name);
     if (!db || RAMF_Read(db, 0, kk, k, sizeof *k, &n) || n != sizeof *k) return 0;
     /* Knowledge learned about an earlier version of the skill is stale. */
-    return k->magic == KNOW_MAGIC && k->base == c.sig && k->arity == c.argc && validprog(&k->prog) && validdesc(&k->d);
+    return k->magic == KNOW_MAGIC && k->arity == c.argc && validprog(&k->prog) && validdesc(&k->d) &&
+           (k->base == c.sig || SkillHash(&k->prog, 64) == c.sig);
 }
 
-/* Interprets one sentence. Paths are replaced by placeholder symbols so the
-   parser sees plain words; the host decides whether a path is allowed. */
-static int interpret(char *text) {
-    char *t[20], *paths[16]; u32 r[21], o[10], n = gv_len(text); int k, i, rc, first = 0; GvSkill *s; GvSkill c;
-    S.intent = NONE; S.nc = 0; S.resumed = S.verified = S.baseline = 0;
-    memset(&S.c, 0, sizeof S.c);
-    if (n > 400) return abstain("the task is longer than Genesis can interpret");
-    while (n && (text[n - 1] == '.' || text[n - 1] == '!' || gv_isspace(text[n - 1]))) text[--n] = 0;
-    k = gv_split(text, t, 20, "");
-    if (k < 1 || k > 17) return abstain("Genesis does not recognize this kind of task");
-    if (gv_ieq(t[0], "please")) first = 1;
-    if (k - first > 16 || k == first) return abstain("Genesis does not recognize this kind of task");
-    if (!teach()) return refuse(GV3_FAIL, "the task grammar could not be loaded");
-    memset(r, 0, sizeof r); memset(o, 0, sizeof o);
-    r[0] = k - first;
-    for (i = first; i < k; i++) {
-        char ph[8]; Buf b; int j = i - first;
-        paths[j] = 0;
-        if (pathlike(t[i])) {
-            binit(&b, ph, sizeof ph); bs(&b, "#"); bu(&b, j);
-            paths[j] = t[i];
-            r[5 + j] = sym(ph);
-        } else {
-            if (!ident(t[i])) return abstain("Genesis does not recognize this kind of task");
-            r[5 + j] = sym(t[i]);
-            if (!findskill(t[i])) { lower(t[i]); r[5 + j] = sym(t[i]); }
-        }
-        if (!r[5 + j]) return abstain("Genesis does not recognize this kind of task");
-    }
-    rc = gl_parse(gl, r, o, 84);
-    if (rc != 1) return abstain(rc > 1 ? "the task is ambiguous" : "Genesis does not recognize this kind of task");
-    for (i = 1; i < 3 && !gv_eq(word(o[1]), intents[i]); i++) {}
-    if (i == 3) return abstain("Genesis does not recognize this kind of task");
-    S.intent = i;
-    S.target[0] = 0;
-    for (i = 0; i < (int)r[0]; i++) if (r[5 + i] == o[3] && paths[i]) { if (!cpy(S.target, paths[i], sizeof S.target)) return abstain("the target path is too long"); break; }
-    if (!S.target[0]) return abstain("the task does not name a target file");
-    s = findskill(word(o[2]));
-    if (!s) return abstain("Genesis has no skill by that name");
+static void adoptprog(const GvSkill *s, const char *src) {
+    GvSkill c;
     memcpy(&c, s, sizeof c);
-    if (c.len > 31 || !validprog(&c.prog)) return abstain("the selected skill is unusable");
     memcpy(S.name, c.name, 32); S.name[31] = 0;
     S.arity = c.argc; S.base = c.sig;
-    S.known = loadknow(s, &S.k);
+    S.known = loadknow(&c, &S.k);
     if (!S.known) {
         memset(&S.k, 0, sizeof S.k);
         S.k.magic = KNOW_MAGIC; S.k.arity = c.argc; S.k.base = c.sig; S.k.prog = c.prog;
     }
     S.start = S.k.prog;
-    S.c.magic = CKPT_MAGIC; S.c.prog = S.k.prog; S.c.d = S.k.d;
+    S.pending = 0;
+    cpy(S.knowsrc, S.known ? "learned" : src, sizeof S.knowsrc);
+}
+
+static void accept(void) {
+    S.c.magic = CKPT_MAGIC; S.c.prog = S.start; S.c.d = S.k.d;
     ks("decision", "accept");
     ks("intent", intents[S.intent]);
     ks("skill", S.name);
+    if (S.composed) ks("pair", S.pair);
     kn("arity", S.arity);
     ks("target", S.target);
-    ks("knowledge", S.known ? "learned" : "snapshot");
+    ks("knowledge", S.knowsrc);
     kprog("program", &S.start);
+}
+
+/* Interprets one sentence by locating an intent, skill names and a target
+   path. Filler words are ignored; unknown identifiers are treated as skills
+   that can be learned from the tests. The host decides whether a path is allowed. */
+static int interpret(char *text) {
+    char *t[40], *skills[4], *path = 0; u32 n = gv_len(text); int k, i, nskill = 0, intent = NONE, seen_then = 0;
+    GvSkill *s, *u;
+    S.intent = NONE; S.nc = 0; S.resumed = S.verified = S.baseline = S.known = S.pending = S.composed = 0;
+    S.pair[0] = 0; S.knowsrc[0] = 0;
+    memset(&S.c, 0, sizeof S.c);
+    memset(&S.k, 0, sizeof S.k);
+    memset(&S.start, 0, sizeof S.start);
+    if (n > 400) return abstain("the task is longer than Genesis can interpret");
+    while (n && (text[n - 1] == '.' || text[n - 1] == '!' || gv_isspace(text[n - 1]))) text[--n] = 0;
+    k = gv_split(text, t, 40, "");
+    if (k < 1) return abstain("Genesis does not recognize this kind of task");
+    for (i = 0; i < k; i++) {
+        clip(t[i]);
+        if (!t[i][0]) continue;
+        if (listed(t[i], verbs_forbid, sizeof verbs_forbid / sizeof verbs_forbid[0]))
+            return abstain("Genesis does not recognize this kind of task");
+        if (pathlike(t[i])) {
+            if (path) return abstain("the task names more than one target file");
+            path = t[i];
+            continue;
+        }
+        if (!ident(t[i])) return abstain("Genesis does not recognize this kind of task");
+        if (listed(t[i], verbs_compose, sizeof verbs_compose / sizeof verbs_compose[0])) {
+            if (intent && intent != COMPOSE) return abstain("the task is ambiguous");
+            intent = COMPOSE; continue;
+        }
+        if (listed(t[i], verbs_repair, sizeof verbs_repair / sizeof verbs_repair[0])) {
+            if (intent && intent != REPAIR) return abstain("the task is ambiguous");
+            intent = REPAIR; continue;
+        }
+        if (listed(t[i], verbs_impl, sizeof verbs_impl / sizeof verbs_impl[0])) {
+            if (intent && intent != IMPLEMENT && intent != COMPOSE) return abstain("the task is ambiguous");
+            if (intent != COMPOSE) intent = IMPLEMENT;
+            continue;
+        }
+        if (connector(t[i])) { seen_then = 1; continue; }
+        if (stopword(t[i])) continue;
+        if (nskill == 4) return abstain("the task names too many skills");
+        skills[nskill++] = t[i];
+    }
+    if (!path) return abstain("the task does not name a target file");
+    if (!cpy(S.target, path, sizeof S.target)) return abstain("the target path is too long");
+    if (!intent) intent = (nskill == 2 && seen_then) ? COMPOSE : IMPLEMENT;
+    if (intent == COMPOSE || (nskill == 2 && seen_then)) {
+        if (nskill != 2) return abstain("a composition needs exactly two skills");
+        s = findskill(skills[0]); u = findskill(skills[1]);
+        if (!s || !u) return abstain("Genesis has no skill by that name");
+        if (s->len > 31 || u->len > 31 || !validprog(&s->prog) || !validprog(&u->prog))
+            return abstain("the selected skill is unusable");
+        S.intent = COMPOSE; S.composed = 1;
+        if (!cpy(S.pair, u->name, sizeof S.pair)) return abstain("the selected skill is unusable");
+        adoptprog(s, "snapshot");
+        cpy(S.knowsrc, "composed", sizeof S.knowsrc);
+        S.pending = 1;
+        accept();
+        return 0;
+    }
+    if (nskill != 1) return abstain(nskill ? "the task is ambiguous" : "Genesis does not recognize this kind of task");
+    S.intent = intent;
+    s = findskill(skills[0]);
+    if (s) {
+        if (s->len > 31 || !validprog(&s->prog)) return abstain("the selected skill is unusable");
+        adoptprog(s, "snapshot");
+        accept();
+        return 0;
+    }
+    if (!ident(skills[0]) || !cpy(S.name, skills[0], sizeof S.name))
+        return abstain("Genesis does not recognize this kind of task");
+    lower(S.name);
+    S.pending = 1; S.arity = 0; S.base = 0;
+    cpy(S.knowsrc, "pending", sizeof S.knowsrc);
+    accept();
     return 0;
 }
 
@@ -257,6 +294,10 @@ static int tests(char *c) {
         S.c_[S.nc++] = x;
     }
     given = S.nc;
+    if (!S.arity) {
+        S.arity = rl ? 2 : 1;
+        for (i = 0; i < given; i++) if (S.c_[i].y) S.arity = 2;
+    }
     if (rl) {
         for (i = 0; i < given; i++) {
             if (!rule(rl, S.c_[i].x, S.c_[i].y, &v)) return refuse(GV3_ARGS, "the test rule cannot be evaluated");
@@ -273,6 +314,60 @@ static int tests(char *c) {
         }
     }
     if (!S.nc) return refuse(GV3_ARGS, "the tests file has no tests");
+    if (S.pending || S.composed) {
+        GvDesc d; GvProg p; u32 seen = 0;
+        if (S.composed) {
+            const char *names[2];
+            names[0] = S.name; names[1] = S.pair;
+            if (!findskill(S.name) || !findskill(S.pair)) {
+                ks("decision", "abstain"); ks("reason", "Genesis has no skill by that name"); return 0;
+            }
+            for (i = 0; i < S.nc; i++) {
+                u64 state[2];
+                state[0] = S.c_[i].x; state[1] = S.arity == 1 ? 0 : S.c_[i].y;
+                if (!ComposeRun(&reg, names, 2, state) || state[0] != S.c_[i].out) {
+                    ks("decision", "abstain"); ks("reason", "the tests do not match the composition"); return 0;
+                }
+            }
+            {
+                Buf b; char label[32];
+                binit(&b, label, sizeof label);
+                bs(&b, S.name); bs(&b, "_"); bs(&b, S.pair);
+                if (b.over || !ident(label) || !cpy(S.name, label, sizeof S.name))
+                    return refuse(GV3_FAIL, "the composition names are unusable");
+            }
+        }
+        memset(&d, 0, sizeof d);
+        for (i = 0; i < S.nc; i++) {
+            u32 j, dup = 0;
+            for (j = 0; j < d.ntrain; j++) if (same(&d.train[j], &S.c_[i])) { dup = 1; break; }
+            for (j = 0; !dup && j < d.ntest; j++) if (same(&d.test[j], &S.c_[i])) { dup = 1; break; }
+            if (dup) continue;
+            seen++;
+            if (d.ntrain < 8) d.train[d.ntrain++] = S.c_[i];
+            else if (d.ntest < 8) d.test[d.ntest++] = S.c_[i];
+        }
+        if (d.ntrain >= 2 && !d.ntest) { d.test[d.ntest++] = d.train[--d.ntrain]; }
+        if (seen < 3 || d.ntrain < 2 || d.ntest < 1 || !fit(&d, &p) || !fitsall(&p, S.c_, S.nc)) {
+            ks("decision", "abstain");
+            ks("reason", S.composed ? "Genesis could not synthesize the composition" : "Genesis could not learn a skill from the tests");
+            return 0;
+        }
+        if (SkillRegister(&reg, S.name, &p, S.arity) != 1)
+            return refuse(GV3_CAPACITY, "the skill registry is full");
+        memset(&S.k, 0, sizeof S.k);
+        S.k.magic = KNOW_MAGIC; S.k.arity = S.arity; S.k.prog = p; S.k.d = d;
+        {
+            GvSkill *got = findskill(S.name);
+            S.base = got ? got->sig : 0; S.k.base = S.base;
+        }
+        S.start = p; S.c.prog = p; S.c.d = d; S.pending = 0; S.known = 0;
+        cpy(S.knowsrc, S.composed ? "composed" : "fitted", sizeof S.knowsrc);
+        ks("skill", S.name);
+        kn("arity", S.arity);
+        ks("knowledge", S.knowsrc);
+        kprog("program", &S.start);
+    }
     for (i = 0; i < S.nc; i++) { bs(&out, "case "); triple(&out, &S.c_[i]); bs(&out, "\n"); }
     return 0;
 }
@@ -333,6 +428,7 @@ static int plan(u32 world, const char *tag) {
 
 static int inspect(const char *content) {
     int rc;
+    if (!validprog(&S.start)) return refuse(GV3_FAIL, "no skill program is available");
     if (!emit(&S.start, S.src, &S.srclen)) return refuse(GV3_FAIL, "code generation failed");
     S.baseline = samecode(content, S.src);
     if (S.intent == REPAIR && !S.baseline) return abstain("the target does not hold code Genesis generated for this skill");
@@ -533,17 +629,43 @@ static int verify(char *c) {
 }
 
 /* Stores what was learned together with the session marker, atomically. */
+static int indexhas(const char *idx, const char *name) {
+    const char *p = idx; u32 n = gv_len(name);
+    while (*p) {
+        const char *e = p; u32 i;
+        while (*e && *e != '\n') e++;
+        if ((u32)(e - p) == n) {
+            for (i = 0; i < n && p[i] == name[i]; i++) {}
+            if (i == n) return 1;
+        }
+        p = *e ? e + 1 : e;
+    }
+    return 0;
+}
+
 static int commit(const char *session) {
-    char kk[64]; Know k = S.k; int rc, changed;
+    char kk[64], idx[8192]; Know k = S.k; int rc, changed; u32 n = 0;
     if (S.readonly || !db) return refuse(GV3_ARGS, "this session cannot store knowledge");
     if (!S.verified) return refuse(GV3_FAIL, "nothing verified to keep");
     changed = !gv_same(&k.prog, &S.c.prog, sizeof k.prog);
+    k.magic = KNOW_MAGIC; k.arity = S.arity; k.base = S.base;
     k.prog = S.c.prog; k.d = S.c.d; k.uses++;
     if (changed) k.revisions++;
     key(kk, "skill/", S.name);
+    idx[0] = 0;
+    if (RAMF_Read(db, 0, "learned/index", idx, sizeof idx - 1, &n) == 0 && n < sizeof idx) idx[n] = 0;
+    else { idx[0] = 0; n = 0; }
+    if (!indexhas(idx, S.name)) {
+        Buf b; binit(&b, idx + n, (u32)(sizeof idx - n));
+        if (n) bs(&b, "\n");
+        bs(&b, S.name);
+        if (b.over) return refuse(GV3_CAPACITY, "the learned skill index is full");
+        n += b.n;
+    }
     rc = RAMF_Begin(db);
     if (rc) return refuse(rc, "cannot open a knowledge transaction");
     rc = RAMF_Write(db, kk, &k, sizeof k);
+    if (!rc) rc = RAMF_Write(db, "learned/index", idx, n);
     if (!rc) rc = RAMF_Write(db, "session/committed", session, gv_len(session));
     if (rc) RAMF_Abort(db); else rc = RAMF_Commit(db, 0);
     if (rc) return refuse(rc, "cannot store the learned skill");
@@ -559,27 +681,52 @@ static int commit(const char *session) {
 
 static void shut(void) { if (db) RAMF_Close(db); db = 0; memset(&S, 0, sizeof S); memset(&reg, 0, sizeof reg); }
 
-/* open <run|plan> / <knowledge store> / <skill snapshot> */
+static int restore(void) {
+    char idx[8192], kk[64], *p; u32 n = 0;
+    if (!db) return 0;
+    if (RAMF_Read(db, 0, "learned/index", idx, sizeof idx - 1, &n) || !n) return 0;
+    idx[n] = 0;
+    p = idx;
+    while (*p) {
+        char *e = p; Know k; u32 kn = 0;
+        while (*e && *e != '\n') e++;
+        if (*e) *e++ = 0;
+        if (ident(p) && !findskill(p)) {
+            key(kk, "skill/", p);
+            if (!RAMF_Read(db, 0, kk, &k, sizeof k, &kn) && kn == sizeof k &&
+                k.magic == KNOW_MAGIC && validprog(&k.prog) && k.arity >= 1 && k.arity <= 2)
+                SkillRegister(&reg, p, &k.prog, k.arity);
+        }
+        p = e;
+    }
+    return 0;
+}
+
+/* open <run|plan> / <knowledge store> / <skill snapshot or -> */
 static int openup(const char *mode, char *c) {
     char *store = gv_line(&c), *snap = gv_line(&c); wchar_t *w; int rc = 0, there;
     shut();
     if (!store || !snap || (!gv_eq(mode, "run") && !gv_eq(mode, "plan"))) return refuse(GV3_ARGS, "malformed open request");
     S.readonly = gv_eq(mode, "plan");
-    w = gv_wide(snap);
-    rc = w ? SkillRamfLoad(&reg, w) : 0;
-    gv_free(w);
-    if (rc != 1 || reg.count > 256) { shut(); return refuse(rc == 2 ? GV3_CORRUPT : GV3_IO, "cannot load the skill snapshot"); }
+    if (!gv_eq(snap, "-")) {
+        w = gv_wide(snap);
+        rc = w ? SkillRamfLoad(&reg, w) : 0;
+        gv_free(w);
+        if (rc != 1 || reg.count > 256) { shut(); return refuse(rc == 2 ? GV3_CORRUPT : GV3_IO, "cannot load the skill snapshot"); }
+    }
     w = gv_wide(store);
     if (!w) { shut(); return refuse(GV3_ARGS, "invalid knowledge store path"); }
     there = GetFileAttributesW(w) != INVALID_FILE_ATTRIBUTES;
     if (there || !S.readonly) {
-        db = RAMF_Open(w, 16, 4 << 20, &rc);
+        db = RAMF_Open(w, 16, KNOW_BYTES, &rc);
         if (!db) { gv_free(w); shut(); return refuse(rc ? rc : GV3_IO, "cannot open the knowledge store"); }
         RAMF_SetActor(db, "genesis-autonomy", "gv3_decide");
     }
     gv_free(w);
+    restore();
     S.open = 1;
     kn("skills", reg.count);
+    kn("knowledge_bytes", KNOW_BYTES);
     return 0;
 }
 

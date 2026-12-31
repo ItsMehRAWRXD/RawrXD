@@ -1,4 +1,4 @@
-"""Genesis-native autonomy gates (phase 1).
+"""Genesis-native autonomy gates (phase 1 and phase 2 widening).
 
 usage: genesis_autonomy_gates.py <rawrxd_repair.exe> <genesis.exe> <engine.dll> <ml64.exe> <work_dir>
        genesis_autonomy_gates.py --fixture <genesis.exe> <ml64.exe> <dir> <goal>
@@ -18,6 +18,10 @@ GATES = {
     'GA07': 'Restart resumes state',
     'GA08': 'Unknown tasks abstain safely',
     'GA09': 'Sessions, knowledge and receipts persist and are reproducible',
+    'GA11': 'Flexible natural language selects the same skill',
+    'GA12': 'A new skill is learned without a preexisting snapshot',
+    'GA13': 'A learned skill is reused from persistent knowledge',
+    'GA14': 'Known skills are composed into a new program',
 }
 
 # The skill was learned from examples that fit "x"; the tests reveal min(x, y).
@@ -83,9 +87,12 @@ class Case:
         self.other = write(os.path.join(self.ws, 'src', 'other.asm'), b'; not allowed\r\n')
         self.tests = write(os.path.join(self.ws, 'tests.txt'), tests)
         self.outside = write(os.path.join(root, 'outside.asm'), b'; outside\r\n')
+        genesis = {'state': '../state', 'tests': 'tests.txt', 'toolchain': tools}
+        if snap:
+            genesis['skills'] = snap
         self.spec = {'backend': 'genesis', 'workspace': '.', 'goal': goal,
                      'writable_files': ['src/smaller.asm'], 'readable_files': ['tests.txt'],
-                     'genesis': {'skills': snap, 'state': '../state', 'tests': 'tests.txt', 'toolchain': tools},
+                     'genesis': genesis,
                      'max_attempts': 3, **extra}
         self.path = os.path.join(self.ws, 'rawrxd-repair.json')
         self.save()
@@ -429,8 +436,9 @@ check(read(c.file) == b'; edited by hand\r\n', 'the foreign edit is intact')
 
 # ---- GA08
 gate = 'GA08'
-for goal in ('bake a chocolate cake', 'delete smaller in src/smaller.asm', 'implement quicksort in src/smaller.asm',
+for goal in ('bake a chocolate cake', 'delete smaller in src/smaller.asm',
              'implement smaller in production', 'repair smaller in src/smaller.asm', 'implement smaller in src/smaller.asm and push it',
+             'implement smaller quickly in src/smaller.asm',
              'x' * 600):
     c = case(goal=goal)
     before = tree(c.ws)
@@ -454,6 +462,48 @@ again = case().go()
 check(read(os.path.join(again.out, 'receipt.json')) == read(stored), 'identical runs produce identical receipts', again)
 forged = write(os.path.join(work, 'forged.json'), read(stored).replace(b'"verified"', b'"verifiee"'))
 check(not sealed(forged), 'an edited receipt fails its seal')
+
+# ---- GA11
+gate = 'GA11'
+for goal in ('Please write the smaller function into src/smaller.asm',
+             'Could you put smaller in src/smaller.asm',
+             'I need you to generate smaller for src/smaller.asm'):
+    c = case(goal=goal).go('plan')
+    ended(c, 0, 'planned', f'paraphrase accepted: {goal[:40]}')
+    check(c.receipt.get('interpretation', {}).get('skill') == 'smaller', 'the paraphrase selected the smaller skill', c)
+
+# ---- GA12
+gate = 'GA12'
+c = Case(os.path.join(work, 'learn'), None, tools, goal='implement lesser in src/smaller.asm', tests=TESTS)
+ended(c.go(), 0, 'verified', 'a new skill is learned from the tests alone')
+check(c.receipt.get('interpretation', {}).get('knowledge') == 'fitted', 'Genesis reported that it fitted a new skill', c)
+check(native(c.file, [(0, 9), (77, 5), (123456, 654321)]) == [0, 5, 123456], 'the learned code is independently correct')
+store = os.path.join(c.state, 'knowledge.ramf')
+check(os.path.exists(store), 'learned knowledge was stored')
+print('KNOWLEDGE_BYTES', os.path.getsize(store), 'CAPACITY', 50 * 1024 * 1024, flush=True)
+check(os.path.getsize(store) < 50 * 1024 * 1024, 'the knowledge store is within the 50 MB capacity')
+
+# ---- GA13
+gate = 'GA13'
+write(c.file, ORIGINAL)
+ended(c.go(), 0, 'verified', 'the learned skill is reused without a snapshot')
+check(c.receipt.get('interpretation', {}).get('knowledge') == 'learned', 'later sessions reuse learned knowledge', c)
+check([e['method'] for e in c.events('candidate')] == ['reuse'], 'the learned program was reused', c)
+check(native(c.file, [(9, 4)]) == [4], 'the reused skill remains correct')
+
+# ---- GA14
+gate = 'GA14'
+twice = 'case 3 0 6\ncase 8 1 16\ncase 11 2 22\n'
+learn = Case(os.path.join(work, 'twice'), snap, tools, goal='implement twice in src/smaller.asm', tests=twice)
+ended(learn.go(), 0, 'verified', 'the twice skill is learned beside the snapshot')
+comp = Case(os.path.join(work, 'compose'), snap, tools,
+            goal='compose total then twice into src/smaller.asm',
+            tests='case 1 2 6\ncase 4 5 18\ncase 7 1 16\n')
+# Composition needs the learned twice skill in the same knowledge store.
+shutil.copytree(learn.state, comp.state)
+ended(comp.go(), 0, 'verified', 'known skills are composed and emitted')
+check(comp.receipt.get('interpretation', {}).get('intent') == 'compose', 'Genesis accepted a composition task', comp)
+check(native(comp.file, [(2, 3), (10, 1), (0, 8)]) == [10, 22, 16], 'the composed code computes twice(total(x, y))')
 
 gate = 'GA01'
 check(not contacts, 'no connection reached the decoy model server')

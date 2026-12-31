@@ -9,6 +9,7 @@
 //     "readable_files": ["tests.txt"],
 //     "genesis": {"skills": "../skills.ramf", "state": "../state", "tests": "tests.txt",
 //                 "toolchain": "C:/.../Hostx64/x64"},
+//     skills is optional; without a snapshot Genesis learns skills from the tests.
 //     "checks": [],              optional extra checks, same form as for repair
 //     "max_attempts": 3, "max_steps": 12, "total_timeout_ms": 120000
 //   }
@@ -303,7 +304,7 @@ public:
     std::string committed(const fs::path& store) {
         if (!isFile(store)) return {};
         int err = 0;
-        void* s = m_open(store.c_str(), 16, 4u << 20, &err);
+        void* s = m_open(store.c_str(), 16, 50u << 20, &err);
         if (!s) return {};
         char b[64] = {};
         unsigned n = 0;
@@ -441,8 +442,10 @@ Spec parseSpec(const AutonomyRequest& rq) {
     if (!j.contains("genesis")) reject("spec.genesis is required");
     const json& g = j["genesis"];
     onlyKeys(g, {"skills", "state", "tests", "toolchain"}, "genesis");
-    s.skills = anchored(s.workspace, need(g, "skills", "genesis"), "skills");
-    if (!isFile(s.skills)) reject("the skill snapshot was not found");
+    if (g.contains("skills")) {
+        s.skills = anchored(s.workspace, need(g, "skills", "genesis"), "skills");
+        if (!isFile(s.skills)) reject("the skill snapshot was not found");
+    }
     s.state = anchored(s.workspace, need(g, "state", "genesis"), "state");
     if (samePath(s.state, s.workspace) || inside(s.workspace, s.state) || inside(s.state, s.workspace))
         reject("the state folder must be outside the workspace");
@@ -462,7 +465,7 @@ Spec parseSpec(const AutonomyRequest& rq) {
 
     std::vector<fs::path> guarded = rq.protectedFiles;
     guarded.push_back(rq.specFile);
-    guarded.push_back(s.skills);
+    if (!s.skills.empty()) guarded.push_back(s.skills);
     auto add = [&](const std::string& raw, bool writable) {
         const std::string key = writable ? "writable_files" : "readable_files";
         std::string rel;
@@ -911,7 +914,7 @@ void Session::execute() {
     for (const wchar_t* v : {L"_LINK_", L"LINK", L"ML"}) SetEnvironmentVariableW(v, nullptr);
 
     std::string skills, testsText;
-    if (!readFile(m_spec.skills, skills, 1 << 20)) reject("cannot read the skill snapshot");
+    if (!m_spec.skills.empty() && !readFile(m_spec.skills, skills, 1 << 20)) reject("cannot read the skill snapshot");
     if (!readFile(m_spec.files[m_spec.tests], testsText, MAX_FILE) || testsText.find('\0') != std::string::npos)
         reject("the tests file is unreadable, too large or not text");
     m_taskSha = sha256(dump(json{{"goal", m_spec.goal}, {"writable", m_spec.writable}, {"readable", m_spec.readable},
@@ -981,7 +984,7 @@ void Session::abstain(const std::string& why) {
 }
 
 void Session::body(const fs::path& store, const std::string& testsText) {
-    const std::string where = "\n" + utf8(store) + "\n" + utf8(m_spec.skills);
+    const std::string where = "\n" + utf8(store) + "\n" + (m_spec.skills.empty() ? std::string("-") : utf8(m_spec.skills));
     Reply r = m_engine.call(std::string("open ") + (m_rq.planOnly ? "plan" : "run") + where);
     if (!r.ok) reject(r.get("error"));
     if (cancelled()) throw Stop{AutonomyExit::Cancelled, "cancelled", "cancelled before starting"};
@@ -1012,6 +1015,14 @@ void Session::body(const fs::path& store, const std::string& testsText) {
 
     r = m_engine.call("tests\n" + testsText);
     if (!r.ok) reject(r.get("error"));
+    if (r.get("decision") == "abstain") abstain(r.get("reason"));
+    if (!r.get("skill").empty()) m_skill = r.get("skill");
+    if (!r.get("program").empty()) {
+        m_receipt["interpretation"]["skill"] = m_skill;
+        m_receipt["interpretation"]["arity"] = r.num("arity");
+        m_receipt["interpretation"]["knowledge"] = r.get("knowledge");
+        m_receipt["interpretation"]["program"] = r.get("program");
+    }
     const std::vector<std::string> testCases = r.all("case");
     m_receipt["test_cases"] = testCases.size();
 
