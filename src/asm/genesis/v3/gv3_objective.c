@@ -526,15 +526,15 @@ static int emit_compose_formula(const char *outer, const char *inner, char *out,
 
 static int investigate_relation(const wchar_t *root, const OObj *o, char *report, u32 cap, u32 *n,
                                 char *why, u32 wcap) {
-    static const i64 xs[] = { 1, 2, 3, 4, 0, -2, 5, 6, 8, -5, 7, 9 };
-    static const i64 hx[] = { 11, 13, -6, 15 };
+    static const i64 xs[] = { 1, 2, 3, 4, 0, -2, 5, 6, 8, -5, 7, 9, -1, 15, 10, -3 };
+    static const i64 hx[] = { 11, 13, -6, 16 };
     i64 y = 0, y2 = 0, rev = 0;
     u32 i, st = 0, nobs;
     char spec[512], formula[O_FORM], mwhy[160], mrep[4096];
     Gv3Mech frozen;
     u32 sn = 0;
     int synth_ok = 0;
-    for (nobs = 4; nobs <= 12 && !synth_ok; nobs++) {
+    for (nobs = 4; nobs <= 16 && !synth_ok; nobs++) {
         sn = 0;
         spec[0] = 0;
         if (!put(spec, sizeof spec, &sn, "obs")) return 0;
@@ -597,17 +597,24 @@ static int investigate_relation(const wchar_t *root, const OObj *o, char *report
         return 0;
     }
     for (i = 0; i < 4; i++) {
+        i64 expect = 0;
         y = 0;
         st = 0;
-        if (!gv3_mechanism_exec(&frozen, &hx[i], 1, &y, &st, mwhy, sizeof mwhy)) {
-            if (why && wcap) scopy(why, wcap, "frozen G18 mechanism failed transfer probe execution");
+        if (!compose_eval(o->target, o->prereq, hx[i], &expect)) {
+            if (why && wcap) scopy(why, wcap, "selected relation could not be executed for transfer comparison");
+            return 0;
+        }
+        if (!gv3_mechanism_exec(&frozen, &hx[i], 1, &y, &st, mwhy, sizeof mwhy) || y != expect) {
+            if (why && wcap) scopy(why, wcap, "frozen G18 mechanism disagreed with the self-generated relation");
             return 0;
         }
         if (!put(report, cap, n, "transfer_probe ") || !puti(report, cap, n, hx[i]) ||
-            !put(report, cap, n, " ") || !puti(report, cap, n, y) || !put(report, cap, n, "\n"))
+            !put(report, cap, n, " ") || !puti(report, cap, n, y) ||
+            !put(report, cap, n, " expected ") || !puti(report, cap, n, expect) ||
+            !put(report, cap, n, " match 1\n"))
             return 0;
     }
-    if (!put(report, cap, n, "G18_G17_OBJECTIVE_BRIDGE 1\nINTERNAL_TRANSFER_PROBES 1\nINDEPENDENT_CORRECTNESS EXAMINER_REQUIRED\n"))
+    if (!put(report, cap, n, "G18_G17_OBJECTIVE_BRIDGE 1\nINTERNAL_TRANSFER_PROBES 1\nINTERNAL_TRANSFER_MATCH 1\nINDEPENDENT_CORRECTNESS EXAMINER_REQUIRED\n"))
         return 0;
     return 1;
 }
