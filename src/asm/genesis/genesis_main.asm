@@ -31,6 +31,33 @@ EXTERNDEF Gv3_Parse:PROC
 EXTERNDEF Gv3_Run:PROC
 EXTERNDEF Gv3_RunEarly:PROC
 EXTERNDEF Gv3_Usage:PROC
+EXTERNDEF Gv3_QtyLearnW:PROC
+EXTERNDEF Gv3_QtyLearnSourceW:PROC
+EXTERNDEF Gv3_QtySaveW:PROC
+EXTERNDEF Gv3_QtyLoadW:PROC
+EXTERNDEF Gv3_QtyAskW:PROC
+EXTERNDEF Gv3_GurreAskW:PROC
+EXTERNDEF Gv3_KnowLearnW:PROC
+EXTERNDEF Gv3_KnowLearnSourceW:PROC
+EXTERNDEF Gv3_KnowSaveW:PROC
+EXTERNDEF Gv3_KnowLoadW:PROC
+EXTERNDEF Gv3_KnowAskW:PROC
+EXTERNDEF Gv3_PlanLearnW:PROC
+EXTERNDEF Gv3_PlanLearnSourceW:PROC
+EXTERNDEF Gv3_PlanSaveW:PROC
+EXTERNDEF Gv3_PlanLoadW:PROC
+EXTERNDEF Gv3_PlanAskW:PROC
+EXTERNDEF Gv3_LogicLearnW:PROC
+EXTERNDEF Gv3_LogicLearnSourceW:PROC
+EXTERNDEF Gv3_LogicSaveW:PROC
+EXTERNDEF Gv3_LogicLoadW:PROC
+EXTERNDEF Gv3_LogicAskW:PROC
+EXTERNDEF Gv3_ProgAskW:PROC
+EXTERNDEF Gv3_SemAskW:PROC
+EXTERNDEF Gv3_CtrlTryW:PROC
+EXTERNDEF Gv3_CtrlPrint:PROC
+EXTERNDEF Genesis_PlanStamp:PROC
+EXTERNDEF Genesis_PlanHydrate:PROC
 MODE_V3             EQU 00002000h
 szGhbStage          BYTE "GHB_MatcherStage=",0
 szGhbMask           BYTE "GHB_MatcherMask=",0
@@ -439,9 +466,26 @@ ParseCliArgs PROC FRAME
     lea     rdx, wOptHelp
     call    StrCmpW
     test    eax, eax
-    jnz     @@chk_v3
+    jnz     @@chk_ctrl
     or      [rbx].GENESIS_CTX.mode_flags, MODE_HELP
     inc     r12d
+    jmp     @@arg_loop
+
+@@chk_ctrl:
+    mov     rcx, QWORD PTR [rdi + r12 * 8]
+    xor     edx, edx
+    xor     r8d, r8d
+    lea     eax, [r12 + 1]
+    cmp     eax, esi
+    jge     @@ctrl_try
+    mov     rdx, QWORD PTR [rdi + rax * 8]
+    mov     r8d, 1
+@@ctrl_try:
+    call    Gv3_CtrlTryW
+    test    eax, eax
+    jz      @@chk_v3
+    js      @@bad_args
+    add     r12d, eax
     jmp     @@arg_loop
 
 @@chk_v3:
@@ -637,6 +681,32 @@ mainCRTStartup PROC FRAME
     mov     rdx, [rbx].GENESIS_CTX.pLoadPathW
     call    Genesis_Load
     mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pLoadPathW
+    call    Gv3_QtyLoadW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pLoadPathW
+    call    Gv3_KnowLoadW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pLoadPathW
+    call    Gv3_PlanLoadW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pLoadPathW
+    call    Gv3_LogicLoadW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, rbx
+    call    Genesis_PlanHydrate
+    mov     rcx, rbx
+    call    Genesis_PlanStamp
     mov     rcx, r13
     lea     rdx, szMkLoadEnd
     call    PrintA
@@ -725,6 +795,26 @@ mainCRTStartup PROC FRAME
     mov     r12d, eax
     test    eax, eax
     jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pLearnPathW
+    call    Gv3_QtyLearnW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pLearnPathW
+    call    Gv3_KnowLearnW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pLearnPathW
+    call    Gv3_PlanLearnW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pLearnPathW
+    call    Gv3_LogicLearnW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
 
 @@step_learn_src:
     ; Step 3: --learn-source <file_or_dir> (recursive source digestion)
@@ -733,6 +823,26 @@ mainCRTStartup PROC FRAME
     mov     rcx, rbx
     mov     rdx, [rbx].GENESIS_CTX.pLearnSourcePathW
     call    Genesis_LearnSource
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pLearnSourcePathW
+    call    Gv3_QtyLearnSourceW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pLearnSourcePathW
+    call    Gv3_KnowLearnSourceW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pLearnSourcePathW
+    call    Gv3_PlanLearnSourceW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pLearnSourcePathW
+    call    Gv3_LogicLearnSourceW
     mov     r12d, eax
     test    eax, eax
     jnz     @@fail_step
@@ -782,6 +892,11 @@ mainCRTStartup PROC FRAME
     mov     rcx, rbx
     call    Genesis_CompactCsr
     mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, rbx
+    call    Genesis_PlanStamp
+    mov     r12d, eax
     mov     rcx, r13
     lea     rdx, szMkCompactEnd
     call    PrintA
@@ -795,6 +910,28 @@ mainCRTStartup PROC FRAME
     mov     rdx, [rbx].GENESIS_CTX.pSavePathW
     call    Genesis_Save
     mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pSavePathW
+    call    Gv3_QtySaveW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pSavePathW
+    call    Gv3_KnowSaveW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pSavePathW
+    call    Gv3_PlanSaveW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pSavePathW
+    call    Gv3_LogicSaveW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
     mov     rcx, r13
     lea     rdx, szMkSaveEnd
     call    PrintA
@@ -818,6 +955,8 @@ mainCRTStartup PROC FRAME
     mov     r12d, eax
     test    eax, eax
     jnz     @@fail_step
+    mov     rcx, rbx
+    call    Genesis_PlanStamp
 @@verify_ready:
     ; Step 5: --verify (validate in-memory state)
     test    [rbx].GENESIS_CTX.mode_flags, MODE_VERIFY
@@ -860,6 +999,8 @@ mainCRTStartup PROC FRAME
     mov     r12d, eax
     test    eax, eax
     jnz     @@fail_step
+    mov     rcx, rbx
+    call    Genesis_PlanStamp
 @@do_prove:
     mov     DWORD PTR [g_Proof + 0], 1
     mov     DWORD PTR [g_Proof + 4], 64
@@ -996,18 +1137,85 @@ mainCRTStartup PROC FRAME
     mov     r12d, eax
     test    eax, eax
     jnz     @@fail_step
+    mov     rcx, rbx
+    call    Genesis_PlanStamp
 @@do_ask:
     call    DS001_InstallVeh
     mov     rcx, rbx
     mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
     mov     r12d, 0
+    call    Gv3_CtrlPrint
     mov     rcx, r13
     lea     rdx, szMkAskBegin
     call    PrintA
+    mov     rcx, [rbx].GENESIS_CTX.pAskQueryW
+    call    Gv3_GurreAskW
+    test    eax, eax
+    jz      @@ask_qty
+    cmp     eax, 1
+    je      @@ask_qty_done
+    mov     r12d, 1
+    jmp     @@ask_qty_done
+@@ask_qty:
+    mov     rcx, [rbx].GENESIS_CTX.pAskQueryW
+    call    Gv3_QtyAskW
+    test    eax, eax
+    jz      @@ask_know
+    cmp     eax, 1
+    je      @@ask_qty_done
+    mov     r12d, 1
+    jmp     @@ask_qty_done
+@@ask_know:
+    mov     rcx, [rbx].GENESIS_CTX.pAskQueryW
+    call    Gv3_KnowAskW
+    test    eax, eax
+    jz      @@ask_plan
+    cmp     eax, 1
+    je      @@ask_qty_done
+    mov     r12d, 1
+    jmp     @@ask_qty_done
+@@ask_plan:
+    mov     rcx, [rbx].GENESIS_CTX.pAskQueryW
+    call    Gv3_PlanAskW
+    test    eax, eax
+    jz      @@ask_logic
+    cmp     eax, 1
+    je      @@ask_qty_done
+    mov     r12d, 1
+    jmp     @@ask_qty_done
+@@ask_logic:
+    mov     rcx, [rbx].GENESIS_CTX.pAskQueryW
+    call    Gv3_LogicAskW
+    test    eax, eax
+    jz      @@ask_prog
+    cmp     eax, 1
+    je      @@ask_qty_done
+    mov     r12d, 1
+    jmp     @@ask_qty_done
+@@ask_prog:
+    mov     rcx, [rbx].GENESIS_CTX.pAskQueryW
+    call    Gv3_ProgAskW
+    test    eax, eax
+    jz      @@ask_sem
+    cmp     eax, 1
+    je      @@ask_qty_done
+    mov     r12d, 1
+    jmp     @@ask_qty_done
+@@ask_sem:
+    mov     rcx, [rbx].GENESIS_CTX.pAskQueryW
+    call    Gv3_SemAskW
+    test    eax, eax
+    jz      @@ask_graph
+    cmp     eax, 1
+    je      @@ask_qty_done
+    mov     r12d, 1
+    jmp     @@ask_qty_done
+@@ask_graph:
     mov     rcx, rbx
     mov     rdx, [rbx].GENESIS_CTX.pAskQueryW
     call    Genesis_Query
     mov     r12d, eax
+@@ask_qty_done:
     mov     rcx, r13
     lea     rdx, szMkAskEnd
     call    PrintA

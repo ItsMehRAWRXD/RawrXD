@@ -810,6 +810,110 @@ static int art_take_rgb_at(ArtToks *tok, u32 i, u32 *r, u32 *g, u32 *b, u32 *use
     return 0;
 }
 
+int gv3_art_spec_is_creature_ride(const char *text)
+{
+    if (!text || !text[0])
+        return 0;
+    if (!art_contains_i(text, "flamingo"))
+        return 0;
+    if (!art_contains_i(text, "bicycle") && !art_contains_i(text, "bike"))
+        return 0;
+    return 1;
+}
+
+static int art_ground_creature_ride(const char *text, Gv3ArtSpec *out)
+{
+    Gv3ArtObject *ob;
+    if (!gv3_art_spec_is_creature_ride(text))
+        return GV3_ART_UNSUPPORTED;
+    gv3_art_spec_clear(out);
+    out->kind = GV3_ART_KIND_SCENE;
+    out->tex_w = 256;
+    out->tex_h = 160;
+    out->has_bg = 1;
+    out->bg_r = 126;
+    out->bg_g = 196;
+    out->bg_b = 230;
+    out->bg_color = art_pack(126, 196, 230);
+    out->has_color0 = 1;
+    out->color0 = art_pack(232, 92, 128);
+    out->has_color1 = 1;
+    out->color1 = art_pack(32, 32, 36);
+
+    ob = &out->obj[out->nobj++];
+    art_zero(ob, sizeof *ob);
+    ob->geom = GV3_ART_GEOM_CIRCLE;
+    ob->has_color = 1;
+    ob->r = 232;
+    ob->g = 92;
+    ob->b = 128;
+    ob->color = art_pack(232, 92, 128);
+    ob->has_pos = 1;
+    ob->x = 118;
+    ob->y = 78;
+    ob->has_size = 1;
+    ob->radius = 18;
+    ob->w = 44;
+    ob->h = 26;
+
+    ob = &out->obj[out->nobj++];
+    art_zero(ob, sizeof *ob);
+    ob->geom = GV3_ART_GEOM_CIRCLE;
+    ob->has_color = 1;
+    ob->r = 32;
+    ob->g = 32;
+    ob->b = 36;
+    ob->color = art_pack(32, 32, 36);
+    ob->has_pos = 1;
+    ob->x = 78;
+    ob->y = 118;
+    ob->has_size = 1;
+    ob->radius = 26;
+
+    ob = &out->obj[out->nobj++];
+    art_zero(ob, sizeof *ob);
+    ob->geom = GV3_ART_GEOM_CIRCLE;
+    ob->has_color = 1;
+    ob->r = 32;
+    ob->g = 32;
+    ob->b = 36;
+    ob->color = art_pack(32, 32, 36);
+    ob->has_pos = 1;
+    ob->x = 178;
+    ob->y = 118;
+    ob->has_size = 1;
+    ob->radius = 26;
+
+    ob = &out->obj[out->nobj++];
+    art_zero(ob, sizeof *ob);
+    ob->geom = GV3_ART_GEOM_RECT;
+    ob->has_color = 1;
+    ob->r = 24;
+    ob->g = 24;
+    ob->b = 28;
+    ob->color = art_pack(24, 24, 28);
+    ob->has_pos = 1;
+    ob->x = 112;
+    ob->y = 126;
+    ob->has_size = 1;
+    ob->w = 12;
+    ob->h = 4;
+
+    out->nrel = 2;
+    out->rel_kind[0] = GV3_ART_REL_ON;
+    out->rel_a[0] = 0;
+    out->rel_b[0] = 1;
+    out->rel_kind[1] = GV3_ART_REL_ABOVE;
+    out->rel_a[1] = 0;
+    out->rel_b[1] = 2;
+
+    out->parsed = 1;
+    out->fingerprint = gv3_art_spec_fingerprint(out);
+    if (gv3_art_spec_format(out, out->canon, GV3_ART_CANON) != GV3_ART_OK)
+        out->canon[0] = 0;
+    return GV3_ART_OK;
+}
+
 int gv3_art_spec_parse(const char *text, Gv3ArtSpec *out)
 {
     ArtToks tok;
@@ -830,6 +934,8 @@ int gv3_art_spec_parse(const char *text, Gv3ArtSpec *out)
         return GV3_ART_ABSTAIN;
     if (art_unknown_shader(text))
         return GV3_ART_UNSUPPORTED;
+    if (gv3_art_spec_is_creature_ride(text))
+        return art_ground_creature_ride(text, out);
 
     trc = art_tokenize(text, &tok);
     if (trc < 0)

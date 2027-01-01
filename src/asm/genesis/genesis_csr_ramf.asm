@@ -5,6 +5,9 @@
 
 INCLUDE genesis_g19.inc
 
+EXTERNDEF gv3_plan_weight_q16:PROC
+EXTERNDEF gv3_plan_hydrate_edge:PROC
+
 .CODE
 
 ; ------------------------------------------------------------------------------
@@ -236,5 +239,186 @@ Genesis_CompactCsr PROC FRAME
     mov     eax, GEN_ERR_CORRUPT
     jmp     @@compact_ret
 Genesis_CompactCsr ENDP
+
+; Stamp learned route costs onto CSR edges after compaction.
+; RCX = pCtx -> EAX = 0
+PUBLIC Genesis_PlanStamp
+Genesis_PlanStamp PROC FRAME
+    push    rbx
+    .PUSHREG rbx
+    push    rsi
+    .PUSHREG rsi
+    push    rdi
+    .PUSHREG rdi
+    push    r12
+    .PUSHREG r12
+    push    r13
+    .PUSHREG r13
+    push    r14
+    .PUSHREG r14
+    push    r15
+    .PUSHREG r15
+    sub     rsp, 40h
+    .ALLOCSTACK 40h
+    .ENDPROLOG
+    mov     rbx, rcx
+    test    rbx, rbx
+    jz      ps_done
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pConcepts, 0
+    je      ps_done
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pRowPtr, 0
+    je      ps_done
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pEdges, 0
+    je      ps_done
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pLexicon, 0
+    je      ps_done
+    xor     r12d, r12d
+ps_src:
+    cmp     r12d, [rbx].GENESIS_CTX.concept_count
+    jae     ps_done
+    mov     rax, [rbx].GENESIS_CTX.pRowPtr
+    mov     r13d, DWORD PTR [rax + r12*4]
+    mov     r14d, DWORD PTR [rax + r12*4 + 4]
+ps_edge:
+    cmp     r13d, r14d
+    jae     ps_next_src
+    mov     eax, r12d
+    shl     rax, 5
+    add     rax, [rbx].GENESIS_CTX.pConcepts
+    mov     ecx, [rax].CONCEPT_REC.lex_offset
+    movzx   edx, WORD PTR [rax].CONCEPT_REC.lex_len
+    add     rcx, [rbx].GENESIS_CTX.pLexicon
+    mov     QWORD PTR [rsp + 20h], rcx
+    mov     DWORD PTR [rsp + 28h], edx
+    mov     eax, r13d
+    imul    rax, SIZEOF CSR_EDGE
+    add     rax, [rbx].GENESIS_CTX.pEdges
+    mov     r15, rax
+    mov     eax, [r15].CSR_EDGE.dst_concept_id
+    cmp     eax, [rbx].GENESIS_CTX.concept_count
+    jae     ps_next_edge
+    shl     rax, 5
+    add     rax, [rbx].GENESIS_CTX.pConcepts
+    mov     r8d, [rax].CONCEPT_REC.lex_offset
+    movzx   r9d, WORD PTR [rax].CONCEPT_REC.lex_len
+    add     r8, [rbx].GENESIS_CTX.pLexicon
+    mov     rcx, QWORD PTR [rsp + 20h]
+    mov     edx, DWORD PTR [rsp + 28h]
+    call    gv3_plan_weight_q16
+    test    eax, eax
+    jz      ps_next_edge
+    mov     [r15].CSR_EDGE.weight_q16, eax
+    mov     ax, [r15].CSR_EDGE.flags
+    or      ax, 4000h
+    mov     [r15].CSR_EDGE.flags, ax
+ps_next_edge:
+    inc     r13d
+    jmp     ps_edge
+ps_next_src:
+    inc     r12d
+    jmp     ps_src
+ps_done:
+    xor     eax, eax
+    add     rsp, 40h
+    pop     r15
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+Genesis_PlanStamp ENDP
+
+; Recover cost edges from stamped CSR flags after RAMF load.
+; RCX = pCtx -> EAX = 0
+PUBLIC Genesis_PlanHydrate
+Genesis_PlanHydrate PROC FRAME
+    push    rbx
+    .PUSHREG rbx
+    push    rsi
+    .PUSHREG rsi
+    push    rdi
+    .PUSHREG rdi
+    push    r12
+    .PUSHREG r12
+    push    r13
+    .PUSHREG r13
+    push    r14
+    .PUSHREG r14
+    push    r15
+    .PUSHREG r15
+    sub     rsp, 40h
+    .ALLOCSTACK 40h
+    .ENDPROLOG
+    mov     rbx, rcx
+    test    rbx, rbx
+    jz      ph_done
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pConcepts, 0
+    je      ph_done
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pRowPtr, 0
+    je      ph_done
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pEdges, 0
+    je      ph_done
+    cmp     QWORD PTR [rbx].GENESIS_CTX.pLexicon, 0
+    je      ph_done
+    xor     r12d, r12d
+ph_src:
+    cmp     r12d, [rbx].GENESIS_CTX.concept_count
+    jae     ph_done
+    mov     rax, [rbx].GENESIS_CTX.pRowPtr
+    mov     r13d, DWORD PTR [rax + r12*4]
+    mov     r14d, DWORD PTR [rax + r12*4 + 4]
+ph_edge:
+    cmp     r13d, r14d
+    jae     ph_next_src
+    mov     eax, r13d
+    imul    rax, SIZEOF CSR_EDGE
+    add     rax, [rbx].GENESIS_CTX.pEdges
+    mov     r15, rax
+    movzx   eax, WORD PTR [r15].CSR_EDGE.flags
+    test    eax, 4000h
+    jz      ph_next_edge
+    mov     eax, r12d
+    shl     rax, 5
+    add     rax, [rbx].GENESIS_CTX.pConcepts
+    mov     ecx, [rax].CONCEPT_REC.lex_offset
+    movzx   edx, WORD PTR [rax].CONCEPT_REC.lex_len
+    add     rcx, [rbx].GENESIS_CTX.pLexicon
+    mov     rsi, rcx
+    mov     edi, edx
+    mov     eax, [r15].CSR_EDGE.dst_concept_id
+    cmp     eax, [rbx].GENESIS_CTX.concept_count
+    jae     ph_next_edge
+    shl     rax, 5
+    add     rax, [rbx].GENESIS_CTX.pConcepts
+    mov     r8d, [rax].CONCEPT_REC.lex_offset
+    movzx   r9d, WORD PTR [rax].CONCEPT_REC.lex_len
+    add     r8, [rbx].GENESIS_CTX.pLexicon
+    mov     rcx, rsi
+    mov     edx, edi
+    mov     eax, [r15].CSR_EDGE.weight_q16
+    mov     DWORD PTR [rsp + 20h], eax
+    movzx   eax, WORD PTR [r15].CSR_EDGE.flags
+    mov     DWORD PTR [rsp + 28h], eax
+    call    gv3_plan_hydrate_edge
+ph_next_edge:
+    inc     r13d
+    jmp     ph_edge
+ph_next_src:
+    inc     r12d
+    jmp     ph_src
+ph_done:
+    xor     eax, eax
+    add     rsp, 40h
+    pop     r15
+    pop     r14
+    pop     r13
+    pop     r12
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+Genesis_PlanHydrate ENDP
 
 END

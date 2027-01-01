@@ -48,6 +48,15 @@
 #include "gv3_gmg.h"
 #include "gv3_lang_hlsl.h"
 #include "gv3_lang_c.h"
+#include "gv3_gnut.h"
+#include "gv3_qty.h"
+#include "gv3_know.h"
+#include "gv3_gurre.h"
+#include "gv3_logic.h"
+#include "gv3_skill_memory.h"
+#include "gv3_ctrl.h"
+#include "gv3_mind_w1.h"
+#include "gv3_mind_int.h"
 #include "gv3_light.h"
 #include "gv3_material.h"
 #include "gv3_relate.h"
@@ -1089,6 +1098,33 @@ static u32 ingest_text(const char *text, const char *src) {
         sent[n] = 0; if (*p) p++;
         k = tokenize(sent, tok, 16);
         if (k < 1) continue;
+        gv3_know_learn_sentence(sent);
+        gv3_plan_learn_sentence(sent);
+        gv3_logic_learn_sentence(sent);
+        if (gv3_qty_learn_sentence(sent)) {
+            char from[WMAX], to[WMAX], num[24];
+            int eq = -1, iqty;
+            i64 lq = 1, rq = 1;
+            for (iqty = 0; iqty < k; iqty++) if (gv_eq(tok[iqty], "equals") || gv_eq(tok[iqty], "equal")) { eq = iqty; break; }
+            if (eq > 0 && eq + 1 < k) {
+                const char *lu = tok[eq - 1];
+                const char *ru;
+                if (eq > 1 && resolve_num(tok[eq - 2], &lq)) {}
+                if (resolve_num(tok[eq + 1], &rq) && eq + 2 < k) ru = tok[eq + 2];
+                else { rq = 1; ru = tok[eq + 1]; }
+                lowercpy(from, lu, WMAX); lowercpy(to, ru, WMAX);
+                if (lq > 0 && rq % lq == 0) {
+                    i64_word(rq / lq, num, sizeof num);
+                    store_know(from, "equals", to, src, 860);
+                    qty_put(from, to, rq / lq, src, 0);
+                    discourse_set(from, "equals", to, num);
+                    wrote++;
+                    continue;
+                }
+            }
+            wrote++;
+            continue;
+        }
         if (question_word(tok[0]) && !gv_eq(tok[0], "is") && !gv_eq(tok[0], "are")) continue;
         if (hyp_lead(sent) && !M.ovon) continue;
         ingest_poss(sent, src);
@@ -1734,11 +1770,44 @@ static int deduce_cmd(char *body) {
     }
     q = body;
     for (;;) {
+        u32 guard = 0, grew;
         added = 0;
-        for (pass = 0; pass + 1 < (M.alloc_hops ? M.alloc_hops : 1); pass++) {
+        do {
+            u32 i, j, n0 = M.nfa;
+            grew = 0;
             if (!note_step()) break;
-            if (!added) break;
-        }
+            for (i = 0; i < n0; i++) {
+                if (!verified_src(M.fa[i].src)) continue;
+                if (!gv_eq(M.fa[i].r, "is") && !gv_eq(M.fa[i].r, "isa")) continue;
+                for (j = 0; j < n0; j++) {
+                    if (!verified_src(M.fa[j].src)) continue;
+                    if (!gv_eq(M.fa[j].r, M.fa[i].r)) continue;
+                    if (!gv_eq(M.fa[j].s, M.fa[i].o)) continue;
+                    if (gv_eq(M.fa[i].s, M.fa[j].o)) continue;
+                    if (have_obj(M.fa[i].s, M.fa[i].r, M.fa[j].o)) continue;
+                    if (add_fact(M.fa[i].s, M.fa[i].r, M.fa[j].o, "derived", 800)) {
+                        grew++; added++;
+                    }
+                }
+            }
+            for (i = 0; i < M.nru; i++) {
+                if (gv_eq(M.ru[i].a, "*")) continue;
+                for (j = 0; j < n0; j++) {
+                    const char *rel;
+                    if (!verified_src(M.fa[j].src)) continue;
+                    if (!gv_eq(M.fa[j].r, "is") && !gv_eq(M.fa[j].r, "isa")) continue;
+                    if (!gv_eq(M.fa[j].o, M.ru[i].a) && !class_name_eq(M.fa[j].o, M.ru[i].a) &&
+                        !gv_eq(M.fa[j].s, M.ru[i].a)) continue;
+                    rel = known_rel(M.ru[i].b) ? M.ru[i].b : "is";
+                    if (have_obj(M.fa[j].s, rel, M.ru[i].c)) continue;
+                    if (add_fact(M.fa[j].s, rel, M.ru[i].c, "derived", 800)) {
+                        grew++; added++;
+                    }
+                }
+            }
+            guard++;
+        } while (grew && guard < (M.alloc_hops ? M.alloc_hops : 8) && guard < 32);
+        (void)pass;
         if (M.alloc_verify) {
             u32 a[8], b[8], v;
             for (v = 0; v < M.alloc_verify; v++) {
@@ -2412,7 +2481,19 @@ static int poly_mul(const i64 *a, int da, const i64 *b, int db, i64 *c, int *dc)
     if (da < 0 || db < 0) return 0;
     if (da + db > PDEG) return 0;
     for (i = 0; i <= PDEG; i++) c[i] = 0;
-    for (i = 0; i <= da; i++) for (j = 0; j <= db; j++) c[i + j] += a[i] * b[j];
+    for (i = 0; i <= da; i++) for (j = 0; j <= db; j++) {
+        i64 prod, sum;
+        u64 ua = a[i] < 0 ? 0 - (u64)a[i] : (u64)a[i];
+        u64 ub = b[j] < 0 ? 0 - (u64)b[j] : (u64)b[j];
+        int neg = (a[i] < 0) != (b[j] < 0);
+        u64 lim = neg ? 9223372036854775808ull : 9223372036854775807ull;
+        if (ub && ua > lim / ub) return 0;
+        prod = (i64)(neg ? 0 - ua * ub : ua * ub);
+        if ((prod > 0 && c[i + j] > 9223372036854775807LL - prod) ||
+            (prod < 0 && c[i + j] < (-9223372036854775807LL - 1) - prod)) return 0;
+        sum = c[i + j] + prod;
+        c[i + j] = sum;
+    }
     *dc = da + db;
     while (*dc > 0 && !c[*dc]) (*dc)--;
     return 1;
@@ -3884,11 +3965,12 @@ static int product_cmd(char *body) {
         i64 n;
         if (!parse_i64_tok(t[i], &v)) return refuse(GV3_ARGS, "product items must be integers");
         if (acc && v) {
-            i64 minv = (-9223372036854775807LL - 1);
-            if ((acc == -1 && v == minv) || (v == -1 && acc == minv))
-                return abstain("the product overflows signed 64-bit range");
-            n = acc * v;
-            if (n / v != acc) return abstain("the product overflows signed 64-bit range");
+            u64 ua = acc < 0 ? 0 - (u64)acc : (u64)acc;
+            u64 ub = v < 0 ? 0 - (u64)v : (u64)v;
+            int neg = (acc < 0) != (v < 0);
+            u64 lim = neg ? 9223372036854775808ull : 9223372036854775807ull;
+            if (ub && ua > lim / ub) return abstain("the product overflows signed 64-bit range");
+            n = (i64)(neg ? 0 - ua * ub : ua * ub);
             acc = n;
         } else acc = 0;
     }
@@ -7770,6 +7852,10 @@ static int ingest_path(const char *path) {
     if (n >= DOCMAX) { gv_free(text); return refuse(GV3_CAPACITY, "document exceeds the ingest bound"); }
     gv_copy(M.doc, text, n); M.doc[n] = 0; M.docn = n;
     base = path_base(path);
+    gv3_qty_learn_text(text);
+    gv3_know_learn_text(text);
+    gv3_plan_learn_text(text);
+    gv3_logic_learn_text(text);
     if (!ingest_structured(text, gv_len(base) < WMAX ? base : "document")) ingest_text(text, path);
     gv_free(text);
     kn("bytes", n); kn("facts", M.nfa);
@@ -7796,6 +7882,10 @@ int mind_bind(const wchar_t *root) {
         gv3_ss_reset_slots();
     }
     ensure_dirs();
+    gv3_qty_bind_mind(g_root);
+    gv3_know_bind_mind(g_root);
+    gv3_plan_bind_mind(g_root);
+    gv3_logic_bind_mind(g_root);
     over_bind();
     gv3_acquire_bind(g_root);
     gv3_correct_bind(g_root);
@@ -7811,7 +7901,11 @@ int mind_bind(const wchar_t *root) {
 }
 
 int mind_select(const char *session) { return select_session(session && session[0] ? session : "default"); }
-int mind_save(void) { return M.session[0] ? save_file(g_sess, 0) : 0; }
+int mind_save(void) {
+    int ok = M.session[0] ? save_file(g_sess, 0) : 0;
+    if (ok) { gv3_qty_save_mind(); gv3_know_save_mind(); gv3_plan_save_mind(); gv3_logic_save_mind(); }
+    return ok;
+}
 const char *mind_session(void) { return M.session; }
 const char *mind_focus(void) { return M.focus; }
 const char *mind_role(void) { return M.role; }
@@ -10215,6 +10309,87 @@ static int ask_nl(const char *text) {
     i64 v;
     if (!text || !text[0]) return abstain("the question is empty");
     {
+        char gans[192];
+        int gr = gv3_gurre_query(text, gans, sizeof gans);
+        if (gr > 0) {
+            ks("answer", gans); ks("final_answer", gans);
+            ks("verified", "1"); ks("confidence", "high");
+            ks("engine", "gurre");
+            return accept();
+        }
+        if (gr < 0) return abstain(gans[0] ? gans : "FAIL_CLOSED reverse reconstruction failed");
+    }
+    {
+        char qans[192];
+        int qr = gv3_qty_query(text, qans, sizeof qans);
+        if (qr > 0) {
+            ks("answer", qans); ks("final_answer", qans);
+            ks("verified", "1"); ks("confidence", "high");
+            return accept();
+        }
+        if (qr < 0) return abstain(qans[0] ? qans : "FAIL_CLOSED unknown unit");
+    }
+    {
+        char kans[192];
+        int kr = gv3_know_query(text, kans, sizeof kans);
+        if (kr > 0) {
+            ks("answer", kans); ks("final_answer", kans);
+            ks("verified", "1"); ks("confidence", "high");
+            return accept();
+        }
+        if (kr < 0) return abstain(kans[0] ? kans : "FAIL_CLOSED knowledge is not established");
+    }
+    {
+        char pans[192];
+        int pr = gv3_plan_query(text, pans, sizeof pans);
+        if (pr > 0) {
+            ks("answer", pans); ks("final_answer", pans);
+            ks("verified", "1"); ks("confidence", "high");
+            return accept();
+        }
+        if (pr < 0) return abstain(pans[0] ? pans : "FAIL_CLOSED no route");
+    }
+    {
+        char lans[192];
+        int lr = gv3_logic_query(text, lans, sizeof lans);
+        if (lr > 0) {
+            ks("answer", lans); ks("final_answer", lans);
+            ks("verified", "1"); ks("confidence", "high");
+            return accept();
+        }
+        if (lr < 0) return abstain(lans[0] ? lans : "FAIL_CLOSED conclusion is not established");
+    }
+    {
+        char prog[SEM_TEXT];
+        int looks_prog = 0;
+        {
+            const char *p = text;
+            while (p && *p) {
+                char c0 = p[0], c1 = p[1], c2 = p[2], c3 = p[3];
+                if (c0 >= 'A' && c0 <= 'Z') c0 = (char)(c0 + 32);
+                if (c1 >= 'A' && c1 <= 'Z') c1 = (char)(c1 + 32);
+                if (c2 >= 'A' && c2 <= 'Z') c2 = (char)(c2 + 32);
+                if (c3 >= 'A' && c3 <= 'Z') c3 = (char)(c3 + 32);
+                if (c0=='t'&&c1=='w'&&c2=='o'&&p[3]==' ') looks_prog = 1;
+                if (c0=='l'&&c1=='i'&&c2=='s'&&c3=='t') looks_prog = 1;
+                if (c0=='s'&&c1=='t'&&c2=='r'&&c3=='i') looks_prog = 1;
+                if (c0=='a'&&c1=='d'&&c2=='d'&&c3==' ') looks_prog = 1;
+                if (c0=='s'&&c1=='u'&&c2=='b'&&c3=='t') looks_prog = 1;
+                if (c0=='m'&&c1=='u'&&c2=='l'&&c3=='t') looks_prog = 1;
+                if (c0=='r'&&c1=='e'&&c2=='v'&&c3=='e') looks_prog = 1;
+                if (c0=='f'&&c1=='i'&&c2=='l'&&c3=='t') looks_prog = 1;
+                if (c0=='c'&&c1=='o'&&c2=='u'&&c3=='n') looks_prog = 1;
+                if (p[0]=='{' ) looks_prog = 1;
+                p++;
+            }
+        }
+        if (looks_prog && gv3_program_ask(text, prog, sizeof prog) == SEM_OK) {
+            ks("program", prog); ks("answer", prog); ks("final_answer", prog);
+            ks("verified", "1"); ks("confidence", "high");
+            return accept();
+        }
+    }
+    {
         char ans[SEM_ANS], tr[SEM_TRACE], gap[96];
         int acq = gv3_acquire_ask(text, ans, sizeof ans, tr, sizeof tr);
         if (acq == ACQ_OK) {
@@ -11116,6 +11291,220 @@ static u32 intel_work_cap(void) {
     return (u32)b;
 }
 
+static int gnut_i64_tok(const char *s, i64 *out) {
+    int neg = 0;
+    u64 v = 0;
+    if (!s || !s[0] || !out) return 0;
+    if (s[0] == '-') { neg = 1; s++; if (!s[0]) return 0; }
+    if (!gv_u64(s, &v)) return 0;
+    *out = neg ? -(i64)v : (i64)v;
+    return 1;
+}
+
+static void gnut_emit_text(const char *s) {
+    if (!s) return;
+    bs(&MT->buf, s);
+    if (s[0] && s[gv_len(s) - 1] != '\n') bs(&MT->buf, "\n");
+}
+
+static void gnut_i64_text(i64 v, char *out, u32 cap) {
+    char t[24];
+    int i = 23;
+    u64 u;
+    u32 n = 0;
+    if (!out || cap < 3) return;
+    t[23] = 0;
+    if (v < 0) { out[n++] = '-'; u = (u64)(-(v + 1)) + 1ull; }
+    else u = (u64)v;
+    do { t[--i] = (char)('0' + (u % 10)); u /= 10; } while (u);
+    while (t[i] && n + 1 < cap) out[n++] = t[i++];
+    out[n] = 0;
+}
+
+static int gnut_cmd(char *args) {
+    char *op, *p, *langtok, *extra, *body;
+    char *report, *out, *path;
+    u32 lang = 0, nargs = 0;
+    i64 eval_args[4], got = 0;
+    int rc, idrc;
+    if (!args || !args[0]) return abstain("gnut needs capability, check, eval, synth, lower, unsupported, or find");
+    op = args;
+    p = args;
+    while (*p && *p != '\n' && !gv_isspace(*p)) p++;
+    if (*p == '\n') { *p++ = 0; body = p; extra = p; langtok = 0; }
+    else if (*p) { *p++ = 0; while (gv_isspace(*p) && *p != '\n') p++; langtok = p; extra = p; body = 0; }
+    else { langtok = 0; extra = p; body = 0; }
+    if (langtok) {
+        p = langtok;
+        while (*p && *p != '\n' && !gv_isspace(*p)) p++;
+        if (*p == '\n') { *p++ = 0; body = p; extra = p; }
+        else if (*p) { *p++ = 0; while (gv_isspace(*p) && *p != '\n') p++; extra = p;
+            while (*p && *p != '\n') p++;
+            if (*p == '\n') { *p++ = 0; body = p; }
+        }
+    }
+    if (!body) body = extra && extra[0] && extra != langtok ? extra : (char *)"";
+    ks("interp", "GNUT_INTERP");
+    ks("gnut_interp_is_not_rustc", "1");
+    ks("gnut_interp_is_not_tsc", "1");
+    ks("gnut_interp_is_not_gpu", "1");
+    ks("external_rustc", "NOT_RUN");
+    ks("hlsl_gpu", "NOT_RUN");
+    ks("gpu_exec", "NOT_RUN");
+    if (gv_eq(op, "status")) {
+        ks("mind_wired", "1");
+        return accept();
+    }
+    if (gv_eq(op, "find")) {
+        if (!langtok || !langtok[0]) return abstain("gnut find needs a tool name");
+        path = (char *)gv_alloc(GV3_GNUT_PATH);
+        if (!path) return abstain("gnut find ran out of memory");
+        rc = gv3_gnut_find_tool(langtok, path, GV3_GNUT_PATH);
+        ks("tool", langtok);
+        if (rc == GV3_GNUT_OK && path[0]) {
+            ks("tool_path", path);
+            ks("discovery_is_not_execution", "1");
+            gv_free(path);
+            return accept();
+        }
+        gv_free(path);
+        return abstain("the requested external tool is missing");
+    }
+    if (!langtok || !langtok[0]) return abstain("gnut needs a language or tool token");
+    if (gv_eq(op, "lower")) {
+        if (!gv_eq(langtok, "ts") && !gv_eq(langtok, "typescript"))
+            return abstain("gnut lower currently accepts TypeScript source");
+        if (!body[0]) return abstain("gnut lower needs TypeScript source");
+        out = (char *)gv_alloc(GV3_GNUT_OUT_MAX);
+        if (!out) return abstain("gnut lower ran out of memory");
+        rc = gv3_gnut_ts_to_js(body, out, GV3_GNUT_OUT_MAX);
+        if (rc != GV3_GNUT_OK || !out[0]) { gv_free(out); return abstain("TypeScript lowering rejected that source"); }
+        ks("program", out);
+        emit_src_pack_one("generated.js", "js", out);
+        gv_free(out);
+        return accept();
+    }
+    idrc = gv3_gnut_id(langtok, &lang);
+    if (idrc != GV3_GNUT_OK) return abstain("gnut does not recognize that language");
+    ks("lang", gv3_gnut_name(lang) ? gv3_gnut_name(lang) : langtok);
+    if (gv_eq(op, "capability")) {
+        report = (char *)gv_alloc(1024);
+        if (!report) return abstain("gnut capability ran out of memory");
+        rc = gv3_gnut_capability(lang, report, 1024);
+        if (rc != GV3_GNUT_OK) { gv_free(report); return abstain("gnut capability is unavailable for that language"); }
+        gnut_emit_text(report);
+        gv_free(report);
+        return accept();
+    }
+    if (!body[0]) return abstain("gnut needs source or a synthesis specification");
+    if (gv_eq(op, "unsupported")) {
+        report = (char *)gv_alloc(512);
+        if (!report) return abstain("gnut unsupported scan ran out of memory");
+        rc = gv3_gnut_unsupported(lang, body, report, 512);
+        gnut_emit_text(report);
+        gv_free(report);
+        if (rc == GV3_GNUT_OK) return accept();
+        return abstain("unsupported semantics were detected");
+    }
+    if (gv_eq(op, "check")) {
+        report = (char *)gv_alloc(2048);
+        if (!report) return abstain("gnut check ran out of memory");
+        rc = gv3_gnut_check(lang, body, report, 2048);
+        gnut_emit_text(report);
+        gv_free(report);
+        if (rc == GV3_GNUT_OK) return accept();
+        return abstain("GNUT_INTERP rejected that source");
+    }
+    if (gv_eq(op, "synth")) {
+        out = (char *)gv_alloc(GV3_GNUT_OUT_MAX);
+        if (!out) return abstain("gnut synth ran out of memory");
+        rc = gv3_gnut_synth(body, lang, out, GV3_GNUT_OUT_MAX);
+        if (rc != GV3_GNUT_OK || !out[0]) { gv_free(out); return abstain("GNUT synthesis rejected that specification"); }
+        ks("program", out);
+        gv_free(out);
+        return accept();
+    }
+    if (gv_eq(op, "eval")) {
+        p = extra;
+        while (p && *p && nargs < 4) {
+            char *tok = p;
+            while (*p && !gv_isspace(*p) && *p != '\n') p++;
+            if (*p) *p++ = 0;
+            while (*p && gv_isspace(*p) && *p != '\n') p++;
+            if (!tok[0]) break;
+            if (!gnut_i64_tok(tok, &eval_args[nargs])) return abstain("gnut eval needs integer arguments");
+            nargs++;
+        }
+        rc = gv3_gnut_eval_i64(lang, body, eval_args, nargs, &got);
+        if (rc != GV3_GNUT_OK) return abstain("GNUT_INTERP could not evaluate that source");
+        {
+            char ans[24];
+            gnut_i64_text(got, ans, sizeof ans);
+            ks("answer", ans);
+            ks("final_answer", ans);
+        }
+        return accept();
+    }
+    return abstain("gnut needs capability, check, eval, synth, lower, unsupported, find, or status");
+}
+
+static int mind_bound_answer(const char *q, char *out, u32 cap) {
+    Buf saved;
+    char tmp[4096];
+    const char *p;
+    u32 n;
+    if (!q || !out || cap < 2 || !MT) return 0;
+    saved = MT->buf;
+    gv_zero(tmp, sizeof tmp);
+    MT->buf.b = tmp;
+    MT->buf.n = 0;
+    MT->buf.cap = (u32)sizeof tmp;
+    MT->buf.over = 0;
+    ask_nl(q);
+    out[0] = 0;
+    p = tmp;
+    while (*p && !out[0]) {
+        const char *val = 0;
+        if (p[0] == 'a' && p[1] == 'n' && p[2] == 's' && p[3] == 'w' && p[4] == 'e' && p[5] == 'r' && p[6] == ' ')
+            val = p + 7;
+        else if (p[0] == 'f' && p[1] == 'i' && p[2] == 'n' && p[3] == 'a' && p[4] == 'l' && p[5] == '_' &&
+                 p[6] == 'a' && p[7] == 'n' && p[8] == 's' && p[9] == 'w' && p[10] == 'e' && p[11] == 'r' && p[12] == ' ')
+            val = p + 13;
+        else if (p[0] == 'v' && p[1] == 'a' && p[2] == 'l' && p[3] == 'u' && p[4] == 'e' && p[5] == ' ')
+            val = p + 6;
+        if (val) {
+            n = 0;
+            while (val[n] && val[n] != '\n' && n + 1 < cap) {
+                out[n] = val[n];
+                n++;
+            }
+            out[n] = 0;
+            break;
+        }
+        while (*p && *p != '\n') p++;
+        if (*p == '\n') p++;
+    }
+    if (!out[0]) {
+        p = tmp;
+        while (*p) {
+            if (p[0] == 'r' && p[1] == 'e' && p[2] == 'a' && p[3] == 's' && p[4] == 'o' && p[5] == 'n' && p[6] == ' ') {
+                p += 7;
+                n = 0;
+                while (p[n] && p[n] != '\n' && n + 1 < cap) {
+                    out[n] = p[n];
+                    n++;
+                }
+                out[n] = 0;
+                break;
+            }
+            while (*p && *p != '\n') p++;
+            if (*p == '\n') p++;
+        }
+    }
+    MT->buf = saved;
+    return out[0] ? 1 : 0;
+}
+
 int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
     MindTls *tls;
     char *c, *head, *args; int rc = GV3_ARGS, dirty = 0;
@@ -11280,6 +11669,14 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
         gv3_skill_memory_list(list, sizeof list);
         if (list[0]) bn(&MT->buf, list, gv_len(list));
         kn("retained_corrections", gv3_correct_retained());
+        rc = accept();
+    }
+    else if (gv_eq(head, "compositions")) {
+        char list[512];
+        gv3_skill_memory_list_kind(GV3_SKILL_COMPOSITION, list, sizeof list);
+        if (list[0]) bn(&MT->buf, list, gv_len(list));
+        kn("retained_credit", gv3_skill_memory_credit());
+        kn("retained_bytes", gv3_skill_memory_bytes());
         rc = accept();
     }
     else if (gv_eq(head, "context-load") || gv_eq(head, "context-append")) {
@@ -12158,6 +12555,46 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
             rc = accept();
         }
         gv_free(out);
+    }
+    else if (gv_eq(head, "gnut") || gv_eq(head, "toolchain")) {
+        rc = gnut_cmd(args);
+    }
+    else if (gv3_mind_w1_known(head)) {
+        char w1out[4096], w1why[256];
+        int w1acc = 0;
+        char *lp;
+        gv3_mind_w1_set_answer(mind_bound_answer);
+        if (!gv3_mind_w1(root, head, args, w1out, (u32)sizeof w1out, &w1acc, w1why, (u32)sizeof w1why))
+            rc = abstain("Wave 1 command dispatch failed");
+        else {
+            lp = w1out;
+            while (*lp) {
+                char *le = lp;
+                while (*le && *le != '\n') le++;
+                if (*le == '\n') *le++ = 0;
+                if (lp[0]) bn(&MT->buf, lp, gv_len(lp)), bn(&MT->buf, "\n", 1);
+                lp = le;
+            }
+            rc = w1acc ? accept() : abstain(w1why[0] ? w1why : "Wave 1 command abstained");
+        }
+    }
+    else if (gv3_mind_int_known(head)) {
+        char intout[4096], intwhy[256];
+        int intacc = 0;
+        char *lp;
+        if (!gv3_mind_int(root, head, args, intout, (u32)sizeof intout, &intacc, intwhy, (u32)sizeof intwhy))
+            rc = abstain("integration command dispatch failed");
+        else {
+            lp = intout;
+            while (*lp) {
+                char *le = lp;
+                while (*le && *le != '\n') le++;
+                if (*le == '\n') *le++ = 0;
+                if (lp[0]) bn(&MT->buf, lp, gv_len(lp)), bn(&MT->buf, "\n", 1);
+                lp = le;
+            }
+            rc = intacc ? accept() : abstain(intwhy[0] ? intwhy : "integration command abstained");
+        }
     }
     else if (gv_eq(head, "rust") || gv_eq(head, "rs") || gv_eq(head, "rust-compile")) {
         char *out = (char *)gv_alloc(16384);

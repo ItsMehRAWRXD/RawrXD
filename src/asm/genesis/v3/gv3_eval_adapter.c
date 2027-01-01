@@ -1,5 +1,6 @@
 /* Benchmark-compatible question and final-answer interface.
    Adapter scratch is stack/heap local. Retained reconstruction uses the TLS intel bind. */
+#include "gv3.h"
 #include "gv3_sem.h"
 #include "gv3_telem.h"
 #include "gv3_intel.h"
@@ -125,4 +126,39 @@ int gv3_sem_solve(const char *text, char *answer, u32 acap, char *trace, u32 tca
     gv_free(ast);
     if (gv3_knowledge_ask(text, answer, acap) == SEM_OK) return SEM_OK;
     return SEM_UNKNOWN;
+}
+
+int Gv3_SemAskW(const wchar_t *query) {
+    char *q, ans[SEM_ANS], tr[SEM_TRACE];
+    i64 expect = 0, got = 0;
+    u32 k = 0;
+    int neg = 0;
+    if (!query) return 0;
+    q = gv_utf8(query);
+    if (!q) return 0;
+    if (gv3_sem_solve(q, ans, sizeof ans, tr, sizeof tr) != SEM_OK || !ans[0]) {
+        gv_free(q);
+        return 0;
+    }
+    if (gv3_compose_question(q, &expect, tr, sizeof tr) == SEM_OK) {
+        if (ans[0] == '-') { neg = 1; k++; }
+        while (ans[k] >= '0' && ans[k] <= '9') {
+            got = got * 10 + (ans[k] - '0');
+            k++;
+        }
+        if (neg) got = -got;
+        if (!k || got != expect) {
+            gv_free(q);
+            return 0;
+        }
+    }
+    if (gv3_semantic_result_check(q, ans) == SEM_CONFLICT) {
+        gv_free(q);
+        return 0;
+    }
+    gv_puts(ans);
+    gv_puts("\r\n");
+    gv_flush();
+    gv_free(q);
+    return 1;
 }

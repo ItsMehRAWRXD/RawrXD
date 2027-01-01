@@ -185,6 +185,22 @@ u32 gv3_digits_u64(u64 n);
 u64 gv3_bitrev_u64(u64 n);
 /* Shared reasoning, knowledge, reliability and session engine (gv3_mind.c). */
 int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap);
+int gv3_qty_learn_sentence(const char *sent);
+u32 gv3_qty_learn_text(const char *text);
+int gv3_qty_query(const char *q, char *out, u32 cap);
+int gv3_qty_bind_mind(const wchar_t *root);
+int gv3_qty_save_mind(void);
+int gv3_know_learn_sentence(const char *sent);
+u32 gv3_know_learn_text(const char *text);
+int gv3_know_query(const char *q, char *out, u32 cap);
+int gv3_know_bind_mind(const wchar_t *root);
+int gv3_know_save_mind(void);
+int gv3_plan_learn_sentence(const char *sent);
+u32 gv3_plan_learn_text(const char *text);
+int gv3_plan_query(const char *q, char *out, u32 cap);
+int gv3_plan_bind_mind(const wchar_t *root);
+int gv3_plan_save_mind(void);
+int gv3_plan_load_mind(void);
 /* Extended bounded operations for GP21-GP120 (gv3_mindx.c). */
 int gv3_mindx(const wchar_t *root, const char *request, char *reply, u32 cap);
 int gv3_mindx_known(const char *head);

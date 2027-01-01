@@ -8,7 +8,7 @@
 #define CTX_TERM0 256
 #define CTX_SESSN 95
 
-typedef struct { char name[CTX_WORD]; i64 value; u64 pos; } CtxFact;
+typedef struct { char name[CTX_WORD]; i64 value; u64 pos; char sval[CTX_WORD]; u32 isnum; } CtxFact;
 typedef struct { char word[CTX_WORD]; u64 first, last, count; u32 used; } CtxTerm;
 
 typedef struct {
@@ -38,6 +38,14 @@ static int eq(const char *a, const char *b) {
     if (!a || !b) return 0;
     while (*a && *b) { if (lowc(*a) != lowc(*b)) return 0; a++; b++; }
     return !*a && !*b;
+}
+static int stopw(const char *s) {
+    return eq(s, "a") || eq(s, "an") || eq(s, "the") || eq(s, "is") || eq(s, "are") ||
+           eq(s, "was") || eq(s, "were") || eq(s, "be") || eq(s, "of") || eq(s, "to") ||
+           eq(s, "in") || eq(s, "on") || eq(s, "for") || eq(s, "and") || eq(s, "or") ||
+           eq(s, "what") || eq(s, "who") || eq(s, "where") || eq(s, "when") || eq(s, "why") ||
+           eq(s, "how") || eq(s, "which") || eq(s, "please") || eq(s, "tell") || eq(s, "me") ||
+           eq(s, "value") || eq(s, "does") || eq(s, "do") || eq(s, "did") || eq(s, "can");
 }
 static u32 hashw(const char *s) {
     u32 h = 2166136261u;
@@ -206,14 +214,33 @@ static CtxTerm *term_slot(CtxSess *c, const char *word, int create) {
     }
     return 0;
 }
-static int add_fact(CtxSess *c, const char *name, i64 value, u64 pos) {
+static int add_fact(CtxSess *c, const char *name, i64 value, const char *sval, u32 isnum, u64 pos) {
     u32 i;
-    if (!c) return 0;
-    for (i = 0; i < c->nf; i++) if (eq(c->fact[i].name, name)) { c->fact[i].value = value; c->fact[i].pos = pos; return 1; }
+    if (!c || !name || !name[0]) return 0;
+    for (i = 0; i < c->nf; i++) if (eq(c->fact[i].name, name)) {
+        c->fact[i].value = value; c->fact[i].pos = pos; c->fact[i].isnum = isnum;
+        copy(c->fact[i].sval, CTX_WORD, sval ? sval : "");
+        return 1;
+    }
     if (c->nf >= c->fcap && !grow_facts(c)) return 0;
     copy(c->fact[c->nf].name, CTX_WORD, name);
-    c->fact[c->nf].value = value; c->fact[c->nf].pos = pos; c->nf++;
+    copy(c->fact[c->nf].sval, CTX_WORD, sval ? sval : "");
+    c->fact[c->nf].value = value; c->fact[c->nf].pos = pos; c->fact[c->nf].isnum = isnum; c->nf++;
     return 1;
+}
+static CtxFact *find_fact(CtxSess *c, const char *name) {
+    u32 i;
+    if (!c || !name || !name[0]) return 0;
+    for (i = 0; i < c->nf; i++) if (eq(c->fact[i].name, name)) return &c->fact[i];
+    return 0;
+}
+static void fact_text(const CtxFact *f, char *out, u32 cap) {
+    u32 n = 0;
+    if (!out || !cap) return;
+    out[0] = 0;
+    if (!f) return;
+    if (f->isnum) puti(out, cap, &n, f->value);
+    else copy(out, cap, f->sval);
 }
 
 static int scan_text(CtxSess *c, const char *text, u64 bytes, int reset) {
@@ -235,7 +262,10 @@ static int scan_text(CtxSess *c, const char *text, u64 bytes, int reset) {
         tm = term_slot(c, word, 1);
         if (!tm) return 0;
         if (!tm->count) tm->first = tok; tm->last = tok; tm->count++;
-        if (eq(prev, "is") && prev2[0] && parse_i(word, &v) && !add_fact(c, prev2, v, tok)) return 0;
+        if ((eq(prev, "is") || eq(prev, "equals") || eq(prev, "was")) && prev2[0]) {
+            if (parse_i(word, &v)) { if (!add_fact(c, prev2, v, 0, 1, tok)) return 0; }
+            else if (!add_fact(c, prev2, 0, word, 0, tok)) return 0;
+        }
         copy(prev2, CTX_WORD, prev); copy(prev, CTX_WORD, word);
     }
     c->tokens = tok; c->bytes += bytes; c->index_ready = 1;
@@ -249,7 +279,7 @@ static int persist_idx(CtxSess *c) {
     u64 need;
     if (!c || !c->idx[0]) return 0;
     for (i = 0; i < c->tbuck; i++) if (c->term && c->term[i].used) used++;
-    need = 128ull + (u64)c->nf * 96ull + (u64)used * 96ull;
+    need = 128ull + (u64)c->nf * 160ull + (u64)used * 96ull;
     if (need > 0xFFFFFFFFull) return 0;
     cap = (u32)need;
     buf = (char *)gv_alloc(cap);
@@ -258,9 +288,15 @@ static int persist_idx(CtxSess *c) {
     put(buf, cap, &n, "CTX1\ntokens "); putu(buf, cap, &n, c->tokens); put(buf, cap, &n, "\nbytes ");
     putu(buf, cap, &n, c->bytes); put(buf, cap, &n, "\n");
     for (i = 0; i < c->nf; i++) {
-        put(buf, cap, &n, "fact "); put(buf, cap, &n, c->fact[i].name); put(buf, cap, &n, " ");
-        puti(buf, cap, &n, c->fact[i].value); put(buf, cap, &n, " "); putu(buf, cap, &n, c->fact[i].pos);
-        put(buf, cap, &n, "\n");
+        if (c->fact[i].isnum) {
+            put(buf, cap, &n, "fact "); put(buf, cap, &n, c->fact[i].name); put(buf, cap, &n, " ");
+            puti(buf, cap, &n, c->fact[i].value); put(buf, cap, &n, " "); putu(buf, cap, &n, c->fact[i].pos);
+            put(buf, cap, &n, "\n");
+        } else {
+            put(buf, cap, &n, "sfact "); put(buf, cap, &n, c->fact[i].name); put(buf, cap, &n, " ");
+            put(buf, cap, &n, c->fact[i].sval); put(buf, cap, &n, " "); putu(buf, cap, &n, c->fact[i].pos);
+            put(buf, cap, &n, "\n");
+        }
     }
     for (i = 0; i < c->tbuck; i++) if (c->term && c->term[i].used) {
         put(buf, cap, &n, "term "); put(buf, cap, &n, c->term[i].word); put(buf, cap, &n, " ");
@@ -309,7 +345,13 @@ static int restore_idx(CtxSess *c) {
         } else if (gv_starts(line, "fact ")) {
             char *t[4]; int k = gv_split(line + 5, t, 4, "");
             i64 v = 0; u64 pos = 0;
-            if (k != 3 || !t[0][0] || !parse_i(t[1], &v) || !parse_u(t[2], &pos) || !add_fact(c, t[0], v, pos)) {
+            if (k != 3 || !t[0][0] || !parse_i(t[1], &v) || !parse_u(t[2], &pos) || !add_fact(c, t[0], v, 0, 1, pos)) {
+                gv_free(text); drop_mem(c); return 0;
+            }
+        } else if (gv_starts(line, "sfact ")) {
+            char *t[4]; int k = gv_split(line + 6, t, 4, "");
+            u64 pos = 0;
+            if (k != 3 || !t[0][0] || !t[1][0] || !parse_u(t[2], &pos) || !add_fact(c, t[0], 0, t[1], 0, pos)) {
                 gv_free(text); drop_mem(c); return 0;
             }
         } else if (gv_starts(line, "term ")) {
@@ -412,37 +454,93 @@ u64 gv3_context_index_bytes(void) {
     return c->idx_bytes ? c->idx_bytes : file_bytes(c->idx);
 }
 
-int gv3_context_recall(const char *query, char *out, u32 cap) {
-    CtxSess *c; CtxTerm *tm; u32 n = 0; u64 t0 = now_us();
-    char word[CTX_WORD]; u32 k = 0; const char *p = query;
-    if (!out || cap < 16) return 0;
+int gv3_context_fact(const char *name, char *out, u32 cap, u64 *pos) {
+    CtxSess *c; CtxFact *f;
+    if (pos) *pos = 0;
+    if (!out || cap < 2) return 0;
     out[0] = 0;
     c = ctx();
     if (!c) return 0;
     if (!c->index_ready) restore_idx(c);
-    while (p && *p && !tokch(*p)) p++;
-    while (p && *p && tokch(*p) && k + 1 < CTX_WORD) word[k++] = lowc(*p++);
-    word[k] = 0;
-    tm = word[0] ? term_slot(c, word, 0) : 0;
-    if (!tm) {
+    f = find_fact(c, name);
+    if (!f) return 0;
+    fact_text(f, out, cap);
+    if (pos) *pos = f->pos;
+    return out[0] != 0;
+}
+
+int gv3_context_recall(const char *query, char *out, u32 cap) {
+    CtxSess *c; u32 n = 0, hits = 0, content = 0; u64 t0 = now_us();
+    char word[CTX_WORD], first[CTX_WORD]; u32 k; const char *p = query;
+    if (!out || cap < 16) return 0;
+    out[0] = 0; first[0] = 0;
+    c = ctx();
+    if (!c) return 0;
+    if (!c->index_ready) restore_idx(c);
+    p = query;
+    while (p && *p) {
+        CtxTerm *tm; CtxFact *f; char val[CTX_WORD];
+        while (*p && !tokch(*p)) p++;
+        if (!*p) break;
+        k = 0;
+        while (*p && tokch(*p) && k + 1 < CTX_WORD) word[k++] = lowc(*p++);
+        while (*p && tokch(*p)) p++;
+        word[k] = 0;
+        if (!word[0]) continue;
+        if (!first[0]) copy(first, CTX_WORD, word);
+        if (stopw(word)) continue;
+        content++;
+        tm = term_slot(c, word, 0);
+        if (tm) {
+            c->hits++; hits++;
+            put(out, cap, &n, "hit "); put(out, cap, &n, tm->word);
+            put(out, cap, &n, " first "); putu(out, cap, &n, tm->first);
+            put(out, cap, &n, " last "); putu(out, cap, &n, tm->last);
+            put(out, cap, &n, " count "); putu(out, cap, &n, tm->count); put(out, cap, &n, "\n");
+        }
+        f = find_fact(c, word);
+        if (f) {
+            fact_text(f, val, sizeof val);
+            c->hits++; hits++;
+            put(out, cap, &n, "fact "); put(out, cap, &n, f->name); put(out, cap, &n, " ");
+            put(out, cap, &n, val); put(out, cap, &n, " pos "); putu(out, cap, &n, f->pos);
+            put(out, cap, &n, "\n");
+        }
+    }
+    if (!hits && first[0] && !content) {
+        CtxTerm *tm = term_slot(c, first, 0);
+        CtxFact *f = find_fact(c, first);
+        if (tm) {
+            c->hits++; hits++;
+            put(out, cap, &n, "hit "); put(out, cap, &n, tm->word);
+            put(out, cap, &n, " first "); putu(out, cap, &n, tm->first);
+            put(out, cap, &n, " last "); putu(out, cap, &n, tm->last);
+            put(out, cap, &n, " count "); putu(out, cap, &n, tm->count); put(out, cap, &n, "\n");
+        }
+        if (f) {
+            char val[CTX_WORD];
+            fact_text(f, val, sizeof val);
+            c->hits++; hits++;
+            put(out, cap, &n, "fact "); put(out, cap, &n, f->name); put(out, cap, &n, " ");
+            put(out, cap, &n, val); put(out, cap, &n, " pos "); putu(out, cap, &n, f->pos);
+            put(out, cap, &n, "\n");
+        }
+    }
+    if (!hits) {
         put(out, cap, &n, "hits 0\nCONTEXT_RESCAN=0\n");
         c->query_us = now_us() - t0;
         return 0;
     }
-    c->hits++;
-    put(out, cap, &n, "hit "); put(out, cap, &n, tm->word);
-    put(out, cap, &n, " first "); putu(out, cap, &n, tm->first);
-    put(out, cap, &n, " last "); putu(out, cap, &n, tm->last);
-    put(out, cap, &n, " count "); putu(out, cap, &n, tm->count); put(out, cap, &n, "\n");
-    put(out, cap, &n, "CONTEXT_RESCAN=0\nINDEX_REUSE=1\n");
+    put(out, cap, &n, "CONTEXT_RESCAN=0\nINDEX_REUSE=1\nRETRIEVAL_WINDOW=FULL\n");
     c->query_us = now_us() - t0;
     return 1;
 }
 
 int gv3_context_ask(const char *question, char *answer, u32 acap, char *why, u32 wcap) {
     CtxSess *c;
-    char tok[16][CTX_WORD]; u32 n = 0, i, k, want_sum = 0, m = 0; const char *p = question;
+    u32 k, want_sum = 0, m = 0; const char *p = question;
     CtxFact *a = 0, *b = 0; u64 t0 = now_us();
+    char word[CTX_WORD];
     if (answer && acap) answer[0] = 0;
     if (why && wcap) why[0] = 0;
     c = ctx();
@@ -452,25 +550,29 @@ int gv3_context_ask(const char *question, char *answer, u32 acap, char *why, u32
     }
     if (!c->index_ready) restore_idx(c);
     if (!question) return 0;
-    while (*p && n < 16) {
+    while (*p) {
+        CtxFact *f;
         while (*p && !tokch(*p)) p++;
         if (!*p) break;
-        k = 0; while (*p && tokch(*p) && k + 1 < CTX_WORD) tok[n][k++] = lowc(*p++);
+        k = 0; while (*p && tokch(*p) && k + 1 < CTX_WORD) word[k++] = lowc(*p++);
         while (*p && tokch(*p)) p++;
-        tok[n][k] = 0;
-        if (eq(tok[n], "sum") || eq(tok[n], "plus") || eq(tok[n], "add") || eq(tok[n], "total")) want_sum = 1;
-        n++;
+        word[k] = 0;
+        if (eq(word, "sum") || eq(word, "plus") || eq(word, "add") || eq(word, "total")) want_sum = 1;
+        if (stopw(word)) continue;
+        f = find_fact(c, word);
+        if (!f) continue;
+        if (!a) a = f;
+        else if (!b && !eq(f->name, a->name)) b = f;
+        c->hits++;
     }
-    for (i = 0; i < n; i++) {
-        u32 f;
-        for (f = 0; f < c->nf; f++) if (eq(c->fact[f].name, tok[i])) {
-            if (!a) a = &c->fact[f];
-            else if (!b && !eq(c->fact[f].name, a->name)) b = &c->fact[f];
-            c->hits++;
-        }
+    if (want_sum && a && b && a->isnum && b->isnum) {
+        puti(answer, acap, &m, a->value + b->value); c->query_us = now_us() - t0; return 1;
     }
-    if (want_sum && a && b) { puti(answer, acap, &m, a->value + b->value); c->query_us = now_us() - t0; return 1; }
-    if (a && !want_sum) { puti(answer, acap, &m, a->value); c->query_us = now_us() - t0; return 1; }
+    if (a && !want_sum) {
+        if (a->isnum) puti(answer, acap, &m, a->value);
+        else copy(answer, acap, a->sval);
+        c->query_us = now_us() - t0; return answer && answer[0];
+    }
     c->query_us = now_us() - t0;
     if (why && wcap) copy(why, wcap, "the question is not settled by the restored context index");
     return 0;
@@ -487,6 +589,7 @@ u32 gv3_context_status(char *out, u32 cap) {
     put(out, cap, &n, "CONTEXT_TOKENS_INGESTED="); putu(out, cap, &n, c->tokens); put(out, cap, &n, "\n");
     put(out, cap, &n, "CONTEXT_BYTES_INGESTED="); putu(out, cap, &n, c->bytes); put(out, cap, &n, "\n");
     put(out, cap, &n, "CONTEXT_FACTS="); putu(out, cap, &n, c->nf); put(out, cap, &n, "\n");
+    put(out, cap, &n, "CONTEXT_RETRIEVAL=FULL_INDEX\n");
     put(out, cap, &n, "CONTEXT_INDEX_BYTES="); putu(out, cap, &n, gv3_context_index_bytes()); put(out, cap, &n, "\n");
     put(out, cap, &n, "CONTEXT_TOKENIZER=genesis-alnum\n");
     put(out, cap, &n, "CONTEXT_ALLOCATION=DYNAMIC\n");

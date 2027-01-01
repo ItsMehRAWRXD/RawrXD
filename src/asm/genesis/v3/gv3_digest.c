@@ -543,6 +543,41 @@ static u32 digest_document(const char *text, u32 bytes, char *block, u32 cap) {
         }
     }
     {
+        /* Retain distinctive document tokens so entity queries can reconstruct
+           the facts extracted from the same source. Digesting X is N still
+           stores fact names; source tokens keep names such as document
+           entities that never appear on those fact lines. */
+        static const char *stop[] = {
+            "the", "and", "for", "with", "from", "that", "this", "are", "was",
+            "were", "have", "has", "had", "not", "but", "you", "your", 0
+        };
+        u32 seen = 0;
+        char seenw[32][48];
+        const char *p = "source";
+        u32 z = 0;
+        while (p[z] && n + 1 < cap) block[n++] = p[z++];
+        i = 0;
+        while (i < bytes && seen < 32) {
+            u32 k = 0, skip = 0, dup = 0, s;
+            while (i < bytes && !tokch(text[i])) i++;
+            if (i >= bytes) break;
+            while (i < bytes && tokch(text[i]) && k + 1 < sizeof word) word[k++] = lowc(text[i++]);
+            while (i < bytes && tokch(text[i])) i++;
+            word[k] = 0;
+            if (k < 3) continue;
+            if (word[0] >= '0' && word[0] <= '9') continue;
+            for (s = 0; stop[s]; s++) if (gv_eq(word, stop[s])) { skip = 1; break; }
+            if (skip) continue;
+            for (s = 0; s < seen; s++) if (gv_eq(seenw[s], word)) { dup = 1; break; }
+            if (dup) continue;
+            copy_cap(seenw[seen], sizeof seenw[seen], word, k);
+            seen++;
+            if (n + 1 < cap) block[n++] = ' ';
+            z = 0; while (word[z] && n + 1 < cap) block[n++] = word[z++];
+        }
+        if (n + 1 < cap) block[n++] = '\n';
+    }
+    {
         const char *p = "digested_facts "; u32 z = 0; char t[16]; int ti = 15; u32 v = facts;
         while (p[z] && n + 1 < cap) block[n++] = p[z++];
         t[15] = 0; do { t[--ti] = (char)('0' + v % 10); v /= 10; } while (v);

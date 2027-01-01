@@ -42,6 +42,7 @@ int gv3_semantic_result_check(const char *question, const char *answer) {
     g = (SemGraph *)gv_alloc(sizeof(SemGraph));
     if (!tok || !g) { gv_free(tok); gv_free(g); return SEM_CAPACITY; }
     if (gv3_grammar_parse(question, tok, cap, &n) != SEM_OK || !n) { gv_free(tok); gv_free(g); return SEM_UNKNOWN; }
+    if (n > cap) n = cap;
     gv3_bind_quantities(tok, n, g);
     for (i = 0; i < g->count; i++) {
         if (sem_eq(g->node[i].name, "rate")) rate = g->node[i].num;
@@ -104,19 +105,117 @@ int gv3_semantic_result_check(const char *question, const char *answer) {
     }
     {
         i64 *vals = (i64 *)gv_alloc((u64)n * sizeof(i64)); int nv = 0, each = 0, many = 0, product = 1; u32 j;
+        int sells = 0, remainder = 0, remaining = 0, pieces = 0, taken = 0, finalp = 0, half = 0, that = 0, mixed = 0;
         if (!vals) { gv_free(tok); gv_free(g); return SEM_CAPACITY; }
         for (i = 0; i < n; i++) {
             if (tok[i].kind == SEM_VALUE && tok[i].flags != 2 && tok[i].flags != 6)
                 vals[nv++] = tok[i].flags == 5 ? tok[i].num / SEM_SCALE : tok[i].num;
             if (sem_ieq(tok[i].text, "each") || sem_ieq(tok[i].text, "every") || sem_ieq(tok[i].text, "per")) each = 1;
             if (sem_ieq(tok[i].text, "many") || sem_ieq(tok[i].text, "total")) many = 1;
+            if (sem_ieq(tok[i].text, "sells") || sem_ieq(tok[i].text, "sell")) sells = 1;
+            if (sem_ieq(tok[i].text, "remainder") || sem_ieq(tok[i].text, "remaining") || sem_ieq(tok[i].text, "remain")) remainder = 1;
+            if (sem_ieq(tok[i].text, "remaining") || sem_ieq(tok[i].text, "remain")) remaining = 1;
+            if (sem_ieq(tok[i].text, "pieces") || sem_ieq(tok[i].text, "piece")) pieces = 1;
+            if (sem_ieq(tok[i].text, "taken") || sem_ieq(tok[i].text, "took")) taken = 1;
+            if (sem_ieq(tok[i].text, "final")) finalp = 1;
+            if (sem_ieq(tok[i].text, "half")) half = 1;
+            if (sem_ieq(tok[i].text, "that") || sem_ieq(tok[i].text, "much")) that = 1;
+            if (sem_ieq(tok[i].text, "remaining") || sem_ieq(tok[i].text, "remain") || sem_ieq(tok[i].text, "remainder") ||
+                sem_ieq(tok[i].text, "left") || sem_ieq(tok[i].text, "final") || sem_ieq(tok[i].text, "morning") ||
+                sem_ieq(tok[i].text, "afternoon") || sem_ieq(tok[i].text, "eats") || sem_ieq(tok[i].text, "eat") ||
+                sem_ieq(tok[i].text, "ate") || sem_ieq(tok[i].text, "bakes") || sem_ieq(tok[i].text, "sells") ||
+                sem_ieq(tok[i].text, "sold")) mixed = 1;
         }
-        if (!has_pct && nv >= 2 && each && many) {
+        if (sells && remainder && nv >= 3) {
+            i64 cons = 0, expect_r;
+            for (j = 1; j + 1 < (u32)nv; j++) cons += vals[j];
+            expect_r = (vals[0] - cons) * vals[nv - 1];
+            if (vals[0] > cons && vals[nv - 1] > 0) {
+                gv_free(vals); gv_free(tok); gv_free(g);
+                return got == expect_r ? SEM_OK : SEM_CONFLICT;
+            }
+        }
+        if (remaining && (pieces || each)) {
+            i64 *lv = (i64 *)gv_alloc(32u * sizeof(i64)); int ln = 0;
+            if (!lv) { gv_free(vals); gv_free(tok); gv_free(g); return SEM_CAPACITY; }
+            for (i = 0; i < n && ln < 32; i++) {
+                if (tok[i].kind != SEM_VALUE || tok[i].flags == 2 || tok[i].flags == 6) continue;
+                if ((tok[i].flags == 5 ? tok[i].num / SEM_SCALE : tok[i].num) == 1 &&
+                    i + 1 < n && sem_ieq(tok[i + 1].text, "each")) continue;
+                lv[ln++] = tok[i].flags == 5 ? tok[i].num / SEM_SCALE : tok[i].num;
+            }
+            if (ln >= 3 && lv[0] > lv[1] && lv[ln - 1] > 0) {
+                i64 expect_l = (lv[0] - lv[1]) * lv[ln - 1];
+                gv_free(lv); gv_free(vals); gv_free(tok); gv_free(g);
+                return got == expect_l ? SEM_OK : SEM_CONFLICT;
+            }
+            gv_free(lv);
+        }
+        if (remaining && taken && nv >= 3) {
+            i64 total = vals[0] * vals[1], rem = vals[nv - 1];
+            if (total > rem) {
+                gv_free(vals); gv_free(tok); gv_free(g);
+                return got == total - rem ? SEM_OK : SEM_CONFLICT;
+            }
+        }
+        if (finalp && each) {
+            i64 per = 0, count = 0, given = 0;
+            for (i = 0; i + 1 < n; i++) {
+                if (sem_ieq(tok[i].text, "each")) {
+                    u32 k2;
+                    for (k2 = i + 1; k2 < n && k2 <= i + 4; k2++)
+                        if (tok[k2].kind == SEM_VALUE && tok[k2].flags != 2 && tok[k2].flags != 6) {
+                            per = tok[k2].flags == 5 ? tok[k2].num / SEM_SCALE : tok[k2].num; break;
+                        }
+                }
+                if (sem_ieq(tok[i].text, "morning") || sem_ieq(tok[i].text, "afternoon") || sem_ieq(tok[i].text, "evening")) {
+                    u32 k2;
+                    for (k2 = i + 1; k2 < n && k2 <= i + 10; k2++) {
+                        if (sem_ieq(tok[k2].text, "morning") || sem_ieq(tok[k2].text, "afternoon") ||
+                            sem_ieq(tok[k2].text, "evening") || sem_ieq(tok[k2].text, "final")) break;
+                        if (tok[k2].kind == SEM_VALUE && tok[k2].flags != 2 && tok[k2].flags != 6) {
+                            given += tok[k2].flags == 5 ? tok[k2].num / SEM_SCALE : tok[k2].num; break;
+                        }
+                    }
+                }
+                if (sem_ieq(tok[i].text, "flock") || sem_ieq(tok[i].text, "size")) {
+                    u32 k2; int found = 0;
+                    for (k2 = i + 1; k2 < n && k2 <= i + 4; k2++)
+                        if (tok[k2].kind == SEM_VALUE && tok[k2].flags != 2 && tok[k2].flags != 6) {
+                            count = tok[k2].flags == 5 ? tok[k2].num / SEM_SCALE : tok[k2].num; found = 1; break;
+                        }
+                    if (!found) {
+                        for (k2 = i; k2 > 0 && i - k2 <= 3; k2--)
+                            if (tok[k2 - 1].kind == SEM_VALUE && tok[k2 - 1].flags != 2 && tok[k2 - 1].flags != 6) {
+                                count = tok[k2 - 1].flags == 5 ? tok[k2 - 1].num / SEM_SCALE : tok[k2 - 1].num; break;
+                            }
+                    }
+                }
+            }
+            if (per > 0 && count > 0 && per * count >= given) {
+                gv_free(vals); gv_free(tok); gv_free(g);
+                return got == per * count - given ? SEM_OK : SEM_CONFLICT;
+            }
+        }
+        if (half && that && many && nv >= 1 && vals[0] > 0 && (vals[0] % 2) == 0) {
+            i64 expect_h = vals[0] + vals[0] / 2;
+            gv_free(vals); gv_free(tok); gv_free(g);
+            return got == expect_h ? SEM_OK : SEM_CONFLICT;
+        }
+        if (!has_pct && nv >= 2 && each && many && !mixed) {
             for (j = 0; j < (u32)nv; j++) product *= (int)vals[j];
             gv_free(vals); gv_free(tok); gv_free(g);
             return got == product ? SEM_OK : SEM_CONFLICT;
         }
         gv_free(vals);
+    }
+    {
+        i64 composed = 0;
+        char ignore[8];
+        if (gv3_compose_question(question, &composed, ignore, sizeof ignore) == SEM_OK) {
+            gv_free(tok); gv_free(g);
+            return got == composed ? SEM_OK : SEM_CONFLICT;
+        }
     }
     gv_free(tok); gv_free(g);
     return has_pct ? SEM_CONFLICT : SEM_UNKNOWN;

@@ -971,12 +971,67 @@ int gv3_instantiate(const char *query, char *bound, u32 cap) {
     return procedure_eval(query, &got, bound, cap, 0);
 }
 
+static int fact_compose(const char *query, i64 *out) {
+    RecBuf b;
+    u32 i, n = 0;
+    i64 vals[8];
+    int plus = 0, minus = 0;
+    if (!query || !out) return 0;
+    if (!rec_open(query, &b)) return 0;
+    for (i = 0; i < b.nt; i++) {
+        if (gv_eq(b.tok[i], "plus") || gv_eq(b.tok[i], "add") || gv_eq(b.tok[i], "added") ||
+            gv_eq(b.tok[i], "sum")) plus = 1;
+        if (gv_eq(b.tok[i], "minus") || gv_eq(b.tok[i], "subtract")) minus = 1;
+    }
+    if (!plus && !minus) { rec_free(&b); return 0; }
+    for (i = 0; i < b.nt && n < 8; i++) {
+        i64 v = 0;
+        u32 k, dup = 0;
+        if (stopword(b.tok[i]) && !gv_eq(b.tok[i], "count")) continue;
+        if (!fact_value(b.tok[i], &v)) continue;
+        for (k = 0; k < i; k++) if (gv_eq(b.tok[k], b.tok[i])) { dup = 1; break; }
+        if (dup) continue;
+        vals[n++] = v;
+    }
+    rec_free(&b);
+    if (n < 2) return 0;
+    if (plus && !minus) {
+        i64 s = 0;
+        for (i = 0; i < n; i++) {
+            if (vals[i] > 0 && s > IMAX - vals[i]) return 0;
+            if (vals[i] < 0 && s < IMIN - vals[i]) return 0;
+            s += vals[i];
+        }
+        *out = s;
+        return 1;
+    }
+    if (minus && !plus && n == 2) {
+        if (vals[1] < 0 && vals[0] > IMAX + vals[1]) return 0;
+        if (vals[1] > 0 && vals[0] < IMIN + vals[1]) return 0;
+        *out = vals[0] - vals[1];
+        return 1;
+    }
+    return 0;
+}
+
 int gv3_run(const char *request, char *answer, u32 acap, char *why, u32 wcap) {
     i64 got = 0; u64 t0 = now_us(); const char *w = 0; u32 n = 0;
     RecBuf b;
     if (answer && acap) answer[0] = 0;
     if (why && wcap) why[0] = 0;
     if (procedure_eval(request, &got, 0, 0, &w)) {
+        if (!puti(answer, acap, &n, got)) {
+            if (why && wcap) copy(why, wcap, "answer did not fit");
+            us_set(now_us() - t0); return 0;
+        }
+        us_set(now_us() - t0); gv3_intel_note_us(us_get()); return 1;
+    }
+    if (fact_compose(request, &got)) {
+        i64 again = 0;
+        if (!fact_compose(request, &again) || again != got) {
+            if (why && wcap) copy(why, wcap, "composed facts failed independent recomputation");
+            us_set(now_us() - t0); return 0;
+        }
         if (!puti(answer, acap, &n, got)) {
             if (why && wcap) copy(why, wcap, "answer did not fit");
             us_set(now_us() - t0); return 0;

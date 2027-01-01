@@ -862,3 +862,52 @@ int gv3_ve_eval_files(const char *img_path, const Gv3VeSpec *spec, const char *r
         gv3_ve_buf_destroy(&ref);
     return erc;
 }
+
+int gv3_ve_score_creature_ride(const Gv3VeBuf *img, Gv3VeScore *out)
+{
+    u32 x, y, pink = 0, neck = 0, dark = 0;
+    u32 pink_cy = 0;
+    if (!out)
+        return GV3_VE_INVALID;
+    ve_zero(out, sizeof *out);
+    if (!buf_ok(img))
+        return score_fail(out, GV3_VE_INVALID, "creature raster missing");
+    out->img_w = img->w;
+    out->img_h = img->h;
+    for (y = 0; y < img->h; y++) {
+        for (x = 0; x < img->w; x++) {
+            u32 r, g, b;
+            if (!pix_get(img, x, y, &r, &g, &b))
+                return score_fail(out, GV3_VE_INVALID, "creature pixel read failed");
+            if (r >= 180u && g >= 40u && g <= 170u && b >= 70u && b <= 190u && r > g && r > b) {
+                pink++;
+                pink_cy += y;
+                if (y < img->h / 2u)
+                    neck++;
+            }
+            if (r < 70u && g < 70u && b < 70u)
+                dark++;
+        }
+    }
+    out->cover[0] = pink;
+    out->cover[1] = neck;
+    out->cover[2] = dark;
+    out->found[0] = pink >= 80u ? 1u : 0u;
+    out->found[1] = neck >= 12u ? 1u : 0u;
+    out->found[2] = dark >= 60u ? 1u : 0u;
+    if (pink)
+        out->cy[0] = (i64)(pink_cy / pink);
+    out->spatial_score = (pink && out->cy[0] < (i64)(img->h * 3u / 4u)) ? 100u : 0u;
+    out->detail = neck;
+    out->contrast = dark;
+    out->engineering_score = (out->found[0] ? 25u : 0u) + (out->found[1] ? 25u : 0u) +
+                             (out->found[2] ? 25u : 0u) + (out->spatial_score ? 25u : 0u);
+    if (pink >= 80u && neck < pink / 10u && out->spatial_score == 0u)
+        return score_fail(out, GV3_VE_REJECT, "creature mass is not flamingo-like");
+    if (out->engineering_score < 75u)
+        return score_fail(out, GV3_VE_REJECT, "creature ride proxies below gate");
+    out->accepted = 1;
+    out->status = GV3_VE_OK;
+    ve_puts(out->reason, GV3_VE_REASON, "creature ride raster proxies passed");
+    return GV3_VE_OK;
+}

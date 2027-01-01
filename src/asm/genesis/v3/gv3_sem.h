@@ -84,4 +84,5 @@ int gv3_vision_count(const char *grid, i64 *objects);
 int gv3_verify_i64(i64 expected, i64 observed);
 int gv3_eval_adapt(const char *raw, char *out, u32 cap);
 int gv3_sem_solve(const char *text, char *answer, u32 acap, char *trace, u32 tcap);
+int Gv3_SemAskW(const wchar_t *query);
 #endif

@@ -13,6 +13,7 @@ INCLUDE genesis_g19.inc
 EXTERNDEF PrintA:PROC
 EXTERNDEF GenesisFindConcept:PROC
 EXTERNDEF GenesisKeywordTag:PROC
+EXTERNDEF g_Gv3HopLimit:DWORD
 
 SG002_MATCH STRUCT 8
     source_id       DD ?
@@ -486,6 +487,9 @@ q_direct_next:
 
     ; Two-hop evidence: SOURCE -> intermediate -> TARGET.
 q_derived:
+    mov     eax, DWORD PTR g_Gv3HopLimit
+    cmp     eax, 2
+    jb      q_abstain
     mov     eax, r14d
     call    QEdges
     mov     rsi, rdi
@@ -600,7 +604,9 @@ q_bfs_loop:
     mov     eax, DWORD PTR [rsp + Q_QUEUE_IDS + r14*4]
     mov     r12d, DWORD PTR [rsp + Q_QUEUE_DEPTH + r14*4]
     inc     r14d
-    cmp     r12d, 2
+    ; EAX is the current concept id consumed by QEdges. Do not overwrite it
+    ; with the hop limit; compare depth against the global DWORD in place.
+    cmp     r12d, DWORD PTR g_Gv3HopLimit
     jae     q_bfs_loop
     call    QEdges
     test    eax, eax

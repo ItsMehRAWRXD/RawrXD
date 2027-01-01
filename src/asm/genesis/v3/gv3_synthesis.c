@@ -156,7 +156,18 @@ static int syn_stop(const char *w) {
            sem_ieq(w, "methods") || sem_ieq(w, "library") || sem_ieq(w, "unit") ||
            sem_ieq(w, "plus") || sem_ieq(w, "both") || sem_ieq(w, "each") ||
            sem_ieq(w, "several") || sem_ieq(w, "multiple") || sem_ieq(w, "together") ||
-           sem_ieq(w, "containing") || sem_ieq(w, "contains") || sem_ieq(w, "including");
+           sem_ieq(w, "containing") || sem_ieq(w, "contains") || sem_ieq(w, "including") ||
+           sem_ieq(w, "even") || sem_ieq(w, "odd") || sem_ieq(w, "positive") ||
+           sem_ieq(w, "negative") || sem_ieq(w, "nonzero") || sem_ieq(w, "letters") ||
+           sem_ieq(w, "characters") || sem_ieq(w, "chars") || sem_ieq(w, "text") ||
+           sem_ieq(w, "word") || sem_ieq(w, "words") || sem_ieq(w, "sequence") ||
+           sem_ieq(w, "sequences") || sem_ieq(w, "collection") || sem_ieq(w, "collections") ||
+           sem_ieq(w, "items") || sem_ieq(w, "elements") || sem_ieq(w, "among") ||
+           sem_ieq(w, "reverse") || sem_ieq(w, "reversed") || sem_ieq(w, "reversing") ||
+           sem_ieq(w, "filter") || sem_ieq(w, "filters") || sem_ieq(w, "filtering") ||
+           sem_ieq(w, "count") || sem_ieq(w, "counts") || sem_ieq(w, "counting") ||
+           sem_ieq(w, "keep") || sem_ieq(w, "keeping") || sem_ieq(w, "retain") ||
+           sem_ieq(w, "largest") || sem_ieq(w, "smallest") || sem_ieq(w, "greatest");
 }
 static int syn_type_word(const char *w, u32 *ty) {
     if (sem_ieq(w, "int") || sem_ieq(w, "ints") || sem_ieq(w, "integer") || sem_ieq(w, "integers")) {
@@ -199,6 +210,10 @@ static int syn_banned(const char *w) {
            sem_ieq(w, "window") || sem_ieq(w, "gui") || sem_ieq(w, "shader") ||
            sem_ieq(w, "shaders");
 }
+static int syn_seq_noun(const char *w) {
+    return sem_ieq(w, "string") || sem_ieq(w, "strings") || sem_ieq(w, "array") ||
+           sem_ieq(w, "arrays") || sem_ieq(w, "list") || sem_ieq(w, "lists");
+}
 static int syn_unsupported_lang(const SynSpec *sp) {
     u32 i;
     if (syn_has_raw(sp->spec, "python") || syn_has_raw(sp->spec, "javascript") ||
@@ -234,9 +249,10 @@ static u32 syn_op_word(const char *w) {
         sem_ieq(w, "times") || sem_ieq(w, "mul")) return OP_MUL;
     if (sem_ieq(w, "divide") || sem_ieq(w, "divides") || sem_ieq(w, "quotient") || sem_ieq(w, "div")) return OP_DIV;
     if (sem_ieq(w, "remainder") || sem_ieq(w, "modulo") || sem_ieq(w, "mod")) return OP_MOD;
-    if (sem_ieq(w, "min") || sem_ieq(w, "minimum") || sem_ieq(w, "smaller") || sem_ieq(w, "lesser")) return OP_MIN;
+    if (sem_ieq(w, "min") || sem_ieq(w, "minimum") || sem_ieq(w, "smaller") || sem_ieq(w, "lesser") ||
+        sem_ieq(w, "smallest")) return OP_MIN;
     if (sem_ieq(w, "max") || sem_ieq(w, "maximum") || sem_ieq(w, "larger") || sem_ieq(w, "bigger") ||
-        sem_ieq(w, "greater"))
+        sem_ieq(w, "greater") || sem_ieq(w, "largest") || sem_ieq(w, "greatest"))
         return OP_MAX;
     if (sem_ieq(w, "abs") || sem_ieq(w, "absolute")) return OP_ABS;
     if (sem_ieq(w, "square") || sem_ieq(w, "squared")) return OP_SQUARE;
@@ -453,10 +469,11 @@ static int syn_scan_banned_unknown(SynSpec *sp) {
         const char *w = sp->tok[i].text;
         if (sp->tok[i].is_num || sp->used[i]) continue;
         if (!syn_id0(w[0]) && w[0] != '_') { syn_mark(sp, i); continue; }
-        if (syn_banned(w)) { sp->unknown = 1; return 0; }
+        if (syn_banned(w) && !syn_seq_noun(w)) { sp->unknown = 1; return 0; }
         if (syn_stop(w) || syn_op_word(w) || syn_type_word(w, &ty) || syn_arity_word(sp, i) ||
             sem_ieq(w, "c") || sem_ieq(w, "cpp") || sem_ieq(w, "masm") || sem_ieq(w, "asm") ||
-            sem_ieq(w, "than") || sem_ieq(w, "less") || sem_ieq(w, "from") || sem_ieq(w, "upto")) {
+            sem_ieq(w, "than") || sem_ieq(w, "less") || sem_ieq(w, "from") || sem_ieq(w, "upto") ||
+            syn_seq_noun(w)) {
             syn_mark(sp, i);
             continue;
         }
@@ -902,6 +919,172 @@ static int syn_emit_many_checked(const SynProg *p, u32 nfn, char *out, u32 cap) 
     if (rc != SEM_OK) out[0] = 0;
     return rc;
 }
+static int syn_put(char *out, u32 cap, u32 *n, const char *s) {
+    if (!out || !n || !s) return 0;
+    while (*s) {
+        if (*n + 1 >= cap) return 0;
+        out[(*n)++] = *s++;
+    }
+    out[*n] = 0;
+    return 1;
+}
+static int syn_has_tok(const SynSpec *sp, const char *w) {
+    return syn_find_word(sp, w) >= 0;
+}
+static int syn_textish(const SynSpec *sp) {
+    return syn_has_tok(sp, "string") || syn_has_tok(sp, "strings") || syn_has_tok(sp, "text") ||
+           syn_has_tok(sp, "chars") || syn_has_tok(sp, "characters") || syn_has_tok(sp, "letters") ||
+           syn_has_tok(sp, "word") || syn_has_tok(sp, "words");
+}
+static int syn_explicit_seq(const SynSpec *sp) {
+    return syn_has_tok(sp, "list") || syn_has_tok(sp, "lists") || syn_has_tok(sp, "array") ||
+           syn_has_tok(sp, "arrays") || syn_has_tok(sp, "sequence") || syn_has_tok(sp, "sequences") ||
+           syn_has_tok(sp, "collection") || syn_has_tok(sp, "collections") || syn_has_tok(sp, "items") ||
+           syn_has_tok(sp, "elements");
+}
+static int syn_weak_seq(const SynSpec *sp) {
+    if (sp->arity == 2) return 0;
+    return syn_has_tok(sp, "values") || syn_has_tok(sp, "numbers") || syn_has_tok(sp, "integers");
+}
+static int syn_seq_coll(const SynSpec *sp) {
+    return syn_explicit_seq(sp) || syn_weak_seq(sp);
+}
+enum { SEQ_NONE = 0, SEQ_REV, SEQ_MIN, SEQ_MAX, SEQ_FILTER, SEQ_COUNT };
+enum { PRED_NONE = 0, PRED_EVEN, PRED_ODD, PRED_POS, PRED_NEG, PRED_NZ };
+static u32 syn_pred_kind(const SynSpec *sp) {
+    if (syn_has_tok(sp, "even")) return PRED_EVEN;
+    if (syn_has_tok(sp, "odd")) return PRED_ODD;
+    if (syn_has_tok(sp, "positive")) return PRED_POS;
+    if (syn_has_tok(sp, "negative")) return PRED_NEG;
+    if (syn_has_tok(sp, "nonzero")) return PRED_NZ;
+    return PRED_NONE;
+}
+static u32 syn_seq_kind(const SynSpec *sp) {
+    u32 pred;
+    if (sp->lang == SYN_LANG_MASM) return SEQ_NONE;
+    if ((syn_has_tok(sp, "reverse") || syn_has_tok(sp, "reversed") || syn_has_tok(sp, "reversing")) &&
+        syn_textish(sp))
+        return SEQ_REV;
+    if ((sp->op == OP_MAX || syn_has_tok(sp, "largest") || syn_has_tok(sp, "greatest")) && syn_seq_coll(sp))
+        return SEQ_MAX;
+    if ((sp->op == OP_MIN || syn_has_tok(sp, "smallest")) && syn_seq_coll(sp))
+        return SEQ_MIN;
+    pred = syn_pred_kind(sp);
+    if ((syn_has_tok(sp, "filter") || syn_has_tok(sp, "filters") || syn_has_tok(sp, "filtering") ||
+         syn_has_tok(sp, "keep") || syn_has_tok(sp, "keeping") || syn_has_tok(sp, "retain")) &&
+        syn_seq_coll(sp) && pred)
+        return SEQ_FILTER;
+    if ((syn_has_tok(sp, "count") || syn_has_tok(sp, "counts") || syn_has_tok(sp, "counting")) &&
+        (syn_seq_coll(sp) || syn_has_tok(sp, "numbers") || syn_has_tok(sp, "integers") ||
+         syn_has_tok(sp, "values")) &&
+        pred)
+        return SEQ_COUNT;
+    return SEQ_NONE;
+}
+static const char *syn_pred_c(u32 pred) {
+    if (pred == PRED_EVEN) return "((xs[i] % 2) == 0)";
+    if (pred == PRED_ODD) return "((xs[i] % 2) != 0)";
+    if (pred == PRED_POS) return "(xs[i] > 0)";
+    if (pred == PRED_NEG) return "(xs[i] < 0)";
+    if (pred == PRED_NZ) return "(xs[i] != 0)";
+    return 0;
+}
+static int syn_emit_seq(const SynSpec *sp, u32 kind, char *out, u32 cap) {
+    u32 n = 0, pred;
+    const char *fn, *pc;
+    char fname[SEM_WORD];
+    if (!out || cap < 32) return SEM_INVALID;
+    out[0] = 0;
+    if (sp->fname[0]) sem_copy(fname, SEM_WORD, sp->fname);
+    else if (kind == SEQ_REV) sem_copy(fname, SEM_WORD, "reverse_text");
+    else if (kind == SEQ_MAX) sem_copy(fname, SEM_WORD, "max_values");
+    else if (kind == SEQ_MIN) sem_copy(fname, SEM_WORD, "min_values");
+    else if (kind == SEQ_FILTER) sem_copy(fname, SEM_WORD, "filter_values");
+    else if (kind == SEQ_COUNT) sem_copy(fname, SEM_WORD, "count_values");
+    else return SEM_UNKNOWN;
+    fn = fname;
+    if (kind == SEQ_REV) {
+        if (!syn_put(out, cap, &n, "void ") || !syn_put(out, cap, &n, fn) ||
+            !syn_put(out, cap, &n, "(char *s){int n,i;char t;if(!s)return;n=0;while(s[n])n++;") ||
+            !syn_put(out, cap, &n, "i=0;while(i<n/2){t=s[i];s[i]=s[n-1-i];s[n-1-i]=t;i++;}}"))
+            return SEM_CAPACITY;
+        return SEM_OK;
+    }
+    if (kind == SEQ_MAX || kind == SEQ_MIN) {
+        if (!syn_put(out, cap, &n, "int ") || !syn_put(out, cap, &n, fn) ||
+            !syn_put(out, cap, &n, "(const int *xs, int n){int m,i;if(!xs||n<=0)return 0;m=xs[0];i=1;") ||
+            !syn_put(out, cap, &n, "while(i<n){if(") ||
+            !syn_put(out, cap, &n, kind == SEQ_MAX ? "xs[i]>m" : "xs[i]<m") ||
+            !syn_put(out, cap, &n, ")m=xs[i];i++;}return m;}"))
+            return SEM_CAPACITY;
+        return SEM_OK;
+    }
+    pred = syn_pred_kind(sp);
+    pc = syn_pred_c(pred);
+    if (!pc) return SEM_UNKNOWN;
+    if (kind == SEQ_COUNT) {
+        if (!syn_put(out, cap, &n, "int ") || !syn_put(out, cap, &n, fn) ||
+            !syn_put(out, cap, &n, "(const int *xs, int n){int i,k;if(!xs||n<=0)return 0;k=0;i=0;") ||
+            !syn_put(out, cap, &n, "while(i<n){if(") || !syn_put(out, cap, &n, pc) ||
+            !syn_put(out, cap, &n, ")k++;i++;}return k;}"))
+            return SEM_CAPACITY;
+        return SEM_OK;
+    }
+    if (kind == SEQ_FILTER) {
+        if (!syn_put(out, cap, &n, "int ") || !syn_put(out, cap, &n, fn) ||
+            !syn_put(out, cap, &n, "(const int *xs, int n, int *out){int i,k;if(!xs||!out||n<=0)return 0;") ||
+            !syn_put(out, cap, &n, "k=0;i=0;while(i<n){if(") || !syn_put(out, cap, &n, pc) ||
+            !syn_put(out, cap, &n, "){out[k]=xs[i];k++;}i++;}return k;}"))
+            return SEM_CAPACITY;
+        return SEM_OK;
+    }
+    return SEM_UNKNOWN;
+}
+static int syn_operand_name(const char *w) {
+    u32 ty;
+    if (!w || !w[0] || !syn_id0(w[0])) return 0;
+    if (syn_op_word(w) || syn_type_word(w, &ty) || syn_seq_noun(w)) return 0;
+    if (syn_banned(w)) return 0;
+    if (sem_ieq(w, "c") || sem_ieq(w, "cpp") || sem_ieq(w, "masm") || sem_ieq(w, "asm")) return 0;
+    if (syn_stop(w) && !sem_ieq(w, "a")) return 0;
+    return 1;
+}
+static void syn_bind_sub_from(SynSpec *sp) {
+    u32 i;
+    if (!sp || sp->saw_sig || sp->op != OP_SUB) return;
+    for (i = 1; i + 1 < sp->ntok; i++) {
+        if (!syn_ieq_tok(sp, i, "from")) continue;
+        if (!syn_operand_name(sp->tok[i - 1].text) || !syn_operand_name(sp->tok[i + 1].text)) continue;
+        sem_copy(sp->pname[0], SEM_WORD, sp->tok[i + 1].text);
+        sem_copy(sp->pname[1], SEM_WORD, sp->tok[i - 1].text);
+        sp->ptype[0] = sp->rty;
+        sp->ptype[1] = sp->rty;
+        sp->nparam = 2;
+        sp->arity = 2;
+        syn_mark(sp, i - 1);
+        syn_mark(sp, i);
+        syn_mark(sp, i + 1);
+        return;
+    }
+}
+static void syn_bind_loose_params(SynSpec *sp) {
+    u32 i, n = 0;
+    if (!sp || sp->saw_sig || sp->nparam || !sp->have_op) return;
+    for (i = 0; i < sp->ntok; i++) {
+        if (sp->tok[i].is_num || sp->used[i]) continue;
+        if (!syn_operand_name(sp->tok[i].text)) continue;
+        if (n >= SYN_PARAM_MAX) return;
+        sem_copy(sp->pname[n], SEM_WORD, sp->tok[i].text);
+        sp->ptype[n] = sp->rty;
+        syn_mark(sp, i);
+        n++;
+    }
+    if (n) {
+        sp->nparam = n;
+        sp->arity = n;
+    }
+}
+
 static int syn_build_many(SynSpec *sp, SynProg *fns) {
     SynSpec one;
     u32 i, k;
@@ -939,8 +1122,15 @@ int gv3_synthesize(const char *spec, char *out, u32 cap) {
     if (!syn_parse_sig_params(&sp)) return SEM_INVALID;
     if (!syn_parse_ops(&sp)) return SEM_CONFLICT;
     if (syn_unsupported_lang(&sp)) return SEM_UNKNOWN;
+    {
+        u32 seq = syn_seq_kind(&sp);
+        if (seq) return syn_emit_seq(&sp, seq, out, cap);
+    }
+    syn_bind_sub_from(&sp);
+    syn_bind_loose_params(&sp);
 
-    for (i = 0; i < sp.ntok; i++) if (syn_banned(sp.tok[i].text)) return SEM_UNKNOWN;
+    for (i = 0; i < sp.ntok; i++)
+        if (syn_banned(sp.tok[i].text) && !syn_seq_noun(sp.tok[i].text)) return SEM_UNKNOWN;
 
     ex_at = syn_find_kw_raw(spec, "examples");
     if (ex_at == 0xffffffffu) ex_at = syn_find_kw_raw(spec, "example");

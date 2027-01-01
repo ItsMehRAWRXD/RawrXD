@@ -21,6 +21,41 @@ static int append_all(char *out, u32 cap, u32 *n, const char *src) {
     return 1;
 }
 
+static int stopw(const char *s) {
+    u32 i; char b[48];
+    if (!s) return 1;
+    for (i = 0; s[i] && i + 1 < sizeof b; i++) b[i] = lowc(s[i]);
+    b[i] = 0;
+    return (b[0] == 'a' && !b[1]) || (b[0] == 'a' && b[1] == 'n' && !b[2]) ||
+           (b[0] == 't' && b[1] == 'h' && b[2] == 'e' && !b[3]) ||
+           (b[0] == 'i' && b[1] == 's' && !b[2]) ||
+           (b[0] == 'w' && b[1] == 'h') ||
+           (b[0] == 'o' && b[1] == 'f' && !b[2]) ||
+           (b[0] == 't' && b[1] == 'o' && !b[2]);
+}
+
+static int recover_context_facts(const char *query, char *out, u32 cap, u32 *n) {
+    const char *p = query; u32 k, got = 0;
+    char word[48], val[48]; u64 pos = 0;
+    while (p && *p) {
+        while (*p && !tokch(*p)) p++;
+        if (!*p) break;
+        k = 0;
+        while (*p && tokch(*p) && k + 1 < sizeof word) word[k++] = lowc(*p++);
+        while (*p && tokch(*p)) p++;
+        word[k] = 0;
+        if (!word[0] || stopw(word)) continue;
+        if (!gv3_context_fact(word, val, sizeof val, &pos) || !val[0]) continue;
+        if (*n && !append_all(out, cap, n, "\n")) return -1;
+        if (!append_all(out, cap, n, "fact ")) return -1;
+        if (!append_all(out, cap, n, word)) return -1;
+        if (!append_all(out, cap, n, " ")) return -1;
+        if (!append_all(out, cap, n, val)) return -1;
+        got++;
+    }
+    return (int)got;
+}
+
 int gv3_retrieve(const char *query, char *out, u32 cap) {
     u32 n = 0; char *rec = 0, *ctx = 0;
     if (!out || cap < 16) return 0;
@@ -65,7 +100,12 @@ int gv3_retrieve(const char *query, char *out, u32 cap) {
         }
     }
     if (gv3_context_recall(query, ctx, cap) && ctx[0]) {
+        if (n && !append_all(out, cap, &n, "\n")) { gv_free(rec); gv_free(ctx); out[0] = 0; return 0; }
         if (!append_all(out, cap, &n, ctx)) { gv_free(rec); gv_free(ctx); out[0] = 0; return 0; }
+    }
+    {
+        int cf = recover_context_facts(query, out, cap, &n);
+        if (cf < 0) { gv_free(rec); gv_free(ctx); out[0] = 0; return 0; }
     }
     gv_free(rec); gv_free(ctx);
     out[n] = 0;
@@ -79,6 +119,27 @@ int gv3_retrieve_ask(const char *query, char *answer, u32 acap, char *why, u32 w
     if (answer && acap) answer[0] = 0;
     if (why && wcap) why[0] = 0;
     if (gv3_context_ask(query, answer, acap, why, wcap)) return 1;
+    {
+        const char *qp = query; u32 qk; char qtok[48], qval[64]; u64 qpos = 0;
+        while (qp && *qp) {
+            while (*qp && !tokch(*qp)) qp++;
+            if (!*qp) break;
+            qk = 0;
+            while (*qp && tokch(*qp) && qk + 1 < sizeof qtok) qtok[qk++] = lowc(*qp++);
+            while (*qp && tokch(*qp)) qp++;
+            qtok[qk] = 0;
+            if (!qtok[0] || stopw(qtok)) continue;
+            if (gv3_context_fact(qtok, qval, sizeof qval, &qpos) && qval[0]) {
+                u32 i = 0;
+                while (qval[i]) {
+                    if (!answer || i + 1 >= acap) { if (answer && acap) answer[0] = 0; return 0; }
+                    answer[i] = qval[i]; i++;
+                }
+                if (answer && acap) answer[i] = 0;
+                return 1;
+            }
+        }
+    }
     if (bytes > INTEL_BUDGET) {
         if (why && wcap) {
             const char *s = "reconstruction capacity or token limit was exceeded";
@@ -145,6 +206,9 @@ int gv3_retrieve_ask(const char *query, char *answer, u32 acap, char *why, u32 w
             }
             gv_free(t);
         }
+    }
+    if (name && name[0] && gv3_context_fact(name, answer, acap, 0) && answer && answer[0]) {
+        gv_free(body); gv_free(name); gv_free(rec); return 1;
     }
     gv_free(body); gv_free(name); gv_free(rec);
     if (why && wcap) {

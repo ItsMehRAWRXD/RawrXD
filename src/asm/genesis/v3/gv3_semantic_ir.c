@@ -62,14 +62,15 @@ int sem_word_num(const char *s, i64 *out) {
     static const char *const w[] = {
         "zero","one","two","three","four","five","six","seven","eight","nine","ten",
         "eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen","twenty",
-        "thirty","forty","fifty","sixty","seventy","eighty","ninety","hundred"
+        "thirty","forty","fifty","sixty","seventy","eighty","ninety","hundred",
+        "dozen","dozens"
     };
-    static const i64 v[] = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,30,40,50,60,70,80,90,100};
+    static const i64 v[] = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,30,40,50,60,70,80,90,100,12,12};
     u32 i; char buf[SEM_WORD], left[SEM_WORD], right[SEM_WORD]; u32 n = 0, m = 0; i64 a, b;
     if (sem_parse_i64(s, out)) return 1;
     if (!s || !out) return 0;
     sem_lower(buf, sizeof buf, s);
-    for (i = 0; i < 29; i++) if (sem_eq(buf, w[i])) { *out = v[i]; return 1; }
+    for (i = 0; i < 31; i++) if (sem_eq(buf, w[i])) { *out = v[i]; return 1; }
     while (buf[n] && buf[n] != '-' && n + 1 < SEM_WORD) { left[n] = buf[n]; n++; }
     left[n] = 0;
     if (buf[n] == '-' && n) {

@@ -129,7 +129,7 @@ static int scn_kind_ok(u32 kind)
 
 static int scn_geom_ok(u32 geom)
 {
-    return geom >= GV3_SCENE_GEOM_POINT && geom <= GV3_SCENE_GEOM_TRIANGLE;
+    return geom >= GV3_SCENE_GEOM_POINT && geom <= GV3_SCENE_GEOM_LINE;
 }
 
 static int scn_tex_ok(u32 op)
@@ -400,6 +400,10 @@ static int scn_geom_from(const char *s, u32 *out)
         *out = GV3_SCENE_GEOM_CIRCLE;
     else if (scn_ieq(s, "triangle"))
         *out = GV3_SCENE_GEOM_TRIANGLE;
+    else if (scn_ieq(s, "ellipse") || scn_ieq(s, "oval"))
+        *out = GV3_SCENE_GEOM_ELLIPSE;
+    else if (scn_ieq(s, "line") || scn_ieq(s, "segment"))
+        *out = GV3_SCENE_GEOM_LINE;
     else
         return 0;
     return 1;
@@ -466,6 +470,10 @@ const char *gv3_scene_geom_name(u32 geom)
         return "circle";
     if (geom == GV3_SCENE_GEOM_TRIANGLE)
         return "triangle";
+    if (geom == GV3_SCENE_GEOM_ELLIPSE)
+        return "ellipse";
+    if (geom == GV3_SCENE_GEOM_LINE)
+        return "line";
     return "none";
 }
 
@@ -604,11 +612,14 @@ static int scn_node_fields_ok(const Gv3SceneNode *n)
         if (!scn_off_ok(n->x) || !scn_off_ok(n->y) || !scn_off_ok(n->w) || !scn_off_ok(n->h) ||
             !scn_off_ok(n->radius))
             return GV3_SCENE_INVALID;
-        if (n->geom != GV3_SCENE_GEOM_POINT && n->geom != GV3_SCENE_GEOM_CIRCLE) {
+        if (n->geom != GV3_SCENE_GEOM_POINT && n->geom != GV3_SCENE_GEOM_CIRCLE &&
+            n->geom != GV3_SCENE_GEOM_LINE) {
             if (n->w <= 0 || n->h <= 0)
                 return GV3_SCENE_INVALID;
         }
         if (n->geom == GV3_SCENE_GEOM_CIRCLE && n->radius <= 0)
+            return GV3_SCENE_INVALID;
+        if (n->geom == GV3_SCENE_GEOM_LINE && n->x == n->w && n->y == n->h)
             return GV3_SCENE_INVALID;
         if (n->w > (i64)GV3_SCENE_MAX_DIM || n->h > (i64)GV3_SCENE_MAX_DIM ||
             n->radius > (i64)GV3_SCENE_MAX_DIM)

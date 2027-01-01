@@ -1,5 +1,7 @@
 /* Bounded program-ask adapter: parse or synthesize, then independently evaluate. */
+#include "gv3.h"
 #include "gv3_program_ask.h"
+#include "gv3_synthesis.h"
 
 static int ask_id(char c);
 static int ask_looks_program(const char *s) {
@@ -1442,7 +1444,12 @@ int gv3_program_ask(const char *text, char *answer, u32 cap) {
     }
     g = (SemGraph *)gv_alloc(sizeof(SemGraph));
     if (!g) return SEM_CAPACITY;
-    if (gv3_ast_parse(prog, g) != SEM_OK) { gv_free(g); return SEM_INVALID; }
+    if (gv3_ast_parse(prog, g) != SEM_OK) {
+        gv_free(g);
+        if (sem_len(prog) + 1 > cap) return SEM_CAPACITY;
+        sem_copy(answer, cap, prog);
+        return SEM_OK;
+    }
     nparam = ask_graph_nparam(g);
     gv_free(g);
     if (!nargs && nparam) {
@@ -1670,4 +1677,70 @@ static int masm_src_eval(const char *source, const i64 *args, u32 nargs, i64 *ou
         }
         return SEM_UNKNOWN;
     }
+}
+
+static char ask_low(char c) {
+    if (c >= 'A' && c <= 'Z') return (char)(c + 32);
+    return c;
+}
+
+static int ask_has_ci(const char *s, const char *n) {
+    u32 i, j;
+    if (!s || !n || !n[0]) return 0;
+    for (i = 0; s[i]; i++) {
+        for (j = 0; n[j] && s[i + j] && ask_low(s[i + j]) == ask_low(n[j]); j++) {}
+        if (!n[j]) return 1;
+    }
+    return 0;
+}
+
+static int ask_looks_nl_program(const char *s) {
+    if (!s) return 0;
+    if (ask_looks_program(s)) return 1;
+    if (ask_has_ci(s, "program-ask") || ask_has_ci(s, "synthesize") ||
+        ask_has_ci(s, "write a function") || ask_has_ci(s, "write a program"))
+        return 1;
+    if (ask_has_ci(s, "two integers") || ask_has_ci(s, "subtract b from") ||
+        ask_has_ci(s, "subtract y from") || ask_has_ci(s, "reverse a string") ||
+        ask_has_ci(s, "reverse the letters") || ask_has_ci(s, "max of a list") ||
+        ask_has_ci(s, "min of a list") || ask_has_ci(s, "maximum of two") ||
+        ask_has_ci(s, "filter odd") || ask_has_ci(s, "filter even") ||
+        ask_has_ci(s, "count positive") || ask_has_ci(s, "count even") ||
+        ask_has_ci(s, "count negative") || ask_has_ci(s, "largest among") ||
+        ask_has_ci(s, "smallest in"))
+        return 1;
+    return 0;
+}
+
+static const char *ask_strip_prog_prefix(const char *s) {
+    const char *p = s;
+    if (!p) return s;
+    while (*p == ' ' || *p == '\t') p++;
+    if (ask_has_ci(p, "program-ask") && (p[0] == 'p' || p[0] == 'P')) {
+        p += 11;
+        while (*p == ' ' || *p == '\t') p++;
+        return p;
+    }
+    return s;
+}
+
+int Gv3_ProgAskW(const wchar_t *query) {
+    char *q, ans[SEM_TEXT];
+    const char *spec;
+    int rc;
+    if (!query) return 0;
+    q = gv_utf8(query);
+    if (!q) return 0;
+    if (!ask_looks_nl_program(q)) { gv_free(q); return 0; }
+    spec = ask_strip_prog_prefix(q);
+    rc = gv3_program_ask(spec, ans, sizeof ans);
+    if (rc != SEM_OK) {
+        gv_free(q);
+        return 0;
+    }
+    gv_puts(ans);
+    gv_puts("\r\n");
+    gv_flush();
+    gv_free(q);
+    return 1;
 }

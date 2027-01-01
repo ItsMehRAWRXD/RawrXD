@@ -149,22 +149,70 @@ int gv3_undigest(const char *query, char *out, u32 cap) {
     text = gv3_intel_load(&got);
     if (!text) { free_toks(toks, nt); return 0; }
     c = text;
-    while ((line = gv_line(&c)) != 0) {
-        u32 i, hit = nt == 0;
-        if (gv_starts(line, "REC ") || gv_eq(line, "ENDREC")) continue;
-        if (gv_starts(line, "GD1|")) {
-            int gd = decode_gd1(line, toks, nt, out, cap, &n, &emitted);
-            if (gd < 0) { gv_free(text); free_toks(toks, nt); out[0] = 0; return 0; }
-            continue;
+    {
+        char *rec_line[96];
+        u32 rec_n = 0;
+        int in_rec = 0;
+        const char *rec_head = 0;
+        while ((line = gv_line(&c)) != 0) {
+            u32 i, r, hit = nt == 0;
+            int rec_all = nt == 0;
+            if (gv_starts(line, "GD1|") && !in_rec) {
+                int gd = decode_gd1(line, toks, nt, out, cap, &n, &emitted);
+                if (gd < 0) { gv_free(text); free_toks(toks, nt); out[0] = 0; return 0; }
+                continue;
+            }
+            if (gv_starts(line, "REC ")) {
+                in_rec = 1;
+                rec_n = 0;
+                rec_head = line;
+                continue;
+            }
+            if (in_rec && !gv_eq(line, "ENDREC")) {
+                if (rec_n < 96) rec_line[rec_n++] = line;
+                continue;
+            }
+            if (in_rec && gv_eq(line, "ENDREC")) {
+                rec_all = nt == 0;
+                if (rec_head) {
+                    for (i = 0; i < nt; i++) if (has_tok(rec_head, toks[i])) rec_all = 1;
+                }
+                for (r = 0; r < rec_n; r++) {
+                    for (i = 0; i < nt; i++) if (has_tok(rec_line[r], toks[i])) rec_all = 1;
+                }
+                for (r = 0; r < rec_n; r++) {
+                    const char *cur = rec_line[r];
+                    hit = rec_all;
+                    if (gv_starts(cur, "source ") || gv_eq(cur, "source")) {
+                        if (!hit) continue;
+                    } else if (!(gv_starts(cur, "fact ") || gv_starts(cur, "rule ") || gv_starts(cur, "procedure ") ||
+                                 gv_starts(cur, "concept ") || gv_starts(cur, "exception ") || gv_starts(cur, "unresolved ") ||
+                                 gv_starts(cur, "native_only ") || gv_starts(cur, "reconstructed ") ||
+                                 gv_starts(cur, "digested_"))) {
+                        continue;
+                    } else if (!hit) {
+                        for (i = 0; i < nt; i++) if (has_tok(cur, toks[i])) hit = 1;
+                    }
+                    if (!hit) continue;
+                    if (!emit(out, cap, &n, cur)) { gv_free(text); free_toks(toks, nt); out[0] = 0; return 0; }
+                    emitted++;
+                }
+                in_rec = 0;
+                rec_n = 0;
+                rec_head = 0;
+                continue;
+            }
+            if (gv_starts(line, "source ") || gv_eq(line, "source") ||
+                gv_starts(line, "fact ") || gv_starts(line, "rule ") || gv_starts(line, "procedure ") ||
+                gv_starts(line, "concept ") || gv_starts(line, "exception ") || gv_starts(line, "unresolved ") ||
+                gv_starts(line, "native_only ") || gv_starts(line, "reconstructed ") ||
+                gv_starts(line, "digested_")) {
+                for (i = 0; i < nt; i++) if (has_tok(line, toks[i])) hit = 1;
+                if (!hit) continue;
+                if (!emit(out, cap, &n, line)) { gv_free(text); free_toks(toks, nt); out[0] = 0; return 0; }
+                emitted++;
+            }
         }
-        if (!(gv_starts(line, "fact ") || gv_starts(line, "rule ") || gv_starts(line, "procedure ") ||
-              gv_starts(line, "concept ") || gv_starts(line, "exception ") || gv_starts(line, "unresolved ") ||
-              gv_starts(line, "native_only ") || gv_starts(line, "reconstructed ") ||
-              gv_starts(line, "digested_"))) continue;
-        for (i = 0; i < nt; i++) if (has_tok(line, toks[i])) hit = 1;
-        if (!hit) continue;
-        if (!emit(out, cap, &n, line)) { gv_free(text); free_toks(toks, nt); out[0] = 0; return 0; }
-        emitted++;
     }
     gv_free(text);
     free_toks(toks, nt);

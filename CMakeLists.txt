@@ -413,9 +413,68 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
             list(APPEND _gv3_c ${_gmg_path})
         endif()
     endforeach()
+    # Product quantity/equals conversion records used by --learn/--ask and --mind.
+    foreach(_qty_leaf gv3_qty.c gv3_know.c gv3_reverse.c gv3_gurre.c gv3_plan.c gv3_logic.c gv3_ctrl.c gv3_ctrl_cli.c gv3_mm_image.c gv3_mm_audio.c gv3_mm_video.c gv3_mm_xfer.c)
+        set(_qty_path ${_gv3_dir}/${_qty_leaf})
+        if(EXISTS "${_qty_path}" AND NOT _qty_path IN_LIST _gv3_c)
+            list(APPEND _gv3_c ${_qty_path})
+        endif()
+    endforeach()
+    # GNUT is additive. Existing gv3_lang_* frontends stay in _gv3_c.
+    foreach(_gnut_leaf gv3_lang_synth.c gv3_gnut.c gv3_gnut_rust.c gv3_gnut_ts.c)
+        set(_gnut_path ${_gv3_dir}/${_gnut_leaf})
+        if(EXISTS "${_gnut_path}" AND NOT _gnut_path IN_LIST _gv3_c)
+            list(APPEND _gv3_c ${_gnut_path})
+        endif()
+    endforeach()
+    # Wave 1 scoring, live conversation, SVG, Dungeon Master and GPWR stay additive.
+    foreach(_w1_leaf gv3_qscore.c gv3_qscore_hist.c gv3_live.c gv3_live_asr.c gv3_live_vad.c gv3_live_synth.c gv3_svg_gen.c gv3_svg_eval.c gv3_dm.c gv3_gpwr.c gv3_hex_session.c gv3_mind_w1.c)
+        set(_w1_path ${_gv3_dir}/${_w1_leaf})
+        if(EXISTS "${_w1_path}" AND NOT _w1_path IN_LIST _gv3_c)
+            list(APPEND _gv3_c ${_w1_path})
+        endif()
+    endforeach()
+    # GPPR geometry, materials, and CPU renderer stay additive to GPWR.
+    foreach(_gppr_leaf gv3_gppr_geom.c gv3_gppr_geom_call.c gv3_gppr_mat.c gv3_gppr_render.c gv3_gppr.c)
+        set(_gppr_path ${_gv3_dir}/${_gppr_leaf})
+        if(EXISTS "${_gppr_path}" AND NOT _gppr_path IN_LIST _gv3_c)
+            list(APPEND _gv3_c ${_gppr_path})
+        endif()
+    endforeach()
+    # BigDaddyG2, HexMag 300, CORE6 and GMCE stay additive. Harnesses are excluded.
+    foreach(_bd_leaf
+            gv3_bd_inventory.c gv3_bd_dedup.c gv3_bd_docs.c gv3_bd_source.c
+            gv3_bd_model.c gv3_bd_mm.c gv3_bd_retrieve.c gv3_bd_abstract.c
+            gv3_bd_ramf.c gv3_bd_fabric.c gv3_bd_mind.c gv3_bd_eval.c
+            gv3_gmce.c gv3_gmce_r.c gv3_bdg_core.c gv3_hexmag300.c gv3_mind_int.c)
+        set(_bd_path ${_gv3_dir}/${_bd_leaf})
+        if(EXISTS "${_bd_path}" AND NOT _bd_path IN_LIST _gv3_c)
+            list(APPEND _gv3_c ${_bd_path})
+        endif()
+    endforeach()
+    foreach(_hm3_leaf hexmag300_core.asm hexmag300_registry.asm hexmag300_beacon.asm
+                     hexmag300_relay.asm hexmag300_verify.asm hexmag300_retain.asm
+                     hexmag300_pool.asm)
+        set(_hm3_path ${CMAKE_SOURCE_DIR}/src/asm/hexmag300/${_hm3_leaf})
+        if(EXISTS "${_hm3_path}" AND NOT _hm3_path IN_LIST _gv3_sources)
+            list(APPEND _gv3_sources ${_hm3_path})
+        endif()
+    endforeach()
+    # Kernel32 Fabric subset for BD10. fabric_integrity.asm stays out so genesis
+    # does not pull bcrypt.
+    foreach(_fab_leaf fabric_physical.asm fabric_paging.asm fabric_residency.asm
+                     fabric_shard_table.asm fabric_core.asm fabric_runtime.asm
+                     fabric_model.asm fabric_forward.asm fabric_ops.asm
+                     fabric_quant.asm fabric_pool.asm)
+        set(_fab_path ${CMAKE_SOURCE_DIR}/src/fabric/${_fab_leaf})
+        if(EXISTS "${_fab_path}" AND NOT _fab_path IN_LIST _gv3_sources)
+            list(APPEND _gv3_sources ${_fab_path})
+        endif()
+    endforeach()
     add_library(rawrxd_genesis_v3 STATIC ${_gv3_sources} ${_gv3_c})
     set_source_files_properties(${_gv3_sources} PROPERTIES LANGUAGE ASM_MASM)
-    target_include_directories(rawrxd_genesis_v3 PRIVATE ${_gv3_dir} ${_genesis_dir})
+    target_include_directories(rawrxd_genesis_v3 PRIVATE ${_gv3_dir} ${_genesis_dir}
+        ${CMAKE_SOURCE_DIR}/src/asm/hexmag300 ${CMAKE_SOURCE_DIR}/src/fabric)
     target_compile_options(rawrxd_genesis_v3 PRIVATE /W3 /WX
         $<$<COMPILE_LANGUAGE:C>:/O2 /GS- /Gs1000000 /Zl>)
     target_compile_definitions(rawrxd_genesis_v3 PRIVATE GV3_RT_HAS_MEM=1)
@@ -5142,6 +5201,7 @@ src/win32app/Win32IDE_Commands.cpp
         src/win32app/Win32IDE_AgenticLoopBridge.cpp
         src/win32app/Win32IDE_GhostText.cpp
         src/win32app/Win32IDE_GhostTextIntegration.cpp
+        src/win32app/Win32IDE_LiveAudio.cpp
         # Batch 1: Core Editor Features (15 features)
         src/win32app/Win32IDE_SyntaxHighlight.cpp
         src/win32app/Win32IDE_EditKeys.cpp
@@ -5398,6 +5458,7 @@ src/win32app/Win32IDE_Commands.cpp
             # DCompositionCreateDevice and DwmEnableBlurBehindWindow were all
             # unresolved at link time.
             d2d1 dwrite dxguid dwmapi dcomp
+            winmm
             # PSAPI for process enumeration in SNAP detectors
             psapi
             # Native WaitForDebugEvent debugger backend

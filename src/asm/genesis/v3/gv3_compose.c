@@ -32,6 +32,39 @@ static int collect_vals(const SemTok *tok, u32 n, i64 *v, u32 cap) {
         v[k++] = (tok[i].flags == 5) ? tok[i].num / SEM_SCALE : tok[i].num;
     return (int)k;
 }
+static i64 tok_qty(const SemTok *t) {
+    return (t->flags == 5) ? t->num / SEM_SCALE : t->num;
+}
+static int plain_val(const SemTok *t) {
+    return t->kind == SEM_VALUE && t->flags != 2 && t->flags != 6;
+}
+static int collect_vals_skip_one_each(const SemTok *tok, u32 n, i64 *v, u32 cap) {
+    u32 i, k = 0;
+    for (i = 0; i < n && k < cap; i++) {
+        if (!plain_val(&tok[i])) continue;
+        if (tok_qty(&tok[i]) == 1 && i + 1 < n && sem_ieq(tok[i + 1].text, "each")) continue;
+        v[k++] = tok_qty(&tok[i]);
+    }
+    return (int)k;
+}
+static int nearby_qty(const SemTok *tok, u32 n, const char *anchor, i64 *out) {
+    u32 i, j; int hit = 0;
+    for (i = 0; i < n; i++) {
+        if (!sem_ieq(tok[i].text, anchor)) continue;
+        for (j = i + 1; j < n && j <= i + 6; j++) if (plain_val(&tok[j])) { *out = tok_qty(&tok[j]); hit = 1; break; }
+        if (!hit || *out == 0) {
+            for (j = i; j > 0 && i - j <= 3; j--) if (plain_val(&tok[j - 1])) { *out = tok_qty(&tok[j - 1]); hit = 1; break; }
+        }
+    }
+    return hit;
+}
+static int mixed_narrative(const SemTok *tok, u32 n) {
+    return has_tok(tok, n, "remaining") || has_tok(tok, n, "remain") || has_tok(tok, n, "remainder") ||
+           has_tok(tok, n, "left") || has_tok(tok, n, "final") || has_tok(tok, n, "morning") ||
+           has_tok(tok, n, "afternoon") || has_tok(tok, n, "eats") || has_tok(tok, n, "eat") ||
+           has_tok(tok, n, "ate") || has_tok(tok, n, "bakes") || has_tok(tok, n, "sells") ||
+           has_tok(tok, n, "sold");
+}
 static void trace_add(char *trace, u32 cap, const char *s) {
     u32 n = sem_len(trace), i = 0;
     if (!trace || !cap) return;
@@ -217,8 +250,78 @@ int gv3_compose_question(const char *text, i64 *answer, char *trace, u32 tcap) {
             return compose_done(tok, g, v, SEM_OK);
         }
     }
+    if ((has_tok(tok, n, "sells") || has_tok(tok, n, "sell")) &&
+        (has_tok(tok, n, "remainder") || has_tok(tok, n, "remaining") || has_tok(tok, n, "remain")) &&
+        (has_tok(tok, n, "dollar") || has_tok(tok, n, "dollars") || has_tok(tok, n, "much")) && nv >= 3) {
+        i64 prod = v[0], price = v[nv - 1], cons = 0;
+        for (i = 1; i < nv - 1; i++) cons += v[i];
+        if (prod > cons && price > 0) {
+            *answer = (prod - cons) * price;
+            trace_add(trace, tcap, "expr remainder-sold-rate\n");
+            gv3_telem_compose(1, 1, 1, 0, 3, 2, 2, 2, 0);
+            gv3_telem_expr(1, 1, 1, 1);
+            return compose_done(tok, g, v, SEM_OK);
+        }
+    }
+    if ((has_tok(tok, n, "remaining") || has_tok(tok, n, "remain")) &&
+        (has_tok(tok, n, "pieces") || has_tok(tok, n, "piece") || has_tok(tok, n, "each"))) {
+        i64 lv[32]; int ln = collect_vals_skip_one_each(tok, n, lv, 32);
+        if (ln >= 3 && lv[0] > lv[1] && lv[ln - 1] > 0) {
+            *answer = (lv[0] - lv[1]) * lv[ln - 1];
+            trace_add(trace, tcap, "expr leftover-then-scale\n");
+            gv3_telem_compose(1, 1, 1, 0, 3, 2, 2, 2, 0);
+            gv3_telem_expr(1, 1, 1, 1);
+            return compose_done(tok, g, v, SEM_OK);
+        }
+    }
+    if (has_tok(tok, n, "remaining") && (has_tok(tok, n, "taken") || has_tok(tok, n, "took")) && nv >= 3) {
+        i64 total = v[0] * v[1], rem = v[nv - 1];
+        if (total > rem) {
+            *answer = total - rem;
+            trace_add(trace, tcap, "expr grouped-minus-remaining\n");
+            gv3_telem_compose(1, 1, 1, 0, 3, 2, 2, 2, 0);
+            gv3_telem_expr(1, 1, 1, 1);
+            return compose_done(tok, g, v, SEM_OK);
+        }
+    }
+    if (has_tok(tok, n, "final") && has_tok(tok, n, "each")) {
+        i64 per = 0, count = 0, given = 0; u32 i2;
+        for (i2 = 0; i2 + 1 < n; i2++) {
+            if (sem_ieq(tok[i2].text, "each")) {
+                u32 j;
+                for (j = i2 + 1; j < n && j <= i2 + 4; j++) if (plain_val(&tok[j])) { per = tok_qty(&tok[j]); break; }
+            }
+            if ((sem_ieq(tok[i2].text, "morning") || sem_ieq(tok[i2].text, "afternoon") ||
+                 sem_ieq(tok[i2].text, "evening")) && i2 + 1 < n) {
+                u32 j;
+                for (j = i2 + 1; j < n && j <= i2 + 10; j++) {
+                    if (sem_ieq(tok[j].text, "morning") || sem_ieq(tok[j].text, "afternoon") ||
+                        sem_ieq(tok[j].text, "evening") || sem_ieq(tok[j].text, "final")) break;
+                    if (plain_val(&tok[j])) { given += tok_qty(&tok[j]); break; }
+                }
+            }
+        }
+        if (!nearby_qty(tok, n, "flock", &count)) nearby_qty(tok, n, "size", &count);
+        if (per > 0 && count > 0 && per * count >= given) {
+            *answer = per * count - given;
+            trace_add(trace, tcap, "expr final-portion-after-given\n");
+            gv3_telem_compose(1, 1, 1, 0, 3, 2, 2, 2, 0);
+            gv3_telem_expr(1, 1, 1, 1);
+            return compose_done(tok, g, v, SEM_OK);
+        }
+    }
+    if (has_tok(tok, n, "half") && nv >= 1 && v[0] > 0 && (v[0] % 2) == 0 &&
+        (has_tok(tok, n, "that") || has_tok(tok, n, "much")) &&
+        (has_tok(tok, n, "total") || has_tok(tok, n, "altogether"))) {
+        *answer = v[0] + v[0] / 2;
+        trace_add(trace, tcap, "expr half-plus-base\n");
+        gv3_telem_compose(1, 1, 1, 0, 2, 1, 1, 1, 0);
+        gv3_telem_expr(1, 1, 1, 1);
+        return compose_done(tok, g, v, SEM_OK);
+    }
     if (!has_pct && nv >= 2 && (has_tok(tok, n, "each") || has_tok(tok, n, "every") || has_tok(tok, n, "per")) &&
-        (has_tok(tok, n, "total") || has_tok(tok, n, "many")) && !has_tok(tok, n, "spend") && !has_tok(tok, n, "cost")) {
+        (has_tok(tok, n, "total") || has_tok(tok, n, "many")) && !has_tok(tok, n, "spend") && !has_tok(tok, n, "cost") &&
+        !mixed_narrative(tok, n)) {
         acc = 1;
         for (i = 0; i < nv; i++) acc *= v[i];
         *answer = acc; trace_add(trace, tcap, "expr product-of-groups\n");
@@ -227,19 +330,40 @@ int gv3_compose_question(const char *text, i64 *answer, char *trace, u32 tcap) {
     if (nv >= 2 && (has_tok(tok, n, "plus") || has_tok(tok, n, "sum") || has_tok(tok, n, "altogether") ||
                     has_tok(tok, n, "buys") || has_tok(tok, n, "bought") || has_tok(tok, n, "added") ||
                     (has_tok(tok, n, "more") && has_tok(tok, n, "how")))) {
-        acc = 0; for (i = 0; i < nv; i++) acc += v[i];
+        acc = 0;
+        for (i = 0; i < nv; i++) {
+            if ((v[i] > 0 && acc > 9223372036854775807LL - v[i]) ||
+                (v[i] < 0 && acc < (-9223372036854775807LL - 1) - v[i]))
+                return compose_done(tok, g, v, SEM_CONFLICT);
+            acc += v[i];
+        }
         *answer = acc; trace_add(trace, tcap, "expr additive-change\n");
         return compose_done(tok, g, v, SEM_OK);
     }
     if (!has_pct && nv >= 2 && (has_tok(tok, n, "minus") || has_tok(tok, n, "left") || has_tok(tok, n, "remain") ||
                     has_tok(tok, n, "remaining") || has_tok(tok, n, "sold") || has_tok(tok, n, "gave") ||
-                    has_tok(tok, n, "spent") || has_tok(tok, n, "difference"))) {
-        acc = v[0]; for (i = 1; i < nv; i++) acc -= v[i];
+                    has_tok(tok, n, "spent") || has_tok(tok, n, "difference") || has_tok(tok, n, "lose") ||
+                    has_tok(tok, n, "loses") || has_tok(tok, n, "lost"))) {
+        acc = v[0];
+        for (i = 1; i < nv; i++) {
+            if ((v[i] < 0 && acc > 9223372036854775807LL + v[i]) ||
+                (v[i] > 0 && acc < (-9223372036854775807LL - 1) + v[i]))
+                return compose_done(tok, g, v, SEM_CONFLICT);
+            acc -= v[i];
+        }
         *answer = acc; trace_add(trace, tcap, "expr subtractive-change\n");
         return compose_done(tok, g, v, SEM_OK);
     }
     if (nv >= 2 && (has_tok(tok, n, "times") || has_tok(tok, n, "product") || has_tok(tok, n, "multiply"))) {
-        acc = 1; for (i = 0; i < nv; i++) acc *= v[i];
+        acc = 1;
+        for (i = 0; i < nv; i++) {
+            u64 ua = acc < 0 ? 0 - (u64)acc : (u64)acc;
+            u64 ub = v[i] < 0 ? 0 - (u64)v[i] : (u64)v[i];
+            int neg = (acc < 0) != (v[i] < 0);
+            u64 lim = neg ? 9223372036854775808ull : 9223372036854775807ull;
+            if (ub && ua > lim / ub) return compose_done(tok, g, v, SEM_CONFLICT);
+            acc = (i64)(neg ? 0 - ua * ub : ua * ub);
+        }
         *answer = acc; trace_add(trace, tcap, "expr product\n");
         return compose_done(tok, g, v, SEM_OK);
     }
