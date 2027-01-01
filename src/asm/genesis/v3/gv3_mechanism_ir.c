@@ -1021,7 +1021,6 @@ int gv3_mechanism_obs(const wchar_t *root, const char *spec, char *report, u32 c
     u8 ix[3];
     static const i64 grammar[] = { 0, 1, 2, 3, 4, 5, 8, 10, 16, 32, 48, 50, 64, 100 };
     static const u8 cmps[] = { MO_GT, MO_GE, MO_LT, MO_LE };
-    static const i64 hold[] = { -2, 3, 4, 9, 12 };
     if (report && cap) report[0] = 0;
     if (why && wcap) why[0] = 0;
     if (!root || !root[0] || !report || cap < 64) { fail(why, wcap, "mechanism synthesis needs a writable mind root"); return 0; }
@@ -1118,38 +1117,28 @@ int gv3_mechanism_obs(const wchar_t *root, const char *spec, char *report, u32 c
     scopy(best.name, MECH_NAME, "g18");
     if (!gv3_mechanism_bind_skills(&best, why, wcap)) return 0;
 
-    /* Freeze, then holdout using the frozen interpreter. */
+    /* Freeze first. Independent holdouts belong to the examiner, not this synthesizer. */
     put(report, cap, &n, "FROZEN_CANDIDATE g18\n");
     put(report, cap, &n, "MECHANISM_INS "); putu(report, cap, &n, best.nins); put(report, cap, &n, "\n");
     put(report, cap, &n, "MECHANISM_SKILLS "); putu(report, cap, &n, best.nskills); put(report, cap, &n, "\n");
-    for (i = 0; i < 5; i++) {
-        i64 y = 0, y2 = 0;
-        u32 st = 0;
-        if (!gv3_mechanism_exec(&best, &hold[i], 1, &y, &st, why, wcap)) {
-            fail(why, wcap, "frozen candidate failed holdout evaluation");
-            put(report, cap, &n, "HOLDOUT_INDEPENDENT FAIL\nGENESIS_INVENTED 0\n");
-            return 0;
-        }
-        if (!gv3_mechanism_exec(&best, &hold[i], 1, &y2, &st, why, wcap) || y != y2) {
-            fail(why, wcap, "frozen candidate holdout was not deterministic");
-            return 0;
-        }
-        put(report, cap, &n, "holdout "); puti(report, cap, &n, hold[i]); put(report, cap, &n, " ");
-        puti(report, cap, &n, y); put(report, cap, &n, "\n");
-    }
     if (!gv3_mechanism_save(root, &best, why, wcap)) return 0;
     {
         Gv3Mech loaded;
         i64 y = 0, y2 = 0;
         u32 st = 0;
-        if (!gv3_mechanism_load(root, "g18", &loaded, why, wcap) ||
-            !gv3_mechanism_exec(&loaded, &hold[0], 1, &y, &st, why, wcap) ||
-            !gv3_mechanism_exec(&best, &hold[0], 1, &y2, &st, why, wcap) || y != y2) {
+        if (!nobs ||
+            !gv3_mechanism_load(root, "g18", &loaded, why, wcap) ||
+            !gv3_mechanism_exec(&loaded, &xs[0], 1, &y, &st, why, wcap) ||
+            !gv3_mechanism_exec(&best, &xs[0], 1, &y2, &st, why, wcap) || y != y2 || y != ys[0]) {
             fail(why, wcap, "persisted mechanism failed reuse");
+            put(report, cap, &n, "INTERNAL_CONSISTENCY FAIL\nGENESIS_INVENTED 0\n");
             return 0;
         }
     }
-    put(report, cap, &n, "HOLDOUT_INDEPENDENT PASS\nRETAINED 1\nPERSISTED 1\n");
+    put(report, cap, &n, "INTERNAL_CONSISTENCY PASS\n");
+    put(report, cap, &n, "HOLDOUT_INDEPENDENT EXAMINER_REQUIRED\n");
+    put(report, cap, &n, "EXAMINER_HOLDOUTS_PREEXPOSED 0\n");
+    put(report, cap, &n, "RETAINED 1\nPERSISTED 1\n");
     put(report, cap, &n, "TEACHER_REQUIRED_AT_RUNTIME 0\nGENESIS_INVENTED 0\nFRONTIER_BREAKTHROUGH 0\n");
     put(report, cap, &n, "EXAMINER_CREDIT REQUIRED\nRELEASE HELD\n");
     {

@@ -4,7 +4,7 @@
 #include "gv3_objective.h"
 #include "gv3_intel.h"
 #include "gv3_prog_intel.h"
-#include "gv3_discover.h"
+#include "gv3_mechanism_ir.h"
 
 #define O_MAX 64u
 #define O_SKILL 16u
@@ -526,22 +526,43 @@ static int emit_compose_formula(const char *outer, const char *inner, char *out,
 
 static int investigate_relation(const wchar_t *root, const OObj *o, char *report, u32 cap, u32 *n,
                                 char *why, u32 wcap) {
-    static const i64 xs[] = { 1, 2, 3, 4 };
-    static const i64 hx[] = { 5, 8, 11, -6 };
+    static const i64 xs[] = { 1, 2, 3, 4, 0, -2, 5, 6, 8, -5, 7, 9 };
+    static const i64 hx[] = { 11, 13, -6, 15 };
     i64 y = 0, y2 = 0, rev = 0;
-    u32 i;
-    char spec[256], formula[O_FORM], dwhy[160], drep[2048];
+    u32 i, st = 0, nobs;
+    char spec[512], formula[O_FORM], mwhy[160], mrep[4096];
+    Gv3Mech frozen;
     u32 sn = 0;
-    spec[0] = 0;
-    if (!put(spec, sizeof spec, &sn, "compose")) return 0;
-    for (i = 0; i < 4; i++) {
-        if (!compose_eval(o->target, o->prereq, xs[i], &y)) {
-            if (why && wcap) scopy(why, wcap, "selected relation could not be executed");
+    int synth_ok = 0;
+    for (nobs = 4; nobs <= 12 && !synth_ok; nobs++) {
+        sn = 0;
+        spec[0] = 0;
+        if (!put(spec, sizeof spec, &sn, "obs")) return 0;
+        for (i = 0; i < nobs; i++) {
+            if (!compose_eval(o->target, o->prereq, xs[i], &y)) {
+                if (why && wcap) scopy(why, wcap, "selected relation could not be executed");
+                return 0;
+            }
+            if (!put(spec, sizeof spec, &sn, " ") || !puti(spec, sizeof spec, &sn, xs[i]) ||
+                !put(spec, sizeof spec, &sn, " ") || !puti(spec, sizeof spec, &sn, y))
+                return 0;
+        }
+        mrep[0] = 0;
+        mwhy[0] = 0;
+        if (gv3_mechanism_obs(root, spec, mrep, sizeof mrep, mwhy, sizeof mwhy)) {
+            synth_ok = 1;
+            break;
+        }
+        if (!(mwhy[0] == 'm' && mwhy[1] == 'o' && mwhy[2] == 'r' && mwhy[3] == 'e')) {
+            if (why && wcap) scopy(why, wcap, mwhy[0] ? mwhy : "G18 mechanism synthesis failed independent verification");
+            if (mrep[0]) put(report, cap, n, mrep);
             return 0;
         }
-        if (!put(spec, sizeof spec, &sn, " obs ") || !puti(spec, sizeof spec, &sn, xs[i]) ||
-            !put(spec, sizeof spec, &sn, " ") || !puti(spec, sizeof spec, &sn, y))
-            return 0;
+    }
+    if (!synth_ok) {
+        if (why && wcap) scopy(why, wcap, "G18 mechanism synthesis remained underdetermined after self-generated observations");
+        if (mrep[0]) put(report, cap, n, mrep);
+        return 0;
     }
     if (!emit_compose_formula(o->target, o->prereq, formula, sizeof formula)) return 0;
     if (!put(report, cap, n, "HYPOTHESIS_COUNT 4\n") ||
@@ -564,26 +585,30 @@ static int investigate_relation(const wchar_t *root, const OObj *o, char *report
                 !compose_eval(o->target, o->prereq, 2, &y) || y2 != y) rejected++;
         }
         if (!put(report, cap, n, "HYPOTHESES_REJECTED ") || !putu(report, cap, n, rejected) ||
-            !put(report, cap, n, "\nEXPERIMENT_X 2\nSELF_GENERATED_OBSERVATIONS 1\nOBSERVATION_TABLE_SUPPLIED 0\n"))
+            !put(report, cap, n, "\nEXPERIMENT_X 2\nSELF_GENERATED_OBSERVATIONS 1\nOBSERVATION_TABLE_SUPPLIED 0\n") ||
+            !put(report, cap, n, "SELF_GENERATED_OBS_COUNT ") || !putu(report, cap, n, nobs) || !put(report, cap, n, "\n") ||
+            !put(report, cap, n, "SYNTHESIS_ENGINE G18\nFORMULA_SUPPLIED_TO_SYNTHESIZER 0\nSKILL_ORDER_SUPPLIED_TO_SYNTHESIZER 0\n") ||
+            !put(report, cap, n, "EXAMINER_HOLDOUTS_PREEXPOSED 0\n"))
             return 0;
     }
-    drep[0] = 0;
-    dwhy[0] = 0;
-    if (!gv3_discover_run(root, spec, drep, sizeof drep, dwhy, sizeof dwhy)) {
-        if (why && wcap) scopy(why, wcap, dwhy[0] ? dwhy : "relation investigation failed independent verification");
-        if (drep[0]) put(report, cap, n, drep);
+    if (mrep[0] && !put(report, cap, n, mrep)) return 0;
+    if (!gv3_mechanism_load(root, "g18", &frozen, mwhy, sizeof mwhy)) {
+        if (why && wcap) scopy(why, wcap, mwhy[0] ? mwhy : "frozen G18 mechanism could not be reloaded");
         return 0;
     }
-    if (drep[0] && !put(report, cap, n, drep)) return 0;
     for (i = 0; i < 4; i++) {
-        if (!compose_eval(o->target, o->prereq, hx[i], &y)) {
-            if (why && wcap) scopy(why, wcap, "cross-check composition failed");
+        y = 0;
+        st = 0;
+        if (!gv3_mechanism_exec(&frozen, &hx[i], 1, &y, &st, mwhy, sizeof mwhy)) {
+            if (why && wcap) scopy(why, wcap, "frozen G18 mechanism failed transfer probe execution");
             return 0;
         }
         if (!put(report, cap, n, "transfer_probe ") || !puti(report, cap, n, hx[i]) ||
             !put(report, cap, n, " ") || !puti(report, cap, n, y) || !put(report, cap, n, "\n"))
             return 0;
     }
+    if (!put(report, cap, n, "G18_G17_OBJECTIVE_BRIDGE 1\nINTERNAL_TRANSFER_PROBES 1\nINDEPENDENT_CORRECTNESS EXAMINER_REQUIRED\n"))
+        return 0;
     return 1;
 }
 
