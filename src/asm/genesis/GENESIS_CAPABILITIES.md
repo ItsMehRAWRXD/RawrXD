@@ -33,7 +33,8 @@ Capacity per context is fixed at 8,192 concepts, 8,192 triples, 16,384 edges,
 - `is-a SOURCE TARGET` proofs: direct (one hop) or derived (two hops). Anything
   else abstains. A proof is published only when the stored triples confirm each edge.
 - Conversation answers: relations reachable from the named concepts, one to six
-  hops depending on the flash mode.
+  hops depending on the flash mode. The shared thinking ceilings are Flash 1 hop,
+  Low 2, Medium 3, High 4, Extreme 5 and Ultra 6.
 - Color questions: the nearest known color word attached through `is-a`,
   inherited through `is-a` parents.
 - Unknown concepts or missing relations produce an abstention.
@@ -73,6 +74,8 @@ and before `--certify`, except for graph restores noted below. Any failure exits
 | `--engine <script>` | Runs a script against the recovered V3 engines. |
 | `--session <journal> <script>` | Runs an engine script whose state persists across runs. |
 | `--skills` | Lists the loaded skills and their programs. |
+| `--lang <store> <request>` | Runs one bounded language request against a persistent native store. |
+| `--mind <root> <request>` | Runs one bounded request against an explicit session. Prefix with `session <name>` to select a named session; otherwise the process uses `default`. `think flash\|low\|medium\|high\|extreme\|ultra` sets the session thinking ceiling. Conversation `flash_mode` 0–5 uses the same hop ceilings. |
 
 **Expressions.** Input is limited to 4,096 bytes and 64 nesting levels. Overflow,
 division by zero and malformed input are errors. Legacy forms such as `min 20 9`
@@ -272,9 +275,13 @@ The full `genesis` CTest label must pass.
 
 ## Not supported
 
-- Free-form language understanding beyond the keyword relations above.
-- Proofs deeper than two hops.
-- Image input, vision, raster text-to-image and video. Creative output is limited
-  to the seven procedural SVG objects.
+- Unrestricted conversation, frontier multilingual translation, and open-ended language understanding. `--lang` covers bounded interpretation, grounded answering, learned translation and constrained generation, and abstains otherwise.
+- Unrestricted deduction, algebra, software engineering, and multimodal intelligence. `--mind` covers bounded premise chaining, integer patterns, repository walks, example-fitted MASM/C emission, PPM/BMP raster operations and isolated session files, and abstains otherwise.
+- Proofs deeper than two hops on the original graph path. `--mind` deduction is a separate bounded triple chainer.
+- JPEG, PNG, compressed images, general OCR, spoken-language recognition and speech synthesis. `--mind` can inspect PPM P6 and uncompressed 24-bit BMP, match simple 5x7 glyphs, edit those rasters, and read a directory of PPM frames.
+- Image input, vision, raster text-to-image and video on the original creative path. Creative SVG output remains limited to the seven procedural objects.
+- A full MASM rewrite of the V3 C core. The shipped V3 command line still mixes MASM engines with freestanding C.
+- Complete GP21–GP120 intelligence. Named `--mind` interfaces call shared session primitives; several remain partial or unsupported, including thermal control, full visual composition, deterministic execution, and unrestricted creation. Command availability is not capability proof.
+- Genuine reasoning-quality differences across thinking modes remain unproven. Thinking changes allocated effort and ceilings; it does not by itself establish intelligence scores.
 - Floating-point expressions, and synthesis beyond the bounded search above.
 - Growth of the in-memory graph beyond the fixed arena capacities.

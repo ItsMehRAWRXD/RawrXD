@@ -97,7 +97,7 @@ int main() {
     auto denied = reg.call(req, [](const rawrxd::tools::Tool&,
                                    const rawrxd::tools::Request&) { return false; });
     expect(!denied.ok, "agent_tool_approval_deny");
-    expect(reg.names().size() >= 8, "agent_tools_registered");
+    expect(reg.names().size() >= 11, "agent_tools_registered");
 
     // Approved launch still denied by default SafetyPolicy.allowLaunch=false.
     auto polDenied = reg.call(req, [](const rawrxd::tools::Tool&,

@@ -586,6 +586,30 @@ LRESULT CALLBACK Win32IDE::SecondarySidebarProc(HWND hwnd, UINT uMsg, WPARAM wPa
             pThis->rollbackActiveChat();
             return 0;
         }
+        if (source == pThis->m_hwndGenesisOpenBtn || commandId == IDC_GENESIS_SRC_OPEN) {
+            pThis->handleGenesisSourceCommand(IDC_GENESIS_SRC_OPEN);
+            return 0;
+        }
+        if (source == pThis->m_hwndGenesisInsertBtn || commandId == IDC_GENESIS_SRC_INSERT) {
+            pThis->handleGenesisSourceCommand(IDC_GENESIS_SRC_INSERT);
+            return 0;
+        }
+        if (source == pThis->m_hwndGenesisReplaceBtn || commandId == IDC_GENESIS_SRC_REPLACE) {
+            pThis->handleGenesisSourceCommand(IDC_GENESIS_SRC_REPLACE);
+            return 0;
+        }
+        if (source == pThis->m_hwndGenesisCreateBtn || commandId == IDC_GENESIS_SRC_CREATE) {
+            pThis->handleGenesisSourceCommand(IDC_GENESIS_SRC_CREATE);
+            return 0;
+        }
+        if (source == pThis->m_hwndGenesisDiffBtn || commandId == IDC_GENESIS_SRC_DIFF) {
+            pThis->handleGenesisSourceCommand(IDC_GENESIS_SRC_DIFF);
+            return 0;
+        }
+        if (source == pThis->m_hwndGenesisCompileBtn || commandId == IDC_GENESIS_SRC_COMPILE) {
+            pThis->handleGenesisSourceCommand(IDC_GENESIS_SRC_COMPILE);
+            return 0;
+        }
     }
 
     // Child controls are owned by this sidebar, while the command router lives

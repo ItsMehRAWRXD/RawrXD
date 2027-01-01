@@ -321,9 +321,11 @@ struct ChatFlow {
     int buttonsY = 0;
     int buttonsH = 0;
     int formY = 0;
+    int sourceY = 0;
+    int sourceH = 0;
 };
 
-inline ChatFlow computeChat(int h, int dpi, bool hasSteps) {
+inline ChatFlow computeChat(int h, int dpi, bool hasSteps, bool hasSource = false) {
     ChatFlow c;
     auto s = [&](int v) { return scale(v, dpi); };
     c.gap = s(4);
@@ -341,7 +343,8 @@ inline ChatFlow computeChat(int h, int dpi, bool hasSteps) {
         return y;
     };
     c.inputH = clampInt(h / 10, s(44), s(90));
-    const int fixedBottom = c.inputH + c.buttonsH + c.gap * 2 + pad;
+    c.sourceH = hasSource ? (c.rowH * 3 + c.gap * 3) : 0;
+    const int fixedBottom = c.inputH + c.buttonsH + c.gap * 2 + pad + c.sourceH;
     c.showTitle = h - formHeight(true, true) - fixedBottom >= s(240);
     c.showToggles = h - formHeight(false, true) - fixedBottom >= minTranscript;
     c.formY = pad;
@@ -353,8 +356,9 @@ inline ChatFlow computeChat(int h, int dpi, bool hasSteps) {
     }
     c.buttonsY = h - pad - c.buttonsH;
     c.inputY = c.buttonsY - c.gap - c.inputH;
+    c.sourceY = hasSource ? (c.inputY - c.sourceH) : c.inputY;
     c.transcriptY = y;
-    c.transcriptH = c.inputY - c.gap - y;
+    c.transcriptH = (hasSource ? c.sourceY : c.inputY) - c.gap - y;
     return c;
 }
 

@@ -77,6 +77,14 @@ gu_feedback
 gu_routes_reset
 gv3_eval
 gv3_decide
+gv3_lang
+gv3_mind
+gv3_mindx
+gv3_think_hops
+gv3_think_alts
+gv3_think_verify
+gv3_think_steps
+gv3_think_name
 gw_observe
 gw_reset
 gx_export

@@ -147,4 +147,46 @@ int gv3_session(const wchar_t *journal, const wchar_t *script, GvReg *reg);
 
 /* Decision engine for bounded autonomy hosted by src/agentic (gv3_decide.c). */
 int gv3_decide(const char *request, char *reply, u32 cap);
+/* Bounded native language engine (gv3_lang.c). */
+int gv3_lang(const wchar_t *store, const char *request, char *reply, u32 cap);
+/* Canonical thinking ceilings shared by Genesis reasoning interfaces. */
+u32 gv3_think_hops(u32 level);
+u32 gv3_think_alts(u32 level);
+u32 gv3_think_verify(u32 level);
+u32 gv3_think_steps(u32 level);
+const char *gv3_think_name(u32 level);
+/* Native JPEG/PNG decode and PCM speech (gv3_media.c). */
+int gv3_image_decode(const u8 *in, u32 n, u8 *rgb, u32 rgbcap, u32 *w, u32 *h);
+int gv3_png_encode(const u8 *rgb, u32 w, u32 h, u8 *out, u32 cap, u32 *n);
+int gv3_wav_measure(const u8 *in, u32 n, u32 feat[8]);
+int gv3_wav_speak(const char *text, u8 *out, u32 cap, u32 *n);
+u32 gv3_overlap_bytes(const void *a, const void *b, u64 n);
+u32 gv3_crc32_masm(const void *p, u64 n);
+void gv3_copy_bytes(void *d, const void *s, u64 n);
+void gv3_zero_bytes(void *d, u64 n);
+u32 gv3_len_cstr(const char *s);
+int gv3_eq_cstr(const char *a, const char *b);
+int gv3_ieq_cstr(const char *a, const char *b);
+int gv3_starts_cstr(const char *s, const char *p);
+int gv3_isspace_ch(int c);
+int gv3_isid0_ch(int c);
+int gv3_isid_ch(int c);
+int gv3_u64_cstr(const char *s, u64 *out);
+u64 gv3_gcd_u64(u64 a, u64 b);
+u64 gv3_isqrt_u64(u64 n);
+u32 gv3_popcnt_u64(u64 n);
+i64 gv3_abs_i64(i64 n);
+i64 gv3_min_i64(i64 a, i64 b);
+i64 gv3_max_i64(i64 a, i64 b);
+i64 gv3_sign_i64(i64 n);
+i64 gv3_clamp_i64(i64 x, i64 lo, i64 hi);
+u64 gv3_lcm_u64(u64 a, u64 b);
+u32 gv3_digits_u64(u64 n);
+u64 gv3_bitrev_u64(u64 n);
+/* Shared reasoning, knowledge, reliability and session engine (gv3_mind.c). */
+int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap);
+/* Extended bounded operations for GP21-GP120 (gv3_mindx.c). */
+int gv3_mindx(const wchar_t *root, const char *request, char *reply, u32 cap);
+int gv3_mindx_known(const char *head);
+int gv3_mindx_run(const char *head, const char *args, char *reply, u32 cap, int *dirty);
 #endif

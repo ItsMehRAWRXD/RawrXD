@@ -1,5 +1,6 @@
 /* Genesis V3 command-line operations, executed in command-line order. */
 #include "gv3.h"
+#include "gv3_intel.h"
 
 int gx_init(void *st, u64 n);
 int gx_learn_batch(void *st, const void *arr, u32 n, void *work);
@@ -319,8 +320,9 @@ int gv3_solve(const char *request) {
 static const struct { const char *name; int argc; } opts[] = {
     { "--eval", 1 }, { "--train", 1 }, { "--emit", 2 }, { "--snapshot", 1 }, { "--replay", 1 },
     { "--ingest", 2 }, { "--lookup", 2 }, { "--chat", 2 }, { "--solve", 1 },
-    { "--ramf", 2 }, { "--engine", 1 }, { "--refresh", 2 }, { "--session", 2 }, { "--skills", 0 } };
-#define NOPTS 14
+    { "--ramf", 2 }, { "--engine", 1 }, { "--refresh", 2 }, { "--session", 2 }, { "--skills", 0 },
+    { "--lang", 2 }, { "--mind", 2 } };
+#define NOPTS 16
 static struct { int op; wchar_t **arg; } cmds[64];
 static int ncmds;
 
@@ -345,7 +347,8 @@ void Gv3_Usage(void) {
     gv_puts("       genesis.exe [--eval <expr>] [--train <file>] [--emit <skill> <asm>] [--snapshot <file>] [--replay <file>]\r\n"
             "                   [--ingest <dir> <index>] [--lookup <index> <symbol>] [--chat <corpus> <question>] [--solve <request>]\r\n"
             "                   [--ramf <store> <command>] [--engine <script>]\r\n"
-            "                   [--refresh <dir> <index>] [--session <journal> <script>] [--skills]\r\n");
+            "                   [--refresh <dir> <index>] [--session <journal> <script>] [--skills]\r\n"
+            "                   [--lang <store> <request>] [--mind <root> <request>]\r\n");
     gv_flush();
 }
 
@@ -402,6 +405,29 @@ static int runone(int op, wchar_t **w, void *ctx) {
     case 10: r = gv3_engine(w[0], &reg); break;
     case 11: r = gv3_refresh(w[0], w[1]); break;
     case 12: r = gv3_session(w[0], w[1], &reg); break;
+    case 14: {
+        static char reply[1 << 16];
+        char *q = gv_utf8(w[1]);
+        if (!q) { r = gv_error(GV3_ARGS, "invalid language request"); break; }
+        r = gv3_lang(w[0], q, reply, sizeof reply);
+        gv_puts(reply);
+        if (r) r = gv_error(r, "language request failed");
+        gv_free(q);
+        break;
+    }
+    case 15: {
+        u32 cap = (u32)INTEL_BUDGET + 65536u;
+        char *reply, *q = gv_utf8(w[1]);
+        if (!q) { r = gv_error(GV3_ARGS, "invalid mind request"); break; }
+        reply = (char *)gv_alloc(cap);
+        if (!reply) { gv_free(q); r = gv_error(GV3_OOM, "mind reply allocation failed"); break; }
+        r = gv3_mind(w[0], q, reply, cap);
+        gv_puts(reply);
+        if (r) r = gv_error(r, "mind request failed");
+        gv_free(reply);
+        gv_free(q);
+        break;
+    }
     }
     gv_free(s);
     return r;

@@ -61,6 +61,55 @@ bool readEditorTextUtf8(HWND editor, std::string& output) {
     return wideToUtf8(wide, output);
 }
 
+// RichEdit caret positions count a CRLF pair as one CP, while GetWindowTextW
+// may return both CR and LF. Map the CP onto the retrieved UTF-16 buffer.
+size_t wideIndexFromCaretCp(const std::wstring& wide, long caretCp) {
+    if (caretCp <= 0) return 0;
+    long cp = 0;
+    size_t i = 0;
+    while (i < wide.size() && cp < caretCp) {
+        if (wide[i] == L'\r' && i + 1 < wide.size() && wide[i + 1] == L'\n') {
+            i += 2;
+        } else {
+            ++i;
+        }
+        ++cp;
+    }
+    return i;
+}
+
+bool readEditorPrefixSuffixUtf8(HWND editor, long caretCp,
+                                std::string& prefix, std::string& suffix,
+                                std::string& full) {
+    prefix.clear();
+    suffix.clear();
+    full.clear();
+    if (!editor) return false;
+    const int length = GetWindowTextLengthW(editor);
+    if (length < 0) return false;
+    std::wstring wide(static_cast<size_t>(length) + 1, L'\0');
+    if (length > 0 && GetWindowTextW(editor, wide.data(), length + 1) <= 0) {
+        return false;
+    }
+    wide.resize(static_cast<size_t>(length));
+    const size_t caret = wideIndexFromCaretCp(wide, caretCp);
+    if (!wideToUtf8(wide, full)) return false;
+    const std::wstring widePrefix = wide.substr(0, caret);
+    const std::wstring wideSuffix = wide.substr(caret);
+    return wideToUtf8(widePrefix, prefix) && wideToUtf8(wideSuffix, suffix);
+}
+
+std::string makeGhostTextPrompt(const std::string& prefix, const std::string& suffix) {
+    std::string prompt = "GHOSTTEXT/1\nprefix_bytes=";
+    prompt += std::to_string(prefix.size());
+    prompt += "\nsuffix_bytes=";
+    prompt += std::to_string(suffix.size());
+    prompt += "\n";
+    prompt += prefix;
+    prompt += suffix;
+    return prompt;
+}
+
 void traceUtf8ConversionFailure(const NativeGhostTextController::Trace& trace,
                                 const char* operation) {
     if (trace) trace(std::string("GHOSTTEXT_UTF8_ERROR operation=") + operation);
@@ -207,9 +256,6 @@ void NativeGhostTextController::requestCompletion() {
     const std::weak_ptr<void> requestIdentity = m_requestIdentity;
     const HWND host = m_host;
     NativeGhostTextController* owner = this;
-    const std::string prompt = (m_promptPrefix.empty()
-        ? "Complete the following code. Return only the text to append at the current caret. Do not repeat the existing document prefix and do not use markdown:\n"
-        : m_promptPrefix + " Return only the text to append at the current caret; do not repeat the existing document prefix and do not use markdown:\n") + m_snapshot;
     auto accumulated = std::make_shared<std::string>();
 
     m_caretCp = resolveCaretCp();
@@ -220,6 +266,15 @@ void NativeGhostTextController::requestCompletion() {
         }
         return;
     }
+    std::string prefix;
+    std::string suffix;
+    std::string full;
+    if (!readEditorPrefixSuffixUtf8(m_editor, m_caretCp, prefix, suffix, full)) {
+        traceUtf8ConversionFailure(m_trace, "prefix_suffix");
+        return;
+    }
+    if (full != m_snapshot) m_snapshot = full;
+    const std::string prompt = makeGhostTextPrompt(prefix, suffix);
 
     m_requestPending = true;
     m_requestId = requestId;
@@ -304,6 +359,13 @@ void NativeGhostTextController::showCompletion(const std::string& completion, ui
         SetWindowTextW(m_hint, wideCompletion.c_str());
         positionHint();
         ShowWindow(m_hint, SW_SHOWNA);
+        if (m_trace) {
+            m_trace(std::string(m_completion.find('\n') == std::string::npos
+                                    ? "GHOSTTEXT_FLASH"
+                                    : "GHOSTTEXT_MULTILINE") +
+                    " request_id=" + std::to_string(m_requestId) +
+                    " suggestion_bytes=" + std::to_string(m_completion.size()));
+        }
     }
 }
 
@@ -320,11 +382,14 @@ void NativeGhostTextController::positionHint() {
         // lParam = character index. Passing the index as wParam and NULL (0) as the
         // output pointer made the Rich Edit write to NULL -> 0xC0000005 in
         // Msftedit!CTxtEdit::OnPosFromChar. Pass a valid POINTL and the caret index.
+        // Msftedit EM_POSFROMCHAR writes client coords into POINTL and may
+        // return 0 even on success. Trust the written point, not the LRESULT.
         POINTL pt{};
-        const LRESULT ok = SendMessageW(
-            m_editor, EM_POSFROMCHAR, reinterpret_cast<WPARAM>(&pt),
-            static_cast<LPARAM>(caret));
-        if (ok) {
+        pt.x = -1;
+        pt.y = -1;
+        SendMessageW(m_editor, EM_POSFROMCHAR, reinterpret_cast<WPARAM>(&pt),
+                     static_cast<LPARAM>(caret));
+        if (pt.x != -1 || pt.y != -1) {
             POINT clientPoint{pt.x, pt.y};
             ClientToScreen(m_editor, &clientPoint);
             p = clientPoint;
@@ -333,7 +398,10 @@ void NativeGhostTextController::positionHint() {
     ScreenToClient(m_host, &p);
     const LONG width = std::max<LONG>(120, editorRect.right - editorRect.left -
         (p.x - (editorRect.left - (editorRect.left - p.x))));
-    MoveWindow(m_hint, p.x + 8, p.y, width, 20, TRUE);
+    int lines = 1;
+    for (char c : m_completion) if (c == '\n') ++lines;
+    if (lines > 8) lines = 8;
+    MoveWindow(m_hint, p.x + 8, p.y, width, 20 * lines, TRUE);
 }
 
 void NativeGhostTextController::dismiss() {
@@ -454,7 +522,20 @@ bool NativeGhostTextController::handleMessage(UINT message, WPARAM wParam, LPARA
     if (!identityCurrent) disposition = "SUPERSEDED";
     else if (!requestCurrent) disposition = "SUPERSEDED";
     else if (!pendingCurrent) disposition = "CANCELLED";
-    else if (!result->response.success) disposition = "TRANSPORT_FAILED";
+    else if (!result->response.success) {
+        const std::string& reason = result->response.failureReason;
+        if (reason == "CANCELLED") disposition = "CANCELLED";
+        else if (reason.rfind("HTTP_", 0) == 0 ||
+                 reason == "TRANSPORT_FAILED" ||
+                 reason == "EMPTY_RESPONSE" ||
+                 reason == "EMPTY_OUTPUT" ||
+                 reason.empty()) {
+            disposition = "TRANSPORT_FAILED";
+        } else {
+            // Genesis abstention and unsupported intent are not transport faults.
+            disposition = "SEMANTIC_ABSTAIN";
+        }
+    }
     else if (result->response.text.empty()) disposition = "EMPTY";
     else if (!generationCurrent || !snapshotCurrent) disposition = "STALE";
     const bool eligible = std::strcmp(disposition, "ELIGIBLE") == 0;

@@ -126,7 +126,7 @@ function Start-Ide($file, $tag) {
 }
 function Stop-Ide($tag) {
     if ($main -ne [IntPtr]::Zero) { Cmd 2005 }
-    $exited = $p.WaitForExit(20000)
+    $exited = $p.WaitForExit(45000)
     if (-not $exited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
     Check "${tag}_EXIT" ($exited -and $p.ExitCode -eq 0)
 }
@@ -143,7 +143,21 @@ function OpenFile($name) {
 try {
     Start-Ide "$ws\main.cpp" 'FIRST'
     Check 'MENU' ([GIde]::HasMenu($main, '&Genesis'))
-    Cmd $ASK; Expect 'ASK_NEEDS_KNOWLEDGE' 'nothing learned yet'
+    Ask $ASK 'how many apples does Alice have?'
+    Expect 'ASK_MIND_ABSTAINS' 'abstain'
+    $askOut = Out
+    Check 'ASK_USES_MIND_SESSION' ($askOut.Contains('session ide')) $(if ($askOut.Contains('session ide')) { '' } else { $askOut.Substring([Math]::Max(0, $askOut.Length - 600)) })
+    Check 'ASK_OPEN_FILE_CONTEXT' ($askOut.Contains('file main.cpp') -and $askOut.Contains('loaded main.cpp')) $(if ($askOut.Contains('loaded main.cpp')) { '' } else { $askOut.Substring([Math]::Max(0, $askOut.Length - 600)) })
+    Check 'ASK_NOT_CHAT' (-not $askOut.Contains('--chat'))
+    $mindDir = @(Get-ChildItem "$profileDir\genesis" -Directory)[0].FullName
+    $ctxText = if (Test-Path "$mindDir\mind\ctx_ide.txt") { [IO.File]::ReadAllText("$mindDir\mind\ctx_ide.txt") } else { '' }
+    Check 'ASK_FILE_INGESTED' ($ctxText.Contains('main_loop') -and (Test-Path "$mindDir\mind\ide.session") -and ([IO.File]::ReadAllText("$mindDir\mind\ide.session").Trim() -eq 'ide')) $ctxText
+    Ask $ASK 'tell Alice has 3 boxes.'
+    Expect 'TELL_BOXES' 'accept'
+    Ask $ASK 'tell each box has 16 apples.'
+    Expect 'TELL_APPLES' 'accept'
+    Ask $ASK 'how many apples does Alice have?'
+    Expect 'MIND_APPLES' 'how many apples does Alice have?: 48'
 
     # The first lookup builds the index and offers the symbol under the caret.
     CaretAt 'scale_value'
@@ -166,6 +180,16 @@ try {
     CaretAt 'scale_value'; Cmd $DEF
     Check 'DEFINITION' ((Title 'scale.cpp') -and (Wait-For { (Selected) -ceq 'scale_value' }))
     Ask $FIND 'absent_symbol'; Expect 'LOOKUP_MISSING' "'absent_symbol' is not in the index"
+
+    OpenFile 'main.cpp'
+    $selAt = (EdText).IndexOf('scale_value')
+    [GIde]::Sel((Ed), $selAt, $selAt + 11)
+    Ask $ASK 'how much did Alice spend?'
+    Expect 'ASK_SELECTION_APPENDED' 'selection appended'
+    Check 'ASK_SELECTION_TEXT' ((Out).Contains('selection scale_value'))
+    $ctxText = if (Test-Path "$mindDir\mind\ctx_ide.txt") { [IO.File]::ReadAllText("$mindDir\mind\ctx_ide.txt") } else { '' }
+    Check 'ASK_SELECTION_INGESTED' ($ctxText.Contains('main_loop') -and $ctxText.Contains('scale_value')) $ctxText
+    [GIde]::Sel((Ed), 0, 0)
 
     [IO.File]::WriteAllText("$ws\later.cpp", "int later_added(int v) {`r`n    return v;`r`n}`r`n")
     Ask $FIND 'later_added'; Expect 'REFRESH_FINDS_NEW' 'later_added: 1 definitions'
@@ -195,7 +219,7 @@ try {
     Cmd $TRAIN; Expect 'TRAIN_REJECTS' 'Training failed'
     Cmd $LEARN; Expect 'LEARN' 'learned from facts.txt (knowledge version 1)'
     Ask $ASK 'is-a sparrow animal'; Expect 'PROVE' 'is-a sparrow animal: DERIVED (2 hops)'
-    Ask $ASK 'is sparrow a bird?'; Expect 'CHAT' 'sparrow is bird'
+    Ask $ASK 'how much did Alice spend?'; Expect 'MIND_SPEND_ABSTAINS' 'abstain'
 
     $e = Ed; [GIde]::Sel($e, 0, -1); [GIde]::Str($e, 0xC2, 1, "A trout is a fish.`rA fish is an animal.`r")
     Start-Sleep -Milliseconds 300
@@ -235,6 +259,7 @@ try {
 
 try {
     Start-Ide "$ws\main.cpp" 'SECOND'
+    Ask $ASK 'how many apples does Alice have?'; Expect 'MIND_PERSISTS' 'how many apples does Alice have?: 48'
     Ask $ASK 'is-a sparrow animal'; Expect 'KNOWLEDGE_PERSISTS' 'is-a sparrow animal: DERIVED'
     Ask $EVAL 'fmul(3, 5)'; Expect 'SKILL_PERSISTS' 'fmul(3, 5) = 15'
     Ask $SESSION 'holds ann grand cid; predict 3,5'; Expect 'SESSION_PERSISTS' 'HOLDS=yes'

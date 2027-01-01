@@ -362,7 +362,7 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         target_link_libraries(${target} PRIVATE ${ARGN} rawrxd_genesis kernel32.lib)
         set_target_properties(${target} PROPERTIES
             LINKER_LANGUAGE CXX
-            LINK_FLAGS "/MACHINE:X64 /SUBSYSTEM:CONSOLE /ENTRY:mainCRTStartup /NODEFAULTLIB /INCREMENTAL:NO")
+            LINK_FLAGS "/MACHINE:X64 /SUBSYSTEM:CONSOLE /ENTRY:mainCRTStartup /NODEFAULTLIB /INCREMENTAL:NO /STACK:8388608,1048576")
         set_property(GLOBAL APPEND PROPERTY GENESIS_TARGETS ${target})
     endfunction()
 
@@ -385,7 +385,7 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         genesis_frontier_b02 genesis_frontier_b03 genesis_frontier_b04 genesis_inquiry
         genesis_intelligence genesis_language genesis_ngram genesis_semantics
         genesis_side_tables genesis_skill_dispatch genesis_skill_ramf genesis_skill_registry
-        genesis_state genesis_truth genesis_unified gv3_rt)
+        genesis_state genesis_truth genesis_unified gv3_rt gv3_native)
     set(_gv3_hosts
         genesis_closure_test genesis_frontier_b01_test genesis_frontier_b02_test genesis_frontier_b03_test
         genesis_frontier_b04_test genesis_epistemic_persist_harness genesis_side_tables_harness test_revision)
@@ -405,12 +405,20 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         endif()
         list(APPEND _gv3_sources ${_gv3_dir}/${_g}.asm)
     endforeach()
-    set(_gv3_c ${_gv3_dir}/gv3_util.c ${_gv3_dir}/gv3_eval.c ${_gv3_dir}/gv3_ingest.c ${_gv3_dir}/gv3_cli.c ${_gv3_dir}/gv3_sha.c ${_gv3_dir}/gv3_ramf.c ${_gv3_dir}/gv3_engine.c ${_gv3_dir}/gv3_gen.c ${_gv3_dir}/gv3_decide.c)
+    set(_gv3_c ${_gv3_dir}/gv3_util.c ${_gv3_dir}/gv3_eval.c ${_gv3_dir}/gv3_ingest.c ${_gv3_dir}/gv3_cli.c ${_gv3_dir}/gv3_sha.c ${_gv3_dir}/gv3_ramf.c ${_gv3_dir}/gv3_engine.c ${_gv3_dir}/gv3_gen.c ${_gv3_dir}/gv3_decide.c ${_gv3_dir}/gv3_lang.c ${_gv3_dir}/gv3_mind.c ${_gv3_dir}/gv3_mindx.c ${_gv3_dir}/gv3_media.c ${_gv3_dir}/gv3_structure.c ${_gv3_dir}/gv3_structure_ext.c ${_gv3_dir}/gv3_structure_storage.c ${_gv3_dir}/gv3_task.c ${_gv3_dir}/gv3_semantic_ir.c ${_gv3_dir}/gv3_grammar.c ${_gv3_dir}/gv3_bind.c ${_gv3_dir}/gv3_compose.c ${_gv3_dir}/gv3_constraints.c ${_gv3_dir}/gv3_induction.c ${_gv3_dir}/gv3_transfer.c ${_gv3_dir}/gv3_knowledge.c ${_gv3_dir}/gv3_generate.c ${_gv3_dir}/gv3_ast.c ${_gv3_dir}/gv3_program_ir.c ${_gv3_dir}/gv3_repository.c ${_gv3_dir}/gv3_synthesis.c ${_gv3_dir}/gv3_vision_ir.c ${_gv3_dir}/gv3_texture.c ${_gv3_dir}/gv3_uvtex.c ${_gv3_dir}/gv3_verify.c ${_gv3_dir}/gv3_eval_adapter.c ${_gv3_dir}/gv3_acquire.c ${_gv3_dir}/gv3_telem.c ${_gv3_dir}/gv3_domain.c ${_gv3_dir}/gv3_error_model.c ${_gv3_dir}/gv3_trace_compare.c ${_gv3_dir}/gv3_credit.c ${_gv3_dir}/gv3_rule_revision.c ${_gv3_dir}/gv3_transfer_verify.c ${_gv3_dir}/gv3_skill_memory.c ${_gv3_dir}/gv3_regression.c ${_gv3_dir}/gv3_gap_report.c ${_gv3_dir}/gv3_correct.c ${_gv3_dir}/gv3_context.c ${_gv3_dir}/gv3_tensor_semantics.c ${_gv3_dir}/gv3_behavior_extract.c ${_gv3_dir}/gv3_concept_extract.c ${_gv3_dir}/gv3_rule_extract.c ${_gv3_dir}/gv3_algorithm_extract.c ${_gv3_dir}/gv3_capability_diff.c ${_gv3_dir}/gv3_knowledge_merge.c ${_gv3_dir}/gv3_digest_compress.c ${_gv3_dir}/gv3_digest_verify.c ${_gv3_dir}/gv3_digest_receipt.c ${_gv3_dir}/gv3_digest.c ${_gv3_dir}/gv3_compress.c ${_gv3_dir}/gv3_undigest.c ${_gv3_dir}/gv3_retrieve.c ${_gv3_dir}/gv3_run.c ${_gv3_dir}/gv3_learn.c ${_gv3_dir}/gv3_formula_induction.c ${_gv3_dir}/gv3_formula_induction_dynamic.c ${_gv3_dir}/gv3_parallel.c ${_gv3_dir}/gv3_session_state.c ${_gv3_dir}/gv3_shared_intelligence.c ${_gv3_dir}/gv3_parallel_mind.c ${_gv3_dir}/gv3_media_ask.c ${_gv3_dir}/gv3_program_ask.c ${_gv3_dir}/gv3_collective.c ${_gv3_dir}/gv3_conflict.c ${_gv3_dir}/gv3_synth_oo.c ${_gv3_dir}/gv3_art_spec.c ${_gv3_dir}/gv3_art_compose.c ${_gv3_dir}/gv3_diag.c ${_gv3_dir}/gv3_synth_flow.c ${_gv3_dir}/gv3_synth_ds.c ${_gv3_dir}/gv3_synth_mod.c ${_gv3_dir}/gv3_emit_lang.c ${_gv3_dir}/gv3_scene.c ${_gv3_dir}/gv3_shape.c ${_gv3_dir}/gv3_noise.c ${_gv3_dir}/gv3_sem_understand.c ${_gv3_dir}/gv3_recur_reason.c ${_gv3_dir}/gv3_science.c ${_gv3_dir}/gv3_repo_sem.c ${_gv3_dir}/gv3_algo_induce.c ${_gv3_dir}/gv3_app_synth.c ${_gv3_dir}/gv3_xlate.c ${_gv3_dir}/gv3_light.c ${_gv3_dir}/gv3_material.c ${_gv3_dir}/gv3_relate.c ${_gv3_dir}/gv3_causal.c ${_gv3_dir}/gv3_cx_solve.c ${_gv3_dir}/gv3_xfer_apply.c ${_gv3_dir}/gv3_hex_prog.c ${_gv3_dir}/gv3_aixd_ir.c ${_gv3_dir}/gv3_lang_hlsl.c ${_gv3_dir}/gv3_lang_masm.c ${_gv3_dir}/gv3_lang_c.c ${_gv3_dir}/gv3_lang_cpp.c ${_gv3_dir}/gv3_lang_rust.c ${_gv3_dir}/gv3_lang_py.c ${_gv3_dir}/gv3_lang_js.c ${_gv3_dir}/gv3_lang_ts.c ${_gv3_dir}/gv3_lang_cs.c ${_gv3_dir}/gv3_lang_java.c)
+    # GMG links existing foundation interfaces. Skip any source a foundation owner already appended.
+    foreach(_gmg_leaf gv3_gmg.c gv3_sem_primitives.c gv3_sem_compose.c gv3_sem_canonical.c gv3_sem_dimensions.c gv3_sem_retention.c gv3_sem_reconstruct.c gv3_sem_expand.c gv3_sem_constraints.c gv3_sem_index.c gv3_sem_verify.c gv3_1111x.c gv3_anag_recon.c gv3_self_eval.c gv3_visual_eval.c)
+        set(_gmg_path ${_gv3_dir}/${_gmg_leaf})
+        if(EXISTS "${_gmg_path}" AND NOT _gmg_path IN_LIST _gv3_c)
+            list(APPEND _gv3_c ${_gmg_path})
+        endif()
+    endforeach()
     add_library(rawrxd_genesis_v3 STATIC ${_gv3_sources} ${_gv3_c})
     set_source_files_properties(${_gv3_sources} PROPERTIES LANGUAGE ASM_MASM)
     target_include_directories(rawrxd_genesis_v3 PRIVATE ${_gv3_dir} ${_genesis_dir})
     target_compile_options(rawrxd_genesis_v3 PRIVATE /W3 /WX
         $<$<COMPILE_LANGUAGE:C>:/O2 /GS- /Gs1000000 /Zl>)
+    target_compile_definitions(rawrxd_genesis_v3 PRIVATE GV3_RT_HAS_MEM=1)
     set_target_properties(rawrxd_genesis_v3 PROPERTIES
         ARCHIVE_OUTPUT_DIRECTORY "${_genesis_out}")
 
@@ -484,6 +492,9 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     add_test(NAME genesis_v3_engines COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/genesis_v3_engines.py
         $<TARGET_FILE:rawrxd_genesis_v3_api> ${_genesis_run}/v3_engines)
     set_tests_properties(genesis_sg002_oracle genesis_v3_engines PROPERTIES LABELS genesis TIMEOUT 300)
+    add_test(NAME genesis_language_gates COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/agentic/genesis_language_gates.py
+        $<TARGET_FILE:genesis> $<TARGET_FILE:rawrxd_genesis_v3_api> ${_genesis_run}/language_gates)
+    set_tests_properties(genesis_language_gates PROPERTIES LABELS genesis TIMEOUT 300)
     get_filename_component(_gv3_tools "${CMAKE_ASM_MASM_COMPILER}" DIRECTORY)
     find_library(RAWRXD_GENESIS_KERNEL32 kernel32)
     if(NOT RAWRXD_GENESIS_KERNEL32)
@@ -5135,6 +5146,8 @@ src/win32app/Win32IDE_Commands.cpp
         src/win32app/Win32IDE_SyntaxHighlight.cpp
         src/win32app/Win32IDE_EditKeys.cpp
         src/win32app/Win32IDE_Genesis.cpp
+        src/win32app/Win32IDE_GenesisSource.cpp
+        src/win32app/Win32IDE_Providers.cpp
         src/win32app/Win32IDE_Repair.cpp
         src/win32app/Win32IDE_SourceDebug.cpp
         src/win32app/Win32IDE_MultiCursor.cpp

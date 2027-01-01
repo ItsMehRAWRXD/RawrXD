@@ -6,6 +6,7 @@
 #endif
 #include "ComputerUse.h"
 #include "AgentAdapter.h"
+#include "ComputerUseLoop.h"
 #include "../agentic/tool_core.hpp"
 #include <memory>
 #include <mutex>
@@ -20,6 +21,7 @@ public:
     void EnsureInitialized();
     void Cancel() noexcept;
     void ResetCancel() noexcept;
+    bool IsCancelled() const noexcept;
     void AllowOwnProcess();
     // Add an extra allowlisted PID (e.g. parent IDE when CLI is the agent child).
     void AllowProcessId(DWORD pid);
@@ -35,12 +37,18 @@ public:
 
     ActionResult DispatchApproved(const ComputerAction& action, bool approved);
 
+    void SetGenesisInterpreter(GenesisInterpretFn fn);
+    void SetApprovalPrompt(ApprovalPromptFn fn);
+    Observation ObserveWindow(HWND window);
+    LoopRecord RunControlLoop(const LoopRequest& req);
+
 private:
     ComputerUseBridge() = default;
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     std::shared_ptr<ComputerUseEngine> engine_;
     SafetyPolicy policy_{};
     bool cancelled_ = false;
+    ComputerUseLoop loop_{};
     void RebuildEngineLocked();
 
     ComputerAction ParseAction(const rawrxd::tools::Request& r) const;

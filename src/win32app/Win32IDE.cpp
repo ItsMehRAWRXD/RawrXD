@@ -13,6 +13,7 @@
 
 
 #include "Win32IDE.h"
+#include "Win32IDE_Providers.h"
 #include "Win32IDE_LayoutManifest.h"
 #include "Win32IDE_LayoutTheme.h"
 #include "backend/colibri_client.h"
@@ -31,6 +32,7 @@ void rawrxdSetEditorTextColor(HWND editor, COLORREF color); // Win32IDE_SyntaxHi
 #include "../core/native_hotpatch.hpp"
 
 #include "GeneratedChatRouteMenu.h"
+#include "NativeProfilePath.h"
 
 #if __has_include(<QString>)
 
@@ -9449,6 +9451,11 @@ void Win32IDE::applyTheme()
 
     }
 
+    if (m_hwndMinimap && IsWindow(m_hwndMinimap)) {
+        scheduleMinimapUpdate();
+        InvalidateRect(m_hwndMinimap, nullptr, FALSE);
+    }
+
     updateMenuEnableStates();
 
 }
@@ -13944,9 +13951,26 @@ bool Win32IDE::isModelLoaded() const
 
 
 
+namespace {
+struct GenesisAssistanceResult {
+    bool success = false;
+    std::string text;
+};
+GenesisAssistanceResult invokeGenesisAssistance(const std::wstring& workspaceRoot,
+                                                const std::string& currentFile,
+                                                const std::string& prompt,
+                                                const std::atomic<bool>* stopFlag);
+}
+
 std::string Win32IDE::sendMessageToModel(const std::string& message)
 
 {
+    std::fprintf(stderr, "[CHAT_ROUTE] backend=genesis model=genesis-aixd fallback=0\n");
+    const GenesisAssistanceResult genesis = invokeGenesisAssistance(
+        quickOpenRoot(), m_currentFile, message, &m_inferenceStopRequested);
+    m_chatHistory.push_back({message, genesis.text});
+    return genesis.text;
+
     std::fprintf(stderr, "[COLIBRI] SEND_ENTRY bytes=%zu\n", message.size());
 
     const char* rbSend = std::getenv("RAWRXD_CHAT_BACKEND");
@@ -15074,6 +15098,347 @@ if (m_inferenceRunning) {
 
 
 
+namespace {
+
+constexpr const char* kGenesisChatIdentifier = "genesis-aixd";
+constexpr const char* kGenesisChatBreadcrumb = "Genesis / aiXD";
+
+std::mutex g_genesisChatJobMutex;
+HANDLE g_genesisChatJob = nullptr;
+
+std::wstring genesisUtf8ToWide(const std::string& s) {
+    if (s.empty()) return {};
+    const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    std::wstring out(n > 0 ? n : 0, L'\0');
+    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), n);
+    return out;
+}
+
+std::string genesisWideToUtf8(const std::wstring& s) {
+    if (s.empty()) return {};
+    const int n = WideCharToMultiByte(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0, nullptr, nullptr);
+    std::string out(n > 0 ? n : 0, '\0');
+    if (n > 0) WideCharToMultiByte(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), n, nullptr, nullptr);
+    return out;
+}
+
+std::wstring genesisTrim(const std::wstring& s) {
+    const size_t a = s.find_first_not_of(L" \t\r\n");
+    return a == std::wstring::npos ? std::wstring() : s.substr(a, s.find_last_not_of(L" \t\r\n") - a + 1);
+}
+
+bool genesisPresent(const std::filesystem::path& p) {
+    return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+std::wstring genesisQuote(const std::wstring& arg) {
+    if (!arg.empty() && arg.find_first_of(L" \t\"") == std::wstring::npos) return arg;
+    std::wstring out = L"\"";
+    size_t slashes = 0;
+    for (wchar_t c : arg) {
+        if (c == L'\\') { ++slashes; continue; }
+        out.append(c == L'"' ? slashes * 2 + 1 : slashes, L'\\');
+        slashes = 0;
+        out += c;
+    }
+    out.append(slashes * 2, L'\\');
+    return out + L"\"";
+}
+
+std::filesystem::path findGenesisEngine() {
+    wchar_t buf[4096] = {};
+    const DWORD n = GetEnvironmentVariableW(L"RAWRXD_GENESIS_EXE", buf, 4096);
+    if (n > 0) return n < 4096 && genesisPresent(buf) ? std::filesystem::path(buf) : std::filesystem::path();
+    const DWORD len = GetModuleFileNameW(nullptr, buf, 4096);
+    if (!len || len >= 4096) return {};
+    const std::filesystem::path dir = std::filesystem::path(buf).parent_path();
+    const std::filesystem::path config = dir.filename();
+    for (const std::filesystem::path& c : {dir / L"genesis.exe", dir / L"genesis" / L"genesis.exe",
+                                          dir / L"genesis" / L"Release" / L"genesis.exe",
+                                          dir.parent_path().parent_path() / L"genesis" / config / L"genesis.exe",
+                                          dir.parent_path().parent_path() / L"genesis" / L"Release" / L"genesis.exe"}) {
+        if (genesisPresent(c)) return c;
+    }
+    return {};
+}
+
+std::filesystem::path genesisStateDir(std::wstring root) {
+    if (!root.empty()) CharLowerBuffW(root.data(), static_cast<DWORD>(root.size()));
+    uint64_t h = 14695981039346656037ull;
+    for (wchar_t c : root) { h ^= c; h *= 1099511628211ull; }
+    wchar_t name[24];
+    swprintf_s(name, L"%016llx", static_cast<unsigned long long>(h));
+    return RawrXD::NativeProfile::directory() / L"genesis" / name;
+}
+
+std::string genesisMindField(const std::vector<std::string>& lines, const std::string& key) {
+    const std::string prefix = key + " ";
+    std::string found;
+    for (const auto& l : lines) if (l.compare(0, prefix.size(), prefix) == 0) found = l.substr(prefix.size());
+    return found;
+}
+
+std::string genesisMindProgram(const std::vector<std::string>& lines) {
+    std::string out;
+    bool on = false;
+    for (const auto& l : lines) {
+        if (!on) {
+            if (l.compare(0, 8, "program ") == 0) {
+                on = true;
+                out = l.substr(8);
+            }
+            continue;
+        }
+        if (l.empty()) break;
+        if (l.rfind("SEMANTIC_", 0) == 0 || l.rfind("decision ", 0) == 0 || l.rfind("reason ", 0) == 0)
+            break;
+        if (l.find('=') != std::string::npos && l.find(' ') == std::string::npos) break;
+        out += "\n";
+        out += l;
+    }
+    return out;
+}
+
+bool genesisMindHead(const std::wstring& s) {
+    std::wstring head;
+    for (wchar_t c : s) {
+        if (c == L' ' || c == L'\t') break;
+        head += (c >= L'A' && c <= L'Z') ? static_cast<wchar_t>(c - L'A' + L'a') : c;
+    }
+    return head == L"ask" || head == L"question" || head == L"tell" || head == L"say" ||
+           head == L"synthesize" || head == L"synth" || head == L"program-ask" ||
+           head == L"program" || head == L"code" || head == L"texture" || head == L"tex" ||
+           head == L"uvtex" || head == L"graphics-ask" || head == L"graphics" ||
+           head == L"art-spec" || head == L"visual-spec" || head == L"art-compose" ||
+           head == L"compose-art" || head == L"repair-c" || head == L"compile-repair" ||
+           head == L"diagnose-c" || head == L"compiler-repair" ||
+           head == L"synth-flow" || head == L"synth-ds" || head == L"synth-mod" ||
+           head == L"scene" || head == L"shape" || head == L"noise" ||
+           head == L"understand" || head == L"recur-eval" || head == L"science" ||
+           head == L"emit-lang" || head == L"repo-sem" || head == L"algo-induce" ||
+           head == L"app-synth" || head == L"xlate" || head == L"light" ||
+           head == L"material" || head == L"relate" || head == L"causal" ||
+           head == L"cx-solve" || head == L"xfer" ||
+           head == L"gmg" || head == L"manifest-gen" || head == L"capability-gen";
+}
+
+void cancelGenesisChatJob() {
+    std::lock_guard<std::mutex> lock(g_genesisChatJobMutex);
+    if (g_genesisChatJob) TerminateJobObject(g_genesisChatJob, 1);
+}
+
+struct GenesisEngineRun {
+    DWORD code = 1;
+    bool cancelled = false;
+    std::string error;
+    std::string raw;
+    std::vector<std::string> lines;
+    bool ok() const { return code == 0 && error.empty() && !cancelled; }
+};
+
+GenesisEngineRun runGenesisEngine(const std::filesystem::path& exe,
+                                  const std::vector<std::wstring>& args,
+                                  const std::filesystem::path& cwd,
+                                  const std::atomic<bool>* stopFlag) {
+    GenesisEngineRun r;
+    SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
+    HANDLE rd = nullptr, wr = nullptr;
+    if (!CreatePipe(&rd, &wr, &sa, 0)) { r.error = "could not create a pipe"; return r; }
+    SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+    HANDLE in = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
+
+    HANDLE inherit[2] = {wr, in};
+    SIZE_T size = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+    std::vector<char> attrs(size);
+    STARTUPINFOEXW si{};
+    si.StartupInfo.cb = sizeof si;
+    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.hStdInput = in;
+    si.StartupInfo.hStdOutput = si.StartupInfo.hStdError = wr;
+    si.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attrs.data());
+    const bool listed = InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &size) != FALSE;
+    if (listed) UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherit,
+                                          (in == INVALID_HANDLE_VALUE ? 1 : 2) * sizeof(HANDLE), nullptr, nullptr);
+
+    std::wstring cmd = genesisQuote(exe.wstring());
+    for (const auto& a : args) cmd += L" " + genesisQuote(a);
+    HANDLE group = CreateJobObjectW(nullptr, nullptr);
+    if (group) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim{};
+        lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(group, JobObjectExtendedLimitInformation, &lim, sizeof lim);
+    }
+    PROCESS_INFORMATION pi{};
+    const bool started = group && listed &&
+        CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, TRUE,
+                       CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, cwd.c_str(),
+                       &si.StartupInfo, &pi);
+    const DWORD why = GetLastError();
+    if (listed) DeleteProcThreadAttributeList(si.lpAttributeList);
+    CloseHandle(wr);
+    if (in != INVALID_HANDLE_VALUE) CloseHandle(in);
+    if (!started) {
+        CloseHandle(rd);
+        if (group) CloseHandle(group);
+        r.error = "could not start genesis.exe (error " + std::to_string(why) + ")";
+        return r;
+    }
+    if (!AssignProcessToJobObject(group, pi.hProcess)) {
+        TerminateProcess(pi.hProcess, 1);
+        r.error = "could not supervise genesis.exe";
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_genesisChatJobMutex);
+        g_genesisChatJob = group;
+        if (stopFlag && stopFlag->load(std::memory_order_acquire)) TerminateJobObject(group, 1);
+    }
+    ResumeThread(pi.hThread);
+    std::string raw;
+    char buf[8192];
+    DWORD got = 0;
+    while (ReadFile(rd, buf, sizeof buf, &got, nullptr) && got) {
+        if (raw.size() < 4 * 1024 * 1024) raw.append(buf, got);
+        if (stopFlag && stopFlag->load(std::memory_order_acquire)) {
+            TerminateJobObject(group, 1);
+            r.cancelled = true;
+        }
+    }
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    GetExitCodeProcess(pi.hProcess, &r.code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    CloseHandle(rd);
+    {
+        std::lock_guard<std::mutex> lock(g_genesisChatJobMutex);
+        if (g_genesisChatJob == group) g_genesisChatJob = nullptr;
+    }
+    if (group) CloseHandle(group);
+    size_t at = 0;
+    while (at < raw.size()) {
+        size_t end = raw.find('\n', at);
+        if (end == std::string::npos) end = raw.size();
+        std::string l = raw.substr(at, end - at);
+        at = end + 1;
+        while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back();
+        if (!l.empty()) r.lines.push_back(std::move(l));
+    }
+    r.raw = std::move(raw);
+    if (stopFlag && stopFlag->load(std::memory_order_acquire)) r.cancelled = true;
+    if (!r.ok() && r.error.empty() && !r.cancelled) {
+        for (const auto& l : r.lines) if (l.rfind("[FAIL] ", 0) == 0) { r.error = l.substr(7); break; }
+        if (r.error.empty()) r.error = "genesis.exe exited with code " + std::to_string(r.code);
+    }
+    return r;
+}
+
+std::wstring genesisAcpToWide(const std::string& s) {
+    if (s.empty()) return {};
+    const int n = MultiByteToWideChar(CP_ACP, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    std::wstring out(n > 0 ? n : 0, L'\0');
+    if (n > 0) MultiByteToWideChar(CP_ACP, 0, s.data(), static_cast<int>(s.size()), out.data(), n);
+    return out;
+}
+
+GenesisAssistanceResult invokeGenesisAssistance(const std::wstring& workspaceRoot,
+                                                const std::string& currentFile,
+                                                const std::string& prompt,
+                                                const std::atomic<bool>* stopFlag) {
+    GenesisAssistanceResult out;
+    publishGenesisGeneratedArtifacts({});
+    if (prompt.empty()) {
+        out.text = "GENESIS_ONLY: empty prompt.";
+        return out;
+    }
+    if (stopFlag && stopFlag->load(std::memory_order_acquire)) {
+        out.text = "GENESIS_ONLY: request cancelled.";
+        return out;
+    }
+    const std::filesystem::path exe = findGenesisEngine();
+    if (exe.empty()) {
+        out.text = "GENESIS_ONLY: genesis.exe was not found. Build the genesis target, place genesis.exe beside the IDE, or set RAWRXD_GENESIS_EXE.";
+        return out;
+    }
+    const std::filesystem::path dir = genesisStateDir(workspaceRoot);
+    std::error_code ec;
+    std::filesystem::create_directories(dir / L"mind", ec);
+    const std::filesystem::path mind = dir / L"mind";
+    if (!genesisPresent(mind)) {
+        out.text = "GENESIS_ONLY: cannot create Genesis mind directory " + genesisWideToUtf8(mind.wstring());
+        return out;
+    }
+    const std::filesystem::path sessionFile = mind / L"ide.session";
+    if (!genesisPresent(sessionFile)) {
+        HANDLE f = CreateFileW(sessionFile.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+        if (f != INVALID_HANDLE_VALUE) {
+            const char id[] = "ide";
+            DWORD put = 0;
+            WriteFile(f, id, 3, &put, nullptr);
+            CloseHandle(f);
+        }
+    }
+    if (!currentFile.empty()) {
+        std::wstring filePath = genesisAcpToWide(currentFile);
+        std::error_code absEc;
+        const std::filesystem::path opened(filePath);
+        if (!filePath.empty() && !opened.is_absolute())
+            filePath = std::filesystem::absolute(std::filesystem::path(workspaceRoot) / opened, absEc).wstring();
+        if (!filePath.empty() && genesisPresent(filePath)) {
+            runGenesisEngine(exe, {L"--mind", mind.wstring(), L"session ide context-load " + filePath}, mind, stopFlag);
+        }
+    }
+    std::wstring user = genesisTrim(genesisUtf8ToWide(prompt));
+    const std::wstring request = genesisMindHead(user) ? (L"session ide " + user) : (L"session ide ask " + user);
+    if (request.size() > 30000) {
+        out.text = "GENESIS_ONLY: prompt exceeds the Genesis command-line limit.";
+        return out;
+    }
+    const GenesisEngineRun r = runGenesisEngine(exe, {L"--mind", mind.wstring(), request}, mind, stopFlag);
+    std::fprintf(stderr, "[CHAT_GENESIS] ok=%d cancelled=%d code=%lu lines=%zu\n",
+                 r.ok() ? 1 : 0, r.cancelled ? 1 : 0, static_cast<unsigned long>(r.code), r.lines.size());
+    std::fflush(stderr);
+    if (r.cancelled) {
+        out.text = "GENESIS_ONLY: request cancelled.";
+        return out;
+    }
+    if (!r.ok()) {
+        const std::string reason = genesisMindField(r.lines, "reason");
+        const std::string error = genesisMindField(r.lines, "error");
+        out.text = "GENESIS_ONLY: " + (!reason.empty() ? reason : (!error.empty() ? error : (r.error.empty() ? "Genesis request failed." : r.error)));
+        return out;
+    }
+    const std::string decision = genesisMindField(r.lines, "decision");
+    if (decision.empty()) {
+        out.text = "GENESIS_ONLY: mind reply did not include a decision.";
+        return out;
+    }
+    std::string answer = genesisMindField(r.lines, "answer");
+    if (answer.empty()) answer = genesisMindField(r.lines, "final_answer");
+    if (answer.empty()) answer = genesisMindProgram(r.lines);
+    const std::string reason = genesisMindField(r.lines, "reason");
+    if (decision == "abstain") {
+        out.text = "Genesis abstained" + (reason.empty() ? std::string(".") : (": " + reason));
+        out.success = true;
+        return out;
+    }
+    std::vector<GenesisGeneratedArtifact> artifacts = parseGenesisGeneratedArtifacts(r.raw);
+    publishGenesisGeneratedArtifacts(artifacts);
+    out.success = true;
+    if (!artifacts.empty()) out.text = formatGenesisGeneratedChat(artifacts);
+    else out.text = answer.empty() ? decision : answer;
+    return out;
+}
+
+ChatModelEntry genesisChatModelEntry() {
+    ChatModelEntry entry;
+    entry.source = ChatModelEntry::Source::LocalFile;
+    entry.breadcrumb = kGenesisChatBreadcrumb;
+    entry.identifier = kGenesisChatIdentifier;
+    return entry;
+}
+
+}  // namespace
+
 std::string Win32IDE::generateResponse(const std::string& prompt)
 
 {
@@ -15084,7 +15449,48 @@ std::string Win32IDE::generateResponse(const std::string& prompt)
 
     }
 
+    if (!rawrxd::providers::hybridActive()) {
+        const GenesisAssistanceResult genesis = invokeGenesisAssistance(
+            quickOpenRoot(), m_currentFile, prompt, &m_inferenceStopRequested);
+        std::fprintf(stderr, "[CHAT_ROUTE] backend=genesis model=%s success=%d mode=standalone\n",
+                     kGenesisChatIdentifier, genesis.success ? 1 : 0);
+        std::fflush(stderr);
+        return genesis.text;
+    }
 
+    const rawrxd::providers::AdmitResult admit = rawrxd::providers::admitSelected();
+    rawrxd::providers::RequestRecord rec;
+    rec.requestId = admit.requestId;
+    rec.mode = rawrxd::providers::Mode::Hybrid;
+    rec.provider = admit.provider;
+    rec.identity = rawrxd::providers::selectedIdentifier();
+    rec.admitted = admit.admitted;
+    rec.outcome = admit.reason;
+    rawrxd::providers::record(rec);
+    if (!admit.admitted) return admit.reason;
+    if (admit.provider == rawrxd::providers::ProviderId::Genesis) {
+        const GenesisAssistanceResult genesis = invokeGenesisAssistance(
+            quickOpenRoot(), m_currentFile, prompt, &m_inferenceStopRequested);
+        std::fprintf(stderr, "[CHAT_ROUTE] backend=genesis model=%s success=%d mode=hybrid\n",
+                     kGenesisChatIdentifier, genesis.success ? 1 : 0);
+        std::fflush(stderr);
+        return genesis.text;
+    }
+    if (admit.provider == rawrxd::providers::ProviderId::CursorCli ||
+        admit.provider == rawrxd::providers::ProviderId::CodexCli) {
+        std::string output, error;
+        if (!rawrxd::providers::runOfficialCli(admit.provider, prompt, output, error))
+            return error;
+        return output;
+    }
+    if (admit.provider == rawrxd::providers::ProviderId::OllamaCloud)
+        return "Ollama Cloud paid requests are withheld";
+    if (admit.provider == rawrxd::providers::ProviderId::OllamaLocal)
+        _putenv_s("RAWRXD_CHAT_BACKEND", "ollama");
+    else if (admit.provider == rawrxd::providers::ProviderId::Deep2)
+        _putenv_s("RAWRXD_CHAT_BACKEND", "deep2");
+    else if (admit.provider == rawrxd::providers::ProviderId::Strata)
+        return "STRATA_NOT_ROUTABLE: expert residency is not activated on this path.";
 
     if (Deep2RouteSelected()) {
         if (environmentValue("RAWRXD_CHAT_BACKEND") == "fabric" && environmentValue("RAWRXD_FABRIC_BUDGET_MB").empty())
@@ -15455,6 +15861,8 @@ void Win32IDE::generateResponseAsync(
 
     // asynchronous and must never cross-wire into the agent bridge.
 
+    const bool ghostTextOneShot = !m_pendingInferenceModel.identifier.empty();
+
     ChatModelEntry selectedModel =
 
         m_pendingInferenceModel.identifier.empty()
@@ -15470,23 +15878,45 @@ void Win32IDE::generateResponseAsync(
     // publish is still partial. Empty/unset → product selector unchanged.
 
     if (const char* forceModel = std::getenv("RAWRXD_P11_FORCE_OLLAMA_MODEL")) {
-
         if (forceModel[0]) {
-
-            selectedModel.source = ChatModelEntry::Source::Ollama;
-
-            selectedModel.identifier = forceModel;
-
-            selectedModel.breadcrumb = modelRouteBreadcrumb(
-
-                RawrXD::ChatRouteMenu::RouteKind::Ollama, forceModel);
-
-            WriteChatRuntimeEvidence(
-
-                std::string("FORCE_OLLAMA_MODEL=") + forceModel);
-
+            WriteChatRuntimeEvidence("FORCE_OLLAMA_MODEL_REJECTED genesis_only=1");
         }
-
+    }
+    if (!rawrxd::providers::hybridActive() || ghostTextOneShot) {
+        selectedModel = genesisChatModelEntry();
+        rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::Genesis);
+        rawrxd::providers::setSelectedIdentifier("genesis-aixd");
+        _putenv_s("RAWRXD_CHAT_BACKEND", "genesis");
+    } else {
+        const std::string& ident = m_selectedChatModel.identifier;
+        if (ident == "genesis-aixd" || ident.empty()) {
+            rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::Genesis);
+            selectedModel = genesisChatModelEntry();
+            _putenv_s("RAWRXD_CHAT_BACKEND", "genesis");
+        } else if (ident.find(":cloud") != std::string::npos || ident.find("-cloud") != std::string::npos) {
+            rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::OllamaCloud);
+            selectedModel = m_selectedChatModel;
+        } else if (m_selectedChatModel.source == ChatModelEntry::Source::Ollama) {
+            rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::OllamaLocal);
+            selectedModel = m_selectedChatModel;
+            _putenv_s("RAWRXD_CHAT_BACKEND", "ollama");
+        } else if (ident == "provider:cursor-cli") {
+            rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::CursorCli);
+        } else if (ident == "provider:codex-cli") {
+            rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::CodexCli);
+        } else if (ident == "provider:ollama-cloud") {
+            rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::OllamaCloud);
+        } else if (ident == "provider:deep2") {
+            rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::Deep2);
+            _putenv_s("RAWRXD_CHAT_BACKEND", "deep2");
+        } else if (ident == "provider:strata") {
+            rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::Strata);
+        } else {
+            selectedModel = genesisChatModelEntry();
+            rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::Genesis);
+            _putenv_s("RAWRXD_CHAT_BACKEND", "genesis");
+        }
+        rawrxd::providers::setSelectedIdentifier(ident.empty() ? "genesis-aixd" : ident);
     }
 
     // An explicit backend is authoritative and never falls back to another one.
@@ -15502,7 +15932,8 @@ void Win32IDE::generateResponseAsync(
     } else if (chatBackend == "ollama" && selectedModel.source != ChatModelEntry::Source::Ollama) {
         routeError = "Ollama backend selected, but the chosen model is not an Ollama model.";
     } else if (!chatBackend.empty() && chatBackend != "deep2" && chatBackend != "fabric" &&
-               chatBackend != "ollama" && chatBackend != "colibri" && chatBackend != "auto") {
+               chatBackend != "ollama" && chatBackend != "colibri" && chatBackend != "auto" &&
+               chatBackend != "genesis") {
         routeError = "Unknown chat backend: " + chatBackend;
     } else if (deep2Route) {
         std::string path = NativeHotpatch::instance().pinnedChatModel();
@@ -15656,11 +16087,14 @@ void Win32IDE::generateResponseAsync(
             return;
         }
     });
+    const std::wstring genesisWorkspace = quickOpenRoot();
+    const std::string genesisCurrentFile = m_currentFile;
     m_inferenceThread = std::thread([this, prompt, callback, selectedModel,
 
                                      requestMaxTokens, requestContextTokens, reasoningMode,
 
-                                     webBrowsingEnabled, requestGeneration, deep2Route, routeError, progress, chatRequest]() {
+                                     webBrowsingEnabled, requestGeneration, deep2Route, routeError, progress, chatRequest,
+                                     genesisWorkspace, genesisCurrentFile]() {
 
         auto finishIfCurrent = [this, callback, requestGeneration](
 
@@ -15720,12 +16154,58 @@ if (m_inferenceStopRequested.load(std::memory_order_acquire) ||
 
         try {
 
-            std::fprintf(stderr, "[CHAT_ROUTE] backend=%s model=%s\n",
-                         !routeError.empty() ? "rejected" : deep2Route ? "deep2" :
-                         selectedModel.source == ChatModelEntry::Source::Ollama ? "ollama" :
-                         selectedModel.source == ChatModelEntry::Source::LocalFile ? "native-agent" : "cloud",
-                         selectedModel.identifier.c_str());
+            const bool hybrid = rawrxd::providers::hybridActive();
+            const bool hybridGenesis = !hybrid ||
+                rawrxd::providers::selectedProvider() == rawrxd::providers::ProviderId::Genesis;
+            if (hybrid) {
+                const rawrxd::providers::AdmitResult admit = rawrxd::providers::admitSelected();
+                rawrxd::providers::RequestRecord rec;
+                rec.requestId = admit.requestId;
+                rec.mode = rawrxd::providers::Mode::Hybrid;
+                rec.provider = admit.provider;
+                rec.identity = rawrxd::providers::selectedIdentifier();
+                rec.admitted = admit.admitted;
+                rec.outcome = admit.reason;
+                rawrxd::providers::record(rec);
+                if (!admit.admitted) {
+                    finishIfCurrent(admit.reason, false);
+                    return;
+                }
+                if (admit.provider == rawrxd::providers::ProviderId::CursorCli ||
+                    admit.provider == rawrxd::providers::ProviderId::CodexCli) {
+                    std::string output, error;
+                    const bool ok = rawrxd::providers::runOfficialCli(admit.provider, prompt, output, error);
+                    if (ok && callback && !output.empty()) callback(output, false, true);
+                    finishIfCurrent(ok ? std::string() : error, ok);
+                    return;
+                }
+                if (admit.provider == rawrxd::providers::ProviderId::OllamaCloud) {
+                    finishIfCurrent("Ollama Cloud paid requests are withheld", false);
+                    return;
+                }
+                if (admit.provider == rawrxd::providers::ProviderId::Strata) {
+                    finishIfCurrent("STRATA_NOT_ROUTABLE: expert residency is not activated on this path.", false);
+                    return;
+                }
+                if (admit.provider == rawrxd::providers::ProviderId::OllamaLocal) {
+                    _putenv_s("RAWRXD_CHAT_BACKEND", "ollama");
+                    selectedModel = m_selectedChatModel;
+                } else if (admit.provider == rawrxd::providers::ProviderId::Deep2) {
+                    _putenv_s("RAWRXD_CHAT_BACKEND", "deep2");
+                }
+            }
+            if (hybridGenesis) {
+            std::fprintf(stderr, "[CHAT_ROUTE] backend=genesis model=%s fallback=0 mode=%s\n",
+                         kGenesisChatIdentifier, hybrid ? "hybrid" : "standalone");
             std::fflush(stderr);
+            WriteChatRuntimeEvidence("CHAT_ROUTE backend=genesis fallback=0");
+            const GenesisAssistanceResult genesis = invokeGenesisAssistance(
+                genesisWorkspace, genesisCurrentFile, prompt, &m_inferenceStopRequested);
+            if (callback && genesis.success && !genesis.text.empty())
+                callback(genesis.text, false, true);
+            finishIfCurrent(genesis.success ? std::string() : genesis.text, genesis.success);
+            return;
+            }
             if (!routeError.empty()) {
                 finishIfCurrent(routeError, false);
                 return;
@@ -16181,6 +16661,7 @@ void Win32IDE::stopInference()
     m_activeInferenceGeneration.store(0, std::memory_order_release);
 
     abortActiveOllamaHttp();
+    cancelGenesisChatJob();
     if (m_deep2Bridge && m_deep2Bridge->IsGenerating()) m_deep2Bridge->Cancel();
 
     // Release admission immediately so Request B is not rejected while the
@@ -16763,6 +17244,7 @@ void Win32IDE::createChatPanel() {
         m_hwndCopilotStopBtn && IsWindow(m_hwndCopilotStopBtn)) {
 
         m_secondarySidebarVisible = true;
+        createGenesisSourceControls();
 
         return;
 
@@ -17417,11 +17899,17 @@ void Win32IDE::createChatPanel() {
         reinterpret_cast<HMENU>(IDC_COPILOT_BACKEND_SELECTOR), m_hInstance, nullptr);
     if (m_hwndBackendSelector) {
         SendMessageA(m_hwndBackendSelector, WM_SETFONT, (WPARAM)hFont, TRUE);
+        SendMessageA(m_hwndBackendSelector, CB_ADDSTRING, 0, (LPARAM) "Genesis Standalone");
+        SendMessageA(m_hwndBackendSelector, CB_ADDSTRING, 0, (LPARAM) "RawrXD Hybrid");
+        rawrxd::providers::setMode(rawrxd::providers::Mode::GenesisStandalone);
+        _putenv_s("RAWRXD_CHAT_BACKEND", "genesis");
+        std::string pref = "genesis";
+        if (false) {
         SendMessageA(m_hwndBackendSelector, CB_ADDSTRING, 0, (LPARAM) "Deep2 (Vulkan)");
         SendMessageA(m_hwndBackendSelector, CB_ADDSTRING, 0, (LPARAM) "Strata (Deep2 + residency)");
         SendMessageA(m_hwndBackendSelector, CB_ADDSTRING, 0, (LPARAM) "Ollama (HTTP)");
         SendMessageA(m_hwndBackendSelector, CB_ADDSTRING, 0, (LPARAM) "Colibri (OpenAI)");
-        std::string pref = "ollama";
+        pref = "ollama";
         std::string explicitRoute = environmentValue("RAWRXD_CHAT_BACKEND");
         if (const char* ov = std::getenv("RAWRXD_BACKEND"); ov && *ov) {
             std::string o = std::string(ov) == "colibri" ? "colibri" : rawrxd::prefs::normalize(ov);
@@ -17444,8 +17932,10 @@ void Win32IDE::createChatPanel() {
         // over the persisted preference and is left untouched.
         if (!explicitRoute.empty()) pref = explicitRoute;
         else rawrxd::prefs::applyChatBackend(pref);
-        SendMessageA(m_hwndBackendSelector, CB_SETCURSEL,
-                     (WPARAM)rawrxd::prefs::selectorIndex(pref), 0);
+        }
+        pref = "genesis";
+        _putenv_s("RAWRXD_CHAT_BACKEND", "genesis");
+        SendMessageA(m_hwndBackendSelector, CB_SETCURSEL, 0, 0);
         SendMessageA(m_hwndBackendSelector, CB_SETDROPPEDWIDTH, 260, 0);
         SendMessageA(m_hwndBackendSelector, CB_SETMINVISIBLE, 4, 0);
 
@@ -17577,7 +18067,7 @@ void Win32IDE::createChatPanel() {
 
     }
 
-    
+    createGenesisSourceControls();
 
     m_secondarySidebarVisible = true;
 
@@ -18187,6 +18677,7 @@ void Win32IDE::populateModelSelector() {
     SendMessage(m_hwndModelSelector, CB_RESETCONTENT, 0, 0);
 
     m_availableModels.clear();
+    m_availableModels.push_back(genesisChatModelEntry());
     std::fprintf(stderr,
                  "[MODEL_DISCOVERY_ENTRY] combo=%p ctrlId=%d thread=%lu\n",
                  (void*)m_hwndModelSelector,
@@ -18278,7 +18769,7 @@ const bool forcedLocalFile = !forcedLocalPath.empty() &&
 
     int forceRouteRow = -1;
 
-    if (!forceOllamaTag.empty()) {
+    if (false && !forceOllamaTag.empty()) {
 
         m_availableModels.push_back({ChatModelEntry::Source::Ollama,
 
@@ -18379,6 +18870,10 @@ const bool forcedLocalFile = !forcedLocalPath.empty() &&
             }
         }
     }
+
+    m_availableModels.clear();
+    m_availableModels.push_back(genesisChatModelEntry());
+    SendMessage(m_hwndModelSelector, CB_RESETCONTENT, 0, 0);
 
     for (size_t i = 0; i < m_availableModels.size(); ++i) {
         const LRESULT item = SendMessageA(m_hwndModelSelector, CB_ADDSTRING, 0,
@@ -18550,21 +19045,8 @@ const bool forcedLocalFile = !forcedLocalPath.empty() &&
 
 
 
-        // Phase 1: publish the authoritative Ollama catalog as soon as the
-
-        // local HTTP request completes.  No filesystem walk precedes it.
-
-        postPayload(discoverOllamaModels(cancel), false);
-
-        if (!cancel->load()) {
-
-            // Phase 2: discover only the workspace and configured model roots.
-
-            // This payload merges into the already-visible Ollama catalog.
-
-            postPayload(discoverScopedGgufModels(cancel, workspaceRoot), true);
-
-        }
+        // Genesis-only catalog: do not probe Ollama, Deep2 GGUF, or cloud routes.
+        postPayload({genesisChatModelEntry()}, false);
 
         m_modelDiscoveryRunning.store(false);
 
@@ -19226,6 +19708,9 @@ void Win32IDE::HandleCopilotSend() {
 
     
 
+    m_selectedChatModel = genesisChatModelEntry();
+    if (auto* session = activeChatSession()) session->model = m_selectedChatModel;
+
     // Do not touch the model ComboBox on the Send stack (comctl32 crash
 
     // boundary). Trust the already-selected route from the harness/UI.
@@ -19263,6 +19748,9 @@ void Win32IDE::HandleCopilotSend() {
         }
 
     }
+
+    m_selectedChatModel = genesisChatModelEntry();
+    if (auto* session = activeChatSession()) session->model = m_selectedChatModel;
 
     if (m_selectedChatModel.identifier.empty()) {
 
@@ -19570,7 +20058,7 @@ void Win32IDE::HandleCopilotSend() {
 
     // Generate response
 
-    generateResponseAsync(promptForModel, onResponse, generationHolder.get());
+    generateResponseAsync(userMessage, onResponse, generationHolder.get());
     g_pendingChatTurn.generation = *generationHolder;
 
     WriteChatRuntimeEvidence(
@@ -19893,6 +20381,8 @@ void Win32IDE::handleCopilotUiUpdate(int sessionId,
     if (active && m_hwndCopilotStopBtn) EnableWindow(m_hwndCopilotStopBtn, FALSE);
 
     if (active) m_chatHistory = session->history;
+
+    adoptGenesisGeneratedArtifacts();
 
     updateChatSessionTabs();
 
@@ -20258,7 +20748,7 @@ void Win32IDE::HandleCopilotClear() {
 
     }
 
-
+    clearGenesisGeneratedArtifacts();
 
 }
 
@@ -20327,6 +20817,24 @@ void Win32IDE::onModelSelectionChanged() {
     }
 
     m_selectedChatModel = m_availableModels[static_cast<size_t>(itemData)];
+    rawrxd::providers::setSelectedIdentifier(m_selectedChatModel.identifier);
+    if (m_selectedChatModel.identifier == "genesis-aixd")
+        rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::Genesis);
+    else if (m_selectedChatModel.identifier.find(":cloud") != std::string::npos ||
+             m_selectedChatModel.identifier.find("-cloud") != std::string::npos)
+        rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::OllamaCloud);
+    else if (m_selectedChatModel.source == ChatModelEntry::Source::Ollama)
+        rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::OllamaLocal);
+    else if (m_selectedChatModel.identifier == "provider:cursor-cli")
+        rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::CursorCli);
+    else if (m_selectedChatModel.identifier == "provider:codex-cli")
+        rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::CodexCli);
+    else if (m_selectedChatModel.identifier == "provider:ollama-cloud")
+        rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::OllamaCloud);
+    else if (m_selectedChatModel.identifier == "provider:deep2")
+        rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::Deep2);
+    else if (m_selectedChatModel.identifier == "provider:strata")
+        rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::Strata);
 
     if (auto* session = activeChatSession()) {
 

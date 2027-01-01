@@ -89,6 +89,8 @@ extern "C" {
     uint32_t HexMag_Feedback(uint32_t fail_kind_or_zero);
     uint32_t HexMag_SetParallelAgents(uint32_t count);
     uint32_t HexMag_GetParallelAgents();
+    uint64_t HexMag_TryHandoff(uint32_t target_role);
+    uint32_t HexMag_WorkCount();
 }
 #endif
 

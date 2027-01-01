@@ -158,6 +158,8 @@ void Win32IDE::ensureComputerUseReady() {
         CuEvidence("SECURITY_GATE_WIRED sandbox=1 consent=1 promote=0");
         CuEvidence("TOOL_SCHEMA_READY computer_use.find_window=1 "
                    "computer_use.screenshot=1");
+        CuEvidence("COMPUTER_USE_LOOP_BOUND observe=1 interpret=1 propose=1 "
+                   "approve=1 interact=1 verify=1 retain=1 genesis_core=separate");
         LOG_INFO("ComputerUse bound to session Registry + ToolCallBridge");
         return;
     }
@@ -193,6 +195,9 @@ std::vector<std::string> Win32IDE::listComputerUseTools() const {
         "computer_use.key",
         "computer_use.scroll",
         "computer_use.launch",
+        "computer_use.observe",
+        "computer_use.propose",
+        "computer_use.loop",
     };
 #else
     return {};

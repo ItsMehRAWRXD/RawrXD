@@ -17,7 +17,8 @@ add_library(rawrxd_computer_use STATIC
   ComputerUse.cpp
   ScreenCapture.cpp
   ComputerUseBridge.cpp
-  ComputerUseParse.cpp)
+  ComputerUseParse.cpp
+  ComputerUseLoop.cpp)
 target_compile_features(rawrxd_computer_use PUBLIC cxx_std_20)
 target_include_directories(rawrxd_computer_use PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}
@@ -33,7 +34,13 @@ add_executable(rawrxd_computer_use_tools_cli tests/ComputerUseToolsCli.cpp)
 target_link_libraries(rawrxd_computer_use_tools_cli PRIVATE rawrxd_computer_use)
 target_compile_definitions(rawrxd_computer_use_tools_cli PRIVATE
   UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+add_executable(rawrxd_computer_use_loop_verify tests/ComputerUseLoopVerify.cpp)
+target_link_libraries(rawrxd_computer_use_loop_verify PRIVATE rawrxd_computer_use)
+target_compile_definitions(rawrxd_computer_use_loop_verify PRIVATE
+  UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 enable_testing()
 add_test(NAME computer_use_policy_smoke COMMAND rawrxd_computer_use_tests)
 add_test(NAME computer_use_ide_verify COMMAND rawrxd_computer_use_ide_verify)
+add_test(NAME computer_use_loop_verify COMMAND rawrxd_computer_use_loop_verify)
 set_tests_properties(computer_use_policy_smoke computer_use_ide_verify PROPERTIES TIMEOUT 20)
+set_tests_properties(computer_use_loop_verify PROPERTIES TIMEOUT 60)

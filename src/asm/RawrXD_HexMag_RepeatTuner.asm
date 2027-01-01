@@ -661,9 +661,12 @@ HexMag_Tuner_Next PROC FRAME
 
     ; generation_id is a strict counter: generation 1 comes from Initial, so the
     ; Nth retry is generation N+1. Monotonic by construction, never reused.
+    ; RAX must remain &g_Tuner; loading attempt into EAX previously made the
+    ; store write through a small integer and AV on the first refine.
     mov     eax, r13d
     inc     eax
     movsxd  rcx, eax
+    lea     rax, g_Tuner
     mov     QWORD PTR [rax].HX_TUNER_STATE.generation_id, rcx
 
     test    rsi, rsi

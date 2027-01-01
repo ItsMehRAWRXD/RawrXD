@@ -1,6 +1,7 @@
 #include "ComputerUseBridge.h"
 #include <algorithm>
 #include <cstdlib>
+#include <functional>
 #include <sstream>
 
 namespace rawrxd::computer_use {
@@ -41,6 +42,10 @@ void ComputerUseBridge::ResetCancel() noexcept {
     std::lock_guard<std::mutex> lock(mutex_);
     cancelled_ = false;
     if (engine_) engine_->ResetCancel();
+}
+bool ComputerUseBridge::IsCancelled() const noexcept {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return cancelled_;
 }
 
 void ComputerUseBridge::AllowOwnProcess() {
@@ -143,6 +148,14 @@ rawrxd::tools::Result ComputerUseBridge::ToToolResult(
         out << " screenshot=" << WideToUtf8(r.screenshotPath);
     if (r.window)
         out << " hwnd=" << reinterpret_cast<uintptr_t>(r.window);
+    if (!r.controls.empty()) {
+        out << " controls=" << r.controls.size();
+        const size_t limit = r.controls.size() < 32 ? r.controls.size() : 32;
+        for (size_t i = 0; i < limit; ++i) {
+            const auto& c = r.controls[i];
+            out << " [" << WideToUtf8(c.className) << "|" << WideToUtf8(c.name) << "]";
+        }
+    }
     if (r.success) return {true, out.str(), ""};
     return {false, out.str(), WideToUtf8(r.message)};
 }
@@ -178,6 +191,86 @@ void ComputerUseBridge::RegisterTools(rawrxd::tools::Registry& reg) {
         rawrxd::tools::Risk::Execute, {"hwnd", "x", "y", "delta"});
     add("computer_use.launch", "Launch absolute executable (no shell)",
         rawrxd::tools::Risk::Execute, {"path"});
+
+    auto addLoop = [&](const char* name, const char* desc, rawrxd::tools::Risk risk,
+                       std::vector<std::string> req,
+                       std::function<rawrxd::tools::Result(const rawrxd::tools::Request&)> fn) {
+        reg.add({name, desc, risk, std::move(req), std::move(fn)});
+    };
+    addLoop("computer_use.observe",
+            "Observe allowlisted window: screenshot, inspect, retain perception",
+            rawrxd::tools::Risk::ReadOnly, {"hwnd"},
+            [self](const rawrxd::tools::Request& r) -> rawrxd::tools::Result {
+                const ComputerAction action = self->ParseAction(r);
+                const Observation obs = self->ObserveWindow(action.targetWindow);
+                std::ostringstream out;
+                out << "observe success=" << (obs.success ? 1 : 0)
+                    << " screenshot=" << (obs.screenshotOk ? 1 : 0)
+                    << " inspect=" << (obs.inspectOk ? 1 : 0)
+                    << " controls=" << obs.controls.size()
+                    << " title=" << self->WideToUtf8(obs.title);
+                if (!obs.screenshotPath.empty())
+                    out << " path=" << self->WideToUtf8(obs.screenshotPath);
+                if (!obs.success) return {false, out.str(), self->WideToUtf8(obs.message)};
+                return {true, out.str(), ""};
+            });
+    addLoop("computer_use.propose",
+            "Interpret observation and propose an action without executing it",
+            rawrxd::tools::Risk::ReadOnly, {"hwnd", "goal"},
+            [self](const rawrxd::tools::Request& r) -> rawrxd::tools::Result {
+                LoopRequest req;
+                req.window = self->ParseAction(r).targetWindow;
+                auto it = r.args.find("goal");
+                if (it != r.args.end()) req.goal = self->Utf8ToWide(it->second);
+                req.approved = false;
+                const LoopRecord rec = self->RunControlLoop(req);
+                const std::string receipt = self->WideToUtf8(rec.receipt);
+                if (rec.disposition == LoopDisposition::ProposedPending)
+                    return {true, receipt, ""};
+                if (rec.disposition == LoopDisposition::Abstained)
+                    return {false, receipt, self->WideToUtf8(rec.interpretation.reason.empty()
+                        ? rec.proposal.rationale : rec.interpretation.reason)};
+                return {false, receipt, receipt};
+            });
+    addLoop("computer_use.loop",
+            "Run observe-interpret-propose-approve-interact-verify-retain; mutating steps require this tool's approval",
+            rawrxd::tools::Risk::Execute, {"hwnd", "goal"},
+            [self](const rawrxd::tools::Request& r) -> rawrxd::tools::Result {
+                LoopRequest req;
+                req.window = self->ParseAction(r).targetWindow;
+                auto it = r.args.find("goal");
+                if (it != r.args.end()) req.goal = self->Utf8ToWide(it->second);
+                auto dir = r.args.find("retain_dir");
+                if (dir != r.args.end()) req.retainDir = self->Utf8ToWide(dir->second);
+                req.approved = true;  // Registry Risk::Execute already required host approval.
+                const LoopRecord rec = self->RunControlLoop(req);
+                const std::string receipt = self->WideToUtf8(rec.receipt);
+                const bool ok = rec.disposition == LoopDisposition::Completed;
+                if (ok) return {true, receipt, ""};
+                return {false, receipt, receipt};
+            });
+}
+
+void ComputerUseBridge::SetGenesisInterpreter(GenesisInterpretFn fn) {
+    EnsureInitialized();
+    std::lock_guard<std::mutex> lock(mutex_);
+    loop_.SetGenesisInterpreter(std::move(fn));
+}
+
+void ComputerUseBridge::SetApprovalPrompt(ApprovalPromptFn fn) {
+    EnsureInitialized();
+    std::lock_guard<std::mutex> lock(mutex_);
+    loop_.SetApprovalPrompt(std::move(fn));
+}
+
+Observation ComputerUseBridge::ObserveWindow(HWND window) {
+    EnsureInitialized();
+    return loop_.Observe(window);
+}
+
+LoopRecord ComputerUseBridge::RunControlLoop(const LoopRequest& req) {
+    EnsureInitialized();
+    return loop_.Run(req);
 }
 
 }  // namespace rawrxd::computer_use

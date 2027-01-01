@@ -270,6 +270,8 @@ PUBLIC HexMag_Feedback
 PUBLIC HexMag_IsInitialized
 PUBLIC HexMag_SetParallelAgents
 PUBLIC HexMag_GetParallelAgents
+PUBLIC HexMag_TryHandoff
+PUBLIC HexMag_WorkCount
 
 ; =============================================================================
 ;                         CODE
@@ -2125,6 +2127,56 @@ HexMag_GetParallelAgents PROC
 @gpa_ok:
     ret
 HexMag_GetParallelAgents ENDP
+
+; -----------------------------------------------------------------------------
+; HexMag_WorkCount — RAX = pending work-queue items
+; -----------------------------------------------------------------------------
+HexMag_WorkCount PROC
+    lea     rax, g_HxState
+    cmp     DWORD PTR [rax].HX_STATE.initialized, 1
+    jne     @wc_zero
+    mov     eax, DWORD PTR [rax].HX_STATE.work_count
+    ret
+@wc_zero:
+    xor     eax, eax
+    ret
+HexMag_WorkCount ENDP
+
+; -----------------------------------------------------------------------------
+; HexMag_TryHandoff — ECX = target role
+; Existing hx_try_handoff: successor enqueue, signature duplicate suppression,
+; handoff-depth cap. Fail closed on repeat / depth / bad role / not init.
+; Returns RAX = HX_OK or error
+; -----------------------------------------------------------------------------
+HexMag_TryHandoff PROC FRAME
+    push    rbx
+    .pushreg rbx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+
+    lea     rbx, g_HxState
+    cmp     DWORD PTR [rbx].HX_STATE.initialized, 1
+    jne     @th_not_init
+    mov     rax, QWORD PTR [rbx].HX_STATE.ctx
+    test    rax, rax
+    jz      @th_not_init
+    cmp     ecx, HX_ROLE_COUNT
+    jae     @th_bad
+    mov     edx, ecx
+    xor     r8, r8
+    call    hx_try_handoff
+    jmp     @th_done
+@th_not_init:
+    mov     eax, HX_ERR_NOT_INIT
+    jmp     @th_done
+@th_bad:
+    mov     eax, HX_ERR_BAD_ARG
+@th_done:
+    add     rsp, 20h
+    pop     rbx
+    ret
+HexMag_TryHandoff ENDP
 
 _TEXT ENDS
 END

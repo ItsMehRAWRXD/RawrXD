@@ -3,8 +3,8 @@
 // ============================================================================
 // genesis.exe runs as a child process on a worker thread, so indexing a large
 // repository never blocks the editor and a fault in the engine cannot take the
-// IDE down. Each workspace keeps its symbol index and versioned knowledge
-// store in the user profile, outside the workspace itself.
+// IDE down. Each workspace keeps its symbol index, versioned knowledge store
+// and persistent --mind session in the user profile, outside the workspace.
 // ============================================================================
 
 #include "Win32IDE.h"
@@ -132,6 +132,7 @@ struct Result {
     DWORD code = 1;
     bool cancelled = false;
     std::string error;
+    std::string raw;
     std::vector<std::string> lines;
 
     bool ok() const { return code == 0 && error.empty() && !cancelled; }
@@ -267,6 +268,7 @@ Result runEngine(Job& job, const fs::path& exe, const Args& args, const fs::path
     CloseHandle(group);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
+    r.raw = raw;
     r.lines = cleanLines(raw);
     return r;
 }
@@ -469,6 +471,140 @@ Result withSkills(Job& j, const fs::path& exe, const fs::path& dir, const Args& 
 }
 
 Result problem(const std::string& text) { Result r; r.error = text; return r; }
+
+// Mind replies use "key value" lines. The last match is the engine field,
+// after the telemetry block that --mind also prints.
+std::string mindField(const Result& r, const std::string& key) {
+    const std::string prefix = key + " ";
+    std::string found;
+    for (const auto& l : r.lines) if (l.compare(0, prefix.size(), prefix) == 0) found = l.substr(prefix.size());
+    return found;
+}
+
+bool mindHead(const std::wstring& s) {
+    std::wstring head;
+    for (wchar_t c : s) {
+        if (c == L' ' || c == L'\t') break;
+        head += (c >= L'A' && c <= L'Z') ? static_cast<wchar_t>(c - L'A' + L'a') : c;
+    }
+    return head == L"ask" || head == L"question" || head == L"tell" || head == L"say" ||
+           head == L"synthesize" || head == L"synth" || head == L"program-ask" ||
+           head == L"program" || head == L"code" || head == L"texture" || head == L"tex" ||
+           head == L"uvtex" || head == L"graphics-ask" || head == L"graphics" ||
+           head == L"art-spec" || head == L"visual-spec" || head == L"art-compose" ||
+           head == L"compose-art" || head == L"repair-c" || head == L"compile-repair" ||
+           head == L"diagnose-c" || head == L"compiler-repair" ||
+           head == L"synth-flow" || head == L"synth-ds" || head == L"synth-mod" ||
+           head == L"scene" || head == L"shape" || head == L"noise" ||
+           head == L"understand" || head == L"recur-eval" || head == L"science" ||
+           head == L"emit-lang" || head == L"repo-sem" || head == L"algo-induce" ||
+           head == L"app-synth" || head == L"xlate" || head == L"light" ||
+           head == L"material" || head == L"relate" || head == L"causal" ||
+           head == L"cx-solve" || head == L"xfer" ||
+           head == L"gmg" || head == L"manifest-gen" || head == L"capability-gen";
+}
+
+// GMG mind replies print "verified 1" only after independent acceptance.
+bool gmgVerified(const Result& r) { return mindField(r, "verified") == "1"; }
+
+bool gmgTelemetryLine(const std::string& line) {
+    if (line.rfind("SEMANTIC_", 0) == 0 || line.rfind("decision ", 0) == 0 ||
+        line.rfind("reason ", 0) == 0 || line.rfind("[FAIL] ", 0) == 0)
+        return true;
+    return line.find('=') != std::string::npos && line.find(' ') == std::string::npos;
+}
+
+// Extract generated source from a verified GMG reply. Unverified programs are
+// dropped so the editor never receives a failed manifestation.
+std::string verifiedGmgSource(const Result& r) {
+    if (!gmgVerified(r)) return {};
+    const std::string& raw = r.raw.empty() ? std::string() : r.raw;
+    std::vector<std::string> lines = r.lines;
+    if (lines.empty() && !raw.empty()) {
+        size_t at = 0;
+        while (at < raw.size()) {
+            size_t end = raw.find('\n', at);
+            if (end == std::string::npos) end = raw.size();
+            std::string l = raw.substr(at, end - at);
+            if (!l.empty() && l.back() == '\r') l.pop_back();
+            lines.push_back(std::move(l));
+            at = end + 1;
+        }
+    }
+    std::string src;
+    bool on = false;
+    for (const auto& l : lines) {
+        if (!on) {
+            if (l.compare(0, 8, "program ") == 0) {
+                on = true;
+                src = l.substr(8);
+            }
+            continue;
+        }
+        if (gmgTelemetryLine(l) || l.compare(0, 8, "program ") == 0) break;
+        src.push_back('\n');
+        src += l;
+    }
+    while (!src.empty() && (src.back() == '\n' || src.back() == '\r' || src.back() == ' ')) src.pop_back();
+    return src;
+}
+
+GenesisGeneratedArtifact verifiedGmgArtifact(const Result& r) {
+    GenesisGeneratedArtifact art;
+    art.source = verifiedGmgSource(r);
+    if (art.source.empty()) return art;
+    if (art.source.back() != '\n') art.source.push_back('\n');
+    const std::string name = mindField(r, "name");
+    art.name = name.empty() ? "generated.c" : name + ".c";
+    art.language = "c";
+    return art;
+}
+
+bool validSession(const std::wstring& name) {
+    if (name.empty() || name.size() > 32) return false;
+    for (wchar_t c : name)
+        if (!((c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9'))) return false;
+    return true;
+}
+
+// One mind root and session identity per workspace, reused across asks.
+fs::path mindRoot(const fs::path& dir) { return dir / L"mind"; }
+
+std::wstring loadMindSession(const fs::path& mind) {
+    const fs::path idFile = mind / L"ide.session";
+    if (present(idFile)) {
+        std::wstring name = trim(widen(readFile(idFile)));
+        if (validSession(name)) {
+            CharLowerBuffW(name.data(), static_cast<DWORD>(name.size()));
+            return name;
+        }
+    }
+    if (!writeFile(idFile, "ide")) return {};
+    return L"ide";
+}
+
+std::wstring mindRequest(const std::wstring& session, const std::wstring& user) {
+    const std::wstring body = mindHead(user) ? user : L"ask " + user;
+    return L"session " + session + L" " + body;
+}
+
+std::string mindBody(const Result& r, const std::string& session, const std::string& file,
+                     const std::string& sel, const std::string& contextNote) {
+    std::string body = "  session " + session + "\r\n";
+    if (!file.empty()) body += "  file " + file + "\r\n";
+    if (!sel.empty()) body += "  selection " + sel + "\r\n";
+    if (!contextNote.empty()) body += "  context " + contextNote + "\r\n";
+    const std::string decision = mindField(r, "decision");
+    std::string answer = mindField(r, "answer");
+    if (answer.empty()) answer = mindField(r, "final_answer");
+    const std::string reason = mindField(r, "reason");
+    const std::string error = mindField(r, "error");
+    if (!decision.empty()) body += "  decision " + decision + "\r\n";
+    if (!answer.empty()) body += "  answer " + answer + "\r\n";
+    if (!reason.empty()) body += "  reason " + reason + "\r\n";
+    if (!error.empty()) body += "  error " + error + "\r\n";
+    return body;
+}
 
 // The selection, or the whole document when nothing is selected.
 std::string documentText(HWND editor) {
@@ -682,29 +818,104 @@ void Win32IDE::handleGenesisCommand(int commandId)
         break;
     }
     case IDM_GENESIS_ASK: {
-        if (!learned) { publish("nothing learned yet. Use Genesis > Learn from Document first.", "", true); break; }
-        std::wstring s = selection(m_hwndEditor);
+        const std::wstring selected = selection(m_hwndEditor);
+        std::wstring s = selected;
         if (s.empty()) s = h.lastAsk;
-        if (!prompt(m_hwndMain, L"Genesis: Ask", L"Question, or a proof such as: is-a sparrow animal", s)) break;
+        if (!prompt(m_hwndMain, L"Genesis: Ask", L"Question, GMG request, a tell statement, or a proof such as: is-a sparrow animal", s)) break;
         h.lastAsk = s;
         const bool proof = s.rfind(L"is-a ", 0) == 0;
-        Args args;
-        if (proof) { ramf(args, L"loadgraph graph"); args.insert(args.end(), {L"--prove", s}); }
-        else { ramf(args, L"getfile corpus corpus.txt"); args.insert(args.end(), {L"--chat", L"corpus.txt", s}); }
-        launch("asking", [=](Job& j) {
-            Result keys = storeKeys(j, exe, dir);
-            if (!keys.ok()) return keys;
-            if (!hasKey(keys, "corpus")) return problem("nothing learned yet. Use Genesis > Learn from Document first.");
-            return runEngine(j, exe, args, dir);
-        }, [=](const Result& r) {
-            if (!r.ok()) { fail("Question", r); return; }
-            if (proof) {
+        if (proof) {
+            if (!learned) { publish("nothing learned yet. Use Genesis > Learn from Document first.", "", true); break; }
+            Args args;
+            ramf(args, L"loadgraph graph");
+            args.insert(args.end(), {L"--prove", s});
+            launch("asking", [=](Job& j) {
+                Result keys = storeKeys(j, exe, dir);
+                if (!keys.ok()) return keys;
+                if (!hasKey(keys, "corpus")) return problem("nothing learned yet. Use Genesis > Learn from Document first.");
+                return runEngine(j, exe, args, dir);
+            }, [=](const Result& r) {
+                if (!r.ok()) { fail("Question", r); return; }
                 const std::string depth = r.value("PROOF_DEPTH");
                 publish(narrow(s) + ": " + r.value("PROOF") + (depth.empty() || depth == "0" ? "" : " (" + depth + (depth == "1" ? " hop)" : " hops)")), "", false);
-            } else {
-                publish(narrow(s), "  " + r.value("ANSWER") + "\r\n", false);
-                status("Genesis: " + r.value("ANSWER"));
+            });
+            break;
+        }
+        const fs::path mind = mindRoot(dir);
+        fs::create_directories(mind, ec);
+        if (!present(mind)) { publish("cannot create " + narrow(mind.wstring()), "", true); break; }
+        const std::wstring session = loadMindSession(mind);
+        if (session.empty()) { publish("cannot persist the Genesis mind session identity.", "", true); break; }
+        std::wstring filePath;
+        if (!m_currentFile.empty()) {
+            filePath = widen(m_currentFile, CP_ACP);
+            std::error_code absEc;
+            const fs::path opened(filePath);
+            if (!filePath.empty() && !opened.is_absolute()) filePath = fs::absolute(fs::path(root) / opened, absEc).wstring();
+        }
+        const std::string fileName = filePath.empty() ? std::string() : narrow(fs::path(filePath).filename().wstring());
+        const std::string selText = (selected.empty() || selected == s) ? std::string() : narrow(selected);
+        const std::wstring request = mindRequest(session, s);
+        launch("asking", [=](Job& j) {
+            std::string contextNote;
+            if (!filePath.empty() && present(filePath)) {
+                Result ctx = runEngine(j, exe, {L"--mind", mind.wstring(), L"session " + session + L" context-load " + filePath}, mind);
+                if (ctx.cancelled) return ctx;
+                const std::string ctxDecision = mindField(ctx, "decision");
+                if (!ctx.ok() || ctxDecision == "abstain" || ctxDecision.empty())
+                    contextNote = "file context was not loaded: " + (mindField(ctx, "reason").empty() ? (mindField(ctx, "error").empty() ? ctx.reason() : mindField(ctx, "error")) : mindField(ctx, "reason"));
+                else contextNote = "loaded " + narrow(fs::path(filePath).filename().wstring());
             }
+            if (!selText.empty()) {
+                const fs::path selFile = mind / L"ide.selection.txt";
+                if (!writeFile(selFile, selText + "\n")) return problem("could not write the selection context");
+                Result extra = runEngine(j, exe, {L"--mind", mind.wstring(), L"session " + session + L" context-append " + selFile.wstring()}, mind);
+                if (extra.cancelled) return extra;
+                const std::string extraDecision = mindField(extra, "decision");
+                if (!extra.ok() || extraDecision == "abstain" || extraDecision.empty()) {
+                    const std::string why = mindField(extra, "reason").empty() ? (mindField(extra, "error").empty() ? extra.reason() : mindField(extra, "error")) : mindField(extra, "reason");
+                    contextNote += (contextNote.empty() ? "" : "; ") + std::string("selection context was not loaded: ") + why;
+                } else contextNote += (contextNote.empty() ? "" : "; ") + std::string("selection appended");
+            }
+            Result r = runEngine(j, exe, {L"--mind", mind.wstring(), request}, mind);
+            if (!contextNote.empty()) r.lines.insert(r.lines.begin(), "ide_context " + contextNote);
+            return r;
+        }, [=, this](const Result& r) {
+            const std::string sessionName = narrow(session);
+            const std::string contextNote = mindField(r, "ide_context");
+            std::string body = mindBody(r, sessionName, fileName, selText, contextNote);
+            if (r.cancelled) { fail("Question", r); return; }
+            if (!r.ok()) {
+                publish("Question failed: " + (mindField(r, "reason").empty() ? r.reason() : mindField(r, "reason")),
+                        body.empty() ? joined(r.lines) : body, true);
+                return;
+            }
+            const std::string decision = mindField(r, "decision");
+            if (decision.empty()) {
+                publish("Question failed: mind reply did not include a decision.", body, true);
+                return;
+            }
+            std::string answer = mindField(r, "answer");
+            if (answer.empty()) answer = mindField(r, "final_answer");
+            const std::string reason = mindField(r, "reason");
+            const GenesisGeneratedArtifact art = verifiedGmgArtifact(r);
+            if (!art.source.empty()) {
+                publishGenesisGeneratedArtifacts({art});
+                createGenesisSourceControls();
+                adoptGenesisGeneratedArtifacts();
+                body += "  generated " + art.name + "\r\n";
+                body += "  Use Insert at Cursor to place the verified source in the editor.\r\n";
+            } else {
+                publishGenesisGeneratedArtifacts({});
+                clearGenesisGeneratedArtifacts();
+            }
+            if (decision == "abstain") {
+                publish(narrow(s) + ": abstain", body, false);
+                status("Genesis: abstain" + (reason.empty() ? std::string() : ": " + reason));
+                return;
+            }
+            publish(narrow(s) + (answer.empty() ? ": " + decision : ": " + answer), body, false);
+            status("Genesis: " + (answer.empty() ? decision : (art.source.empty() ? answer : answer + " (verified source ready to insert)")));
         });
         break;
     }

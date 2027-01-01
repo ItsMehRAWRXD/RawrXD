@@ -1138,6 +1138,8 @@ Genesis_SplitCommandLine PROC FRAME
     .PUSHREG r12
     push    r13
     .PUSHREG r13
+    push    r14
+    .PUSHREG r14
     sub     rsp, 20h
     .ALLOCSTACK 20h
     .ENDPROLOG
@@ -1178,12 +1180,27 @@ sc_arg:
     mov     QWORD PTR [rbx + rcx*8], rdi
     inc     ecx
     xor     r8d, r8d
+    xor     r14d, r14d
 sc_char:
     movzx   eax, WORD PTR [rsi]
     test    eax, eax
-    jz      sc_close
+    jz      sc_flush
+    cmp     eax, 5Ch
+    jne     sc_notbs
+    inc     r14d
+    add     rsi, 2
+    jmp     sc_char
+sc_notbs:
     cmp     eax, 22h
     je      sc_quote
+    test    r14d, r14d
+    jz      sc_plain
+sc_bsout:
+    mov     WORD PTR [rdi], 5Ch
+    add     rdi, 2
+    dec     r14d
+    jnz     sc_bsout
+sc_plain:
     test    r8d, r8d
     jnz     sc_put
     cmp     eax, ' '
@@ -1196,9 +1213,35 @@ sc_put:
     add     rsi, 2
     jmp     sc_char
 sc_quote:
-    xor     r8d, 1
+    mov     eax, r14d
+    shr     eax, 1
+    jz      sc_qbsdone
+sc_qbs:
+    mov     WORD PTR [rdi], 5Ch
+    add     rdi, 2
+    dec     eax
+    jnz     sc_qbs
+sc_qbsdone:
+    test    r14d, 1
+    jz      sc_qtog
+    mov     WORD PTR [rdi], 22h
+    add     rdi, 2
+    xor     r14d, r14d
     add     rsi, 2
     jmp     sc_char
+sc_qtog:
+    xor     r8d, 1
+    xor     r14d, r14d
+    add     rsi, 2
+    jmp     sc_char
+sc_flush:
+    test    r14d, r14d
+    jz      sc_close
+sc_flbs:
+    mov     WORD PTR [rdi], 5Ch
+    add     rdi, 2
+    dec     r14d
+    jnz     sc_flbs
 sc_close:
     mov     WORD PTR [rdi], 0
     add     rdi, 2
@@ -1208,6 +1251,7 @@ sc_end:
     mov     rax, rbx
 sc_done:
     add     rsp, 20h
+    pop     r14
     pop     r13
     pop     r12
     pop     rdi

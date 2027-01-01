@@ -4,41 +4,27 @@ int _fltused = 0;
 
 void *gv_alloc(u64 n) { return VirtualAlloc(0, n ? n : 1, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); }
 void gv_free(void *p) { if (p) VirtualFree(p, 0, MEM_RELEASE); }
-void gv_copy(void *d, const void *s, u64 n) {
-    volatile u8 *a = (volatile u8 *)d; const u8 *b = (const u8 *)s;
-    while (n--) *a++ = *b++;
-}
-void gv_zero(void *d, u64 n) {
-    volatile u8 *a = (volatile u8 *)d;
-    while (n--) *a++ = 0;
-}
-u32 gv_len(const char *s) { u32 n = 0; while (s[n]) n++; return n; }
-int gv_eq(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
-static int low(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
-int gv_ieq(const char *a, const char *b) {
-    while (*a && low((u8)*a) == low((u8)*b)) { a++; b++; }
-    return low((u8)*a) == low((u8)*b);
-}
-int gv_starts(const char *s, const char *p) { while (*p) if (*s++ != *p++) return 0; return 1; }
-int gv_isid0(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
-int gv_isid(int c) { return gv_isid0(c) || (c >= '0' && c <= '9'); }
-int gv_isspace(int c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+void gv3_copy_bytes(void *d, const void *s, u64 n);
+void gv3_zero_bytes(void *d, u64 n);
+void gv_copy(void *d, const void *s, u64 n) { gv3_copy_bytes(d, s, n); }
+void gv_zero(void *d, u64 n) { gv3_zero_bytes(d, n); }
+u32 gv3_len_cstr(const char *s);
+int gv3_eq_cstr(const char *a, const char *b);
+int gv3_ieq_cstr(const char *a, const char *b);
+int gv3_starts_cstr(const char *s, const char *p);
+int gv3_isspace_ch(int c);
+int gv3_isid0_ch(int c);
+int gv3_isid_ch(int c);
+u32 gv_len(const char *s) { return gv3_len_cstr(s); }
+int gv_eq(const char *a, const char *b) { return gv3_eq_cstr(a, b); }
+int gv_ieq(const char *a, const char *b) { return gv3_ieq_cstr(a, b); }
+int gv_starts(const char *s, const char *p) { return gv3_starts_cstr(s, p); }
+int gv_isid0(int c) { return gv3_isid0_ch(c); }
+int gv_isid(int c) { return gv3_isid_ch(c); }
+int gv_isspace(int c) { return gv3_isspace_ch(c); }
 
-int gv_u64(const char *s, u64 *out) {
-    u64 v = 0; int base = 10, n = 0;
-    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) { base = 16; s += 2; }
-    for (; *s; s++, n++) {
-        int c = low((u8)*s), d;
-        if (c >= '0' && c <= '9') d = c - '0';
-        else if (base == 16 && c >= 'a' && c <= 'f') d = c - 'a' + 10;
-        else return 0;
-        if (v > (~0ull - d) / base) return 0;
-        v = v * base + d;
-    }
-    if (!n) return 0;
-    *out = v;
-    return 1;
-}
+int gv3_u64_cstr(const char *s, u64 *out);
+int gv_u64(const char *s, u64 *out) { return gv3_u64_cstr(s, out); }
 
 static char obuf[16384];
 static u32 olen;

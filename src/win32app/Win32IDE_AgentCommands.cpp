@@ -2,6 +2,7 @@
 // Implements all agentic framework menu commands and integrations
 
 #include "Win32IDE.h"
+#include "Win32IDE_Providers.h"
 #include "backend_preferences.h"
 #include "agentic/StrataReadiness.hpp"
 #include "Win32IDE_AgenticBridge.h"
@@ -2229,9 +2230,43 @@ void Win32IDE::onBackendSelectionChanged()
 {
     if (!m_hwndBackendSelector) return;
     const int sel = (int)SendMessageA(m_hwndBackendSelector, CB_GETCURSEL, 0, 0);
+    if (sel <= 0) {
+        rawrxd::providers::setMode(rawrxd::providers::Mode::GenesisStandalone);
+        rawrxd::prefs::saveIdePreference("genesis");
+        rawrxd::prefs::applyChatBackend("genesis");
+        appendCopilotChatUtf8("\n[backend] Genesis Standalone\n");
+        return;
+    }
+    if (sel == 1) {
+        rawrxd::providers::setMode(rawrxd::providers::Mode::Hybrid);
+        const auto catalog = rawrxd::providers::catalogForCurrentMode();
+        m_availableModels.clear();
+        if (m_hwndModelSelector) SendMessage(m_hwndModelSelector, CB_RESETCONTENT, 0, 0);
+        for (size_t i = 0; i < catalog.size(); ++i) {
+            ChatModelEntry entry;
+            entry.source = catalog[i].ollamaModel ? ChatModelEntry::Source::Ollama
+                                                 : ChatModelEntry::Source::LocalFile;
+            entry.breadcrumb = catalog[i].breadcrumb;
+            entry.identifier = catalog[i].identifier;
+            m_availableModels.push_back(entry);
+            if (m_hwndModelSelector) {
+                const std::wstring label(entry.breadcrumb.begin(), entry.breadcrumb.end());
+                const LRESULT idx = SendMessageW(m_hwndModelSelector, CB_ADDSTRING, 0, (LPARAM)label.c_str());
+                if (idx >= 0) SendMessage(m_hwndModelSelector, CB_SETITEMDATA, (WPARAM)idx, (LPARAM)i);
+            }
+        }
+        if (!m_availableModels.empty()) {
+            m_selectedChatModel = m_availableModels.front();
+            rawrxd::providers::setSelectedProvider(rawrxd::providers::ProviderId::Genesis);
+            rawrxd::providers::setSelectedIdentifier(m_selectedChatModel.identifier);
+            if (m_hwndModelSelector) SendMessage(m_hwndModelSelector, CB_SETCURSEL, 0, 0);
+        }
+        appendCopilotChatUtf8("\n[backend] RawrXD Hybrid\n");
+        return;
+    }
     const char* names[4] = {"deep2", "strata", "ollama", "colibri"};
-    if (sel < 0 || sel > 3) return;
-    const std::string pref = names[sel];
+    if (sel < 2 || sel > 5) return;
+    const std::string pref = names[sel - 2];
 
     // Persist through the shared resolver so both frontends agree and the
     // preference lands in the portable application-state directory.

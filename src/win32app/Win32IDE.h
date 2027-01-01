@@ -46,6 +46,15 @@ namespace RawrXD { namespace LSPServer { class RawrXDLSPServer; } }
 #ifndef DOC_TAB_HEIGHT
 #define DOC_TAB_HEIGHT 26
 #endif
+#ifndef IDC_GENESIS_SRC_OPEN
+#define IDC_GENESIS_SRC_OPEN 1227
+#define IDC_GENESIS_SRC_INSERT 1228
+#define IDC_GENESIS_SRC_REPLACE 1229
+#define IDC_GENESIS_SRC_CREATE 1230
+#define IDC_GENESIS_SRC_DIFF 1231
+#define IDC_GENESIS_SRC_COMPILE 1232
+#define IDC_GENESIS_SRC_COMBO 1233
+#endif
 
 #ifndef IDC_TERMTAB_BAR
 #define IDC_TERMTAB_BAR 9300
@@ -168,6 +177,16 @@ namespace RawrXD { namespace LSPServer { class RawrXDLSPServer; } }
 #include <cstdint>
 #include <string>
 #include <vector>
+
+struct GenesisGeneratedArtifact {
+    std::string name;
+    std::string language;
+    std::string source;
+};
+std::vector<GenesisGeneratedArtifact> parseGenesisGeneratedArtifacts(const std::string& raw);
+std::string formatGenesisGeneratedChat(const std::vector<GenesisGeneratedArtifact>& artifacts);
+void publishGenesisGeneratedArtifacts(const std::vector<GenesisGeneratedArtifact>& artifacts);
+std::vector<GenesisGeneratedArtifact> takePublishedGenesisGeneratedArtifacts();
 #include <memory>
 #include <map>
 #include <unordered_map>
@@ -1440,6 +1459,17 @@ void stopVoiceListening();
     void toggleMinimap();
     void paintMinimap(HDC hdc, RECT& rc);
     void minimapHitTest(int mouseY, int& outLine);
+    void scheduleMinimapUpdate();
+    void captureMinimapTabState(int index);
+    void restoreMinimapTabState(int index);
+    void onMinimapMouseWheel(WPARAM wParam, LPARAM lParam);
+    void onMinimapTimer(UINT_PTR timerId);
+    void onMinimapGitReady();
+    void handleMinimapMouseDown(int mouseY, bool ctrlHeld);
+    void handleMinimapMouseMove(int mouseY);
+    void handleMinimapMouseUp();
+    void toggleMinimapBookmark(int mouseY);
+    void refreshMinimapViewport();
     bool m_minimapHighlightCursor = true;
     bool m_minimapDragging = false;
     HFONT m_editorFont = nullptr;
@@ -2998,6 +3028,16 @@ public:
     HWND m_hwndCopilotSendBtn = nullptr;
     HWND m_hwndCopilotStopBtn = nullptr;
     HWND m_hwndCopilotClearBtn = nullptr;
+    HWND m_hwndGenesisSourceCombo = nullptr;
+    HWND m_hwndGenesisOpenBtn = nullptr;
+    HWND m_hwndGenesisInsertBtn = nullptr;
+    HWND m_hwndGenesisReplaceBtn = nullptr;
+    HWND m_hwndGenesisCreateBtn = nullptr;
+    HWND m_hwndGenesisDiffBtn = nullptr;
+    HWND m_hwndGenesisCompileBtn = nullptr;
+    std::vector<GenesisGeneratedArtifact> m_genesisArtifacts;
+    int m_genesisArtifactIndex = 0;
+    bool m_genesisSourceVisible = false;
     HWND m_hwndModelLabel = nullptr;
     HWND m_hwndModelSelector = nullptr;
     HWND m_hwndBackendSelector = nullptr;
@@ -3323,6 +3363,12 @@ public:
     void HandleCopilotSend();
     void HandleCopilotStop();
     void HandleCopilotClear();
+    void createGenesisSourceControls();
+    void adoptGenesisGeneratedArtifacts();
+    void clearGenesisGeneratedArtifacts();
+    void handleGenesisSourceCommand(int id);
+    void onGenesisSourceSelectionChanged();
+    bool genesisSourceActionsVisible() const { return m_genesisSourceVisible && !m_genesisArtifacts.empty(); }
     void handleCopilotUiUpdate(int sessionId, uint64_t generation,
                                const std::string& response, bool complete);
     // Legacy agent-loop messages do not own the Ollama generation fence.

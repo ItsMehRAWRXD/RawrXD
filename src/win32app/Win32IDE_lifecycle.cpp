@@ -108,6 +108,7 @@ constexpr int kPanelTabsId = 1301;
 constexpr int kPanelProblemsListId = 1312;
 constexpr UINT kMsgReclaimDocTabs = WM_APP + 0x44;
 constexpr UINT kMsgFinishDocTabs = WM_APP + 0x45;
+constexpr UINT kMsgSelectorDropdownAudit = WM_APP + 78;
 constexpr UINT kMsgFinishSession = WM_APP + 0x46;
 constexpr UINT kMsgDeferredClosePrompt = WM_APP + 0x50;
 // W3: createPowerShellPanel TabCtrl_SetCurSel fires TCN_SELCHANGE →
@@ -175,6 +176,15 @@ LRESULT CALLBACK Win32IDE::ModelSelectorSubclassProc(HWND hwnd, UINT uMsg,
     if (uMsg == WM_NCDESTROY) {
         RemoveWindowSubclass(hwnd, &Win32IDE::ModelSelectorSubclassProc,
                              subclassId);
+    } else if (uMsg == WM_LBUTTONUP || uMsg == WM_KEYUP ||
+               (uMsg == CB_SHOWDROPDOWN)) {
+        // CBN_DROPDOWN can arrive before CB_GETDROPPEDSTATE flips to TRUE.
+        // Audit after the native combo has finished the open/close transition.
+        HWND root = GetAncestor(hwnd, GA_ROOT);
+        if (root) {
+            PostMessageA(root, kMsgSelectorDropdownAudit,
+                         reinterpret_cast<WPARAM>(hwnd), 0);
+        }
     }
     (void)refData;
     return result;
@@ -1123,6 +1133,34 @@ LRESULT CALLBACK Win32IDE::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
         case WM_APP + 73:
             if (ide) return ide->handleNativeGhostTextMessage(uMsg, wParam, lParam) ? 0 : 1;
             return 0;
+        case kMsgSelectorDropdownAudit: {
+            HWND combo = reinterpret_cast<HWND>(wParam);
+            if (!ide || !combo || !IsWindow(combo)) return 0;
+            if (combo != ide->m_hwndModelSelector &&
+                combo != ide->m_hwndGhostModelSelector &&
+                combo != ide->m_hwndBackendSelector) {
+                return 0;
+            }
+            RECT dropped{};
+            const LRESULT count = SendMessage(combo, CB_GETCOUNT, 0, 0);
+            const LRESULT open = SendMessage(combo, CB_GETDROPPEDSTATE, 0, 0);
+            const LRESULT rectOk = SendMessage(combo, CB_GETDROPPEDCONTROLRECT, 0,
+                                               reinterpret_cast<LPARAM>(&dropped));
+            const LRESULT sel = SendMessage(combo, CB_GETCURSEL, 0, 0);
+            const HWND focus = GetFocus();
+            const char* selectorName = "ModelSelector";
+            if (combo == ide->m_hwndGhostModelSelector) selectorName = "GhostTextSelector";
+            else if (combo == ide->m_hwndBackendSelector) selectorName = "BackendSelector";
+            ide->logInfo(std::string("[") + selectorName +
+                "] dropdown_audit count=" + std::to_string(count) +
+                " open=" + std::to_string(open ? 1 : 0) +
+                " sel=" + std::to_string(static_cast<int>(sel)) +
+                " focus=" + std::to_string(focus == combo || IsChild(combo, focus) ? 1 : 0) +
+                " rect=" + std::to_string(rectOk ? 1 : 0) +
+                " width=" + std::to_string(rectOk ? dropped.right - dropped.left : 0) +
+                " height=" + std::to_string(rectOk ? dropped.bottom - dropped.top : 0));
+            return 0;
+        }
         case kRawrxdAIEditResult: {
             std::unique_ptr<AIEditResultUpdate> update(reinterpret_cast<AIEditResultUpdate*>(lParam));
             if (ide && update) ide->completeAIEdit(update->request, update->text, update->success);
@@ -1487,6 +1525,38 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
         HandleCopilotStop();
         return;
     }
+    // Menu and accelerator WM_COMMAND messages arrive with hwndCtl==nullptr and
+    // codeNotify==0, which is also BN_CLICKED. Null Genesis button HWNDs must not
+    // match that path, or View > Minimap / Ctrl+M / Theme Editor never run.
+    if (id == IDM_VIEW_MINIMAP && hwndCtl == nullptr) {
+        toggleMinimap();
+        return;
+    }
+    if (codeNotify == BN_CLICKED && hwndCtl != nullptr &&
+        ((m_hwndGenesisOpenBtn && hwndCtl == m_hwndGenesisOpenBtn) ||
+         (m_hwndGenesisInsertBtn && hwndCtl == m_hwndGenesisInsertBtn) ||
+         (m_hwndGenesisReplaceBtn && hwndCtl == m_hwndGenesisReplaceBtn) ||
+         (m_hwndGenesisCreateBtn && hwndCtl == m_hwndGenesisCreateBtn) ||
+         (m_hwndGenesisDiffBtn && hwndCtl == m_hwndGenesisDiffBtn) ||
+         (m_hwndGenesisCompileBtn && hwndCtl == m_hwndGenesisCompileBtn) ||
+         id == IDC_GENESIS_SRC_OPEN || id == IDC_GENESIS_SRC_INSERT || id == IDC_GENESIS_SRC_REPLACE ||
+         id == IDC_GENESIS_SRC_CREATE || id == IDC_GENESIS_SRC_DIFF || id == IDC_GENESIS_SRC_COMPILE)) {
+        int genesisId = id;
+        if (m_hwndGenesisOpenBtn && hwndCtl == m_hwndGenesisOpenBtn) genesisId = IDC_GENESIS_SRC_OPEN;
+        else if (m_hwndGenesisInsertBtn && hwndCtl == m_hwndGenesisInsertBtn) genesisId = IDC_GENESIS_SRC_INSERT;
+        else if (m_hwndGenesisReplaceBtn && hwndCtl == m_hwndGenesisReplaceBtn) genesisId = IDC_GENESIS_SRC_REPLACE;
+        else if (m_hwndGenesisCreateBtn && hwndCtl == m_hwndGenesisCreateBtn) genesisId = IDC_GENESIS_SRC_CREATE;
+        else if (m_hwndGenesisDiffBtn && hwndCtl == m_hwndGenesisDiffBtn) genesisId = IDC_GENESIS_SRC_DIFF;
+        else if (m_hwndGenesisCompileBtn && hwndCtl == m_hwndGenesisCompileBtn) genesisId = IDC_GENESIS_SRC_COMPILE;
+        handleGenesisSourceCommand(genesisId);
+        return;
+    }
+    if (((m_hwndGenesisSourceCombo && hwndCtl == m_hwndGenesisSourceCombo) ||
+         (hwndCtl != nullptr && id == IDC_GENESIS_SRC_COMBO)) &&
+        (codeNotify == CBN_SELCHANGE || codeNotify == CBN_SELENDOK)) {
+        onGenesisSourceSelectionChanged();
+        return;
+    }
     if (hwndCtl == m_hwndNewChatBtn && codeNotify == BN_CLICKED) {
         createChatSession();
         return;
@@ -1567,21 +1637,11 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
         // owns popup visibility. Do not issue another CB_SHOWDROPDOWN here:
         // doing so races the native notification and makes the list visibly
         // open/close repeatedly on some Common Controls builds.
-        RECT dropped{};
-        const LRESULT count = SendMessage(hwndCtl, CB_GETCOUNT, 0, 0);
-        const LRESULT open = SendMessage(hwndCtl, CB_GETDROPPEDSTATE, 0, 0);
-        const LRESULT rectOk = SendMessage(hwndCtl, CB_GETDROPPEDCONTROLRECT, 0,
-                                           reinterpret_cast<LPARAM>(&dropped));
-        const char* selectorName = hwndCtl == m_hwndGhostModelSelector
-            ? "GhostTextSelector" : "ModelSelector";
-        const std::string diagnostic = std::string("[") + selectorName +
-            "] dropdown count=" + std::to_string(count) +
-            " open=" + std::to_string(open ? 1 : 0) +
-            " rect=" + std::to_string(rectOk ? 1 : 0) +
-            " width=" + std::to_string(rectOk ? dropped.right - dropped.left : 0) +
-            " height=" + std::to_string(rectOk ? dropped.bottom - dropped.top : 0);
-        logInfo(diagnostic);
-        appendToOutput(diagnostic + "\n", "Debug", OutputSeverity::Info);
+        // CB_GETDROPPEDSTATE is not yet authoritative inside CBN_DROPDOWN, so
+        // the settled open/focus/selection audit is posted instead of logging
+        // a premature open=0. logInfo already mirrors into the Debug pane.
+        PostMessageA(hwnd, kMsgSelectorDropdownAudit,
+                     reinterpret_cast<WPARAM>(hwndCtl), 0);
         return;
     }
     // Search panel Find/Replace live under m_hwndSidebar (STATIC).  BN_CLICKED
@@ -2694,6 +2754,7 @@ void Win32IDE::onCommand(HWND hwnd, int id, HWND hwndCtl, UINT codeNotify)
                 updateTitleBarText();
                 updateMenuEnableStates();
                 notifyGhostTextInputChanged(hwndCtl);
+                scheduleMinimapUpdate();
             }
             return;
         }
@@ -3391,7 +3452,7 @@ void Win32IDE::onSize(int width, int height)
         const int x = chat.left + pad;
         const int w = (chat.right - chat.left) - pad * 2;
         const HWND steps = m_agentStepTimeline.hwndList;
-        const ChatFlow flow = computeChat(ch, dpi, live(steps));
+        const ChatFlow flow = computeChat(ch, dpi, live(steps), genesisSourceActionsVisible());
         if (flow.transcriptH <= 0) {
             plan.manifest.collapsed = true;
             traceLayout(plan, "COLLAPSED", "transcript_height");
@@ -3453,6 +3514,29 @@ void Win32IDE::onSize(int width, int height)
         else hide(steps);
         add("chat_transcript", m_hwndCopilotChatOutput, chat, kChat,
             rect(x, chat.top + flow.transcriptY, w, flow.transcriptH), true, 1, s(60));
+        if (genesisSourceActionsVisible()) {
+            int sy = chat.top + flow.sourceY;
+            combo("genesis_src", m_hwndGenesisSourceCombo, chat, kChat, rect(x, sy, w, flow.rowH));
+            sy += flow.rowH + flow.gap;
+            const int sbw = (w - s(8)) / 3;
+            add("genesis_open", m_hwndGenesisOpenBtn, chat, kChat, rect(x, sy, sbw, flow.rowH));
+            add("genesis_insert", m_hwndGenesisInsertBtn, chat, kChat, rect(x + sbw + s(4), sy, sbw, flow.rowH));
+            add("genesis_replace", m_hwndGenesisReplaceBtn, chat, kChat,
+                rect(x + (sbw + s(4)) * 2, sy, w - (sbw + s(4)) * 2, flow.rowH));
+            sy += flow.rowH + flow.gap;
+            add("genesis_create", m_hwndGenesisCreateBtn, chat, kChat, rect(x, sy, sbw, flow.rowH));
+            add("genesis_diff", m_hwndGenesisDiffBtn, chat, kChat, rect(x + sbw + s(4), sy, sbw, flow.rowH));
+            add("genesis_compile", m_hwndGenesisCompileBtn, chat, kChat,
+                rect(x + (sbw + s(4)) * 2, sy, w - (sbw + s(4)) * 2, flow.rowH));
+        } else {
+            hide(m_hwndGenesisSourceCombo);
+            hide(m_hwndGenesisOpenBtn);
+            hide(m_hwndGenesisInsertBtn);
+            hide(m_hwndGenesisReplaceBtn);
+            hide(m_hwndGenesisCreateBtn);
+            hide(m_hwndGenesisDiffBtn);
+            hide(m_hwndGenesisCompileBtn);
+        }
         add("chat_input", m_hwndCopilotChatInput, chat, kChat, rect(x, chat.top + flow.inputY, w, flow.inputH));
         const int bw = (w - s(8)) / 3;
         const int by = chat.top + flow.buttonsY;
@@ -3554,7 +3638,10 @@ void Win32IDE::onSize(int width, int height)
     m_splitterY = panes.splitter.top;
     m_editorHeight = editorHeight;
     updateLineNumbers();
-    if (panes.minimapVisible) updateMinimap();
+    if (!m_hwndMinimap && m_minimapVisible) createMinimap();
+    if (panes.minimapVisible && m_hwndMinimap) {
+        refreshMinimapViewport();
+    }
     RedrawWindow(m_hwndMain, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
     if (std::getenv("RAWRXD_LOG_DIR")) {
         WriteInputEventEvidence("PANEL_LAYOUT phase=complete active=" +
@@ -3611,6 +3698,8 @@ void Win32IDE::initializeEditorSurface()
                      reinterpret_cast<LPARAM>(&initialFormat));
         applyTheme();
         initSyntaxColorizer();
+        createMinimap();
+        scheduleMinimapUpdate();
     }
     // Keep the complete active file path visible above the editor. This
     // read-only breadcrumb never owns editor focus.
@@ -3649,12 +3738,9 @@ bool Win32IDE::trySendToOllama(const std::string& prompt, std::string& outRespon
         return false;
     }
     try {
-        if (!isModelLoaded()) {
-            outResponse = "model not loaded";
-            return false;
-        }
         outResponse = generateResponse(prompt);
-        if (outResponse.rfind("Error:", 0) == 0 || outResponse.rfind("[Native Engine Error]", 0) == 0) return false;
+        if (outResponse.rfind("Error:", 0) == 0 || outResponse.rfind("[Native Engine Error]", 0) == 0 ||
+            outResponse.rfind("GENESIS_ONLY:", 0) == 0) return false;
         return !outResponse.empty();
     } catch (const std::exception& e) {
         outResponse = std::string("inference error: ") + e.what();
@@ -3809,6 +3895,7 @@ void Win32IDE::addDocumentTab(const std::string& path)
         current.firstVisibleLine = static_cast<int>(
             SendMessageW(m_hwndEditor, EM_GETFIRSTVISIBLELINE, 0, 0));
         current.hasViewState = true;
+        captureMinimapTabState(m_activeDocument);
         if (m_activeDocument < static_cast<int>(m_openDocuments.size())) {
             m_openDocuments[static_cast<size_t>(m_activeDocument)] = m_currentFile;
         }
@@ -3929,6 +4016,7 @@ void Win32IDE::switchDocumentTab(int index)
         current.firstVisibleLine = static_cast<int>(
             SendMessageW(m_hwndEditor, EM_GETFIRSTVISIBLELINE, 0, 0));
         current.hasViewState = true;
+        captureMinimapTabState(outgoing);
         if (outgoing < static_cast<int>(m_openDocuments.size())) {
             m_openDocuments[static_cast<size_t>(outgoing)] = m_currentFile;
         }
@@ -4023,6 +4111,7 @@ void Win32IDE::switchDocumentTab(int index)
         }
     }
 
+    restoreMinimapTabState(m_activeDocument);
     updateMenuEnableStates();
     if (m_hwndEditor && IsWindowVisible(m_hwndEditor)) {
         SetFocus(m_hwndEditor);
