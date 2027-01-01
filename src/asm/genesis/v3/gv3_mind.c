@@ -68,6 +68,7 @@
 #include "gv3_ide_parity.h"
 #include "gv3_discover.h"
 #include "gv3_objective.h"
+#include "gv3_mechanism_ir.h"
 
 int gv3_lang_cpp_emit(const char *src, char *out, u32 cap);
 int gv3_lang_py_emit(const char *src, char *out, u32 cap);
@@ -12685,6 +12686,41 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
         } else {
             if (report[0]) bn(&MT->buf, report, gv_len(report));
             ks("OBJECTIVE_CYCLE", list_only ? "LISTED" : "ACTIVE");
+            dirty = 1;
+            rc = accept();
+        }
+    }
+    else if (gv_eq(head, "mechanism") || gv_eq(head, "g18")) {
+        char report[16384], why[160], req[512];
+        u32 n = 0;
+        gv3_intel_bind(g_root);
+        gv3_prog_intel_retain_rules();
+        kn("retained_records", gv3_intel_records());
+        ks("USER_TASK", "NONE");
+        ks("TEACHER", "GENESIS");
+        ks("GENESIS_INVENTED", "0");
+        ks("RELEASE", "HELD");
+        report[0] = 0;
+        why[0] = 0;
+        req[0] = 0;
+        if (gv_eq(head, "g18")) {
+            if (args && args[0]) {
+                while (args[n] && n + 1 < sizeof req) { req[n] = args[n]; n++; }
+                req[n] = 0;
+            } else {
+                req[0] = 'c'; req[1] = 'h'; req[2] = 'e'; req[3] = 'c'; req[4] = 'k'; req[5] = 0;
+            }
+        } else if (args && args[0]) {
+            while (args[n] && n + 1 < sizeof req) { req[n] = args[n]; n++; }
+            req[n] = 0;
+        }
+        if (!gv3_mechanism_cmd(g_root, req, report, sizeof report, why, sizeof why)) {
+            if (report[0]) bn(&MT->buf, report, gv_len(report));
+            ks("MECHANISM_CYCLE", "EXHAUSTED");
+            rc = abstain(why[0] ? why : "bounded mechanism investigation did not survive independent verification");
+        } else {
+            if (report[0]) bn(&MT->buf, report, gv_len(report));
+            ks("MECHANISM_CYCLE", "ACTIVE");
             dirty = 1;
             rc = accept();
         }

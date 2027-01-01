@@ -414,7 +414,7 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         endif()
     endforeach()
     # Product quantity/equals conversion records used by --learn/--ask and --mind.
-    foreach(_beh_leaf gv3_model_behavior.c gv3_prog_intel.c gv3_discover.c gv3_objective.c gv3_ide_parity.c)
+    foreach(_beh_leaf gv3_model_behavior.c gv3_prog_intel.c gv3_discover.c gv3_objective.c gv3_mechanism_ir.c gv3_ide_parity.c)
         set(_beh_path ${_gv3_dir}/${_beh_leaf})
         if(EXISTS "${_beh_path}" AND NOT _beh_path IN_LIST _gv3_c)
             list(APPEND _gv3_c ${_beh_path})
