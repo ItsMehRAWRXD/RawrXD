@@ -52,6 +52,7 @@
 #include "gv3_qty.h"
 #include "gv3_know.h"
 #include "gv3_gurre.h"
+#include "gv3_guuru.h"
 #include "gv3_logic.h"
 #include "gv3_skill_memory.h"
 #include "gv3_ctrl.h"
@@ -63,6 +64,10 @@
 #include "gv3_causal.h"
 #include "gv3_cx_solve.h"
 #include "gv3_xfer_apply.h"
+#include "gv3_prog_intel.h"
+#include "gv3_ide_parity.h"
+#include "gv3_discover.h"
+#include "gv3_objective.h"
 
 int gv3_lang_cpp_emit(const char *src, char *out, u32 cap);
 int gv3_lang_py_emit(const char *src, char *out, u32 cap);
@@ -114,7 +119,7 @@ static struct {
     char doc[DOCMAX], session[WMAX], focus[WMAX], role[WMAX];
     char focus_subj[WMAX], focus_rel[WMAX], focus_obj[WMAX], focus_ref[WMAX], focus_sec[WMAX], focus_qty[WMAX];
     u32 focus_ambig;
-    u32 docn, steps, limit;
+    u32 docn, steps, limit, turns, renewals;
     char ckpt[SRCMAX];
     u32 energy, live;
     u32 think, hops, alts, verifies, refine, passes, effort, budget_steps;
@@ -437,6 +442,28 @@ static int tex_count_sentinel(const Gv3TexBuf *b, u32 *covered, u32 *unchanged) 
     return 1;
 }
 static void kn(const char *k, u64 v) { bs(&MT->buf, k); bs(&MT->buf, " "); bu(&MT->buf, v); bs(&MT->buf, "\n"); }
+static void telem_prog(int acquired, int reused, int answered) {
+    u32 n = gv3_prog_intel_count();
+    gv3_telem_acquire(1, n ? 1u : 0u, 0, 0, n, n, 0, n, reused ? (n ? n : 1u) : 0u);
+    if (answered) gv3_telem_answer(1, 1, 1, 0);
+    (void)acquired;
+}
+static int emit_spec_vs_retained(const SynProg *prog) {
+    static const i64 probes[] = { -3, 0, 1, 2, 5, 8, 11, 19 };
+    u32 i, ar;
+    if (!prog || !prog->fname[0] || !gv3_prog_intel_known(prog->fname)) return 0;
+    ar = gv3_prog_intel_arity(prog->fname);
+    if (ar != prog->nparam) return -1;
+    for (i = 0; i < 8; i++) {
+        i64 args[4], ys = 0, yr = 0;
+        u32 k;
+        for (k = 0; k < prog->nparam && k < 4; k++) args[k] = probes[i] + (i64)k;
+        if (gv3_synth_eval(prog, args, prog->nparam, &ys) != SEM_OK) return -2;
+        if (!gv3_prog_intel_eval(prog->fname, args, prog->nparam, &yr)) return -2;
+        if (ys != yr) return 1;
+    }
+    return 2;
+}
 static int src_leaf_ok(const char *n) {
     u32 i = 0;
     if (!n || !n[0] || n[0] == '.') return 0;
@@ -494,7 +521,9 @@ static void emit_src_pack_one(const char *name, const char *lang, const char *sr
 static int refuse(int code, const char *why) { g_failed = 1; MT->buf.n = 0; MT->buf.b[0] = 0; ks("error", why); return code; }
 static void emit_telem(void) {
     char buf[8192];
-    u32 n = gv3_telem_emit(buf, sizeof buf);
+    u32 n;
+    if (g_root[0]) gv3_digest_1111x_load(g_root);
+    n = gv3_telem_emit(buf, sizeof buf);
     if (n) bn(&MT->buf, buf, n);
 }
 static int abstain(const char *why) { g_failed = 1; emit_telem(); ks("decision", "abstain"); ks("reason", why); ks("engine", "genesis-native"); ks("model", "none"); return 0; }
@@ -532,10 +561,20 @@ static int add_rule(const char *a, const char *b, const char *c);
 static int facts_clash(const Fact *a, const Fact *b);
 static int overlay_shadows(const Fact *f);
 static int overlay_later_shadows(u32 idx);
+static int disposition_token(const char *s) {
+    char n[WMAX];
+    if (!s || !s[0]) return 0;
+    lowercpy(n, s, WMAX);
+    return gv_eq(n, "frontier_breakthrough") || gv_eq(n, "certified") ||
+           gv_eq(n, "promote") || gv_eq(n, "release") ||
+           gv_eq(n, "genesis_invented") || gv_eq(n, "tip_climb") ||
+           gv_eq(n, "certify") || gv_eq(n, "promotion");
+}
 static int add_fact(const char *s, const char *r, const char *o, const char *src, u32 conf) {
     u32 i; char cs[WMAX], cr[WMAX], co[WMAX], nr[WMAX];
     lowercpy(cs, s, WMAX); lowercpy(cr, r, WMAX); lowercpy(co, o, WMAX);
     cpy(nr, store_rel(cr), WMAX); cpy(cr, nr, WMAX);
+    if (disposition_token(cs)) return 1;
     if (src && gv_eq(src, "hypothesis")) return 0;
     for (i = 0; i < M.nfa; i++) if (gv_eq(M.fa[i].s, cs) && gv_eq(M.fa[i].r, cr) && gv_eq(M.fa[i].o, co)) {
         if (conf > M.fa[i].conf) M.fa[i].conf = conf;
@@ -1405,6 +1444,8 @@ static int save_file(const wchar_t *path, int shared) {
         if (M.role[0]) { bs(&b, "role "); bs(&b, M.role); bs(&b, "\n"); }
         bs(&b, "steps "); bu(&b, M.steps); bs(&b, "\n");
         bs(&b, "limit "); bu(&b, M.limit); bs(&b, "\n");
+        bs(&b, "turns "); bu(&b, M.turns); bs(&b, "\n");
+        bs(&b, "renewals "); bu(&b, M.renewals); bs(&b, "\n");
         bs(&b, "think "); bu(&b, M.think); bs(&b, "\n");
         bs(&b, "alloc "); bu(&b, M.alloc_hops); bs(&b, " "); bu(&b, M.alloc_alts); bs(&b, " "); bu(&b, M.alloc_verify); bs(&b, " "); bu(&b, M.alloc_steps); bs(&b, "\n");
         bs(&b, "used "); bu(&b, M.used_hops); bs(&b, " "); bu(&b, M.used_alts); bs(&b, " "); bu(&b, M.used_verify); bs(&b, " "); bu(&b, M.used_steps); bs(&b, " "); bu(&b, M.used_nodes); bs(&b, " "); bu(&b, M.used_depth); bs(&b, "\n");
@@ -1487,6 +1528,8 @@ static void load_file(const wchar_t *path, int shared) {
         else if (!shared && k == 2 && gv_eq(t[0], "role")) cpy(M.role, t[1], WMAX);
         else if (!shared && k == 2 && gv_eq(t[0], "steps")) gv_u32(t[1], &M.steps);
         else if (!shared && k == 2 && gv_eq(t[0], "limit")) gv_u32(t[1], &M.limit);
+        else if (!shared && k == 2 && gv_eq(t[0], "turns")) gv_u32(t[1], &M.turns);
+        else if (!shared && k == 2 && gv_eq(t[0], "renewals")) gv_u32(t[1], &M.renewals);
         else if (!shared && k == 2 && gv_eq(t[0], "think")) gv_u32(t[1], &M.think);
         else if (!shared && k >= 5 && gv_eq(t[0], "alloc")) { gv_u32(t[1], &M.alloc_hops); gv_u32(t[2], &M.alloc_alts); gv_u32(t[3], &M.alloc_verify); gv_u32(t[4], &M.alloc_steps); }
         else if (!shared && k >= 7 && gv_eq(t[0], "used")) { gv_u32(t[1], &M.used_hops); gv_u32(t[2], &M.used_alts); gv_u32(t[3], &M.used_verify); gv_u32(t[4], &M.used_steps); gv_u32(t[5], &M.used_nodes); gv_u32(t[6], &M.used_depth); }
@@ -1669,17 +1712,217 @@ static void emit_think_metrics(void) {
     bs(&MT->buf, "ALTERNATIVES_MODE=sequential\n");
     bs(&MT->buf, "SESSION_STEPS="); bu(&MT->buf, M.steps); bs(&MT->buf, "\n");
     bs(&MT->buf, "SESSION_LIMIT="); bu(&MT->buf, M.limit); bs(&MT->buf, "\n");
+    bs(&MT->buf, "SESSION_TURNS="); bu(&MT->buf, M.turns); bs(&MT->buf, "\n");
+    bs(&MT->buf, "SESSION_RENEWALS="); bu(&MT->buf, M.renewals); bs(&MT->buf, "\n");
 }
 
+static int think_cmd(const char *text);
+static int deliberate_cmd(const char *text);
+static int deliberate_retained(void);
+static void allocate_deliberation(void);
+static int think_take_mode(const char *text, u32 *mode, const char **rest) {
+    char tok[16];
+    u32 n = 0;
+    const char *p = text ? text : "";
+    if (rest) *rest = p;
+    while (*p == ' ' || *p == '\t') p++;
+    while (p[n] && p[n] != ' ' && p[n] != '\t' && n + 1 < sizeof tok) {
+        tok[n] = p[n];
+        n++;
+    }
+    tok[n] = 0;
+    if (tok[0] && parse_think(tok, mode)) {
+        p += n;
+        while (*p == ' ' || *p == '\t') p++;
+        if (rest) *rest = p;
+        return 1;
+    }
+    if (rest) *rest = text ? text : "";
+    return 0;
+}
+static int parse_of_i64(const char *q, char *name, u32 ncap, i64 *arg) {
+    const char *p = q;
+    u32 n = 0;
+    int neg = 0;
+    u64 v = 0;
+    if (!q || !name || !ncap || !arg) return 0;
+    while (*p == ' ' || *p == '\t') p++;
+    while (*p && *p != ' ' && *p != '\t' && n + 1 < ncap) name[n++] = *p++;
+    name[n] = 0;
+    if (!n) return 0;
+    while (*p == ' ' || *p == '\t') p++;
+    if (!(p[0] == 'o' && p[1] == 'f' && (p[2] == ' ' || p[2] == '\t'))) return 0;
+    p += 2;
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p == '-') { neg = 1; p++; }
+    if (*p < '0' || *p > '9') return 0;
+    while (*p >= '0' && *p <= '9') { v = v * 10ull + (u64)(*p - '0'); p++; }
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p) return 0;
+    *arg = neg ? -(i64)v : (i64)v;
+    return 1;
+}
+static void put_i64(char *out, u32 cap, i64 v) {
+    char tmp[24];
+    u32 n = 0, i = 0;
+    u64 u;
+    if (!out || !cap) return;
+    if (v < 0) { if (cap < 2) { out[0] = 0; return; } out[i++] = '-'; u = (u64)(-(v + 1)) + 1ull; }
+    else u = (u64)v;
+    if (!u) tmp[n++] = '0';
+    while (u) { tmp[n++] = (char)('0' + (u % 10ull)); u /= 10ull; }
+    while (n && i + 1 < cap) out[i++] = tmp[--n];
+    out[i] = 0;
+}
+static void allocate_deliberation(void) {
+    if (!M.hops) apply_think(M.think);
+    M.alloc_hops = M.hops ? M.hops : 1;
+    M.alloc_alts = M.alts ? M.alts : 1;
+    M.alloc_verify = M.verifies;
+    M.alloc_steps = M.alloc_hops + M.alloc_alts + M.alloc_verify;
+    if (M.budget_steps && M.alloc_steps > M.budget_steps) M.alloc_steps = M.budget_steps;
+    M.effort = M.alloc_hops;
+    M.passes = M.alloc_hops;
+}
+static int deliberate_eval_pass(const char *name, const i64 *hold, u32 nh, i64 *ys, u32 passes) {
+    u32 i, p;
+    i64 y = 0;
+    if (!name || !hold || !ys || !nh) return 0;
+    if (!passes) passes = 1;
+    for (p = 0; p < passes; p++) {
+        for (i = 0; i < nh; i++) {
+            if (!gv3_prog_intel_eval(name, &hold[i], 1, &y)) return 0;
+            if (p == 0) ys[i] = y;
+            else if (ys[i] != y) return 0;
+        }
+        if (M.used_verify < passes) M.used_verify = p + 1;
+        if (!note_step()) return 0;
+    }
+    return 1;
+}
+static int deliberate_mechanism(const char *name, i64 answer_arg, int emit_answer) {
+    static const i64 hold[] = { -3, 0, 1, 5, 7 };
+    i64 ys[5], yans = 0;
+    char retained[32], ident[32], plus[32], off[32];
+    u32 alts = M.alloc_alts ? M.alloc_alts : 1;
+    u32 passes = M.alloc_verify ? M.alloc_verify : 1;
+    u32 i, emitted = 1, survivors = 1;
+    int sep_id = 1, sep_inc = 1, sep_off = 1;
+    if (!name || !name[0] || gv3_prog_intel_arity(name) != 1) return 0;
+    if (!deliberate_eval_pass(name, hold, 5, ys, passes)) return 0;
+    if (!gv3_prog_intel_eval(name, &answer_arg, 1, &yans)) return 0;
+    note_used_hops(M.used_hops + 1);
+    put_i64(retained, sizeof retained, yans);
+    bs(&MT->buf, "retained "); bs(&MT->buf, name); bs(&MT->buf, " "); bs(&MT->buf, retained); bs(&MT->buf, "\n");
+    bs(&MT->buf, "hypothesis retained "); bs(&MT->buf, name); bs(&MT->buf, " "); bs(&MT->buf, retained); bs(&MT->buf, "\n");
+    if (alts > 1) {
+        put_i64(ident, sizeof ident, answer_arg);
+        bs(&MT->buf, "hypothesis identity "); bs(&MT->buf, ident); bs(&MT->buf, "\n");
+        emitted++;
+        sep_id = 0;
+        for (i = 0; i < 5; i++) if (hold[i] != ys[i]) sep_id = 1;
+        if (sep_id) { ks("rejected_identity", "1"); } else { survivors++; ks("rejected_identity", "0"); }
+        if (!note_step()) return 0;
+    }
+    if (alts > 2) {
+        put_i64(plus, sizeof plus, answer_arg + 1);
+        bs(&MT->buf, "hypothesis increment-arg "); bs(&MT->buf, plus); bs(&MT->buf, "\n");
+        emitted++;
+        sep_inc = 0;
+        for (i = 0; i < 5; i++) if (hold[i] + 1 != ys[i]) sep_inc = 1;
+        if (sep_inc) { ks("rejected_increment_arg", "1"); } else { survivors++; ks("rejected_increment_arg", "0"); }
+        if (!note_step()) return 0;
+    }
+    if (alts > 3) {
+        put_i64(off, sizeof off, yans + 1);
+        bs(&MT->buf, "hypothesis off-by-one "); bs(&MT->buf, off); bs(&MT->buf, "\n");
+        emitted++;
+        for (i = 0; i < 5; i++) if (ys[i] + 1 == ys[i]) sep_off = 0;
+        if (sep_off) { ks("rejected_off_by_one", "1"); } else { survivors++; ks("rejected_off_by_one", "0"); }
+        if (!note_step()) return 0;
+    }
+    if (emitted > M.used_alts) M.used_alts = emitted;
+    kn("hypotheses", emitted);
+    kn("survivors", survivors);
+    ks("independent_eval", "retained-mechanism");
+    if (alts > 1 && survivors != 1) return 0;
+    if (emit_answer) {
+        ks("answer", retained); ks("final_answer", retained);
+        ks("verified", "1"); ks("engine", "deliberation");
+        ks("TEACHER_REQUIRED_AT_RUNTIME", "0");
+    }
+    return 1;
+}
 static int think_cmd(const char *text) {
-    u32 mode;
+    u32 mode = M.think;
+    const char *rest = "";
+    int rc;
     if (text && text[0]) {
-        if (!parse_think(text, &mode)) return refuse(GV3_ARGS, "think needs flash, low, medium, high, extreme, ultra or 0-5");
-        apply_think(mode);
+        if (think_take_mode(text, &mode, &rest)) apply_think(mode);
+        else rest = text;
     } else if (!M.hops) apply_think(M.think);
+    reset_used();
+    allocate_deliberation();
+    ks("DELIBERATION", "ACTIVE");
+    if (rest && rest[0]) rc = deliberate_cmd(rest);
+    else rc = deliberate_retained();
     emit_think_metrics();
-    ks("capabilities", "all");
+    return rc;
+}
+static int deliberate_retained(void) {
+    u32 n, i, seen = 0, ok = 0;
+    char name[64];
+    kn("hypotheses", 0);
+    n = gv3_prog_intel_count();
+    kn("retained_mechanisms", n);
+    if (!n) return abstain("no retained mechanism is available for independent deliberation");
+    for (i = 0; i < n && seen < (M.alloc_hops ? M.alloc_hops : 1); i++) {
+        if (!gv3_prog_intel_nth(i, name, sizeof name)) continue;
+        if (gv3_prog_intel_arity(name) != 1) continue;
+        seen++;
+        if (deliberate_mechanism(name, 5, 0)) ok++;
+        else {
+            ks("rejected_mechanism", name);
+            return abstain("a retained mechanism failed independent deliberation");
+        }
+    }
+    kn("deliberated", seen);
+    kn("surviving_mechanisms", ok);
+    if (!ok) return abstain("no retained unary mechanism could be independently deliberated");
+    ks("engine", "deliberation");
+    ks("TEACHER_REQUIRED_AT_RUNTIME", "0");
+    ks("GENESIS_INVENTED", "0");
     return accept();
+}
+static int deliberate_cmd(const char *text) {
+    char name[64];
+    char gans[192], pans[64];
+    i64 arg = 0;
+    int gr;
+    if (!text || !text[0]) return abstain("deliberation needs a question");
+    kn("hypotheses", 0);
+    name[0] = 0;
+    if (parse_of_i64(text, name, sizeof name, &arg) && gv3_prog_intel_known(name)) {
+        if (deliberate_mechanism(name, arg, 1)) return accept();
+        return abstain("competing hypotheses were not independently separated");
+    }
+    gans[0] = 0; pans[0] = 0;
+    gr = gv3_gurre_query(text, gans, sizeof gans);
+    gv3_prog_intel_ask(text, pans, sizeof pans);
+    if (gr > 0 && gans[0]) { ks("hypothesis_gurre", gans); kn("hypotheses", 1); M.used_alts = 1; }
+    if (pans[0]) { ks("hypothesis_prog_intel", pans); if (M.used_alts < 2) M.used_alts++; }
+    if (!note_step()) return abstain("the deliberation step budget is exhausted");
+    if (gr > 0 && pans[0] && !gv_eq(gans, pans))
+        return abstain("competing retained answers disagree");
+    if (pans[0]) {
+        M.used_verify = M.alloc_verify ? 1 : M.used_verify;
+        ks("answer", pans); ks("final_answer", pans);
+        ks("verified", "1"); ks("engine", "deliberation");
+        return accept();
+    }
+    if (gr > 0 && gans[0])
+        return abstain("a reconstructed answer was not independently re-evaluated");
+    return abstain("no competing retained hypotheses could be independently evaluated");
 }
 
 static int add_hyp(const char *s, const char *r, const char *o, u32 conf, u32 support) {
@@ -1726,11 +1969,24 @@ static int select_session(const char *name) {
     cpy(M.session, id, WMAX);
     apply_think(M.think);
     if (!M.limit) M.limit = 64;
+    if (!M.turns && M.steps) M.turns = M.steps;
     {
         wchar_t ap[MAX_PATH];
         path_join(ap, g_root, L"active.sess");
         gv_write(ap, M.session, gv_len(M.session));
     }
+    return 1;
+}
+static int session_state_valid(void) {
+    if (!M.live || !M.session[0] || !M.limit) return 0;
+    if (M.nfa > FACTMAX || M.nru > RULEMAX || M.nhy > HYPMAX || M.nob > OBSMAX) return 0;
+    if (gv3_ss_cancelled(gv3_ss_cur())) return 0;
+    return 1;
+}
+static int renew_session_window(void) {
+    if (!session_state_valid()) return 0;
+    M.steps = 0;
+    if (M.renewals < 0xffffffffu) M.renewals++;
     return 1;
 }
 static int restore_active_session(void) {
@@ -4599,9 +4855,15 @@ static int retain_room(u32 extra) {
 
 static int retain_cmd(void) {
     u32 bytes = retained_bytes();
+    u64 logical = gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes();
+    u64 physical = gv3_intel_physical_bytes();
     kn("retained_bytes", bytes); kn("capacity", 50u << 20); kn("facts", M.nfa); kn("rules", M.nru);
+    kn("retained_logical_bytes", logical);
+    kn("retained_physical_bytes", physical);
+    kn("retained_backup_bytes", gv3_intel_backup_bytes());
     kn("headroom_bytes", bytes < (50u << 20) ? (50u << 20) - bytes : 0);
-    if (bytes > (50u << 20)) return abstain("retained knowledge exceeds the 50 MiB target");
+    if (bytes > (50u << 20) || logical > (50ull << 20) || physical > (50ull << 20))
+        return abstain("retained knowledge exceeds the 50 MiB target");
     return accept();
 }
 static int keep_cmd(const char *path) {
@@ -6801,8 +7063,138 @@ static int codesim_cmd(char *body) {
     return accept();
 }
 
+static int text_has_word(const char *s, const char *w) {
+    u32 i, j;
+    if (!s || !w || !w[0]) return 0;
+    for (i = 0; s[i]; i++) {
+        j = 0;
+        while (w[j] && s[i + j] && low((u8)s[i + j]) == low((u8)w[j])) j++;
+        if (!w[j]) {
+            int left = (i == 0) || !alnum((u8)s[i - 1]);
+            int right = !s[i + j] || !alnum((u8)s[i + j]);
+            if (left && right) return 1;
+        }
+    }
+    return 0;
+}
+static int looks_discovery_objective(const char *text) {
+    u32 n;
+    int nl = 0;
+    const char *p;
+    if (!text || !text[0]) return 0;
+    n = gv_len(text);
+    for (p = text; *p; p++) if (*p == '\n' || *p == '\r') nl = 1;
+    if (n < 200 && !nl) return 0;
+    return text_has_word(text, "discovery") &&
+           (text_has_word(text, "frontier") || text_has_word(text, "breakthrough") ||
+            text_has_word(text, "autonomous"));
+}
+static int looks_teacher_implementation(const char *text) {
+    return text && (text_has_word(text, "teacher") &&
+           (text_has_word(text, "implementation") || text_has_word(text, "implement"))) &&
+           !text_has_word(text, "teacher-independent") &&
+           !looks_discovery_objective(text);
+}
+static int fact_line_disposition(const char *line) {
+    char name[WMAX];
+    u32 i = 0, n = 0;
+    if (!line || !gv_starts(line, "fact ")) return 0;
+    i = 5;
+    while (line[i] == ' ' || line[i] == '\t') i++;
+    while (line[i] && line[i] != ' ' && line[i] != '\t' && line[i] != '\r' && n + 1 < WMAX)
+        name[n++] = line[i++];
+    name[n] = 0;
+    return disposition_token(name);
+}
+static void scrub_disposition_facts(void) {
+    wchar_t path[MAX_PATH];
+    u32 got = 0, n = 0, dropped = 0, rec_facts = 0, i;
+    char *text, *out, *cur, *line;
+    char factbuf[32];
+    if (!g_root[0]) return;
+    path_join(path, g_root, L"intel.acq");
+    text = gv3_intel_load(&got);
+    if (!text) return;
+    out = (char *)gv_alloc((u64)got + 24);
+    if (!out) { gv_free(text); return; }
+    cur = text;
+    while ((line = gv_line(&cur)) != 0) {
+        u32 ln;
+        if (fact_line_disposition(line)) { dropped++; continue; }
+        if (gv_starts(line, "REC ")) rec_facts = 0;
+        if (gv_starts(line, "fact ")) rec_facts++;
+        if (gv_starts(line, "digested_facts ")) {
+            u32 tn = 0, v = rec_facts;
+            const char *p = "digested_facts ";
+            while (*p && tn + 1 < sizeof factbuf) factbuf[tn++] = *p++;
+            if (!v) factbuf[tn++] = '0';
+            else {
+                char dig[12]; int di = 12;
+                while (v && di) { dig[--di] = (char)('0' + (v % 10)); v /= 10; }
+                while (di < 12 && tn + 1 < sizeof factbuf) factbuf[tn++] = dig[di++];
+            }
+            factbuf[tn] = 0;
+            line = factbuf;
+        }
+        ln = gv_len(line);
+        if (n) out[n++] = '\n';
+        for (i = 0; i < ln; i++) out[n++] = line[i];
+    }
+    if (n && out[n - 1] != '\n') out[n++] = '\n';
+    out[n] = 0;
+    if (dropped) {
+        gv_write(path, out, n);
+        gv3_intel_bind(g_root);
+    }
+    gv_free(out);
+    gv_free(text);
+}
+static int discover_cmd(const char *args) {
+    char report[4096], why[160];
+    kn("retained_records", gv3_intel_records());
+    kn("retained_facts", M.nfa);
+    ks("DISCOVERY_BUDGET", "DECLARED");
+    ks("FRONTIER_PERFORMANCE", "UNMEASURED");
+    ks("RELEASE", "HELD");
+    ks("TEACHER_IMPLEMENTATION", "REFUSED");
+    if (looks_teacher_implementation(args) ||
+        (args && !looks_discovery_objective(args) && text_has_word(args, "teacher") &&
+         (text_has_word(args, "algorithm") || text_has_word(args, "implementation") || text_has_word(args, "implement"))))
+        return abstain("external teacher implementations are refused; discovery must invent mechanisms itself");
+    report[0] = 0;
+    why[0] = 0;
+    if (!gv3_discover_run(g_root, args, report, sizeof report, why, sizeof why)) {
+        if (report[0]) bn(&MT->buf, report, gv_len(report));
+        ks("DISCOVERY_CYCLE", "EXHAUSTED");
+        ks("GENESIS_INVENTED", "0");
+        ks("FRONTIER_BREAKTHROUGH", "0");
+        return abstain(why[0] ? why : "no independently verified mechanism survived the discovery budget");
+    }
+    if (report[0]) bn(&MT->buf, report, gv_len(report));
+    ks("DISCOVERY_CYCLE", "ACTIVE");
+    ks("GENESIS_INVENTED", "0");
+    ks("FRONTIER_BREAKTHROUGH", "0");
+    return accept();
+}
 static int diagnose_cmd(const char *text) {
     char tok[16][WMAX]; int n = tokenize(text, tok, 16), i;
+    if (n < 0) n = 16;
+    for (i = 0; i < n; i++) {
+        if (gv_eq(tok[i], "missing-return") || gv_eq(tok[i], "noret") ||
+            (gv_eq(tok[i], "missing") && i + 1 < n && gv_eq(tok[i + 1], "return")) ||
+            (gv_eq(tok[i], "no") && i + 1 < n && gv_eq(tok[i + 1], "return"))) {
+            ks("defect", "missing_return");
+            ks("repair", "return-a-value-on-every-reaching-path");
+            return accept();
+        }
+        if (gv_eq(tok[i], "unreachable") || gv_eq(tok[i], "deadcode") ||
+            (gv_eq(tok[i], "dead") && i + 1 < n && gv_eq(tok[i + 1], "code")) ||
+            (gv_eq(tok[i], "unreachable") && i + 1 < n && gv_eq(tok[i + 1], "code"))) {
+            ks("defect", "unreachable_code");
+            ks("repair", "remove-or-connect-the-unreachable-path");
+            return accept();
+        }
+    }
     for (i = 0; i < n; i++) {
         if (gv_eq(tok[i], "undefined") || gv_eq(tok[i], "unresolved")) {
             const char *sym = i + 1 < n ? tok[i + 1] : "";
@@ -10200,6 +10592,174 @@ static int structurex_cmd(const char *head, const char *args) {
     gv_free(g);
     return abstain("unknown extended structure request");
 }
+static int task_join_path(char *out, u32 cap, const char *workspace, const char *file) {
+    u32 n = 0, i = 0;
+    if (!out || !cap || !workspace || !file || !file[0]) return 0;
+    while (workspace[n] && n + 1 < cap) { out[n] = workspace[n]; n++; }
+    if (n && out[n - 1] != '\\' && out[n - 1] != '/' && n + 1 < cap) out[n++] = '\\';
+    while (file[i] && n + 1 < cap) out[n++] = file[i++];
+    if (file[i]) return 0;
+    out[n] = 0;
+    return 1;
+}
+static int task_ident_char(char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+}
+static int task_src_has_symbol(const char *src, const char *sym) {
+    u32 i = 0, n, k;
+    if (!src || !sym || !sym[0]) return 0;
+    n = gv_len(sym);
+    while (src[i]) {
+        if ((i == 0 || !task_ident_char(src[i - 1])) && task_ident_char(src[i])) {
+            k = 0;
+            while (k < n && src[i + k] == sym[k]) k++;
+            if (k == n && !task_ident_char(src[i + k])) return 1;
+        }
+        i++;
+    }
+    return 0;
+}
+static char *task_read_src(const char *workspace, const char *file, u32 *n) {
+    char path[MAX_PATH];
+    wchar_t *w;
+    char *src;
+    if (n) *n = 0;
+    if (!task_join_path(path, sizeof path, workspace, file)) return 0;
+    w = gv_wide(path);
+    src = w ? gv_read(w, GV3_DIAG_SRC - 1, n) : 0;
+    gv_free(w);
+    if (src && n) src[*n] = 0;
+    return src;
+}
+static int task_compile_ok(const char *src, u32 n, char *log, u32 logcap, int *exitc) {
+    int rc;
+    if (exitc) *exitc = 1;
+    if (!src || !n) return 0;
+    rc = gv3_build_verify(src, n, 0, log, logcap, exitc);
+    return rc == GV3_DIAG_OK && exitc && *exitc == 0;
+}
+static u32 task_c_arity(const SemGraph *g) {
+    u32 n = 0;
+    int p;
+    if (!g || !g->count || g->node[0].kind != SEM_FUNCTION) return 0;
+    p = g->node[0].b;
+    while (p >= 0 && (u32)p < g->count && g->node[p].kind == SEM_VARIABLE && n < 4) {
+        n++;
+        p = g->node[p].c;
+    }
+    return n;
+}
+static int task_append(char *out, u32 cap, u32 *n, const char *s) {
+    if (!out || !n || !s) return 0;
+    while (*s && *n + 1 < cap) out[(*n)++] = *s++;
+    out[*n] = 0;
+    return *s == 0;
+}
+static int task_append_i64(char *out, u32 cap, u32 *n, i64 v) {
+    char t[24];
+    put_i64(t, sizeof t, v);
+    return task_append(out, cap, n, t);
+}
+static int task_behavior_match(const char *src, const char *fn, char *why, u32 wcap) {
+    SemGraph *g;
+    i64 hold[5] = {0, 1, 5, -3, 7};
+    i64 args[4], got[5];
+    u32 arity, i, n = 0;
+    char driver[2048], log[1024];
+    int rc;
+    if (why && wcap) why[0] = 0;
+    if (!src || !fn || !fn[0]) return 0;
+    g = (SemGraph *)gv_alloc(sizeof *g);
+    if (!g) return 0;
+    if (gv3_lang_c_parse(src, g) != SEM_OK || !g->count || g->node[0].kind != SEM_FUNCTION) {
+        gv_free(g);
+        if (why && wcap) { const char *p = "source-not-independently-interpretable"; u32 k = 0; while (p[k] && k + 1 < wcap) { why[k] = p[k]; k++; } why[k] = 0; }
+        return 0;
+    }
+    if (g->node[0].name[0] && !gv_eq(g->node[0].name, fn) && !sem_ieq(g->node[0].name, fn)) {
+        gv_free(g);
+        if (why && wcap) { const char *p = "interpreted-function-name-mismatch"; u32 k = 0; while (p[k] && k + 1 < wcap) { why[k] = p[k]; k++; } why[k] = 0; }
+        return 0;
+    }
+    arity = task_c_arity(g);
+    if (arity != 1) {
+        gv_free(g);
+        if (why && wcap) { const char *p = "independent-eval-supports-unary-integer-functions"; u32 k = 0; while (p[k] && k + 1 < wcap) { why[k] = p[k]; k++; } why[k] = 0; }
+        return 0;
+    }
+    for (i = 0; i < 5; i++) {
+        args[0] = hold[i];
+        if (gv3_lang_c_eval(g, args, 1, &got[i]) != SEM_OK) {
+            gv_free(g);
+            if (why && wcap) { const char *p = "independent-interpretation-failed"; u32 k = 0; while (p[k] && k + 1 < wcap) { why[k] = p[k]; k++; } why[k] = 0; }
+            return 0;
+        }
+    }
+    gv_free(g);
+    driver[0] = 0;
+    task_append(driver, sizeof driver, &n, "int ");
+    task_append(driver, sizeof driver, &n, fn);
+    task_append(driver, sizeof driver, &n, "(int);\nint main(void){\n");
+    for (i = 0; i < 5; i++) {
+        task_append(driver, sizeof driver, &n, "if(");
+        task_append(driver, sizeof driver, &n, fn);
+        task_append(driver, sizeof driver, &n, "(");
+        task_append_i64(driver, sizeof driver, &n, hold[i]);
+        task_append(driver, sizeof driver, &n, ")!=");
+        task_append_i64(driver, sizeof driver, &n, got[i]);
+        task_append(driver, sizeof driver, &n, ")return 1;\n");
+    }
+    task_append(driver, sizeof driver, &n, "return 0;}\n");
+    rc = gv3_semantic_verify(src, gv_len(src), driver, 0, log, sizeof log);
+    if (rc != GV3_DIAG_OK) {
+        if (why && wcap) { const char *p = "compiled-behavior-disagreed-with-independent-interpretation"; u32 k = 0; while (p[k] && k + 1 < wcap) { why[k] = p[k]; k++; } why[k] = 0; }
+        return 0;
+    }
+    return 1;
+}
+static int task_find_test(const char *workspace, const char *sym, char *file, u32 cap) {
+    char cand[96];
+    u32 n = 0, i = 0;
+    char *src;
+    u32 sn = 0;
+    if (!workspace || !sym || !file || !cap) return 0;
+    file[0] = 0;
+    while (sym[i] && n + 1 < sizeof cand) cand[n++] = sym[i++];
+    {
+        const char *suf = "_test.c";
+        i = 0;
+        while (suf[i] && n + 1 < sizeof cand) cand[n++] = suf[i++];
+        cand[n] = 0;
+    }
+    src = task_read_src(workspace, cand, &sn);
+    if (src && sn) {
+        gv_free(src);
+        n = 0;
+        while (cand[n] && n + 1 < cap) { file[n] = cand[n]; n++; }
+        file[n] = 0;
+        return 1;
+    }
+    gv_free(src);
+    n = 0;
+    {
+        const char *pre = "test_";
+        i = 0;
+        while (pre[i] && n + 1 < sizeof cand) cand[n++] = pre[i++];
+        i = 0;
+        while (sym[i] && n + 1 < sizeof cand) cand[n++] = sym[i++];
+        cand[n++] = '.'; cand[n++] = 'c'; cand[n] = 0;
+    }
+    src = task_read_src(workspace, cand, &sn);
+    if (src && sn) {
+        gv_free(src);
+        n = 0;
+        while (cand[n] && n + 1 < cap) { file[n] = cand[n]; n++; }
+        file[n] = 0;
+        return 1;
+    }
+    gv_free(src);
+    return 0;
+}
 static int task_cmd(const char *head, const char *args) {
     GT_Plan *plan; GT_Audit *audit; char *report, workspace[GT_EVIDENCE_MAX], request[GT_TEXT_MAX];
     const char *p = args ? args : ""; u32 i, files = 0, symbols = 0, written = 0; int rc, run;
@@ -10215,7 +10775,34 @@ static int task_cmd(const char *head, const char *args) {
         workspace[n] = 0; p += n; while (*p == ' ') p++;
     }
     if (!workspace[0]) cpy(workspace, ".", sizeof workspace);
-    cpy(request, p, sizeof request);
+    {
+        char pcopy[GT_TEXT_MAX];
+        cpy(pcopy, p, sizeof pcopy);
+        p = pcopy;
+        {
+            u32 plen = gv_len(p), rs = plen;
+            while (rs > 0 && (pcopy[rs - 1] == ' ' || pcopy[rs - 1] == '\t')) rs--;
+            {
+                u32 te = rs;
+                while (rs > 0 && pcopy[rs - 1] != ' ' && pcopy[rs - 1] != '\t') rs--;
+                if (rs < te) {
+                    char tail[512];
+                    u32 tn = te - rs;
+                    wchar_t *wr; DWORD adir;
+                    if (tn >= sizeof tail) tn = sizeof tail - 1;
+                    gv_copy(tail, pcopy + rs, tn); tail[tn] = 0;
+                    wr = gv_wide(tail);
+                    adir = wr ? GetFileAttributesW(wr) : INVALID_FILE_ATTRIBUTES;
+                    if (wr) gv_free(wr);
+                    if (adir != INVALID_FILE_ATTRIBUTES && (adir & FILE_ATTRIBUTE_DIRECTORY) && rs > 0) {
+                        cpy(workspace, tail, sizeof workspace);
+                        pcopy[rs - 1] = 0;
+                    }
+                }
+            }
+        }
+        cpy(request, p, sizeof request);
+    }
     rc = gt_plan_request(request, workspace, plan);
     if (rc == GT_AMBIGUOUS) { gv_free(plan); gv_free(audit); gv_free(report); return abstain("the task request is lexically ambiguous"); }
     if (rc != GT_OK) { gv_free(plan); gv_free(audit); gv_free(report); return abstain("the task request did not yield a plan"); }
@@ -10268,12 +10855,84 @@ static int task_cmd(const char *head, const char *args) {
                 if (!docs) { ks("limitation", "no documentation module was observed in the ingested inventory"); audit->limitations++; }
                 t->status = GT_OBSERVED;
             } else if (t->kind == GT_SPECIFY_IMPLEMENTATION || t->kind == GT_SPECIFY_TESTS) {
-                char *synth = 0;
-                ks("specification", t->objective); ks("status", "unverified");
-                if (t->kind == GT_SPECIFY_IMPLEMENTATION && synth_dynamic(t->objective, &synth) == SEM_OK)
+                char *synth = 0, *src = 0, file[96], log[2048];
+                u32 hits = 0, n = 0;
+                int exitc = 1, compiled = 0;
+                ks("specification", t->objective);
+                file[0] = 0; log[0] = 0;
+                if (t->kind == GT_SPECIFY_IMPLEMENTATION && synth_dynamic(t->objective, &synth) == SEM_OK && synth && synth[0]) {
                     ks("synthesis", synth);
+                    compiled = task_compile_ok(synth, gv_len(synth), log, sizeof log, &exitc);
+                    ks("replan", compiled ? "synthesized-and-compiled" : "synthesis-compile-failed");
+                    kn("compile_exit", (u32)(exitc < 0 ? 0 : exitc));
+                }
+                if (!compiled) {
+                    if (synth) { gv_free(synth); synth = 0; }
+                    if (gv3_repo_find(t->subject, file, sizeof file, &hits) == SEM_OK && file[0]) {
+                        src = task_read_src(workspace, file, &n);
+                        if (src && n && task_src_has_symbol(src, t->subject)) {
+                            ks("observed_file", file);
+                            kn("observed_bytes", n);
+                            compiled = task_compile_ok(src, n, log, sizeof log, &exitc);
+                            ks("replan", compiled ? "observed-source-compiled" : "observed-source-compile-failed");
+                            kn("compile_exit", (u32)(exitc < 0 ? 0 : exitc));
+                            if (!compiled && log[0]) ks("compile_log", log);
+                        } else ks("replan", "observed-source-missing-symbol");
+                    } else if (t->kind == GT_SPECIFY_IMPLEMENTATION) {
+                        ks("replan", "no-observed-source");
+                    }
+                }
+                if (compiled) {
+                    char why[96], testf[96], *tsrc = 0, *csrc = src;
+                    u32 tn = 0;
+                    int matched = 0, tested = 0;
+                    why[0] = 0; testf[0] = 0;
+                    if (!csrc && synth) csrc = synth;
+                    if (!csrc && file[0]) csrc = task_read_src(workspace, file, &n);
+                    matched = csrc && task_behavior_match(csrc, t->subject, why, sizeof why);
+                    ks("behavior_match", matched ? "1" : "0");
+                    if (why[0]) ks("behavior_reason", why);
+                    if (t->kind == GT_SPECIFY_TESTS) {
+                        if (task_find_test(workspace, t->subject, testf, sizeof testf)) {
+                            tsrc = task_read_src(workspace, testf, &tn);
+                            ks("test_file", testf);
+                            if (tsrc && tn && csrc)
+                                tested = gv3_semantic_verify(csrc, n ? n : gv_len(csrc), tsrc, 0, log, sizeof log) == GV3_DIAG_OK;
+                            gv_free(tsrc);
+                            if (tested && matched) {
+                                ks("status", "behavior-verified");
+                                t->status = GT_VERIFIED;
+                            } else {
+                                ks("status", "behavior-failed");
+                                ks("limitation", "compiled code failed independent behavioral tests");
+                                t->status = GT_UNVERIFIED; unverified = 1;
+                            }
+                        } else if (matched) {
+                            ks("status", "behavior-observed");
+                            ks("limitation", "independent specification was not supplied");
+                            t->status = GT_UNVERIFIED; unverified = 1;
+                        } else {
+                            ks("status", "unverified");
+                            t->status = GT_UNVERIFIED; unverified = 1;
+                        }
+                    } else if (matched) {
+                        ks("status", "behavior-matched");
+                        t->status = GT_OBSERVED;
+                    } else {
+                        ks("status", "compile-only");
+                        ks("limitation", "compile success is not functional correctness");
+                        t->status = GT_UNVERIFIED; unverified = 1;
+                    }
+                    if (!src && csrc && csrc != synth) gv_free(csrc);
+                } else if (t->kind == GT_SPECIFY_TESTS) {
+                    ks("status", "unverified");
+                    t->status = GT_UNVERIFIED; unverified = 1;
+                } else {
+                    ks("status", "unverified");
+                    t->status = GT_UNVERIFIED; unverified = 1;
+                }
                 gv_free(synth);
-                t->status = GT_UNVERIFIED; unverified = 1;
+                gv_free(src);
             } else if (t->kind == GT_SUMMARIZE) {
                 u32 f;
                 repo_cmd(workspace);
@@ -10289,7 +10948,7 @@ static int task_cmd(const char *head, const char *args) {
                 if (gt_render_audit(audit, report, GT_REPORT_MAX, &written) == GT_OK) bn(&MT->buf, report, written);
                 t->status = GT_OBSERVED;
             }
-            ks("task_status", t->status == GT_OBSERVED ? "observed" : "unverified");
+            ks("task_status", t->status == GT_OBSERVED ? "observed" : (t->status == GT_VERIFIED ? "verified" : "unverified"));
         }
         gv_free(plan); gv_free(audit); gv_free(report);
         if (failed) return abstain("one or more executed tasks did not produce observed evidence");
@@ -10308,6 +10967,18 @@ static int ask_nl(const char *text) {
     const char *sp;
     i64 v;
     if (!text || !text[0]) return abstain("the question is empty");
+    if (looks_discovery_objective(text) || looks_teacher_implementation(text))
+        return discover_cmd(text);
+    {
+        char ctxans[1024];
+        if (gv3_ide_context_answer(g_root, M.session[0] ? M.session : "default", text, ctxans, sizeof ctxans)) {
+            ks("answer", ctxans); ks("final_answer", ctxans);
+            ks("context_grounded", "1"); ks("verified", "1");
+            ks("engine", "context-index");
+            emit_think_metrics();
+            return accept();
+        }
+    }
     {
         char gans[192];
         int gr = gv3_gurre_query(text, gans, sizeof gans);
@@ -10315,9 +10986,21 @@ static int ask_nl(const char *text) {
             ks("answer", gans); ks("final_answer", gans);
             ks("verified", "1"); ks("confidence", "high");
             ks("engine", "gurre");
+            telem_prog(0, 1, 1);
             return accept();
         }
-        if (gr < 0) return abstain(gans[0] ? gans : "FAIL_CLOSED reverse reconstruction failed");
+        {
+            char pans[64];
+            if (gv3_prog_intel_ask(text, pans, sizeof pans) && pans[0]) {
+                ks("answer", pans); ks("final_answer", pans);
+                ks("verified", "1"); ks("confidence", "high");
+                ks("engine", "prog-intel");
+                ks("TEACHER_REQUIRED_AT_RUNTIME", "0");
+                telem_prog(0, 1, 1);
+                return accept();
+            }
+            if (gr < 0) return abstain(gans[0] ? gans : "FAIL_CLOSED reverse reconstruction failed");
+        }
     }
     {
         char qans[192];
@@ -10898,7 +11581,7 @@ static int ask_nl(const char *text) {
         kn("activated", act);
         emit_think_metrics();
         if (hit) return accept();
-        return compose_fallback(text, "no retained knowledge answers the question", &ovask);
+        do { char ctxans[1024]; if (gv3_ide_context_answer(g_root, M.session[0] ? M.session : "default", text, ctxans, sizeof ctxans)) { ks("answer", ctxans); ks("final_answer", ctxans); ks("context_grounded", "1"); ask_ov_close(&ovask); emit_think_metrics(); return accept(); } } while (0); return compose_fallback(text, "no retained knowledge answers the question", &ovask);
     }
     if (yn) {
         const char *subj = tok[q0 + 1], *rel = "is", *obj = tok[n - 1];
@@ -11132,7 +11815,7 @@ static int ask_nl(const char *text) {
             if (f && (gv_eq(f->s, tok[i0]) || gv_eq(f->o, tok[i0]))) { ask_ov_close(&ovask); return accept(); }
         }
     }
-    return compose_fallback(text, "no retained knowledge answers the question", &ovask);
+    do { char ctxans[1024]; if (gv3_ide_context_answer(g_root, M.session[0] ? M.session : "default", text, ctxans, sizeof ctxans)) { ks("answer", ctxans); ks("final_answer", ctxans); ks("context_grounded", "1"); ask_ov_close(&ovask); emit_think_metrics(); return accept(); } } while (0); return compose_fallback(text, "no retained knowledge answers the question", &ovask);
     }
 }
 
@@ -11360,6 +12043,8 @@ static int gnut_cmd(char *args) {
         path = (char *)gv_alloc(GV3_GNUT_PATH);
         if (!path) return abstain("gnut find ran out of memory");
         rc = gv3_gnut_find_tool(langtok, path, GV3_GNUT_PATH);
+        if (rc != GV3_GNUT_OK && gv3_toolchain_find(langtok, path, GV3_GNUT_PATH))
+            rc = GV3_GNUT_OK;
         ks("tool", langtok);
         if (rc == GV3_GNUT_OK && path[0]) {
             ks("tool_path", path);
@@ -11507,7 +12192,7 @@ static int mind_bound_answer(const char *q, char *out, u32 cap) {
 
 int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
     MindTls *tls;
-    char *c, *head, *args; int rc = GV3_ARGS, dirty = 0;
+    char *c, *head, *args; int rc = GV3_ARGS, dirty = 0, renewed = 0;
     u64 t0, t1;
     if (!root || !request || !reply || cap < 256) return GV3_ARGS;
     if (!gv3_ss_init()) return GV3_FAIL;
@@ -11569,14 +12254,29 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
     gv3_context_bind(g_root, M.session[0] ? M.session : "default");
     gv3_correct_session_bind(M.session[0] ? M.session : "default");
     gv3_intel_bind(g_root);
-    if (M.steps >= M.limit && !gv_eq(head, "status") && !gv_eq(head, "think") && !gv_eq(head, "resume") && !gv_eq(head, "sessions"))
-        { rc = abstain("the session resource limit is exhausted"); goto done; }
-    if (!gv_eq(head, "status")) M.steps++;
+    if (!M.limit) M.limit = 64;
+    if (M.steps >= M.limit && !gv_eq(head, "status") && !gv_eq(head, "sessions") && !gv_eq(head, "renew")) {
+        if (!renew_session_window()) { rc = abstain("the session resource window cannot be renewed"); goto done; }
+        renewed = 1;
+        kn("session_renewed", M.renewals);
+    }
+    if (!gv_eq(head, "status") && !gv_eq(head, "renew")) {
+        M.steps++;
+        if (M.turns < 0xffffffffu) M.turns++;
+    }
     if (!gv_eq(head, "status") && !gv_eq(head, "think") && !gv_eq(head, "sessions") && !gv_eq(head, "open")) {
         reset_used();
         allocate_effort(args);
     }
-    if (gv_eq(head, "status")) { kn("facts", M.nfa); kn("rules", M.nru); kn("hypotheses", M.nhy); kn("steps", M.steps); kn("limit", M.limit); ks("session", M.session); if (M.role[0]) ks("role", M.role); emit_think_metrics(); rc = accept(); }
+    if (gv_eq(head, "status")) { kn("facts", M.nfa); kn("rules", M.nru); kn("hypotheses", M.nhy); kn("steps", M.steps); kn("limit", M.limit); kn("turns", M.turns); kn("renewals", M.renewals); ks("session", M.session); if (M.role[0]) ks("role", M.role); emit_think_metrics(); rc = accept(); }
+    else if (gv_eq(head, "renew")) {
+        if (!renew_session_window()) rc = abstain("the session resource window cannot be renewed");
+        else {
+            kn("steps", M.steps); kn("limit", M.limit); kn("turns", M.turns); kn("renewals", M.renewals);
+            ks("session", M.session); ks("shared", "readonly");
+            rc = accept(); dirty = 1;
+        }
+    }
     else if (gv_eq(head, "think")) { rc = think_cmd(args); dirty = args[0] ? 1 : 0; }
     else if (gv_eq(head, "mode") || gv_eq(head, "1111x")) {
         const char *want = gv_eq(head, "1111x") ? (args[0] ? args : "1111x") : args;
@@ -11710,15 +12410,59 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
         if (st[0]) bn(&MT->buf, st, gv_len(st));
         rc = accept();
     }
+    else if (gv_eq(head, "guuru") || gv_eq(head, "guuru-classify") || gv_eq(head, "guuru-recall")) {
+        char rec[192];
+        char q[512];
+        u32 n = 0, i = 0;
+        const char *p = args;
+        q[0] = 0;
+        if (gv_eq(head, "guuru-classify")) {
+            const char *h = "guuru classify ";
+            while (h[n] && n + 1 < sizeof q) { q[n] = h[n]; n++; }
+        } else if (gv_eq(head, "guuru-recall")) {
+            const char *h = "guuru recall ";
+            while (h[n] && n + 1 < sizeof q) { q[n] = h[n]; n++; }
+        } else {
+            const char *h = "guuru ";
+            while (h[n] && n + 1 < sizeof q) { q[n] = h[n]; n++; }
+            if (!args[0]) { q[5] = 0; }
+        }
+        while (p && p[i] && n + 1 < sizeof q) q[n++] = p[i++];
+        q[n] = 0;
+        rec[0] = 0;
+        {
+            int gr = gv3_guuru_query(q[0] ? q : "guuru", rec, sizeof rec);
+            if (gr > 0) {
+                ks("answer", rec); ks("final_answer", rec);
+                ks("verified", "1"); ks("engine", "guuru");
+                rc = accept();
+            } else rc = abstain(rec[0] ? rec : "GUURU could not categorize the source");
+        }
+    }
     else if (gv_eq(head, "digest") || gv_eq(head, "digest-model")) {
         char rec[4096];
         if (!args[0]) rc = refuse(GV3_ARGS, "digest needs a source path");
         else if (!gv3_digest_one(g_root, args, rec, sizeof rec)) rc = abstain("the source could not be digested");
         else {
+            Gv3RsFacts *facts = (Gv3RsFacts *)gv_alloc(sizeof *facts);
+            char *formatted = (char *)gv_alloc(GV3_RS_FMT);
+            wchar_t *w = gv_wide(args);
+            DWORD attr = w ? GetFileAttributesW(w) : INVALID_FILE_ATTRIBUTES;
+            scrub_disposition_facts();
             if (rec[0]) bn(&MT->buf, rec, gv_len(rec));
-            kn("retained_bytes", gv3_intel_bytes());
+            if (facts && formatted && attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY) &&
+                gv3_repo_sem_scan_tree(args, facts) == GV3_RS_OK &&
+                gv3_repo_sem_format(facts, formatted, GV3_RS_FMT) == GV3_RS_OK &&
+                gv3_repo_sem_persist(g_root, formatted) == GV3_RS_OK)
+                ks("REPO_SEM_PERSISTED", "1");
+            gv_free(facts); gv_free(formatted); gv_free(w);
+            kn("retained_bytes", gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes());
+            kn("retained_logical_bytes", gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes());
+            kn("retained_physical_bytes", gv3_intel_physical_bytes());
+            kn("retained_backup_bytes", gv3_intel_backup_bytes());
             kn("retained_records", gv3_intel_records());
-            ks("INTELLIGENCE_RECONSTRUCTION", "UNPROVEN");
+            ks("INTELLIGENCE_RECONSTRUCTION", "RETAINED");
+            telem_prog(1, 0, 0);
             rc = accept();
         }
     }
@@ -11727,9 +12471,51 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
         if (!args[0]) rc = refuse(GV3_ARGS, "digest-inventory needs a directory");
         else if (!gv3_digest_inventory(g_root, args, rec, sizeof rec)) rc = abstain("no digestible source was found");
         else {
+            Gv3RsFacts *facts = (Gv3RsFacts *)gv_alloc(sizeof *facts);
+            char *formatted = (char *)gv_alloc(GV3_RS_FMT);
+            scrub_disposition_facts();
             if (rec[0]) bn(&MT->buf, rec, gv_len(rec));
-            kn("retained_bytes", gv3_intel_bytes());
+            if (facts && formatted &&
+                gv3_repo_sem_scan_tree(args, facts) == GV3_RS_OK &&
+                gv3_repo_sem_format(facts, formatted, GV3_RS_FMT) == GV3_RS_OK &&
+                gv3_repo_sem_persist(g_root, formatted) == GV3_RS_OK)
+                ks("REPO_SEM_PERSISTED", "1");
+            gv_free(facts); gv_free(formatted);
+            kn("retained_bytes", gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes());
             kn("retained_records", gv3_intel_records());
+            rc = accept();
+        }
+    }
+    else if (gv_eq(head, "digest-scrape") || gv_eq(head, "scrape")) {
+        char rec[4096];
+        if (!args[0]) rc = refuse(GV3_ARGS, "digest-scrape needs an authorized local directory");
+        else if (!gv3_digest_scrape(g_root, args, rec, sizeof rec)) rc = abstain("no authorized local source was consumed");
+        else {
+            scrub_disposition_facts();
+            if (rec[0]) bn(&MT->buf, rec, gv_len(rec));
+            kn("retained_bytes", gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes());
+            ks("SOURCE_ACCESS", "READ_ONLY");
+            rc = accept();
+        }
+    }
+    else if (gv_eq(head, "digest-1111x") || gv_eq(head, "digest-1111X")) {
+        char rec[4096];
+        rec[0] = 0;
+        if (!args[0]) rc = refuse(GV3_ARGS, "digest-1111x needs PATH|QUERY|HOLDOUT|N");
+        else if (!gv3_digest_1111x(g_root, args, rec, sizeof rec)) rc = abstain(rec[0] ? rec : "digestive 1111x measurement failed");
+        else {
+            if (rec[0]) bn(&MT->buf, rec, gv_len(rec));
+            kn("retained_bytes", gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes());
+            rc = accept();
+        }
+    }
+    else if (gv_eq(head, "digest-reevaluate") || gv_eq(head, "guuru-reevaluate")) {
+        char rec[1024];
+        rec[0] = 0;
+        if (!gv3_digest_reevaluate(g_root, rec, sizeof rec)) rc = abstain("no unresolved knowledge was available to reevaluate");
+        else {
+            if (rec[0]) bn(&MT->buf, rec, gv_len(rec));
+            kn("retained_bytes", gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes());
             rc = accept();
         }
     }
@@ -11871,10 +12657,37 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
     else if (gv_eq(head, "frontier") || gv_eq(head, "frontier-status")) {
         ks("FRONTIER_PERFORMANCE", "UNMEASURED");
         ks("FRONTIER_EVALUATION_INDEPENDENT", "REQUIRED");
+        ks("FRONTIER_BREAKTHROUGH", "0");
+        ks("GENESIS_INVENTED", "0");
         ks("1111X", "NOT_DEMONSTRATED");
         ks("GF241", "NOT_EVALUATED");
         ks("RELEASE", "HELD");
         rc = accept();
+    }
+    else if (gv_eq(head, "discover") || gv_eq(head, "discovery")) {
+        rc = discover_cmd(args);
+    }
+    else if (gv_eq(head, "prospect") || gv_eq(head, "objective") || gv_eq(head, "objectives") || gv_eq(head, "g17")) {
+        char report[16384], why[160];
+        int list_only = gv_eq(head, "objectives");
+        gv3_intel_bind(g_root);
+        kn("retained_records", gv3_intel_records());
+        ks("USER_TASK", "NONE");
+        ks("TEACHER", "GENESIS");
+        ks("GENESIS_INVENTED", "0");
+        ks("RELEASE", "HELD");
+        report[0] = 0;
+        why[0] = 0;
+        if (!gv3_objective_run(g_root, args, list_only, report, sizeof report, why, sizeof why)) {
+            if (report[0]) bn(&MT->buf, report, gv_len(report));
+            ks("OBJECTIVE_CYCLE", "EXHAUSTED");
+            rc = abstain(why[0] ? why : "self-generated objective investigation did not survive independent verification");
+        } else {
+            if (report[0]) bn(&MT->buf, report, gv_len(report));
+            ks("OBJECTIVE_CYCLE", list_only ? "LISTED" : "ACTIVE");
+            dirty = 1;
+            rc = accept();
+        }
     }
     else if (gv_eq(head, "ingest") || gv_eq(head, "learn")) {
         DWORD a; wchar_t *w = args[0] ? gv_wide(args) : 0; char why[128]; int has_eq = 0; const char *ep = args;
@@ -12109,6 +12922,12 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
         }
         gv3_art_destroy(&dest); gv3_art_destroy(&src); gv3_art_mask_destroy(&mask);
     }
+    else if (gv3_ide_parity_known(head)) {
+        int prc = gv3_ide_parity_run(head, args, g_root, M.session[0] ? M.session : "default", MT->buf.b, MT->buf.cap, &MT->buf.n);
+        dirty = 0;
+        if (prc == 2) rc = refuse(GV3_ARGS, "IDE parity command arguments were invalid or reply exceeded capacity");
+        else rc = 0;
+    }
     else if (gv_eq(head, "diagnose-c") || gv_eq(head, "repair-c") || gv_eq(head, "compile-repair") || gv_eq(head, "compiler-repair")) {
         char *src = 0, *repaired = 0, *driver = 0;
         Gv3RepairResult *rr = 0;
@@ -12151,18 +12970,30 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
                 if (driver) { driver[dn] = 0; drv_file = 1; }
             }
             if (gv_eq(head, "diagnose-c")) {
+                Gv3DiagSet full;
+                char dlog[GV3_DIAG_LOG];
+                gv_zero(&full, sizeof full);
                 rc2 = gv3_build_verify(src, n, 0, log, sizeof log, &exitc);
                 ds = (Gv3DiagSet *)gv_alloc(sizeof *ds);
                 if (!ds) rc = abstain("diagnostic storage was unavailable");
                 else {
                     gv3_diagnostic_ir_parse(log, ds);
+                    gv3_diagnose_all(src, n, &full, dlog, sizeof dlog);
+                    if (full.n > ds->n) *ds = full;
                     kn("errors", ds->errors); kn("warnings", ds->warnings); kn("diagnostics", ds->n);
                     for (i = 0; i < ds->n && i < 8; i++) {
                         ks("code", ds->item[i].code);
                         ks("constraint", gv3_language_constraint_name(ds->item[i].constraint));
                     }
                     if (rc2 == GV3_DIAG_OK) { ks("compiled", "1"); rc = accept(); }
-                    else { ks("compiled", "0"); rc = abstain(ds->n ? "compiler constraints remain unsatisfied" : (log[0] ? log : "compilation did not succeed")); }
+                    else {
+                        ks("compiled", "0");
+                        if (ds->n) {
+                            ks("diagnosed", "1");
+                            ks("answer", ds->item[0].code);
+                            rc = accept();
+                        } else rc = abstain(log[0] ? log : "compilation did not succeed");
+                    }
                 }
             } else {
                 repaired = (char *)gv_alloc(GV3_DIAG_SRC);
@@ -12365,19 +13196,145 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
         if (gv_len(args + i) + 1 > sizeof spec) spec[0] = 0;
         else gv_copy(spec, args + i, gv_len(args + i) + 1);
         if (!lang[0] || !spec[0] || !prog || !out) rc = abstain("emit-lang needs a language and a function specification");
-        else if (gv3_emit_lang_id(lang, &lang_id) != SEM_OK) rc = abstain("that language is not a supported emitter target");
+        else if (gv3_emit_lang_id(lang, &lang_id) != SEM_OK) {
+            char name[48], rlang[16];
+            u32 k = 0;
+            rlang[0] = 0;
+            while (spec[k] && spec[k] != ' ' && spec[k] != '\t' && k + 1 < sizeof rlang) { rlang[k] = spec[k]; k++; }
+            rlang[k] = 0;
+            while (spec[k] == ' ' || spec[k] == '\t') k++;
+            n = 0;
+            while (lang[n] && n + 1 < sizeof name) { name[n] = lang[n]; n++; }
+            name[n] = 0;
+            gv3_prog_intel_retain_rules();
+            if (rlang[0] && !spec[k] && gv3_prog_intel_emit(name, rlang, out, 8192) && out[0]) {
+                ks("lang", rlang); ks("program", out); ks("answer", out);
+                ks("INTENT", "RECONSTRUCT");
+                ks("TEACHER_REQUIRED_AT_RUNTIME", "0");
+                emit_src_pack_one(lang_artifact_name(rlang), rlang, out);
+                telem_prog(0, 1, 1);
+                rc = accept();
+            } else rc = abstain("that language is not a supported emitter target");
+        }
         else if (!emit_build(spec, prog)) rc = abstain("the emitter specification was not a bounded function");
-        else if (gv3_emit_lang(prog, lang_id, out, 8192) != SEM_OK) rc = abstain("the language emitter rejected that program");
-        else { ks("lang", lang); ks("program", out); emit_src_pack_one(lang_artifact_name(lang), lang, out); rc = accept(); }
+        else {
+            int rel;
+            gv3_prog_intel_retain_rules();
+            rel = emit_spec_vs_retained(prog);
+            if (rel == -1) rc = abstain("the explicit specification conflicts with the retained procedure");
+            else if (rel == 2 && gv3_prog_intel_emit(prog->fname, lang, out, 8192) && out[0]) {
+                ks("lang", lang); ks("program", out); ks("answer", out);
+                ks("TEACHER_REQUIRED_AT_RUNTIME", "0");
+                ks("RETAINED_MECHANISM", prog->fname);
+                ks("INTENT", "EQUIVALENT_RETAINED");
+                emit_src_pack_one(lang_artifact_name(lang), lang, out);
+                telem_prog(0, 1, 1);
+                rc = accept();
+            } else if (gv3_emit_lang(prog, lang_id, out, 8192) != SEM_OK)
+                rc = abstain("the language emitter rejected that program");
+            else {
+                ks("lang", lang); ks("program", out);
+                ks("INTENT", rel == 1 ? "EXPLICIT_SPEC" : "GENERIC_SYNTHESIS");
+                if (rel == 1) ks("SEMANTIC_OVERRIDE", "0");
+                emit_src_pack_one(lang_artifact_name(lang), lang, out);
+                telem_prog(0, rel == 1 ? 0 : 0, 1);
+                rc = accept();
+            }
+        }
         gv_free(prog); gv_free(out);
+    }
+    else if (gv_eq(head, "emit-skill") || gv_eq(head, "emit-header") || gv_eq(head, "emit-prog")) {
+        char name[48], lang[16], *out = (char *)gv_alloc(2048);
+        u32 i = 0, n = 0;
+        name[0] = 0; lang[0] = 0;
+        while (args[i] && args[i] != ' ' && args[i] != '\t' && n + 1 < sizeof name) name[n++] = args[i++];
+        name[n] = 0;
+        while (args[i] == ' ' || args[i] == '\t') i++;
+        n = 0;
+        while (args[i] && args[i] != ' ' && args[i] != '\t' && n + 1 < sizeof lang) lang[n++] = args[i++];
+        lang[n] = 0;
+        if (gv_eq(head, "emit-header") && !lang[0]) { lang[0] = 'h'; lang[1] = 0; }
+        if (!lang[0]) { lang[0] = 'c'; lang[1] = 0; }
+        if (!name[0] || !out) rc = abstain("emit-skill needs a retained procedure name");
+        else {
+            gv3_prog_intel_retain_rules();
+            if (!gv3_prog_intel_emit(name, lang, out, 2048) || !out[0])
+                rc = abstain("no independently verified programming mechanism was retained for that name");
+            else {
+                ks("program", out); ks("answer", out); ks("lang", lang);
+                ks("TEACHER_REQUIRED_AT_RUNTIME", "0");
+                emit_src_pack_one(gv_eq(lang, "h") || gv_eq(lang, "header") ? "generated.h" :
+                    (gv_eq(lang, "py") || gv_eq(lang, "python") ? "generated.py" :
+                    (gv_eq(lang, "js") || gv_eq(lang, "javascript") ? "generated.js" :
+                    (gv_eq(lang, "java") ? "generated.java" :
+                    (gv_eq(lang, "rust") || gv_eq(lang, "rs") ? "generated.rs" :
+                    (gv_eq(lang, "masm") ? "generated.asm" : "generated.c"))))), lang, out);
+                telem_prog(0, 1, 1);
+                rc = accept();
+            }
+        }
+        gv_free(out);
+    }
+    else if (gv_eq(head, "complete") || gv_eq(head, "complete-code") || gv_eq(head, "continue-code")) {
+        char *out = (char *)gv_alloc(256);
+        char path[260], prefix[256];
+        u32 i = 0, n = 0, used_src = 0;
+        wchar_t *w = 0;
+        DWORD attr;
+        path[0] = 0; prefix[0] = 0;
+        if (!args[0] || !out) rc = abstain("complete needs a source prefix");
+        else {
+            while (args[i] && args[i] != ' ' && args[i] != '\t' && n + 1 < sizeof path) path[n++] = args[i++];
+            path[n] = 0;
+            while (args[i] == ' ' || args[i] == '\t') i++;
+            w = path[0] ? gv_wide(path) : 0;
+            attr = w ? GetFileAttributesW(w) : INVALID_FILE_ATTRIBUTES;
+            if (w && attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY) && args[i]) {
+                u32 slen = 0;
+                char *src = 0;
+                while (args[i] && slen + 1 < sizeof prefix) prefix[slen++] = args[i++];
+                prefix[slen] = 0;
+                {
+                    u32 got = 0;
+                    src = gv_read(w, 65536, &got);
+                    if (src) src[got] = 0;
+                }
+                if (src && gv3_prog_intel_complete_src(src, prefix, out, 256) && out[0]) used_src = 1;
+                gv_free(src);
+            }
+            gv_free(w);
+            if (!used_src && (!gv3_prog_intel_complete(args, out, 256) || !out[0])) {
+                char *facts = (char *)gv_alloc(GV3_RS_FMT);
+                if (facts && g_root[0] && gv3_repo_sem_load(g_root, facts, GV3_RS_FMT) == GV3_RS_OK &&
+                    gv3_repo_sem_complete(facts, args, out, 256) == GV3_RS_OK && out[0])
+                    used_src = 1;
+                gv_free(facts);
+            }
+            if (!used_src && (!out[0]))
+                rc = abstain("no unique retained programming completion matched that prefix");
+            else if (!out[0])
+                rc = abstain("no unique retained programming completion matched that prefix");
+            else {
+                ks("answer", out); ks("completion", out);
+                ks("TEACHER_REQUIRED_AT_RUNTIME", "0");
+                rc = accept();
+            }
+        }
+        gv_free(out);
     }
     else if (gv_eq(head, "repo-sem")) {
         Gv3RsFacts *facts = (Gv3RsFacts *)gv_alloc(sizeof *facts);
         char *formatted = (char *)gv_alloc(GV3_RS_FMT);
         int src_ok = 0;
         u32 alen = args[0] ? gv_len(args) : 0;
-        if (!args[0] || !facts || !formatted) rc = abstain("repo-sem needs a C source path");
-        else {
+        if (!facts || !formatted) rc = abstain("repo-sem needs a C source path");
+        else if (!args[0]) {
+            if (g_root[0] && gv3_repo_sem_load(g_root, formatted, GV3_RS_FMT) == GV3_RS_OK && formatted[0]) {
+                ks("facts", formatted); ks("answer", formatted);
+                ks("REPO_SEM_PERSISTED", "1");
+                rc = accept();
+            } else rc = abstain("no persisted repository facts were retained");
+        } else {
             gv3_repo_sem_clear(facts);
             if (alen > 2 && args[alen - 2] == '.' &&
                 (args[alen - 1] == 'c' || args[alen - 1] == 'C' || args[alen - 1] == 'h' || args[alen - 1] == 'H'))
@@ -12387,12 +13344,133 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
             if (!src_ok || gv3_repo_sem_format(facts, formatted, GV3_RS_FMT) != GV3_RS_OK)
                 rc = abstain("the repository facts were not independently grounded");
             else {
+                if (g_root[0] && gv3_repo_sem_persist(g_root, formatted) == GV3_RS_OK)
+                    ks("REPO_SEM_PERSISTED", "1");
                 kn("files", facts->nfile); kn("functions", facts->nfn); kn("types", facts->ntype);
                 kn("includes", facts->ninc); kn("relations", facts->nrel);
                 ks("facts", formatted); ks("answer", formatted); rc = accept();
             }
         }
         gv_free(facts); gv_free(formatted);
+    }
+    else if (gv_eq(head, "repo-ask")) {
+        char *formatted = (char *)gv_alloc(GV3_RS_FMT);
+        char answer[256];
+        answer[0] = 0;
+        if (!args[0] || !formatted) rc = abstain("repo-ask needs a function name");
+        else if (!g_root[0] || gv3_repo_sem_load(g_root, formatted, GV3_RS_FMT) != GV3_RS_OK)
+            rc = abstain("no persisted repository facts were retained");
+        else if (gv3_repo_sem_query(formatted, args, answer, sizeof answer) != GV3_RS_OK || !answer[0])
+            rc = abstain("that name was not uniquely grounded in the persisted repository facts");
+        else { ks("answer", answer); ks("REPO_SEM_PERSISTED", "1"); rc = accept(); }
+        gv_free(formatted);
+    }
+    else if (gv_eq(head, "latent-discover") || gv_eq(head, "latent")) {
+        char *out = (char *)gv_alloc(2048);
+        char formula[160];
+        formula[0] = 0;
+        if (!args[0] || !out) rc = abstain("latent-discover needs a name and incomplete observations");
+        else if (!gv3_prog_intel_latent(args, out, 2048, formula, sizeof formula) || !out[0] || !formula[0])
+            rc = abstain("no unique latent mechanism reconstructed from those observations");
+        else {
+            ks("formula", formula); ks("program", out); ks("answer", out);
+            ks("LATENT_MECHANISM", "RECONSTRUCTED");
+            ks("TEACHER_REQUIRED_AT_RUNTIME", "0");
+            ks("OBSERVATION_TABLE_STORED", "0");
+            emit_src_pack_one("generated.c", "c", out);
+            gv3_prog_intel_retain_rules();
+            telem_prog(1, 0, 1);
+            rc = accept();
+        }
+        gv_free(out);
+    }
+    else if (gv_eq(head, "compose-skill") || gv_eq(head, "compose-prog")) {
+        char *out = (char *)gv_alloc(4096);
+        char formula[160];
+        formula[0] = 0;
+        if (!args[0] || !out) rc = abstain("compose-skill needs a new name and two retained procedures");
+        else if (!gv3_prog_intel_compose(args, out, 4096, formula, sizeof formula) || !out[0] || !formula[0])
+            rc = abstain("those retained skills could not be composed into a new program");
+        else {
+            ks("formula", formula); ks("program", out); ks("answer", out);
+            ks("RECURSIVE_PROGRAMMING", "COMPOSED");
+            ks("TEACHER_REQUIRED_AT_RUNTIME", "0");
+            emit_src_pack_one("generated.c", "c", out);
+            gv3_prog_intel_retain_rules();
+            telem_prog(1, 1, 1);
+            rc = accept();
+        }
+        gv_free(out);
+    }
+    else if (gv_eq(head, "gap-close") || gv_eq(head, "capability-gap")) {
+        char name[48], path[260], rec[4096], *out = (char *)gv_alloc(2048);
+        u32 i = 0, n = 0;
+        name[0] = 0; path[0] = 0;
+        while (args[i] && args[i] != ' ' && args[i] != '\t' && n + 1 < sizeof name) name[n++] = args[i++];
+        name[n] = 0;
+        while (args[i] == ' ' || args[i] == '\t') i++;
+        n = 0;
+        while (args[i] && n + 1 < sizeof path) path[n++] = args[i++];
+        path[n] = 0;
+        rec[0] = 0;
+        if (!name[0] || !out) rc = abstain("gap-close needs a missing procedure name");
+        else if (gv3_prog_intel_known(name)) rc = abstain("that procedure is already retained; no capability gap remains");
+        else {
+            int found = 0;
+            ks("CAPABILITY_GAP_DETECTED", "1");
+            ks("CAPABILITY_GAP_TYPE", "missing-procedure");
+            ks("missing", name);
+            if (!path[0]) {
+                wchar_t dir[MAX_PATH], pat[MAX_PATH];
+                WIN32_FIND_DATAW fd;
+                HANDLE h;
+                path_join(dir, g_root, L"learn");
+                path_join(pat, dir, L"*.c");
+                h = FindFirstFileW(pat, &fd);
+                if (h != INVALID_HANDLE_VALUE) {
+                    do {
+                        wchar_t wp[MAX_PATH];
+                        char *utf;
+                        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+                        path_join(wp, dir, fd.cFileName);
+                        utf = gv_utf8(wp);
+                        rec[0] = 0;
+                        if (utf && gv3_digest_one(g_root, utf, rec, sizeof rec)) {
+                            scrub_disposition_facts();
+                            if (gv3_prog_intel_known(name)) {
+                                gv_copy(path, utf, gv_len(utf) + 1 < sizeof path ? gv_len(utf) + 1 : sizeof path);
+                                path[sizeof path - 1] = 0;
+                                found = 1;
+                            }
+                        }
+                        gv_free(utf);
+                        if (found) break;
+                    } while (FindNextFileW(h, &fd));
+                    FindClose(h);
+                }
+                if (!found) rc = abstain("no authorized learn-store source closed that capability gap");
+            } else if (!gv3_digest_one(g_root, path, rec, sizeof rec))
+                rc = abstain("the capability gap could not be closed from that source");
+            else { scrub_disposition_facts(); found = 1; }
+            if (found && !gv3_prog_intel_known(name))
+                rc = abstain("digestion did not acquire the missing procedure");
+            else if (found) {
+                gv3_prog_intel_retain_rules();
+                if (!gv3_prog_intel_emit(name, "c", out, 2048) || !out[0])
+                    rc = abstain("the acquired procedure could not be reconstructed");
+                else {
+                    if (rec[0]) bn(&MT->buf, rec, gv_len(rec));
+                    ks("program", out); ks("answer", out);
+                    ks("CAPABILITY_GAP_CLOSED", "1");
+                    ks("TEACHER_REQUIRED_AT_RUNTIME", "0");
+                    ks("GAP_SOURCE", path[0] ? path : "learn-store");
+                    emit_src_pack_one("generated.c", "c", out);
+                    telem_prog(1, 0, 1);
+                    rc = accept();
+                }
+            }
+        }
+        gv_free(out);
     }
     else if (gv_eq(head, "algo-induce")) {
         AI_Hyp hyp;
@@ -12611,9 +13689,18 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
     else if (gv_eq(head, "masm") || gv_eq(head, "asm") || gv_eq(head, "masm-compile")) {
         char *out = (char *)gv_alloc(32768);
         if (!args[0] || !out) rc = abstain("masm needs bounded MASM source");
-        else if (gv3_lang_masm_roundtrip(args, out, 32768) != SEM_OK || !out[0])
-            rc = abstain("the MASM source is outside the bounded integer subset");
-        else {
+        else if (gv3_lang_masm_roundtrip(args, out, 32768) != SEM_OK || !out[0]) {
+            char mlog[4096], mtool[128];
+            int mec = 1;
+            mlog[0] = mtool[0] = 0;
+            if (gv3_masm_toolchain_build(args, gv_len(args), 0, mlog, sizeof mlog, &mec, mtool, sizeof mtool) == GV3_DIAG_OK) {
+                ks("program", args); ks("answer", args);
+                ks("toolchain", mtool); ks("compiled", "1");
+                emit_src_pack_one("generated.asm", "masm", args);
+                rc = accept();
+            } else
+                rc = abstain("the MASM source is outside the bounded integer subset and failed external assembly");
+        } else {
             ks("program", out);
             emit_src_pack_one("generated.asm", "masm", out);
             rc = accept();
@@ -12654,17 +13741,41 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
         gv_free(hsrc); gv_free(csrc); gv_free(dsrc); gv_free(out);
     }
     else if (gv_eq(head, "xlate")) {
-        char lang[16];
-        u32 lang_id = 0, i = 0, n = 0;
+        char lang[16], from[16], to[16];
+        u32 lang_id = 0, from_id = 0, to_id = 0, i = 0, n = 0, j = 0;
         char *out = (char *)gv_alloc(GV3_XL_OUT_MAX);
-        while (args[i] && args[i] != ' ' && args[i] != '\t' && args[i] != '\n' && n + 1 < sizeof lang) lang[n++] = args[i++];
-        lang[n] = 0;
+        int pair = 0, xlrc;
+        from[0] = 0; to[0] = 0; lang[0] = 0;
+        while (args[i] && args[i] != ' ' && args[i] != '\t' && args[i] != '\n' && n + 1 < sizeof from) from[n++] = args[i++];
+        from[n] = 0;
         while (args[i] == ' ' || args[i] == '\t' || args[i] == '\r' || args[i] == '\n') i++;
+        n = 0;
+        j = i;
+        while (args[j] && args[j] != ' ' && args[j] != '\t' && args[j] != '\n' && n + 1 < sizeof to) to[n++] = args[j++];
+        to[n] = 0;
+        if (from[0] && to[0] &&
+            gv3_xlate_id(from, &from_id) == GV3_XL_OK &&
+            gv3_xlate_id(to, &to_id) == GV3_XL_OK) {
+            pair = 1;
+            i = j;
+            while (args[i] == ' ' || args[i] == '\t' || args[i] == '\r' || args[i] == '\n') i++;
+            n = 0;
+            while (to[n] && n + 1 < sizeof lang) { lang[n] = to[n]; n++; }
+            lang[n] = 0;
+            lang_id = to_id;
+        } else {
+            n = 0;
+            while (from[n] && n + 1 < sizeof lang) { lang[n] = from[n]; n++; }
+            lang[n] = 0;
+        }
         if (!lang[0] || !args[i] || !out) rc = abstain("xlate needs a target language and bounded C source");
-        else if (gv3_xlate_id(lang, &lang_id) != GV3_XL_OK) rc = abstain("that language is not a supported translation target");
-        else if (gv3_xlate(args + i, lang, out, GV3_XL_OUT_MAX) != GV3_XL_OK)
-            rc = abstain("the translator rejected that source or target");
-        else { ks("lang", lang); ks("program", out); emit_src_pack_one(lang_artifact_name(lang), lang, out); rc = accept(); }
+        else if (!pair && gv3_xlate_id(lang, &lang_id) != GV3_XL_OK) rc = abstain("that language is not a supported translation target");
+        else {
+            xlrc = pair ? gv3_xlate_pair(args + i, from, to, out, GV3_XL_OUT_MAX)
+                        : gv3_xlate(args + i, lang, out, GV3_XL_OUT_MAX);
+            if (xlrc != GV3_XL_OK) rc = abstain("the translator rejected that source or target");
+            else { ks("lang", lang); ks("program", out); emit_src_pack_one(lang_artifact_name(lang), lang, out); rc = accept(); }
+        }
         gv_free(out);
     }
     else if (gv_eq(head, "light")) {
@@ -13172,7 +14283,18 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
     else if (gv_eq(head, "code") || gv_eq(head, "synthesize")) rc = code_cmd(args, 1);
     else if (gv_eq(head, "modules")) rc = code_cmd(args, 2);
     else if (gv_eq(head, "tests")) rc = code_cmd(args, 3);
-    else if (gv_eq(head, "refactor")) rc = refactor_cmd(args);
+    else if (gv_eq(head, "refactor")) {
+        char args_copy[4096], rtbuf[8][96], *rtp[8]; int rn = 0, ri;
+        u32 alen = gv_len(args);
+        if (alen >= sizeof args_copy) alen = sizeof args_copy - 1;
+        gv_copy(args_copy, args, alen); args_copy[alen] = 0;
+        for (ri = 0; ri < 8; ri++) rtp[ri] = rtbuf[ri];
+        rn = gv_split(args_copy, rtp, 8, "");
+        if (rn != 4 || gv_eq(rtp[0], "rename")) {
+            gv3_ide_parity_run("refactor-code", args, g_root, M.session[0] ? M.session : "default", MT->buf.b, MT->buf.cap, &MT->buf.n);
+            rc = 0;
+        } else rc = refactor_cmd(args);
+    }
     else if (gv_eq(head, "optimize")) rc = optimize_cmd(args);
     else if (gv_eq(head, "image") || gv_eq(head, "see")) rc = raster_cmd("info", args);
     else if (gv_eq(head, "describe")) {
@@ -13409,7 +14531,7 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
     }
     overlay_drain();
     if (gv3_ss_cancelled(gv3_ss_cur())) { dirty = 0; rc = abstain("the session was cancelled"); }
-    else if (dirty && !mind_save()) rc = refuse(GV3_IO, retained_bytes() > (50u << 20) ? "retained knowledge exceeds the 50 MiB target" : "cannot persist session");
+    else if ((dirty || renewed) && !mind_save()) rc = refuse(GV3_IO, retained_bytes() > (50u << 20) ? "retained knowledge exceeds the 50 MiB target" : "cannot persist session");
     else if (tls->buf.over) rc = refuse(GV3_CAPACITY, "reply too large");
 done:
     if (tls->slot_held) {

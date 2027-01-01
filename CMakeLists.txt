@@ -414,7 +414,13 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         endif()
     endforeach()
     # Product quantity/equals conversion records used by --learn/--ask and --mind.
-    foreach(_qty_leaf gv3_qty.c gv3_know.c gv3_reverse.c gv3_gurre.c gv3_plan.c gv3_logic.c gv3_ctrl.c gv3_ctrl_cli.c gv3_mm_image.c gv3_mm_audio.c gv3_mm_video.c gv3_mm_xfer.c)
+    foreach(_beh_leaf gv3_model_behavior.c gv3_prog_intel.c gv3_discover.c gv3_objective.c gv3_ide_parity.c)
+        set(_beh_path ${_gv3_dir}/${_beh_leaf})
+        if(EXISTS "${_beh_path}" AND NOT _beh_path IN_LIST _gv3_c)
+            list(APPEND _gv3_c ${_beh_path})
+        endif()
+    endforeach()
+    foreach(_qty_leaf gv3_qty.c gv3_know.c gv3_reverse.c gv3_gurre.c gv3_compat.c gv3_guuru.c gv3_plan.c gv3_logic.c gv3_ctrl.c gv3_ctrl_cli.c gv3_mm_image.c gv3_mm_audio.c gv3_mm_video.c gv3_mm_xfer.c)
         set(_qty_path ${_gv3_dir}/${_qty_leaf})
         if(EXISTS "${_qty_path}" AND NOT _qty_path IN_LIST _gv3_c)
             list(APPEND _gv3_c ${_qty_path})
@@ -512,7 +518,7 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     _genesis_test(genesis_cli genesis --learn acceptance/runtime/sg002_witness.txt --prove "is-a sparrow animal" --verify --inspect --certify)
     set_tests_properties(genesis_cli PROPERTIES PASS_REGULAR_EXPRESSION "RESULT_CLASS=2.*Genesis pipeline completed cleanly")
 
-    _genesis_exe(genesis_conversation_accept ${CMAKE_SOURCE_DIR}/genesis_conversation_accept.asm)
+    _genesis_exe(genesis_conversation_accept ${CMAKE_SOURCE_DIR}/genesis_conversation_accept.asm rawrxd_genesis_v3)
     _genesis_test(genesis_conversation_accept genesis_conversation_accept)
     _genesis_exe(genesis_cert_harness ${_genesis_dir}/genesis_cert_harness.asm)
     _genesis_test(genesis_cert_harness genesis_cert_harness)
@@ -3801,7 +3807,41 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reverse_engineering/re_vuln_rules.cpp")
     message(STATUS "rawrxd_re_vuln + re_vuln_scan enabled (TOP50 R3)")
 endif()
 
+# Codex Ultimate PE analysis, disassembly, decompilation, and reconstruction.
+if(EXISTS "${CMAKE_SOURCE_DIR}/src/reverse_engineering/pe_analyzer.cpp" AND
+   EXISTS "${CMAKE_SOURCE_DIR}/src/reverse_engineering/disassembler.cpp" AND
+   EXISTS "${CMAKE_SOURCE_DIR}/src/reverse_engineering/decompiler.cpp" AND
+   EXISTS "${CMAKE_SOURCE_DIR}/src/reverse_engineering/codex_ultimate.cpp")
+    add_library(rawrxd_codex STATIC
+        src/reverse_engineering/pe_analyzer.cpp
+        src/reverse_engineering/disassembler.cpp
+        src/reverse_engineering/decompiler.cpp
+        src/reverse_engineering/codex_ultimate.cpp
+    )
+    target_include_directories(rawrxd_codex PUBLIC
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/reverse_engineering)
+    if(MSVC)
+        target_compile_options(rawrxd_codex PRIVATE /EHsc /std:c++20 /utf-8)
+        target_link_libraries(rawrxd_codex PUBLIC kernel32.lib)
+    endif()
+    add_executable(CodexUltimate tools/codex_ultimate.cpp)
+    target_link_libraries(CodexUltimate PRIVATE rawrxd_codex kernel32)
+    target_include_directories(CodexUltimate PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/reverse_engineering)
+    add_executable(codex_ultimate_test tests/codex_ultimate_test.cpp)
+    target_link_libraries(codex_ultimate_test PRIVATE rawrxd_codex kernel32)
+    target_include_directories(codex_ultimate_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/reverse_engineering)
+    set_target_properties(CodexUltimate codex_ultimate_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    message(STATUS "rawrxd_codex + CodexUltimate enabled")
+endif()
+
 # T2 coverage report parsing (TOP50 T2).
+
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/testing/coverage_report.cpp")
     add_library(rawrxd_coverage STATIC
         src/testing/coverage_report.cpp
