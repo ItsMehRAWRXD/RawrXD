@@ -223,7 +223,31 @@ static int reverse(unsigned short i, i64 target, i64 *unk) {
         if (!r_neg(target, &next)) return RV_OVERFLOW;
         return reverse(g_n[i].a, next, unk);
     }
-    if (has_unk(g_n[i].a) && has_unk(g_n[i].b)) return RV_INSUFFICIENT;
+    if (has_unk(g_n[i].a) && has_unk(g_n[i].b)) {
+        unsigned short a = g_n[i].a, b = g_n[i].b;
+        i64 half = 0;
+        u64 mag, root, sq;
+        if (g_n[a].k != RN_UNK || g_n[b].k != RN_UNK) return RV_INSUFFICIENT;
+        if (g_n[i].k == RN_ADD) {
+            if (target % 2) return RV_REMAINDER;
+            if (!r_div(target, 2, &half)) return RV_OVERFLOW;
+            *unk = half;
+            return RV_OK;
+        }
+        if (g_n[i].k == RN_SUB) return target ? RV_IMPOSSIBLE : RV_AMBIGUOUS;
+        if (g_n[i].k == RN_MUL) {
+            if (target < 0) return RV_IMPOSSIBLE;
+            if (!target) { *unk = 0; return RV_OK; }
+            mag = (u64)target;
+            root = gv3_isqrt_u64(mag);
+            if (root > 3037000499ull) return RV_OVERFLOW;
+            sq = root * root;
+            if (sq != mag) return RV_IMPOSSIBLE;
+            return RV_AMBIGUOUS;
+        }
+        if (g_n[i].k == RN_DIV) return target == 1 ? RV_AMBIGUOUS : RV_IMPOSSIBLE;
+        return RV_INSUFFICIENT;
+    }
     if (g_n[i].k == RN_ADD) {
         if (has_unk(g_n[i].a)) {
             rc = eval_known(g_n[i].b, &known); if (rc != RV_OK) return rc;

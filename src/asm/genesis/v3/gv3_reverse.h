@@ -1,5 +1,6 @@
 /* Reverse equation reconstruction for one unknown.
-   Forward evaluation remains a verification primitive.
+   Affine, repeated-unknown and square constraints are reconstructed,
+   then independently verified by forward evaluation.
    Kernel32 only. No CRT. */
 #ifndef GV3_REVERSE_H
 #define GV3_REVERSE_H
