@@ -28,7 +28,9 @@ enum {
     GV3_CON_LINK_DEF = 7,
     GV3_CON_LINK_OWN = 8,
     GV3_CON_SEVERITY = 9,
-    GV3_CON_UNUSED = 10
+    GV3_CON_UNUSED = 10,
+    GV3_CON_MISSING_RET = 11,
+    GV3_CON_UNREACH = 12
 };
 
 enum { GV3_DIAG_MAX = 32, GV3_DIAG_SRC = 32768, GV3_DIAG_LOG = 65536 };
@@ -85,4 +87,21 @@ int gv3_repair_memory_retain(const char *principle);
 u32 gv3_repair_memory_count(void);
 int gv3_progress_detect(const Gv3DiagSet *prev, const Gv3DiagSet *now);
 int gv3_compiler_repair(const char *src, const char *driver, const char *workdir, char *out, u32 cap, Gv3RepairResult *res);
+
+/* C:\ compiler toolchain discovery (MSVC, LLVM clang/clang-cl, LLVM-MinGW clang,
+   llvm-ml64, lld-link, clangd, lldb-dap). Discovery does not imply execution. */
+int gv3_toolchain_find(const char *name, char *path, u32 cap);
+/* Compiles and links src (plus optional driver) with a C:\ compiler and runs it
+   when driver is supplied. exit_code receives the test executable exit status
+   (or compiler/linker exit status when build failed). */
+int gv3_c_toolchain_verify(const char *src, u32 srclen, const char *driver, const char *workdir,
+                           char *log, u32 logcap, int *exit_code, char *tool_used, u32 tcap);
+/* Assembles MASM with C:\ llvm-ml64 or ml64 and links with lld-link or link.
+   Links a console exe with /ENTRY:main when main PROC is defined, otherwise
+   emits the .obj only. Returns GV3_DIAG_OK when assembly (and link if main) succeeded. */
+/* Compile with warnings enabled (not promoted to /WX) so all warning classes
+   (C4715 missing-return, C4189 unused, etc.) are reported together. */
+int gv3_diagnose_all(const char *src, u32 srclen, Gv3DiagSet *out, char *log, u32 logcap);
+int gv3_masm_toolchain_build(const char *src, u32 srclen, const char *workdir,
+                             char *log, u32 logcap, int *exit_code, char *tool_used, u32 tcap);
 #endif

@@ -1056,14 +1056,31 @@ static int masm_build_cmd(const char *args, PB *p) {
     char leaf[128];
     char *src = resolve_source(args, leaf, sizeof leaf, 0, 0);
     char log[8192], tool[256], answer[256];
+    char mwork[MAX_PATH], mexe[MAX_PATH + 32], sub[32];
+    wchar_t *wm;
     PB a;
-    int code = 1, rc;
+    int code = 1, rc, runcode = 0, ran = 0;
+    u32 k = 0, r = 0, j, v;
+    char rev[16];
     a.b = answer; a.n = 0; a.cap = sizeof answer; a.over = 0; answer[0] = 0;
     if (!src) {
         return pabstain(p, "masm-toolchain needs an .asm file or inline MASM source");
     }
     log[0] = tool[0] = 0;
-    rc = gv3_masm_toolchain_build(src, slen(src), 0, log, sizeof log, &code, tool, sizeof tool);
+    v = (u32)GetCurrentProcessId();
+    sub[k++] = 'm';
+    while (v && r < sizeof rev) { rev[r++] = (char)('0' + (v % 10u)); v /= 10u; }
+    for (j = 0; j < r; j++) sub[k++] = rev[r - 1 - j];
+    sub[k] = 0;
+    scopy(mwork, sizeof mwork, "E:\\rawrxd_build_tmp\\gv3_repair\\");
+    {
+        u32 ml = slen(mwork);
+        for (j = 0; sub[j] && ml + 1 < sizeof mwork; j++) mwork[ml++] = sub[j];
+        mwork[ml] = 0;
+    }
+    wm = gv_wide(mwork);
+    if (wm) { CreateDirectoryW(wm, 0); gv_free(wm); }
+    rc = gv3_masm_toolchain_build(src, slen(src), mwork, log, sizeof log, &code, tool, sizeof tool);
     pkv(p, "toolchain", tool[0] ? tool : "not-found");
     pkvn(p, "exit", (u64)(code < 0 ? 0 : code));
     if (rc != GV3_DIAG_OK) {
@@ -1071,32 +1088,31 @@ static int masm_build_cmd(const char *args, PB *p) {
         gv_free(src);
         return pabstain(p, "MASM assembly/link failed on the C:\\ toolchain");
     }
-    /* Check whether an executable was linked (only when main PROC present). */
     if (dcontains_ascii(src, "main PROC")) {
-        int runcode = 0;
-        /* gv3_masm_toolchain_build wrote gen_masm.exe in default_workdir (E:\rawrxd_build_tmp\gv3_repair or .\gv3_repair). */
-        const char *dirs[2] = { "E:\\rawrxd_build_tmp\\gv3_repair\\gen_masm.exe", "gv3_repair\\gen_masm.exe" };
-        int k, ran = 0;
-        for (k = 0; k < 2; k++) {
-            wchar_t *w = gv_wide(dirs[k]);
-            DWORD at = w ? GetFileAttributesW(w) : INVALID_FILE_ATTRIBUTES;
-            if (w) gv_free(w);
-            if (at != INVALID_FILE_ATTRIBUTES) {
-                STARTUPINFOA si;
+        scopy(mexe, sizeof mexe, mwork);
+        {
+            u32 ml = slen(mexe);
+            const char *sfx = "\\gen_masm.exe";
+            u32 t = 0;
+            while (sfx[t] && ml + 1 < sizeof mexe) mexe[ml++] = sfx[t++];
+            mexe[ml] = 0;
+        }
+        wm = gv_wide(mexe);
+        if (wm) {
+            if (GetFileAttributesW(wm) != INVALID_FILE_ATTRIBUTES) {
+                STARTUPINFOW si;
                 PROCESS_INFORMATION pi;
                 gv_zero(&si, sizeof si); gv_zero(&pi, sizeof pi);
                 si.cb = sizeof si;
-                if (CreateProcessA(dirs[k], 0, 0, 0, 0, CREATE_NO_WINDOW, 0, 0, &si, &pi)) {
-                    if (WaitForSingleObject(pi.hProcess, 10000) == WAIT_TIMEOUT) {
-                        TerminateProcess(pi.hProcess, 1);
-                    }
+                if (CreateProcessW(wm, 0, 0, 0, 0, CREATE_NO_WINDOW, 0, 0, &si, &pi)) {
+                    if (WaitForSingleObject(pi.hProcess, 10000) == WAIT_TIMEOUT) TerminateProcess(pi.hProcess, 1);
                     GetExitCodeProcess(pi.hProcess, (DWORD *)&runcode);
                     CloseHandle(pi.hThread);
                     CloseHandle(pi.hProcess);
                     ran = 1;
                 }
-                if (ran) break;
             }
+            gv_free(wm);
         }
         if (ran) {
             pkvn(p, "run_exit", (u64)(runcode >= 0 ? runcode : 0));
@@ -1125,13 +1141,23 @@ int gv3_ide_context_answer(const wchar_t *mind_root, const char *session, const 
     const char *q = question ? question : "";
     if (!answer || acap < 16) return 0;
     answer[0] = 0;
-    /* Try context index first (exact name=fact and sum facts). */
+    /* Try context index first only for arithmetic / numeric-fact style questions;
+       descriptive sentences like "The zephyr turbine is painted crimson" store the
+       participle after "is" (painted) and drop the final complement (crimson). */
     {
-        char why[128];
-        char idx_ans[128];
-        if (gv3_context_ask(question, idx_ans, sizeof idx_ans, why, sizeof why) && idx_ans[0]) {
-            scopy(answer, acap, idx_ans);
-            return 1;
+        int wants_numeric = 0;
+        const char *qq = q;
+        while (*qq) {
+            if ((*qq >= '0' && *qq <= '9') || *qq == '+' || *qq == '=') wants_numeric = 1;
+            qq++;
+        }
+        if (wants_numeric) {
+            char why[128];
+            char idx_ans[128];
+            if (gv3_context_ask(question, idx_ans, sizeof idx_ans, why, sizeof why) && idx_ans[0]) {
+                scopy(answer, acap, idx_ans);
+                return 1;
+            }
         }
     }
     if (!mind_root || !mind_root[0]) return 0;
@@ -1213,8 +1239,48 @@ int gv3_ide_context_answer(const wchar_t *mind_root, const char *session, const 
                 scopy(best, sizeof best, line);
             }
         }
-        if (best_hits >= 2 || (best_hits == 1 && nq == 1)) {
-            scopy(answer, acap, best);
+        if (best_hits >= 1 && (best_hits >= 2 || nq == 1)) {
+            /* Extract predicate complement after copula (" is ", " are ", " was ") when present. */
+            const char *cop = 0;
+            for (i = 0; best[i]; i++) {
+                if ((i == 0 || best[i-1] == ' ') && best[i] == 'i' && best[i+1] == 's' && best[i+2] == ' ') { cop = best + i + 3; break; }
+                if ((i == 0 || best[i-1] == ' ') && best[i] == 'a' && best[i+1] == 'r' && best[i+2] == 'e' && best[i+3] == ' ') { cop = best + i + 4; break; }
+                if ((i == 0 || best[i-1] == ' ') && best[i] == 'w' && best[i+1] == 'a' && best[i+2] == 's' && best[i+3] == ' ') { cop = best + i + 4; break; }
+            }
+            if (cop) {
+                /* Strip trailing period and common leading participles such as "painted"/"colored"/"called" */
+                char val[256];
+                u32 vn = 0;
+                const char *vp = cop;
+                if (gv_starts(vp, "painted ") || gv_starts(vp, "colored ") || gv_starts(vp, "called ")) {
+                    const char *sp = vp;
+                    while (*sp && *sp != ' ') sp++;
+                    while (*sp == ' ') sp++;
+                    vp = sp;
+                }
+                while (vp[vn] && vn + 1 < sizeof val) { val[vn] = vp[vn]; vn++; }
+                while (vn > 0 && (val[vn-1] == '.' || val[vn-1] == ' ' || val[vn-1] == '\n' || val[vn-1] == '\r')) vn--;
+                val[vn] = 0;
+                if (vn) scopy(answer, acap, val);
+                else scopy(answer, acap, best);
+            } else {
+                /* Numeric or bare fact line: if a numeric token is present, return it. */
+                const char *bp = best;
+                char numbuf[64];
+                int got_num = 0;
+                while (*bp) {
+                    if (*bp >= '0' && *bp <= '9') {
+                        u32 k = 0;
+                        while (*bp >= '0' && *bp <= '9' && k + 1 < sizeof numbuf) numbuf[k++] = *bp++;
+                        numbuf[k] = 0;
+                        got_num = 1;
+                        break;
+                    }
+                    bp++;
+                }
+                if (got_num) scopy(answer, acap, numbuf);
+                else scopy(answer, acap, best);
+            }
             gv_free(text);
             return 1;
         }

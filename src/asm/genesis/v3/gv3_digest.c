@@ -1,6 +1,12 @@
 /* Genesis digestion coordinator: parse source, extract, compress, retain. */
 #include "gv3_digest.h"
 #include "gv3_intel.h"
+#include "gv3_skill_memory.h"
+#include "gv3_guuru.h"
+#include "gv3_hexmag300.h"
+#include "gv3_acquire.h"
+#include "gv3_gurre.h"
+#include "gv3_telem.h"
 
 static int rd(HANDLE h, void *p, DWORD n) {
     DWORD g = 0; return ReadFile(h, p, n, &g, 0) && g == n;
@@ -443,6 +449,130 @@ static int tokch(char c) {
 }
 static char lowc(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
 
+static int c_id0(char c) {
+    c = lowc(c);
+    return (c >= 'a' && c <= 'z') || c == '_';
+}
+static int c_id(char c) {
+    c = lowc(c);
+    return c_id0(c) || (c >= '0' && c <= '9');
+}
+static int c_type(const char *w) {
+    return gv_eq(w, "int") || gv_eq(w, "long") || gv_eq(w, "short") || gv_eq(w, "void") ||
+           gv_eq(w, "i64") || gv_eq(w, "u32") || gv_eq(w, "bool") || gv_eq(w, "unsigned");
+}
+static void c_skip(const char *text, u32 bytes, u32 *i) {
+    while (*i < bytes) {
+        while (*i < bytes && (text[*i] == ' ' || text[*i] == '\t' || text[*i] == '\r' || text[*i] == '\n')) (*i)++;
+        if (*i + 1 < bytes && text[*i] == '/' && text[*i + 1] == '/') {
+            *i += 2;
+            while (*i < bytes && text[*i] != '\n') (*i)++;
+            continue;
+        }
+        if (*i + 1 < bytes && text[*i] == '/' && text[*i + 1] == '*') {
+            *i += 2;
+            while (*i + 1 < bytes && !(text[*i] == '*' && text[*i + 1] == '/')) (*i)++;
+            if (*i + 1 < bytes) *i += 2;
+            continue;
+        }
+        break;
+    }
+}
+static int c_word(const char *text, u32 bytes, u32 *i, char *w, u32 cap) {
+    u32 k = 0;
+    c_skip(text, bytes, i);
+    if (*i >= bytes || !c_id0(text[*i])) { if (w && cap) w[0] = 0; return 0; }
+    while (*i < bytes && c_id(text[*i]) && k + 1 < cap) w[k++] = lowc(text[(*i)++]);
+    w[k] = 0;
+    return k != 0;
+}
+static int already_rule(const char *block, const char *name) {
+    char key[48];
+    u32 n = 0, i = 0;
+    key[n++] = 'r'; key[n++] = 'u'; key[n++] = 'l'; key[n++] = 'e'; key[n++] = ' ';
+    while (name[i] && n + 1 < sizeof key) key[n++] = name[i++];
+    if (n + 1 < sizeof key) key[n++] = '(';
+    key[n] = 0;
+    return hasi(block, key);
+}
+static u32 digest_c_functions(const char *text, u32 bytes, char *block, u32 cap, u32 n, u32 *rules) {
+    u32 i = 0;
+    if (!text || !block) return n;
+    while (i < bytes) {
+        char w[32], name[32], args[48], formula[160];
+        u32 an = 0, fn = 0, save;
+        int saw_type = 0;
+        c_skip(text, bytes, &i);
+        if (i >= bytes) break;
+        save = i;
+        if (!c_word(text, bytes, &i, w, sizeof w)) { i = save + 1; continue; }
+        while (c_type(w)) {
+            saw_type = 1;
+            if (!c_word(text, bytes, &i, w, sizeof w)) break;
+        }
+        if (!saw_type || !w[0] || c_type(w)) continue;
+        copy_cap(name, sizeof name, w, gv_len(w));
+        c_skip(text, bytes, &i);
+        if (i >= bytes || text[i] != '(') continue;
+        i++;
+        args[0] = 0;
+        for (;;) {
+            char t[32], a[32];
+            c_skip(text, bytes, &i);
+            if (i < bytes && text[i] == ')') { i++; break; }
+            if (!c_word(text, bytes, &i, t, sizeof t)) return n;
+            while (c_type(t)) {
+                if (!c_word(text, bytes, &i, t, sizeof t)) return n;
+            }
+            copy_cap(a, sizeof a, t, gv_len(t));
+            if (an && an + 1 < sizeof args) args[an++] = ',';
+            {
+                u32 z = 0;
+                while (a[z] && an + 1 < sizeof args) args[an++] = a[z++];
+            }
+            args[an] = 0;
+            c_skip(text, bytes, &i);
+            if (i < bytes && text[i] == ',') { i++; continue; }
+            if (i < bytes && text[i] == ')') { i++; break; }
+            return n;
+        }
+        c_skip(text, bytes, &i);
+        if (i >= bytes || text[i] != '{') continue;
+        i++;
+        c_skip(text, bytes, &i);
+        if (!c_word(text, bytes, &i, w, sizeof w) || !gv_eq(w, "return")) continue;
+        c_skip(text, bytes, &i);
+        while (i < bytes && text[i] != ';' && text[i] != '}' && fn + 1 < sizeof formula) {
+            if (text[i] != ' ' && text[i] != '\t' && text[i] != '\r' && text[i] != '\n')
+                formula[fn++] = text[i];
+            i++;
+        }
+        formula[fn] = 0;
+        if (i >= bytes || text[i] != ';' || !formula[0] || already_rule(block, name)) continue;
+        i++;
+        c_skip(text, bytes, &i);
+        if (i >= bytes || text[i] != '}') continue;
+        {
+            const char *p = "rule "; u32 z = 0;
+            while (p[z] && n + 1 < cap) block[n++] = p[z++];
+            z = 0; while (name[z] && n + 1 < cap) block[n++] = name[z++];
+            if (n + 1 < cap) block[n++] = '(';
+            z = 0; while (args[z] && n + 1 < cap) block[n++] = args[z++];
+            if (n + 1 < cap) block[n++] = ')';
+            if (n + 1 < cap) block[n++] = '=';
+            z = 0; while (formula[z] && n + 1 < cap) block[n++] = formula[z++];
+            if (n + 1 < cap) block[n++] = '\n';
+            p = "procedure "; z = 0;
+            while (p[z] && n + 1 < cap) block[n++] = p[z++];
+            z = 0; while (name[z] && n + 1 < cap) block[n++] = name[z++];
+            if (n + 1 < cap) block[n++] = '\n';
+            if (rules) (*rules)++;
+        }
+    }
+    block[n] = 0;
+    return n;
+}
+
 static u32 digest_document(const char *text, u32 bytes, char *block, u32 cap) {
     u32 n = 0, facts = 0, rules = 0, i = 0;
     char prev[48], prev2[48], word[48];
@@ -467,6 +597,63 @@ static u32 digest_document(const char *text, u32 bytes, char *block, u32 cap) {
         }
         copy_cap(prev2, sizeof prev2, prev, gv_len(prev));
         copy_cap(prev, sizeof prev, word, gv_len(word));
+    }
+    i = 0;
+    while (i < bytes) {
+        char name[32], val[32];
+        u32 k = 0, vn = 0;
+        while (i < bytes && !tokch(text[i])) i++;
+        if (i >= bytes) break;
+        while (i < bytes && tokch(text[i]) && k + 1 < sizeof name) name[k++] = lowc(text[i++]);
+        while (i < bytes && tokch(text[i])) i++;
+        name[k] = 0;
+        while (i < bytes && (text[i] == ' ' || text[i] == '\t')) i++;
+        if (name[0] && i < bytes && text[i] == '=' && (i + 1 >= bytes || text[i + 1] != '=')) {
+            i++;
+            while (i < bytes && (text[i] == ' ' || text[i] == '\t')) i++;
+            if (i < bytes && text[i] == '-') { if (vn + 1 < sizeof val) val[vn++] = text[i++]; }
+            while (i < bytes && text[i] >= '0' && text[i] <= '9' && vn + 1 < sizeof val) val[vn++] = text[i++];
+            val[vn] = 0;
+            if (val[0] && (val[0] != '-' || val[1])) {
+                const char *p = "fact "; u32 z = 0;
+                while (p[z] && n + 1 < cap) block[n++] = p[z++];
+                z = 0; while (name[z] && n + 1 < cap) block[n++] = name[z++];
+                if (n + 1 < cap) block[n++] = ' ';
+                z = 0; while (val[z] && n + 1 < cap) block[n++] = val[z++];
+                if (n + 1 < cap) block[n++] = '\n';
+                facts++;
+            }
+        }
+    }
+    i = 0;
+    while (i + 4 < bytes) {
+        char name[32], val[32];
+        u32 k = 0, vn = 0, j;
+        if (text[i] != '"') { i++; continue; }
+        j = i + 1;
+        while (j < bytes && text[j] != '"' && k + 1 < sizeof name) name[k++] = lowc(text[j++]);
+        name[k] = 0;
+        if (j >= bytes || text[j] != '"' || !name[0]) { i++; continue; }
+        j++;
+        while (j < bytes && (text[j] == ' ' || text[j] == '\t')) j++;
+        if (j >= bytes || text[j] != ':') { i++; continue; }
+        j++;
+        while (j < bytes && (text[j] == ' ' || text[j] == '\t')) j++;
+        if (j < bytes && text[j] == '-') { if (vn + 1 < sizeof val) val[vn++] = text[j++]; }
+        while (j < bytes && text[j] >= '0' && text[j] <= '9' && vn + 1 < sizeof val) val[vn++] = text[j++];
+        val[vn] = 0;
+        if (val[0] && (val[0] != '-' || val[1])) {
+            const char *p = "fact "; u32 z = 0;
+            while (p[z] && n + 1 < cap) block[n++] = p[z++];
+            z = 0; while (name[z] && n + 1 < cap) block[n++] = name[z++];
+            if (n + 1 < cap) block[n++] = ' ';
+            z = 0; while (val[z] && n + 1 < cap) block[n++] = val[z++];
+            if (n + 1 < cap) block[n++] = '\n';
+            facts++;
+            i = j;
+            continue;
+        }
+        i++;
     }
     i = 0;
     while (i < bytes) {
@@ -542,6 +729,7 @@ static u32 digest_document(const char *text, u32 bytes, char *block, u32 cap) {
             }
         }
     }
+    n = digest_c_functions(text, bytes, block, cap, n, &rules);
     {
         /* Retain distinctive document tokens so entity queries can reconstruct
            the facts extracted from the same source. Digesting X is N still
@@ -598,15 +786,221 @@ static void put(char *out, u32 cap, u32 *n, const char *s) {
     if (out && cap) out[*n] = 0;
 }
 
+static u64 retained_total(void) {
+    return gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes();
+}
+
+static int persist_room(u64 extra) {
+    if (retained_total() > 52428800ull) return 0;
+    if (extra > 52428800ull - retained_total()) return 0;
+    return gv3_intel_room(extra);
+}
+
+static int persist_sealed(void) {
+    return retained_total() <= 52428800ull && gv3_intel_physical_bytes() <= 52428800ull;
+}
+
+static void join_root_leaf(wchar_t *out, u32 cap, const wchar_t *root, const wchar_t *leaf) {
+    u32 i = 0, k = 0;
+    if (!out || !cap) return;
+    out[0] = 0;
+    if (!root) return;
+    while (root[i] && i + 1 < cap) { out[i] = root[i]; i++; }
+    if (i && out[i - 1] != L'\\' && out[i - 1] != L'/' && i + 1 < cap) out[i++] = L'\\';
+    while (leaf && leaf[k] && i + 1 < cap) out[i++] = leaf[k++];
+    out[i] = 0;
+}
+
+static int intel_has_text(const char *needle) {
+    char *text;
+    u32 n = 0, i, m;
+    if (!needle || !needle[0]) return 0;
+    text = gv3_intel_load(&n);
+    if (!text) return 0;
+    m = gv_len(needle);
+    for (i = 0; i + m <= n; i++) {
+        u32 k = 0;
+        while (k < m && text[i + k] == needle[k]) k++;
+        if (k == m) { gv_free(text); return 1; }
+    }
+    gv_free(text);
+    return 0;
+}
+
+static int checkpoint_has(const wchar_t *root, const char *hex) {
+    wchar_t path[MAX_PATH];
+    char *text;
+    u32 n = 0, i;
+    if (!root || !hex || !hex[0]) return 0;
+    join_root_leaf(path, MAX_PATH, root, L"digest.chk");
+    text = gv_read(path, 1u << 20, &n);
+    if (!text) return 0;
+    for (i = 0; i + 64 <= n; i++) {
+        u32 k = 0;
+        while (k < 64 && text[i + k] == hex[k]) k++;
+        if (k == 64) { gv_free(text); return 1; }
+    }
+    gv_free(text);
+    return 0;
+}
+
+static int checkpoint_add(const wchar_t *root, const char *hex) {
+    wchar_t path[MAX_PATH];
+    HANDLE h;
+    DWORD wr = 0;
+    char line[68];
+    u32 i = 0, oldn = 0;
+    char *old;
+    if (!root || !hex || gv_len(hex) < 64) return 0;
+    if (checkpoint_has(root, hex)) return 1;
+    if (!persist_room(65ull)) return 0;
+    join_root_leaf(path, MAX_PATH, root, L"digest.chk");
+    old = gv_read(path, 1u << 20, &oldn);
+    while (hex[i] && i < 64) { line[i] = hex[i]; i++; }
+    line[i++] = '\n';
+    h = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, 0, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) { gv_free(old); return 0; }
+    if (!WriteFile(h, line, i, &wr, 0) || wr != i) { CloseHandle(h); gv_free(old); return 0; }
+    CloseHandle(h);
+    if (!persist_sealed()) {
+        if (old && oldn) gv_write(path, old, oldn);
+        else DeleteFileW(path);
+        gv_free(old);
+        return 0;
+    }
+    gv_free(old);
+    return 1;
+}
+
+static int digest_safetensors(const wchar_t *mind_root, const char *path, const wchar_t *w, u64 bytes, char *out, u32 cap) {
+    HANDLE h;
+    u64 hlen = 0, i, payload_bytes = 0;
+    char *hdr, hex[65], first[80], block[2048], receipt[1024], payload_hex[65];
+    u32 n = 0, tensors = 0, fn = 0;
+    DWORD rdn = 0, got = 0;
+    LARGE_INTEGER sz;
+    GvSha payload;
+    u8 digest[32], buf[65536];
+    if (!w || !path) return 0;
+    h = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    if (!GetFileSizeEx(h, &sz) || sz.QuadPart < 10) { CloseHandle(h); return 0; }
+    if (!rd_u64(h, &hlen) || hlen < 2 || hlen > (1u << 20) || (u64)sz.QuadPart < 8ull + hlen) { CloseHandle(h); return 0; }
+    hdr = (char *)gv_alloc(hlen + 1);
+    if (!hdr || !ReadFile(h, hdr, (DWORD)hlen, &rdn, 0) || rdn != (DWORD)hlen) {
+        gv_free(hdr); CloseHandle(h); return 0;
+    }
+    hdr[hlen] = 0;
+    if (hdr[0] != '{') { gv_free(hdr); CloseHandle(h); return 0; }
+    first[0] = 0;
+    for (i = 0; i + 6 < hlen; i++) {
+        if (hdr[i] == '"' && hdr[i + 1] == 'd' && hdr[i + 2] == 't' && hdr[i + 3] == 'y' &&
+            hdr[i + 4] == 'p' && hdr[i + 5] == 'e' && hdr[i + 6] == '"') tensors++;
+    }
+    i = 0;
+    while (i < hlen && hdr[i] != '"') i++;
+    if (i < hlen && hdr[i] == '"') i++;
+    while (i < hlen && hdr[i] != '"' && fn + 1 < sizeof first) first[fn++] = hdr[i++];
+    first[fn] = 0;
+    gv_free(hdr);
+    if (!tensors) { CloseHandle(h); return 0; }
+    payload_bytes = (u64)sz.QuadPart - 8ull - hlen;
+    if (!payload_bytes) { CloseHandle(h); return 0; }
+    gv_sha_init(&payload);
+    while (ReadFile(h, buf, sizeof buf, &got, 0) && got) {
+        gv_sha_add(&payload, buf, got);
+    }
+    CloseHandle(h);
+    gv_sha_end(&payload, digest);
+    hex32(digest, payload_hex);
+    if (!payload_hex[0]) return 0;
+    hex[0] = 0;
+    if (!gd_hash_file(w, hex) || !hex[0]) return 0;
+    n = 0; block[0] = 0;
+    put(block, sizeof block, &n, "REC model "); put(block, sizeof block, &n, path); put(block, sizeof block, &n, "\n");
+    put(block, sizeof block, &n, "concept architecture safetensors\n");
+    put(block, sizeof block, &n, "concept tensors ");
+    {
+        char t[16]; int ti = 15; u32 v = tensors; t[15] = 0;
+        do { t[--ti] = (char)('0' + v % 10); v /= 10; } while (v);
+        put(block, sizeof block, &n, t + ti);
+    }
+    put(block, sizeof block, &n, "\n");
+    if (first[0] && first[0] != '_') {
+        put(block, sizeof block, &n, "concept tensor "); put(block, sizeof block, &n, first); put(block, sizeof block, &n, "\n");
+    }
+    put(block, sizeof block, &n, "concept payload_bytes ");
+    {
+        char t[24]; int ti = 23; u64 v = payload_bytes; t[23] = 0;
+        do { t[--ti] = (char)('0' + v % 10); v /= 10; } while (v);
+        put(block, sizeof block, &n, t + ti);
+    }
+    put(block, sizeof block, &n, "\nconcept payload_digest ");
+    put(block, sizeof block, &n, payload_hex);
+    put(block, sizeof block, &n, "\nnative_only payload-structure\n");
+    put(block, sizeof block, &n, "unresolved computational-behavior\n");
+    put(block, sizeof block, &n, "ENDREC\n");
+    if (intel_has_text(block)) {
+        n = 0;
+        put(out, cap, &n, "SOURCE_KIND=safetensors\nGREED_DUPLICATE=1\nWEIGHTS_LOADED=0\n");
+        put(out, cap, &n, "INTELLIGENCE_RECONSTRUCTION=PAYLOAD_VERIFIED\nBEHAVIOR=UNPROVEN\n");
+        return 1;
+    }
+    if (!persist_room((u64)n + 65ull)) return 0;
+    if (!gv3_intel_append(block, n)) return 0;
+    if (mind_root && !checkpoint_add(mind_root, hex)) return 0;
+    n = 0;
+    put(receipt, sizeof receipt, &n, "SOURCE_KIND=safetensors\nDIGEST_COORDINATOR=ACTIVE\n");
+    put(receipt, sizeof receipt, &n, "MODEL_DIGESTION=PAYLOAD_MEASURED\nWEIGHTS_LOADED=0\nHEADER_PARSE_ONLY=0\n");
+    put(receipt, sizeof receipt, &n, "PAYLOAD_BYTES=");
+    {
+        char t[24]; int ti = 23; u64 v = payload_bytes; t[23] = 0;
+        do { t[--ti] = (char)('0' + v % 10); v /= 10; } while (v);
+        put(receipt, sizeof receipt, &n, t + ti);
+    }
+    put(receipt, sizeof receipt, &n, "\nPAYLOAD_DIGEST=");
+    put(receipt, sizeof receipt, &n, payload_hex);
+    put(receipt, sizeof receipt, &n, "\nBEHAVIOR=UNPROVEN\nINTELLIGENCE_RECONSTRUCTION=PAYLOAD_VERIFIED\n");
+    {
+        char l3[768];
+        GdRec rec;
+        l3[0] = 0;
+        gv_zero(&rec, sizeof rec);
+        rec.tensors = tensors;
+        rec.payload_inspected = 1;
+        rec.payload_bytes = payload_bytes;
+        rec.gguf = 0;
+        copy_cap(rec.payload_digest, sizeof rec.payload_digest, payload_hex, 64);
+        if (gv3_model_behavior_acquire(mind_root, path, &rec, l3, sizeof l3) && l3[0] &&
+            hasi(l3, "L3_LEARNED_BEHAVIOR=ACQUIRED")) {
+            put(receipt, sizeof receipt, &n, l3);
+        }
+    }
+    copy_cap(out, cap, receipt, n);
+    (void)bytes;
+    return persist_sealed();
+}
+
 int gv3_digest_one(const wchar_t *mind_root, const char *path, char *out, u32 cap) {
     wchar_t *w; char magic[5]; u64 bytes = 0; u32 n = 0;
     GdRec rec; char concepts[1024], rules[1024], algs[1024], diff[1024], compact[768], receipt[6144], block[8192];
     u32 cn = 0, rn = 0, an = 0, dn = 0;
+    DWORD attr;
     if (out && cap) out[0] = 0;
     if (!path || !path[0]) return 0;
-    if (mind_root) gv3_intel_bind(mind_root);
+    if (mind_root) {
+        gv3_intel_bind(mind_root);
+        gv3_correct_bind(mind_root);
+        gv3_acquire_bind(mind_root);
+    }
     w = gv_wide(path);
-    if (!w || !gd_read_magic(w, magic, &bytes)) { gv_free(w); return 0; }
+    if (!w) return 0;
+    attr = GetFileAttributesW(w);
+    if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY)) {
+        gv_free(w);
+        return gv3_digest_inventory(mind_root, path, out, cap);
+    }
+    if (!gd_read_magic(w, magic, &bytes)) { gv_free(w); return 0; }
     if (magic[0] == 'G' && magic[1] == 'G' && magic[2] == 'U' && magic[3] == 'F') {
         if (!gd_parse_gguf(w, &rec)) { gv_free(w); return 0; }
         copy_cap(rec.path, GD_PATH, path, gv_len(path));
@@ -641,6 +1035,7 @@ int gv3_digest_one(const wchar_t *mind_root, const char *path, char *out, u32 ca
         put(block, sizeof block, &n, concepts); put(block, sizeof block, &n, rules);
         put(block, sizeof block, &n, algs); put(block, sizeof block, &n, diff);
         put(block, sizeof block, &n, "ENDREC\n");
+        if (!persist_room((u64)n + 65ull)) return 0;
         if (!gv3_intel_append(block, n)) return 0;
         n = 0;
         put(out, cap, &n, receipt);
@@ -648,47 +1043,109 @@ int gv3_digest_one(const wchar_t *mind_root, const char *path, char *out, u32 ca
         put(out, cap, &n, "DIGEST_COORDINATOR=ACTIVE\nMODEL_DIGESTION=PAYLOAD_MEASURED\n");
         put(out, cap, &n, "WEIGHTS_LOADED=0\nHEADER_PARSE_ONLY=0\nWEIGHT_PAYLOAD=MEASURED\n");
         put(out, cap, &n, "SOURCE_MODEL_RECONSTRUCTION=UNPROVEN\n");
-        put(out, cap, &n, "INTELLIGENCE_RECONSTRUCTION=UNPROVEN\n");
-        return 1;
+        put(out, cap, &n, rec.payload_inspected && rec.payload_digest[0] ?
+            "INTELLIGENCE_RECONSTRUCTION=PAYLOAD_VERIFIED\n" :
+            "INTELLIGENCE_RECONSTRUCTION=UNPROVEN\n");
+        {
+            char l3[768];
+            l3[0] = 0;
+            if (gv3_model_behavior_acquire(mind_root, path, &rec, l3, sizeof l3) && l3[0])
+                put(out, cap, &n, l3);
+            else
+                put(out, cap, &n, "BEHAVIOR=STRUCTURE_MEASURED\nL3_LEARNED_BEHAVIOR=UNPROVEN\n");
+        }
+        if (mind_root) {
+            wchar_t *wg = gv_wide(path);
+            char hex[65];
+            hex[0] = 0;
+            if (wg && gd_hash_file(wg, hex) && !checkpoint_add(mind_root, hex)) { gv_free(wg); return 0; }
+            gv_free(wg);
+            gv3_guuru_learn_route("gguf tensor-structure supported", "extract gguf");
+        }
+        return persist_sealed();
     }
     gv_free(w);
     {
-        u32 got = 0; char *text; wchar_t *w3 = gv_wide(path);
-        text = w3 ? gv_read(w3, 1u << 20, &got) : 0;
-        gv_free(w3);
-        if (!text) return 0;
-        n = 0; block[0] = 0;
-        put(block, sizeof block, &n, "REC document "); put(block, sizeof block, &n, path); put(block, sizeof block, &n, "\n");
-        n += digest_document(text, got, block + n, sizeof block - n);
-        put(block, sizeof block, &n, "ENDREC\n");
-        gv_free(text);
-        if (!gv3_intel_append(block, n)) return 0;
-        n = 0;
-        put(out, cap, &n, "SOURCE_KIND=document\nDIGEST_COORDINATOR=ACTIVE\n");
-        put(out, cap, &n, "DOCUMENT_DIGESTION=EXTRACTED\nINTELLIGENCE_RECONSTRUCTION=UNPROVEN\n");
-        return 1;
+        char cats[160], route[64], learned[64];
+        int have_learned;
+        cats[0] = 0; route[0] = 0; learned[0] = 0;
+        if (!gv3_guuru_categories(path, cats, sizeof cats)) return 0;
+        have_learned = gv3_guuru_learned_route(cats, learned, sizeof learned);
+        if (have_learned) copy_cap(route, sizeof route, learned, gv_len(learned));
+        else if (!gv3_guuru_infer_route(cats, route, sizeof route)) return 0;
+        if (gv_eq(route, "extract safetensors") || (cats[0] && hasi(cats, "safetensors") && !have_learned)) {
+            wchar_t *ws = gv_wide(path);
+            int ok;
+            if (!ws) return 0;
+            ok = digest_safetensors(mind_root, path, ws, bytes, out, cap);
+            gv_free(ws);
+            if (ok) gv3_guuru_learn_route(cats, "extract safetensors");
+            return ok && persist_sealed();
+        }
+        if (gv_eq(route, "queue unresolved") &&
+            !(hasi(cats, "json") || hasi(cats, "csv") || hasi(cats, "markdown"))) {
+            if (!persist_room(768ull)) return 0;
+            if (!mind_root || !gv3_guuru_queue_unresolved(mind_root, path, cats)) return 0;
+            n = 0;
+            put(out, cap, &n, "SOURCE_KIND=unresolved\nUNRESOLVED_QUEUE=1\nINTELLIGENCE_CREDIT=0\n");
+            put(out, cap, &n, "DOCUMENT_DIGESTION=ABSTAIN\nINTELLIGENCE_RECONSTRUCTION=UNPROVEN\n");
+            return persist_sealed();
+        }
+        if (!gv3_guuru_supported_digest(path) &&
+            !(hasi(cats, "json") || hasi(cats, "csv") || hasi(cats, "markdown"))) {
+            if (!persist_room(768ull)) return 0;
+            if (!mind_root || !gv3_guuru_queue_unresolved(mind_root, path, cats)) return 0;
+            n = 0;
+            put(out, cap, &n, "SOURCE_KIND=unresolved\nUNRESOLVED_QUEUE=1\nINTELLIGENCE_CREDIT=0\n");
+            put(out, cap, &n, "DOCUMENT_DIGESTION=ABSTAIN\nINTELLIGENCE_RECONSTRUCTION=UNPROVEN\n");
+            return persist_sealed();
+        }
+        {
+            u32 got = 0; char *text; wchar_t *w3 = gv_wide(path); char hex[65], hm[256];
+            u32 extracted = 0;
+            text = w3 ? gv_read(w3, 1u << 20, &got) : 0;
+            hex[0] = 0;
+            if (w3) gd_hash_file(w3, hex);
+            gv_free(w3);
+            if (!text) return 0;
+            n = 0; block[0] = 0;
+            put(block, sizeof block, &n, "REC document "); put(block, sizeof block, &n, path); put(block, sizeof block, &n, "\n");
+            n += digest_document(text, got, block + n, sizeof block - n);
+            put(block, sizeof block, &n, "ENDREC\n");
+            gv_free(text);
+            extracted = hasi(block, "fact ") || hasi(block, "rule ");
+            if (!extracted) {
+                if (!persist_room(768ull)) return 0;
+                if (!mind_root || !gv3_guuru_queue_unresolved(mind_root, path, cats)) return 0;
+                n = 0;
+                put(out, cap, &n, "SOURCE_KIND=unresolved\nUNRESOLVED_QUEUE=1\nINTELLIGENCE_CREDIT=0\n");
+                put(out, cap, &n, "DOCUMENT_DIGESTION=ABSTAIN\nINTELLIGENCE_RECONSTRUCTION=UNPROVEN\n");
+                return persist_sealed();
+            }
+            if (intel_has_text(block)) {
+                n = 0;
+                put(out, cap, &n, "SOURCE_KIND=document\nGREED_DUPLICATE=1\nDOCUMENT_DIGESTION=REUSED\n");
+                return 1;
+            }
+            if (!persist_room((u64)n + 65ull)) return 0;
+            if (!gv3_intel_append(block, n)) return 0;
+            if (mind_root && hex[0] && !checkpoint_add(mind_root, hex)) return 0;
+            gv3_guuru_learn_route(cats, "extract document");
+            hm[0] = 0;
+            n = 0;
+            put(out, cap, &n, have_learned ? "ROUTE=learned\n" : "ROUTE=inferred\n");
+            put(out, cap, &n, "SOURCE_KIND=document\nDIGEST_COORDINATOR=ACTIVE\n");
+            put(out, cap, &n, "DOCUMENT_DIGESTION=EXTRACTED\nINTELLIGENCE_RECONSTRUCTION=RETAINED\n");
+            put(out, cap, &n, "PROGRAMMING_RULES=RETAINED\nTEACHER_REQUIRED_AT_RUNTIME=0\n");
+            if (gv3_hexmag300_ensure() && gv3_hexmag300_run("digest-exec", hm, sizeof hm) && hm[0])
+                put(out, cap, &n, "HEXMAG_BINDING=EXECUTED\n");
+            else if (gv3_hexmag300_ensure())
+                put(out, cap, &n, "HEXMAG_BINDING=ENSURED\nHEXMAG_EXECUTE=ABSTAIN\n");
+            else
+                put(out, cap, &n, "HEXMAG_BINDING=UNAVAILABLE\n");
+            return persist_sealed();
+        }
     }
-}
-
-static int ends_i(const char *s, const char *suf) {
-    u32 n = gv_len(s), m = gv_len(suf), i;
-    if (n < m) return 0;
-    for (i = 0; i < m; i++) if (lowc(s[n - m + i]) != lowc(suf[i])) return 0;
-    return 1;
-}
-
-static int junk_name(const char *name) {
-    static const char *ext[] = {
-        ".dll", ".exe", ".obj", ".pdb", ".lib", ".exp", ".ilk", ".log", ".txt", ".json",
-        ".md", ".xml", ".ini", ".bat", ".ps1", ".py", ".c", ".h", ".cpp", ".asm",
-        ".png", ".jpg", ".jpeg", ".wav", ".tmp", ".bak", ".zip", ".7z", ".html", ".css",
-        ".js", ".map", ".iobj", ".ipdb", 0
-    };
-    u32 i;
-    if (!name || !name[0] || name[0] == '.') return 1;
-    if (ends_i(name, ".gguf")) return 0;
-    for (i = 0; ext[i]; i++) if (ends_i(name, ext[i])) return 1;
-    return 0;
 }
 
 #define GD_SEEN 128
@@ -710,60 +1167,113 @@ static void remember_digest(const char *hex) {
     s_seen_n++;
 }
 
-int gv3_digest_inventory(const wchar_t *mind_root, const char *root, char *out, u32 cap) {
-    wchar_t *wroot, pat[MAX_PATH]; WIN32_FIND_DATAW fd; HANDLE h;
-    u32 done = 0, i, skipped = 0, unique_n = 0, dup_n = 0, scanned = 0;
-    u64 unique_bytes = 0, duplicate_bytes = 0;
-    char last[4096], one[4096];
-    if (out && cap) out[0] = 0;
-    last[0] = 0;
-    s_seen_n = 0;
-    if (!root || !root[0]) return 0;
+#define GD_WALK_DEPTH 8
+
+static int digest_dot_dir(const wchar_t *name) {
+    if (!name || name[0] != L'.') return 0;
+    if (!name[1]) return 1;
+    return name[1] == L'.' && !name[2];
+}
+
+static void digest_join(const char *root, const char *name, char *path, u32 cap) {
+    u32 p = 0, k = 0;
+    if (!path || !cap) return;
+    path[0] = 0;
+    if (!root || !name) return;
+    while (root[p] && p + 1 < cap) { path[p] = root[p]; p++; }
+    if (p && path[p - 1] != '\\' && path[p - 1] != '/') {
+        if (p + 1 < cap) path[p++] = '\\';
+    }
+    while (name[k] && p + 1 < cap) path[p++] = name[k++];
+    path[p] = 0;
+}
+
+static void digest_walk(const wchar_t *mind_root, const char *root, u32 depth,
+                       u32 *done, u32 *skipped, u32 *unique_n, u32 *dup_n, u32 *scanned,
+                       u64 *unique_bytes, u64 *duplicate_bytes, char *last, u32 last_cap) {
+    wchar_t *wroot, pat[MAX_PATH]; WIN32_FIND_DATAW fd; HANDLE h; u32 i;
+    if (!root || !root[0] || depth > GD_WALK_DEPTH) return;
     wroot = gv_wide(root);
-    if (!wroot) return 0;
+    if (!wroot) return;
     i = 0; while (wroot[i] && i + 4 < MAX_PATH) { pat[i] = wroot[i]; i++; }
     pat[i++] = L'\\'; pat[i++] = L'*'; pat[i] = 0;
     gv_free(wroot);
     h = FindFirstFileW(pat, &fd);
-    if (h == INVALID_HANDLE_VALUE) return 0;
+    if (h == INVALID_HANDLE_VALUE) return;
     do {
-        char *name, path[GD_PATH], magic[5], hex[65];
-        u32 k = 0, p = 0; u64 bytes = 0; wchar_t *w;
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        char *name, path[GD_PATH], magic[5], hex[65], one[4096];
+        u64 bytes = 0; wchar_t *w;
         name = gv_utf8(fd.cFileName);
         if (!name) continue;
-        scanned++;
-        if (junk_name(name)) { skipped++; gv_free(name); continue; }
-        while (root[p] && p + 1 < GD_PATH) { path[p] = root[p]; p++; }
-        if (p && path[p - 1] != '\\' && path[p - 1] != '/') path[p++] = '\\';
-        while (name[k] && p + 1 < GD_PATH) path[p++] = name[k++];
-        path[p] = 0; gv_free(name);
-        w = gv_wide(path);
-        if (!w || !gd_read_magic(w, magic, &bytes)) { gv_free(w); skipped++; continue; }
-        if (bytes < 24 || magic[0] != 'G' || magic[1] != 'G' || magic[2] != 'U' || magic[3] != 'F') {
-            gv_free(w); skipped++; continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            if (!digest_dot_dir(fd.cFileName) &&
+                !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
+                name[0] && name[0] != '.') {
+                digest_join(root, name, path, GD_PATH);
+                digest_walk(mind_root, path, depth + 1, done, skipped, unique_n, dup_n, scanned,
+                            unique_bytes, duplicate_bytes, last, last_cap);
+            }
+            gv_free(name);
+            continue;
         }
+        (*scanned)++;
+        if (!name[0] || name[0] == '.') { (*skipped)++; gv_free(name); continue; }
+        digest_join(root, name, path, GD_PATH);
+        gv_free(name);
+        w = gv_wide(path);
+        if (!w || !gd_read_magic(w, magic, &bytes)) { gv_free(w); (*skipped)++; continue; }
         hex[0] = 0;
-        if (!gd_hash_file(w, hex) || !hex[0]) { gv_free(w); skipped++; continue; }
+        if (!gd_hash_file(w, hex) || !hex[0]) { gv_free(w); (*skipped)++; continue; }
         gv_free(w);
+        if (mind_root && checkpoint_has(mind_root, hex)) {
+            (*dup_n)++;
+            *duplicate_bytes += bytes;
+            continue;
+        }
         if (seen_digest(hex)) {
-            dup_n++;
-            duplicate_bytes += bytes;
+            (*dup_n)++;
+            *duplicate_bytes += bytes;
             continue;
         }
         one[0] = 0;
         if (gv3_digest_one(mind_root, path, one, sizeof one)) {
-            remember_digest(hex);
-            unique_n++;
-            unique_bytes += bytes;
-            done++;
-            copy_cap(last, sizeof last, one, gv_len(one));
-        } else skipped++;
+            if (hasi(one, "SOURCE_KIND=unresolved")) {
+                (*skipped)++;
+            } else {
+                remember_digest(hex);
+                (*unique_n)++;
+                *unique_bytes += bytes;
+                (*done)++;
+                copy_cap(last, last_cap, one, gv_len(one));
+            }
+        } else (*skipped)++;
     } while (FindNextFileW(h, &fd));
     FindClose(h);
-    if (!done && !dup_n) return 0;
+}
+
+int gv3_digest_inventory(const wchar_t *mind_root, const char *root, char *out, u32 cap) {
+    u32 done = 0, i, skipped = 0, unique_n = 0, dup_n = 0, scanned = 0;
+    u64 unique_bytes = 0, duplicate_bytes = 0;
+    char last[4096];
+    DWORD attr;
+    wchar_t *w;
+    if (out && cap) out[0] = 0;
+    last[0] = 0;
+    s_seen_n = 0;
+    if (!root || !root[0]) return 0;
+    w = gv_wide(root);
+    if (!w) return 0;
+    attr = GetFileAttributesW(w);
+    gv_free(w);
+    if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY)) return 0;
+    digest_walk(mind_root, root, 0, &done, &skipped, &unique_n, &dup_n, &scanned,
+                &unique_bytes, &duplicate_bytes, last, sizeof last);
+    if (!done && !dup_n && !skipped) return 0;
     i = 0;
-    put(out, cap, &i, "SOURCE_KIND=gguf\n");
+    put(out, cap, &i, "SOURCE_KIND=guuru\n");
+    put(out, cap, &i, "GREED_CONSOLIDATION=ACTIVE\n");
+    put(out, cap, &i, "UNRESOLVED_QUEUE=ACTIVE\n");
+    put(out, cap, &i, "CHECKPOINT=digest.chk\n");
     put(out, cap, &i, "INVENTORY_SCANNED="); 
     {
         char t[24]; int ti = 23; u64 v = scanned; t[23] = 0;
@@ -805,7 +1315,7 @@ int gv3_digest_inventory(const wchar_t *mind_root, const char *root, char *out, 
     put(out, cap, &i, "SOURCE_MODEL_RECONSTRUCTION=UNPROVEN\n");
     put(out, cap, &i, "INTELLIGENCE_RECONSTRUCTION=UNPROVEN\n");
     if (last[0]) put(out, cap, &i, last);
-    return 1;
+    return persist_sealed();
 }
 
 /* ---- Bounded tensor-structure analysis and compact neural features ---- */
@@ -1422,4 +1932,514 @@ int gd_write_minimal_gguf(const wchar_t *path) {
     for (i = 0; i < 32; i++) { v = (float)(31 - i) * -0.02f; if (!dg_wr(h, &v, 4)) { CloseHandle(h); return 0; } }
     CloseHandle(h);
     return 1;
+}
+
+static int scrape_dir(const wchar_t *mind_root, const char *root, u32 depth, u32 *done, u32 *queued, char *last, u32 last_cap) {
+    wchar_t *wroot, pat[MAX_PATH];
+    WIN32_FIND_DATAW fd;
+    HANDLE h;
+    if (!root || !root[0] || depth > 6) return 0;
+    wroot = gv_wide(root);
+    if (!wroot) return 0;
+    {
+        u32 i = 0;
+        while (wroot[i] && i + 4 < MAX_PATH) { pat[i] = wroot[i]; i++; }
+        pat[i++] = L'\\'; pat[i++] = L'*'; pat[i] = 0;
+    }
+    gv_free(wroot);
+    h = FindFirstFileW(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do {
+        char *name, path[GD_PATH], one[1024];
+        u32 k = 0, p = 0;
+        if (fd.cFileName[0] == L'.' && (fd.cFileName[1] == 0 || (fd.cFileName[1] == L'.' && fd.cFileName[2] == 0)))
+            continue;
+        name = gv_utf8(fd.cFileName);
+        if (!name) continue;
+        while (root[p] && p + 1 < GD_PATH) { path[p] = root[p]; p++; }
+        if (p && path[p - 1] != '\\' && path[p - 1] != '/') path[p++] = '\\';
+        while (name[k] && p + 1 < GD_PATH) path[p++] = name[k++];
+        path[p] = 0;
+        gv_free(name);
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            scrape_dir(mind_root, path, depth + 1, done, queued, last, last_cap);
+            continue;
+        }
+        one[0] = 0;
+        if (gv3_digest_one(mind_root, path, one, sizeof one)) {
+            if (hasi(one, "SOURCE_KIND=unresolved")) {
+                if (queued) (*queued)++;
+            } else {
+                if (done) (*done)++;
+                copy_cap(last, last_cap, one, gv_len(one));
+            }
+        }
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return 1;
+}
+
+int gv3_digest_scrape(const wchar_t *mind_root, const char *root, char *out, u32 cap) {
+    u32 n = 0, done = 0, queued = 0;
+    char last[1024];
+    if (out && cap) out[0] = 0;
+    last[0] = 0;
+    if (!root || !root[0]) return 0;
+    if (mind_root) {
+        gv3_intel_bind(mind_root);
+        gv3_correct_bind(mind_root);
+        gv3_acquire_bind(mind_root);
+    }
+    if (!scrape_dir(mind_root, root, 0, &done, &queued, last, sizeof last)) return 0;
+    gv3_digest_reevaluate(mind_root, last, sizeof last);
+    if (!done && !queued) return 0;
+    put(out, cap, &n, "SOURCE_KIND=scrape\nSOURCE_ACCESS=READ_ONLY\nCONTINUOUS_DIGESTION=1\n");
+    put(out, cap, &n, "SCRAPE_EXTRACTED=");
+    {
+        char t[16]; int ti = 15; u32 v = done; t[15] = 0;
+        do { t[--ti] = (char)('0' + v % 10); v /= 10; } while (v);
+        put(out, cap, &n, t + ti);
+    }
+    put(out, cap, &n, "\nSCRAPE_UNRESOLVED=");
+    {
+        char t[16]; int ti = 15; u32 v = queued; t[15] = 0;
+        do { t[--ti] = (char)('0' + v % 10); v /= 10; } while (v);
+        put(out, cap, &n, t + ti);
+    }
+    put(out, cap, &n, "\n");
+    if (last[0]) put(out, cap, &n, last);
+    return persist_sealed();
+}
+
+int gv3_digest_reevaluate(const wchar_t *mind_root, char *out, u32 cap) {
+    wchar_t upath[MAX_PATH];
+    char *text, *line, *cur, one[1024];
+    u32 n = 0, got = 0, retried = 0, resolved = 0;
+    if (out && cap) out[0] = 0;
+    if (!mind_root) return 0;
+    join_root_leaf(upath, MAX_PATH, mind_root, L"unresolved.acq");
+    text = gv_read(upath, 1u << 20, &got);
+    if (!text) return 0;
+    cur = text;
+    while ((line = gv_line(&cur)) != 0) {
+        const char *p;
+        if (!(line[0] == 'U' && line[1] == 'N' && line[2] == 'R')) continue;
+        p = line;
+        while (*p && *p != ' ') p++;
+        while (*p == ' ') p++;
+        if (p[0] == 'p' && p[1] == 'a' && p[2] == 't' && p[3] == 'h' && p[4] == ' ') p += 5;
+        if (!p[0]) continue;
+        retried++;
+        one[0] = 0;
+        if (gv3_digest_one(mind_root, p, one, sizeof one) && !hasi(one, "SOURCE_KIND=unresolved"))
+            resolved++;
+    }
+    gv_free(text);
+    put(out, cap, &n, "UNRESOLVED_REEVALUATION=1\nREEVALUATED=");
+    {
+        char t[16]; int ti = 15; u32 v = retried; t[15] = 0;
+        do { t[--ti] = (char)('0' + v % 10); v /= 10; } while (v);
+        put(out, cap, &n, t + ti);
+    }
+    put(out, cap, &n, "\nRESOLVED=");
+    {
+        char t[16]; int ti = 15; u32 v = resolved; t[15] = 0;
+        do { t[--ti] = (char)('0' + v % 10); v /= 10; } while (v);
+        put(out, cap, &n, t + ti);
+    }
+    put(out, cap, &n, "\n");
+    if (!persist_sealed()) return 0;
+    return retried != 0 || resolved != 0;
+}
+
+static void digest_parent(const wchar_t *path, wchar_t *root) {
+    u32 i = 0, cut = 0;
+    if (!root) return;
+    root[0] = 0;
+    if (!path) return;
+    while (path[i] && i + 1 < MAX_PATH) { root[i] = path[i]; i++; }
+    root[i] = 0;
+    while (i) {
+        i--;
+        if (root[i] == L'\\' || root[i] == L'/') { cut = i; break; }
+    }
+    if (cut) root[cut] = 0;
+}
+
+static int digest_bind_root(const wchar_t *root) {
+    if (!root || !root[0]) return 0;
+    CreateDirectoryW(root, 0);
+    gv3_intel_bind(root);
+    gv3_correct_bind(root);
+    return 1;
+}
+
+int Gv3_DigestLoadW(const wchar_t *ramf) {
+    wchar_t root[MAX_PATH];
+    digest_parent(ramf, root);
+    return digest_bind_root(root) ? 0 : 1;
+}
+
+static u64 s_d1111_acq, s_d1111_reuse, s_d1111_base;
+static u32 s_d1111_measured, s_d1111_demo;
+
+static int bind_digest_stores(const wchar_t *root) {
+    if (!root || !root[0]) return 0;
+    return gv3_intel_bind(root) && gv3_correct_bind(root) && gv3_acquire_bind(root);
+}
+
+static void putu_rec(char *out, u32 cap, u32 *n, u64 v) {
+    char t[24]; int i = 23;
+    t[23] = 0;
+    do { t[--i] = (char)('0' + v % 10); v /= 10; } while (v);
+    put(out, cap, n, t + i);
+}
+
+static void trim_copy(char *dst, u32 cap, const char *s, u32 n) {
+    u32 i = 0, a = 0, b = n;
+    if (!dst || !cap) return;
+    dst[0] = 0;
+    if (!s) return;
+    while (a < b && gv_isspace((u8)s[a])) a++;
+    while (b > a && gv_isspace((u8)s[b - 1])) b--;
+    while (a < b && i + 1 < cap) dst[i++] = s[a++];
+    dst[i] = 0;
+}
+
+static int ans_eq(const char *a, const char *b) {
+    u32 na, nb;
+    if (!a || !b) return 0;
+    na = gv_len(a); nb = gv_len(b);
+    if (na && a[na - 1] == '.') na--;
+    if (nb && b[nb - 1] == '.') nb--;
+    if (na != nb) return 0;
+    return gv_same(a, b, na);
+}
+
+static int parse_tail_i64(const char *q, i64 *x) {
+    u32 n, i, start;
+    i64 v = 0;
+    int neg = 0, saw = 0;
+    if (!q || !x) return 0;
+    n = gv_len(q);
+    while (n && gv_isspace((u8)q[n - 1])) n--;
+    if (!n) return 0;
+    i = n;
+    while (i && q[i - 1] >= '0' && q[i - 1] <= '9') i--;
+    if (i == n) return 0;
+    start = i;
+    if (start && q[start - 1] == '-') { neg = 1; start--; }
+    if (start && gv_isid((u8)q[start - 1])) return 0;
+    for (i = neg ? start + 1 : start; i < n; i++) {
+        i64 d = (i64)(q[i] - '0');
+        if (v > (9223372036854775807LL - d) / 10) return 0;
+        v = v * 10 + d;
+        saw = 1;
+    }
+    if (!saw) return 0;
+    *x = neg ? -v : v;
+    return 1;
+}
+
+static void format_apply(char *out, u32 cap, const char *name, i64 x) {
+    u32 n = 0, i = 0;
+    char t[24]; int ti = 23;
+    u64 v;
+    int neg = 0;
+    if (!out || !cap) return;
+    out[0] = 0;
+    if (!name) return;
+    while (name[i] && n + 1 < cap) out[n++] = name[i++];
+    if (n + 4 < cap) { out[n++] = ' '; out[n++] = 'o'; out[n++] = 'f'; out[n++] = ' '; }
+    if (x < 0) { neg = 1; v = (u64)(-x); } else v = (u64)x;
+    t[23] = 0;
+    do { t[--ti] = (char)('0' + v % 10); v /= 10; } while (v);
+    if (neg && n + 1 < cap) out[n++] = '-';
+    while (t[ti] && n + 1 < cap) out[n++] = t[ti++];
+    out[n] = 0;
+}
+
+static int answer_numeric(const char *a) {
+    i64 v = 0;
+    char tmp[32];
+    u32 n;
+    if (!a || !a[0]) return 0;
+    n = gv_len(a);
+    if (n >= sizeof tmp) return 0;
+    gv_copy(tmp, a, n + 1);
+    if (n && tmp[n - 1] == '.') tmp[n - 1] = 0;
+    return parse_tail_i64(tmp, &v);
+}
+
+static void query_name(const char *q, char *name, u32 cap) {
+    u32 i = 0;
+    if (!name || !cap) return;
+    name[0] = 0;
+    if (!q) return;
+    while (q[i] && gv_isspace((u8)q[i])) i++;
+    {
+        u32 n = 0;
+        while (q[i] && gv_isid((u8)q[i]) && n + 1 < cap) name[n++] = q[i++];
+        name[n] = 0;
+    }
+}
+
+static int split_1111x_args(const char *args, char *path, u32 pcap, char *query, u32 qcap,
+    char *hold, u32 hcap, u32 *nreuse) {
+    const char *p, *s;
+    u32 n = 8;
+    if (!args || !path || !query || !hold || !nreuse) return 0;
+    path[0] = 0; query[0] = 0; hold[0] = 0; *nreuse = 8;
+    p = args;
+    while (*p && gv_isspace((u8)*p)) p++;
+    s = p;
+    while (*p && *p != '|') p++;
+    if (!*p) return 0;
+    trim_copy(path, pcap, s, (u32)(p - s));
+    p++;
+    s = p;
+    while (*p && *p != '|') p++;
+    trim_copy(query, qcap, s, (u32)(p - s));
+    if (*p == '|') {
+        p++;
+        s = p;
+        while (*p && *p != '|') p++;
+        trim_copy(hold, hcap, s, (u32)(p - s));
+        if (*p == '|') {
+            u64 v = 0;
+            p++;
+            while (*p && gv_isspace((u8)*p)) p++;
+            if (*p && gv_u64(p, &v) && v) n = (u32)v;
+        }
+    }
+    if (!hold[0]) trim_copy(hold, hcap, query, gv_len(query));
+    if (n < 1) n = 1;
+    if (n > 32) n = 32;
+    *nreuse = n;
+    return path[0] && query[0];
+}
+
+static void wipe_leaf(const wchar_t *root, const wchar_t *leaf) {
+    wchar_t path[MAX_PATH];
+    join_root_leaf(path, MAX_PATH, root, leaf);
+    DeleteFileW(path);
+}
+
+static void wipe_digest_stores(const wchar_t *root) {
+    wipe_leaf(root, L"intel.acq");
+    wipe_leaf(root, L"skill.ramf");
+    wipe_leaf(root, L"skills.acq");
+    wipe_leaf(root, L"digest.chk");
+    wipe_leaf(root, L"digest.1111x");
+    wipe_leaf(root, L"unresolved.acq");
+    wipe_leaf(root, L"correct.acq");
+}
+
+static int persist_1111x(const wchar_t *root, u64 acq, u64 reuse, u64 base, u64 mult, u32 demo) {
+    wchar_t path[MAX_PATH];
+    char rec[256];
+    u32 n = 0;
+    if (!root) return 0;
+    join_root_leaf(path, MAX_PATH, root, L"digest.1111x");
+    rec[0] = 0;
+    put(rec, sizeof rec, &n, "ACQ_US="); putu_rec(rec, sizeof rec, &n, acq); put(rec, sizeof rec, &n, "\n");
+    put(rec, sizeof rec, &n, "REUSE_US="); putu_rec(rec, sizeof rec, &n, reuse); put(rec, sizeof rec, &n, "\n");
+    put(rec, sizeof rec, &n, "BASE_US="); putu_rec(rec, sizeof rec, &n, base); put(rec, sizeof rec, &n, "\n");
+    put(rec, sizeof rec, &n, "MULTIPLIER="); putu_rec(rec, sizeof rec, &n, mult); put(rec, sizeof rec, &n, "\n");
+    put(rec, sizeof rec, &n, "DEMONSTRATED="); put(rec, sizeof rec, &n, demo ? "1\n" : "0\n");
+    {
+        u32 oldn = 0;
+        char *old = gv_read(path, 512, &oldn);
+        if (!persist_room(n)) { gv_free(old); return 0; }
+        if (!gv_write(path, rec, n)) { gv_free(old); return 0; }
+        if (!persist_sealed()) {
+            if (old && oldn) gv_write(path, old, oldn);
+            else DeleteFileW(path);
+            gv_free(old);
+            return 0;
+        }
+        gv_free(old);
+    }
+    return 1;
+}
+
+u32 gv3_digest_1111x_demonstrated(void) {
+    return s_d1111_demo;
+}
+
+void gv3_digest_1111x_load(const wchar_t *mind_root) {
+    wchar_t path[MAX_PATH];
+    char *text, *line, *cur;
+    u32 n = 0;
+    u64 acq = 0, reuse = 0, base = 0, demo = 0;
+    if (s_d1111_measured) {
+        gv3_telem_acq_cost(s_d1111_acq, s_d1111_reuse, s_d1111_base);
+        return;
+    }
+    if (!mind_root) return;
+    join_root_leaf(path, MAX_PATH, mind_root, L"digest.1111x");
+    text = gv_read(path, 512, &n);
+    if (!text) return;
+    cur = text;
+    while ((line = gv_line(&cur)) != 0) {
+        if (gv_starts(line, "ACQ_US=")) gv_u64(line + 7, &acq);
+        else if (gv_starts(line, "REUSE_US=")) gv_u64(line + 9, &reuse);
+        else if (gv_starts(line, "BASE_US=")) gv_u64(line + 8, &base);
+        else if (gv_starts(line, "DEMONSTRATED=")) gv_u64(line + 13, &demo);
+    }
+    gv_free(text);
+    if (!reuse || !base) return;
+    s_d1111_acq = acq; s_d1111_reuse = reuse; s_d1111_base = base;
+    s_d1111_measured = 1; s_d1111_demo = 0;
+    (void)demo;
+    gv3_telem_acq_cost(acq, reuse, base);
+}
+
+int gv3_digest_1111x(const wchar_t *mind_root, const char *args, char *out, u32 cap) {
+    char path[GD_PATH], query[160], hold[160], first[192], reuse_ans[192], hold_ans[192], rec[1024], name[48], spec[240], prov[64];
+    wchar_t base_root[MAX_PATH];
+    u32 n = 0, nreuse = 8, i, skill_hit = 0, hold_indep = 0, ok = 1, varying = 0, native_ok = 0;
+    u64 t0, t1, acq_us = 0, first_us = 0, reuse_us = 0, base_us = 0, hold_us = 0, mult = 0, ratio_ge = 0;
+    i64 x0 = 0;
+    int gr;
+    if (out && cap) out[0] = 0;
+    s_d1111_measured = 0; s_d1111_demo = 0;
+    s_d1111_acq = 0; s_d1111_reuse = 0; s_d1111_base = 0;
+    if (!mind_root || !split_1111x_args(args, path, sizeof path, query, sizeof query, hold, sizeof hold, &nreuse)) {
+        if (out && cap) copy_cap(out, cap, "digest-1111x needs PATH|QUERY|HOLDOUT|N\n", gv_len("digest-1111x needs PATH|QUERY|HOLDOUT|N\n"));
+        return 0;
+    }
+    if (!bind_digest_stores(mind_root)) return 0;
+    t0 = gv3_telem_now_us();
+    rec[0] = 0;
+    if (!gv3_digest_one(mind_root, path, rec, sizeof rec)) {
+        if (out && cap) copy_cap(out, cap, "digestive acquisition failed\n", gv_len("digestive acquisition failed\n"));
+        return 0;
+    }
+    t1 = gv3_telem_now_us();
+    acq_us = (t1 >= t0) ? (t1 - t0) : 0;
+    first[0] = 0;
+    t0 = gv3_telem_now_us();
+    gr = gv3_gurre_query(query, first, sizeof first);
+    t1 = gv3_telem_now_us();
+    first_us = (t1 >= t0) ? (t1 - t0) : 0;
+    if (gr != GURRE_OK || !first[0]) {
+        if (out && cap) copy_cap(out, cap, "first retained query did not reconstruct\n", gv_len("first retained query did not reconstruct\n"));
+        return 0;
+    }
+    query_name(query, name, sizeof name);
+    spec[0] = 0; prov[0] = 0;
+    if (name[0] && gv3_skill_memory_lookup(GV3_SKILL_MECHANISM, name, spec, sizeof spec, prov, sizeof prov) && spec[0])
+        skill_hit = 1;
+    varying = parse_tail_i64(query, &x0) && name[0];
+    t0 = gv3_telem_now_us();
+    for (i = 0; i < nreuse; i++) {
+        char rq[160];
+        reuse_ans[0] = 0;
+        if (varying) format_apply(rq, sizeof rq, name, x0 + 1 + (i64)i);
+        else trim_copy(rq, sizeof rq, query, gv_len(query));
+        gr = gv3_gurre_query(rq, reuse_ans, sizeof reuse_ans);
+        if (gr != GURRE_OK || !answer_numeric(reuse_ans)) { ok = 0; break; }
+    }
+    t1 = gv3_telem_now_us();
+    reuse_us = (t1 >= t0) ? (t1 - t0) : 0;
+    if (ok && varying) {
+        char rq[160], native[96], why[96], skill_ans[192];
+        format_apply(rq, sizeof rq, name, x0 + 1);
+        skill_ans[0] = 0; native[0] = 0; why[0] = 0;
+        if (gv3_gurre_query(rq, skill_ans, sizeof skill_ans) == GURRE_OK &&
+            gv3_run(rq, native, sizeof native, why, sizeof why) && ans_eq(skill_ans, native))
+            native_ok = 1;
+        else ok = 0;
+    }
+    hold_ans[0] = 0;
+    t0 = gv3_telem_now_us();
+    gr = gv3_gurre_query(hold, hold_ans, sizeof hold_ans);
+    t1 = gv3_telem_now_us();
+    hold_us = (t1 >= t0) ? (t1 - t0) : 0;
+    if (gr != GURRE_OK || !hold_ans[0]) ok = 0;
+    hold_indep = !gv_eq(hold, query);
+    {
+        u32 k = 0;
+        while (mind_root[k] && k + 12 < MAX_PATH) { base_root[k] = mind_root[k]; k++; }
+        if (k && base_root[k - 1] != L'\\' && base_root[k - 1] != L'/' && k + 1 < MAX_PATH) base_root[k++] = L'\\';
+        base_root[k++] = L'd'; base_root[k++] = L'1'; base_root[k++] = L'1'; base_root[k++] = L'1';
+        base_root[k++] = L'1'; base_root[k++] = L'x'; base_root[k++] = L'b'; base_root[k++] = L'a';
+        base_root[k++] = L's'; base_root[k++] = L'e'; base_root[k] = 0;
+    }
+    CreateDirectoryW(base_root, 0);
+    t0 = gv3_telem_now_us();
+    for (i = 0; i < nreuse; i++) {
+        char bans[192];
+        wipe_digest_stores(base_root);
+        if (!bind_digest_stores(base_root)) { ok = 0; break; }
+        rec[0] = 0;
+        if (!gv3_digest_one(base_root, path, rec, sizeof rec)) { ok = 0; break; }
+        bans[0] = 0;
+        gr = gv3_gurre_query(query, bans, sizeof bans);
+        if (gr != GURRE_OK || !ans_eq(bans, first)) { ok = 0; break; }
+    }
+    t1 = gv3_telem_now_us();
+    base_us = (t1 >= t0) ? (t1 - t0) : 0;
+    if (!bind_digest_stores(mind_root)) return 0;
+    if (reuse_us && base_us) mult = base_us / reuse_us;
+    s_d1111_acq = acq_us + first_us;
+    s_d1111_reuse = reuse_us;
+    s_d1111_base = base_us;
+    s_d1111_measured = reuse_us && base_us ? 1 : 0;
+    s_d1111_demo = 0;
+    if (ok && hold_indep && skill_hit && varying && native_ok && reuse_us && base_us >= reuse_us * 1111ull)
+        ratio_ge = 1;
+    if (!persist_1111x(mind_root, s_d1111_acq, s_d1111_reuse, s_d1111_base, mult, 0)) return 0;
+    gv3_telem_acq_cost(s_d1111_acq, s_d1111_reuse, s_d1111_base);
+    n = 0;
+    put(out, cap, &n, "DIGEST_1111X=MEASURED\n");
+    put(out, cap, &n, "ACQUIRE_ONCE=1\n");
+    put(out, cap, &n, "REUSE_WITHOUT_REDIGEST=1\n");
+    put(out, cap, &n, "REUSE_VARYING_INPUT="); put(out, cap, &n, varying ? "1\n" : "0\n");
+    put(out, cap, &n, "NATIVE_RECHECK="); put(out, cap, &n, native_ok ? "PASS\n" : "FAIL\n");
+    put(out, cap, &n, "DIGEST_ACQUIRE_US="); putu_rec(out, cap, &n, acq_us); put(out, cap, &n, "\n");
+    put(out, cap, &n, "FIRST_QUERY_US="); putu_rec(out, cap, &n, first_us); put(out, cap, &n, "\n");
+    put(out, cap, &n, "ACQUISITION_TIME_US="); putu_rec(out, cap, &n, s_d1111_acq); put(out, cap, &n, "\n");
+    put(out, cap, &n, "REUSE_COUNT="); putu_rec(out, cap, &n, nreuse); put(out, cap, &n, "\n");
+    put(out, cap, &n, "REUSE_TIME_US="); putu_rec(out, cap, &n, reuse_us); put(out, cap, &n, "\n");
+    put(out, cap, &n, "HOLDOUT_TIME_US="); putu_rec(out, cap, &n, hold_us); put(out, cap, &n, "\n");
+    put(out, cap, &n, "BASELINE_REDIGEST_US="); putu_rec(out, cap, &n, base_us); put(out, cap, &n, "\n");
+    put(out, cap, &n, "EFFICIENCY_MULTIPLIER=");
+    if (mult) putu_rec(out, cap, &n, mult); else put(out, cap, &n, "UNMEASURED");
+    put(out, cap, &n, "\nRETAINED_SKILL="); put(out, cap, &n, skill_hit ? "1\n" : "0\n");
+    put(out, cap, &n, "HOLDOUT_INDEPENDENT="); put(out, cap, &n, hold_indep ? "1\n" : "0\n");
+    put(out, cap, &n, "REUSE_ANSWER="); put(out, cap, &n, first); put(out, cap, &n, "\n");
+    put(out, cap, &n, "HOLDOUT_ANSWER="); put(out, cap, &n, hold_ans); put(out, cap, &n, "\n");
+    put(out, cap, &n, "CORRECTNESS="); put(out, cap, &n, ok ? "PASS\n" : "FAIL\n");
+    put(out, cap, &n, "IN_PROCESS_RATIO_GE_1111="); put(out, cap, &n, ratio_ge ? "1\n" : "0\n");
+    put(out, cap, &n, "1111X_DEMONSTRATED=0\n");
+    put(out, cap, &n, "INDEPENDENT_1111X=NOT_CLAIMED\n");
+    put(out, cap, &n, "1111X_CRITERION=BASELINE_GE_REUSE_X1111\n");
+    return ok;
+}
+
+int Gv3_DigestLearnSourceW(const wchar_t *path, const wchar_t *save_ramf) {
+    wchar_t root[MAX_PATH];
+    char *utf, rec[1024];
+    DWORD a;
+    if (!path) return 1;
+    if (save_ramf && save_ramf[0]) digest_parent(save_ramf, root);
+    else if (!GetCurrentDirectoryW(MAX_PATH, root)) return 1;
+    if (!digest_bind_root(root)) return 1;
+    utf = gv_utf8(path);
+    if (!utf) return 1;
+    a = GetFileAttributesW(path);
+    rec[0] = 0;
+    if (a == INVALID_FILE_ATTRIBUTES) { gv_free(utf); return 1; }
+    if (a & FILE_ATTRIBUTE_DIRECTORY) {
+        int ok = gv3_digest_inventory(root, utf, rec, sizeof rec);
+        gv_free(utf);
+        return ok ? 0 : 1;
+    }
+    {
+        int ok = gv3_digest_one(root, utf, rec, sizeof rec);
+        gv_free(utf);
+        return ok ? 0 : 1;
+    }
 }

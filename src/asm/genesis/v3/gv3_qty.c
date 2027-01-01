@@ -322,6 +322,26 @@ static int conversion_link(const char *s) {
 
 /* Claim only conversion-shaped questions. Ordinary how-many, logic,
    planning, arithmetic, and pronoun queries must return 0. */
+static int query_too_broad(const char *q) {
+    u32 n = 0;
+    int tokens = 0;
+    if (!q || !q[0]) return 1;
+    while (q[n]) {
+        if (q[n] == '\n' || q[n] == '\r') return 1;
+        n++;
+        if (n > 240) return 1;
+    }
+    n = 0;
+    while (q[n]) {
+        while (q[n] && !is_alnum(q[n])) n++;
+        if (!q[n]) break;
+        tokens++;
+        if (tokens > 16) return 1;
+        while (q[n] && is_alnum(q[n])) n++;
+    }
+    return 0;
+}
+
 static int looks_conversion(char tok[][QTY_WORD], int n) {
     int i, units = 0, nums = 0, eq = 0, how = 0, many = 0, conv = 0, inn = 0, link = 0;
     i64 tmp;
@@ -335,10 +355,11 @@ static int looks_conversion(char tok[][QTY_WORD], int n) {
         if (parse_qty(tok[i], &tmp)) nums++;
         else if (unit_ok(tok[i])) units++;
     }
+    if (n > 16) return 0;
     if (conv && units >= 2) return 1;
     if (how && many && units >= 2 && link && nums >= 1) return 1;
     if (eq && how && many && units >= 2) return 1;
-    if (inn && units >= 2 && nums >= 1) return 1;
+    if (inn && units >= 2 && nums >= 1 && n <= 12) return 1;
     return 0;
 }
 
@@ -418,7 +439,9 @@ int gv3_qty_query(const char *q, char *out, u32 cap) {
     int k;
     if (!out || cap < 8) return -1;
     out[0] = 0;
+    if (query_too_broad(q)) return 0;
     k = tokenize(q, tok, QTY_TOK);
+    if (k >= QTY_TOK) return 0;
     if (!looks_conversion(tok, k)) return 0;
     if (!parse_query(tok, k, &qty, from, to)) return 0;
     if (g_conflict) {

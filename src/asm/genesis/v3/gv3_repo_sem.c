@@ -1564,3 +1564,319 @@ int gv3_repo_sem_format(const Gv3RsFacts *f, char *out, u32 cap)
     }
     return GV3_RS_OK;
 }
+
+static int rs_starts(const char *s, const char *head)
+{
+    if (!s || !head)
+        return 0;
+    while (*head) {
+        if (*s != *head)
+            return 0;
+        s++;
+        head++;
+    }
+    return 1;
+}
+
+static void rs_token(const char *s, char *out, u32 cap)
+{
+    u32 n = 0;
+    if (!out || !cap)
+        return;
+    out[0] = 0;
+    if (!s)
+        return;
+    while (*s && *s != ' ' && *s != '\t' && *s != '\r' && *s != '\n' && n + 1 < cap)
+        out[n++] = *s++;
+    out[n] = 0;
+}
+
+static int rs_prefix(const char *name, const char *pre)
+{
+    if (!name || !pre || !pre[0])
+        return 0;
+    while (*pre) {
+        char a = *name, b = *pre;
+        if (a >= 'A' && a <= 'Z')
+            a = (char)(a + 32);
+        if (b >= 'A' && b <= 'Z')
+            b = (char)(b + 32);
+        if (a != b)
+            return 0;
+        name++;
+        pre++;
+    }
+    return 1;
+}
+
+int gv3_repo_sem_persist(const wchar_t *root, const char *formatted)
+{
+    wchar_t path[RS_WIDE];
+    u32 n;
+    if (!root || !root[0] || !formatted || !formatted[0])
+        return GV3_RS_INVALID;
+    if (!rs_join_wide(path, root, L"repo.sem"))
+        return GV3_RS_IO;
+    n = rs_len(formatted);
+    if (!n || !gv_write(path, formatted, n))
+        return GV3_RS_IO;
+    return GV3_RS_OK;
+}
+
+int gv3_repo_sem_load(const wchar_t *root, char *out, u32 cap)
+{
+    wchar_t path[RS_WIDE];
+    char *text;
+    u32 n = 0, i;
+    if (!root || !root[0] || !out || cap < 8)
+        return GV3_RS_INVALID;
+    out[0] = 0;
+    if (!rs_join_wide(path, root, L"repo.sem"))
+        return GV3_RS_IO;
+    text = gv_read(path, cap - 1, &n);
+    if (!text || !n)
+        return GV3_RS_IO;
+    if (n + 1 > cap)
+        n = cap - 1;
+    for (i = 0; i < n; i++)
+        out[i] = text[i];
+    out[n] = 0;
+    gv_free(text);
+    return out[0] ? GV3_RS_OK : GV3_RS_IO;
+}
+
+static int rs_qtok(const char *s, u32 *k, char *out, u32 cap)
+{
+    u32 n = 0;
+    if (!s || !k || !out || !cap)
+        return 0;
+    out[0] = 0;
+    while (s[*k] == ' ' || s[*k] == '\t')
+        (*k)++;
+    if (!s[*k] || s[*k] == '\n' || s[*k] == '\r')
+        return 0;
+    while (s[*k] && s[*k] != ' ' && s[*k] != '\t' && s[*k] != '\r' && s[*k] != '\n') {
+        if (n + 1 < cap)
+            out[n++] = s[*k];
+        (*k)++;
+    }
+    out[n] = 0;
+    return n > 0;
+}
+
+static int rs_qput(char *answer, u32 cap, const char *a, const char *b, const char *c,
+                   const char *d, const char *e)
+{
+    u32 n = 0;
+    if (!answer || cap < 8)
+        return GV3_RS_INVALID;
+    answer[0] = 0;
+    if (a && a[0] && !rs_put(answer, cap, &n, a))
+        return GV3_RS_CAPACITY;
+    if (b && b[0]) {
+        if (n && !rs_put(answer, cap, &n, " "))
+            return GV3_RS_CAPACITY;
+        if (!rs_put(answer, cap, &n, b))
+            return GV3_RS_CAPACITY;
+    }
+    if (c && c[0]) {
+        if (n && !rs_put(answer, cap, &n, " "))
+            return GV3_RS_CAPACITY;
+        if (!rs_put(answer, cap, &n, c))
+            return GV3_RS_CAPACITY;
+    }
+    if (d && d[0]) {
+        if (n && !rs_put(answer, cap, &n, " "))
+            return GV3_RS_CAPACITY;
+        if (!rs_put(answer, cap, &n, d))
+            return GV3_RS_CAPACITY;
+    }
+    if (e && e[0]) {
+        if (n && !rs_put(answer, cap, &n, " "))
+            return GV3_RS_CAPACITY;
+        if (!rs_put(answer, cap, &n, e))
+            return GV3_RS_CAPACITY;
+    }
+    return n ? GV3_RS_OK : GV3_RS_UNKNOWN;
+}
+
+static int rs_qnote_file(char *slot, const char *file, u32 *count)
+{
+    if (!file || !file[0] || !slot || !count)
+        return 0;
+    if (!*count) {
+        rs_copy(slot, GV3_RS_PATH, file);
+        *count = 1;
+        return 1;
+    }
+    if (rs_eq(slot, file))
+        return 1;
+    (*count)++;
+    return 0;
+}
+
+int gv3_repo_sem_query(const char *facts, const char *name, char *answer, u32 cap)
+{
+    u32 i = 0;
+    u32 ndef = 0, ndecl = 0, ntdef = 0, ntdecl = 0;
+    u32 nrel = 0, rel_conflict = 0;
+    char want[GV3_RS_NAME];
+    char tok[GV3_RS_NAME], file[GV3_RS_PATH], kind[16];
+    char file2[GV3_RS_PATH], relkind[16];
+    char def_file[GV3_RS_PATH], decl_file[GV3_RS_PATH];
+    char tdef_file[GV3_RS_PATH], tdecl_file[GV3_RS_PATH];
+    char rel_decl[GV3_RS_PATH], rel_def[GV3_RS_PATH];
+    int rc;
+
+    if (!facts || !name || !name[0] || !answer || cap < 8)
+        return GV3_RS_INVALID;
+    answer[0] = 0;
+    rs_token(name, want, sizeof want);
+    if (!want[0])
+        return GV3_RS_INVALID;
+
+    def_file[0] = 0;
+    decl_file[0] = 0;
+    tdef_file[0] = 0;
+    tdecl_file[0] = 0;
+    rel_decl[0] = 0;
+    rel_def[0] = 0;
+    relkind[0] = 0;
+
+    while (facts[i]) {
+        u32 line = i;
+        u32 k;
+        while (facts[i] && facts[i] != '\n')
+            i++;
+        if (rs_starts(facts + line, "FN ")) {
+            k = 3;
+            if (rs_qtok(facts + line, &k, tok, sizeof tok) && rs_ieq(tok, want) &&
+                rs_qtok(facts + line, &k, file, sizeof file) &&
+                rs_qtok(facts + line, &k, kind, sizeof kind)) {
+                if (rs_ieq(kind, "DEF"))
+                    rs_qnote_file(def_file, file, &ndef);
+                else
+                    rs_qnote_file(decl_file, file, &ndecl);
+            }
+        } else if (rs_starts(facts + line, "TYPE ")) {
+            k = 5;
+            if (rs_qtok(facts + line, &k, tok, sizeof tok) && rs_ieq(tok, want) &&
+                rs_qtok(facts + line, &k, file, sizeof file) &&
+                rs_qtok(facts + line, &k, kind, sizeof kind)) {
+                if (rs_ieq(kind, "DEF"))
+                    rs_qnote_file(tdef_file, file, &ntdef);
+                else
+                    rs_qnote_file(tdecl_file, file, &ntdecl);
+            }
+        } else if (rs_starts(facts + line, "RELFN ") || rs_starts(facts + line, "RELCALL ")) {
+            u32 head = rs_starts(facts + line, "RELCALL ") ? 8u : 6u;
+            k = head;
+            if (rs_qtok(facts + line, &k, tok, sizeof tok) && rs_ieq(tok, want) &&
+                rs_qtok(facts + line, &k, file, sizeof file) &&
+                rs_qtok(facts + line, &k, file2, sizeof file2)) {
+                if (!nrel) {
+                    rs_copy(relkind, sizeof relkind, head == 8u ? "RELCALL" : "RELFN");
+                    rs_copy(rel_decl, GV3_RS_PATH, file);
+                    rs_copy(rel_def, GV3_RS_PATH, file2);
+                    nrel = 1;
+                } else if (!rs_eq(rel_decl, file) || !rs_eq(rel_def, file2)) {
+                    rel_conflict = 1;
+                    nrel++;
+                } else if (head == 6u) {
+                    rs_copy(relkind, sizeof relkind, "RELFN");
+                }
+            }
+        }
+        if (facts[i] == '\n')
+            i++;
+    }
+
+    if (ndef > 1)
+        return GV3_RS_CONFLICT;
+    if (ndef == 1 && (ntdef || ntdecl))
+        return GV3_RS_CONFLICT;
+    if (ndef == 1) {
+        if (ndecl == 1 && !rs_eq(decl_file, def_file))
+            rc = rs_qput(answer, cap, want, def_file, "DEF", decl_file, 0);
+        else
+            rc = rs_qput(answer, cap, want, def_file, "DEF", 0, 0);
+        return rc;
+    }
+    if (ndecl > 1)
+        return GV3_RS_CONFLICT;
+    if (ndecl == 1 && (ntdef || ntdecl))
+        return GV3_RS_CONFLICT;
+    if (ndecl == 1) {
+        rc = rs_qput(answer, cap, want, decl_file, "DECL", 0, 0);
+        return rc;
+    }
+
+    if (ntdef > 1)
+        return GV3_RS_CONFLICT;
+    if (ntdef == 1) {
+        if (ntdecl == 1 && !rs_eq(tdecl_file, tdef_file))
+            rc = rs_qput(answer, cap, want, tdef_file, "TYPE", "DEF", tdecl_file);
+        else
+            rc = rs_qput(answer, cap, want, tdef_file, "TYPE", "DEF", 0);
+        return rc;
+    }
+    if (ntdecl > 1)
+        return GV3_RS_CONFLICT;
+    if (ntdecl == 1) {
+        rc = rs_qput(answer, cap, want, tdecl_file, "TYPE", "DECL", 0);
+        return rc;
+    }
+
+    if (rel_conflict || nrel > 1)
+        return GV3_RS_CONFLICT;
+    if (nrel == 1) {
+        rc = rs_qput(answer, cap, relkind, want, rel_decl, rel_def, 0);
+        return rc;
+    }
+    return GV3_RS_UNKNOWN;
+}
+
+int gv3_repo_sem_complete(const char *facts, const char *prefix, char *out, u32 cap)
+{
+    u32 i = 0, hits = 0, n = 0;
+    char tok[GV3_RS_NAME], hit[GV3_RS_NAME], pre[GV3_RS_NAME];
+    if (!facts || !prefix || !out || cap < 8)
+        return GV3_RS_INVALID;
+    out[0] = 0;
+    rs_token(prefix, pre, sizeof pre);
+    if (!pre[0]) {
+        u32 k = rs_len(prefix);
+        while (k && (prefix[k - 1] == ' ' || prefix[k - 1] == '\t'))
+            k--;
+        while (k && ((prefix[k - 1] >= 'A' && prefix[k - 1] <= 'Z') ||
+                     (prefix[k - 1] >= 'a' && prefix[k - 1] <= 'z') ||
+                     (prefix[k - 1] >= '0' && prefix[k - 1] <= '9') || prefix[k - 1] == '_'))
+            k--;
+        rs_token(prefix + k, pre, sizeof pre);
+    }
+    if (!pre[0])
+        return GV3_RS_UNKNOWN;
+    hit[0] = 0;
+    while (facts[i]) {
+        u32 line = i;
+        while (facts[i] && facts[i] != '\n')
+            i++;
+        if (rs_starts(facts + line, "FN ")) {
+            rs_token(facts + line + 3, tok, sizeof tok);
+            if (tok[0] && rs_prefix(tok, pre)) {
+                if (!hits) {
+                    rs_copy(hit, sizeof hit, tok);
+                    hits = 1;
+                } else if (!rs_ieq(hit, tok))
+                    hits++;
+            }
+        }
+        if (facts[i] == '\n')
+            i++;
+    }
+    if (hits != 1 || !hit[0])
+        return GV3_RS_UNKNOWN;
+    if (!rs_put(out, cap, &n, hit))
+        return GV3_RS_CAPACITY;
+    return GV3_RS_OK;
+}

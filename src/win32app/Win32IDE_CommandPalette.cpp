@@ -693,6 +693,12 @@ void CommandProvider::BuildIndex() {
     addCmd(IDM_GENESIS_CREATE, "genesis.createScene", L"Genesis");
     addCmd(IDM_GENESIS_RECOVER, "genesis.recoverKnowledge", L"Genesis");
     addCmd(IDM_GENESIS_CANCEL, "genesis.cancel", L"Genesis");
+    addCmd(IDM_GENESIS_EXPLAIN_CODE, "genesis.explainCode", L"Genesis");
+    addCmd(IDM_GENESIS_FIX_CODE, "genesis.fixCode", L"Genesis");
+    addCmd(IDM_GENESIS_RENAME, "genesis.renameSymbol", L"Genesis");
+    addCmd(IDM_GENESIS_HOVER, "genesis.hoverInfo", L"Genesis");
+    addCmd(IDM_GENESIS_THINK, "genesis.think", L"Genesis");
+    addCmd(IDM_GENESIS_TOOLCHAIN, "genesis.toolchainStatus", L"Genesis");
     addCmd(IDM_REPAIR_PLAN, "agent.planTask", L"Agent");
     addCmd(IDM_REPAIR_RUN, "agent.runBoundedRepair", L"Agent");
     addCmd(IDM_REPAIR_CANCEL, "agent.cancelRepair", L"Agent");

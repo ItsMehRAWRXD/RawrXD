@@ -3,6 +3,8 @@
    receive no extra credit. Unverified records are refused. */
 #include "gv3_correct.h"
 #include "gv3_skill_memory.h"
+#include "gv3_intel.h"
+#include "gv3_acquire.h"
 
 #define SK_KEY 95
 #define SK_SPEC 240
@@ -348,7 +350,7 @@ static int retain_at(u32 kind, const char *key, const char *spec, const char *pr
         return 1;
     }
     extra = slen(key) + slen(spec && spec[0] ? spec : key) + slen(prov) + 32;
-    if (g_bytes > GV3_SKILL_KNOW_BYTES || extra > GV3_SKILL_KNOW_BYTES - g_bytes) {
+    if (g_bytes + extra + gv3_intel_bytes() + gv3_acquire_bytes() > GV3_SKILL_KNOW_BYTES) {
         whyset(why, cap, "retained knowledge would exceed the 52428800 byte target");
         return 0;
     }

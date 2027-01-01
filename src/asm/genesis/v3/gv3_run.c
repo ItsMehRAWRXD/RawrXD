@@ -57,6 +57,10 @@ static int tokch(char c) {
     c = lowc(c);
     return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
 }
+static int formch(char c) {
+    c = lowc(c);
+    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+}
 static u32 slen(const char *s) { u32 n = 0; if (!s) return 0; while (s[n]) n++; return n; }
 static int isnum(const char *s) {
     if (!s || !s[0]) return 0;
@@ -373,14 +377,101 @@ static int except_value(const char *name, i64 a, i64 b, i64 *out) {
     return 0;
 }
 
+static int builtin_call(const char *name) {
+    static const char *b[] = {
+        "abs", "min", "max", "add", "sub", "mul", "div", "mod", "gcd", "pow",
+        "lcm", "sqrt", "prime", "fib", "popcount", "comb", "perm", "modexp",
+        "band", "bor", "bxor", 0
+    };
+    u32 i;
+    if (!name) return 0;
+    for (i = 0; b[i]; i++) if (gv_eq(name, b[i])) return 1;
+    return 0;
+}
+
+static int apply_rule(const Rule *r, const i64 *vals, i64 *out, char **expr_out);
+static int find_named(Rule *rules, u32 nr, const char *name);
+static int indep_eval(const char *s, i64 *out);
+
+static int expand_nested(char *expr, u32 cap, u32 depth) {
+    RecBuf b;
+    u32 i = 0;
+    if (!expr || !cap || depth > 8) return 0;
+    gv_zero(&b, sizeof b);
+    if (!load_rules(&b)) return 0;
+    while (expr[i]) {
+        if (formch(expr[i]) && (lowc(expr[i]) < '0' || lowc(expr[i]) > '9') &&
+            (i == 0 || !formch(expr[i - 1]))) {
+            u32 k = 0, start = i, end, j, n = 0, alen;
+            char *id, *arg, *repl, num[24];
+            int close, rid;
+            i64 inner = 0, got = 0;
+            while (formch(expr[i + k])) k++;
+            id = dupn(expr + i, k);
+            if (!id) { rec_free(&b); return 0; }
+            for (j = 0; j < k; j++) id[j] = lowc(id[j]);
+            i += k;
+            while (expr[i] == ' ') i++;
+            if (expr[i] != '(') { gv_free(id); continue; }
+            if (builtin_call(id)) { gv_free(id); continue; }
+            rid = find_named(b.rules, b.nr, id);
+            if (rid < 0) { gv_free(id); rec_free(&b); return 0; }
+            close = -1;
+            {
+                u32 p = i, d = 0;
+                for (; expr[p]; p++) {
+                    if (expr[p] == '(') d++;
+                    else if (expr[p] == ')') { d--; if (!d) { close = (int)p; break; } }
+                }
+            }
+            if (close < 0) { gv_free(id); rec_free(&b); return 0; }
+            alen = (u32)close - i - 1;
+            arg = (char *)gv_alloc(512);
+            gv_free(id);
+            if (!arg) { rec_free(&b); return 0; }
+            if (alen + 1 >= 512) { gv_free(arg); rec_free(&b); return 0; }
+            for (j = 0; j < alen; j++) arg[j] = expr[i + 1 + j];
+            arg[alen] = 0;
+            if (!expand_nested(arg, 512, depth + 1)) { gv_free(arg); rec_free(&b); return 0; }
+            if (gv3_eval(arg, 0, &inner) != EV_OK || !indep_eval(arg, &got) || inner != got) {
+                gv_free(arg); rec_free(&b); return 0;
+            }
+            gv_free(arg);
+            if (b.rules[rid].nargs != 1) { rec_free(&b); return 0; }
+            if (!apply_rule(&b.rules[rid], &inner, &got, 0)) { rec_free(&b); return 0; }
+            rec_free(&b);
+            n = 0;
+            if (!puti(num, sizeof num, &n, got)) return 0;
+            end = (u32)close + 1;
+            repl = (char *)gv_alloc((u64)cap);
+            if (!repl) return 0;
+            n = 0;
+            for (j = 0; j < start && n + 1 < cap; j++) repl[n++] = expr[j];
+            j = 0; while (num[j] && n + 1 < cap) repl[n++] = num[j++];
+            j = end; while (expr[j] && n + 1 < cap) repl[n++] = expr[j++];
+            repl[n] = 0;
+            if (n + 1 >= cap) { gv_free(repl); return 0; }
+            for (j = 0; j <= n; j++) expr[j] = repl[j];
+            gv_free(repl);
+            i = start;
+            gv_zero(&b, sizeof b);
+            if (!load_rules(&b)) return 0;
+            continue;
+        }
+        i++;
+    }
+    rec_free(&b);
+    return 1;
+}
+
 static int subst(const Rule *r, const i64 *vals, char *out, u32 cap) {
     u32 n = 0, i = 0;
     if (!r || !vals || !out || cap < 8 || !r->formula) return 0;
     out[0] = 0;
     while (r->formula[i]) {
-        if (tokch(r->formula[i]) && (r->formula[i] < '0' || r->formula[i] > '9')) {
+        if (formch(r->formula[i]) && (r->formula[i] < '0' || r->formula[i] > '9')) {
             u32 k = 0, a, idn; char *id;
-            while (tokch(r->formula[i + k])) k++;
+            while (formch(r->formula[i + k])) k++;
             idn = k;
             id = dupn(r->formula + i, idn);
             if (!id) return 0;
@@ -751,10 +842,12 @@ static int apply_rule(const Rule *r, const i64 *vals, i64 *out, char **expr_out)
         return 1;
     }
     ecap = expr_cap(r);
+    if (ecap < 512) ecap = 512;
     if (!ecap) return 0;
     expr = (char *)gv_alloc(ecap);
     if (!expr) return 0;
     if (!subst(r, vals, expr, ecap)) { gv_free(expr); return 0; }
+    if (!expand_nested(expr, ecap, 0)) { gv_free(expr); return 0; }
     if (gv3_eval(expr, 0, &ev) != EV_OK) { gv_free(expr); return 0; }
     if (!indep_eval(expr, &ind) || ind != ev) { gv_free(expr); return 0; }
     *out = ev;

@@ -224,6 +224,26 @@ static int el_has_ret(const SynProg *p, int id, u32 depth) {
     return 0;
 }
 
+static int el_always_ret(const SynProg *p, int id, u32 depth) {
+    int cur, last = -1;
+    if (!el_ok(p, id) || depth > EL_DEPTH) return 0;
+    if (p->node[id].kind == SYN_RET) return 1;
+    if (p->node[id].kind == SYN_SEQ) {
+        cur = p->node[id].a;
+        while (el_ok(p, cur)) {
+            last = cur;
+            cur = p->node[cur].c;
+        }
+        return last >= 0 && el_always_ret(p, last, depth + 1);
+    }
+    if (p->node[id].kind == SYN_IF) {
+        if (p->node[id].num < 0) return 0;
+        return el_always_ret(p, p->node[id].b, depth + 1) &&
+               el_always_ret(p, (int)p->node[id].num, depth + 1);
+    }
+    return 0;
+}
+
 static int el_find_fn(const ElCtx *e, const char *name) {
     u32 i;
     if (!e->mod || !name) return -1;
@@ -381,8 +401,10 @@ static int el_c_fn(ElCtx *e, u32 lang) {
         if (!el_put(e, el_cty(e->p->ptype[i])) || !el_put(e, " ") || !el_put(e, e->p->pname[i]))
             return 0;
     }
-    if (!el_put(e, ")\r\n{\r\n") || !el_c_stmt(e, e->p->body, 0) || !el_put(e, "}\r\n"))
+    if (!el_put(e, ")\r\n{\r\n") || !el_c_stmt(e, e->p->body, 0))
         return 0;
+    if (!el_always_ret(e->p, e->p->body, 0) && !el_put(e, "    return 0;\r\n")) return 0;
+    if (!el_put(e, "}\r\n")) return 0;
     return 1;
 }
 
@@ -723,7 +745,9 @@ static int el_m_fn(ElCtx *e) {
         return 0;
     if (!el_m_spill_params(e)) return 0;
     if (!el_m_stmt(e, e->p->body, 0)) return 0;
-    if (!el_put(e, "    xor eax, eax\r\n") || !el_m_epilog(e)) return 0;
+    if (!el_always_ret(e->p, e->p->body, 0)) {
+        if (!el_put(e, "    xor eax, eax\r\n") || !el_m_epilog(e)) return 0;
+    }
     if (!el_put(e, e->p->fname) || !el_put(e, " ENDP\r\n")) return 0;
     return 1;
 }

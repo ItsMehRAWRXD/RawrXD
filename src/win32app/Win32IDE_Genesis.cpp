@@ -497,11 +497,25 @@ bool mindHead(const std::wstring& s) {
            head == L"synth-flow" || head == L"synth-ds" || head == L"synth-mod" ||
            head == L"scene" || head == L"shape" || head == L"noise" ||
            head == L"understand" || head == L"recur-eval" || head == L"science" ||
-           head == L"emit-lang" || head == L"repo-sem" || head == L"algo-induce" ||
+           head == L"emit-lang" || head == L"emit-skill" || head == L"emit-header" ||
+           head == L"emit-prog" || head == L"complete" || head == L"complete-code" ||
+           head == L"continue-code" || head == L"digest" || head == L"digest-inventory" ||
+           head == L"digest-model" || head == L"repo-sem" || head == L"repo-ask" || head == L"algo-induce" ||
            head == L"app-synth" || head == L"xlate" || head == L"light" ||
            head == L"material" || head == L"relate" || head == L"causal" ||
            head == L"cx-solve" || head == L"xfer" ||
-           head == L"gmg" || head == L"manifest-gen" || head == L"capability-gen";
+           head == L"gmg" || head == L"manifest-gen" || head == L"capability-gen" ||
+           head == L"gnut" || head == L"toolchain" ||
+           head == L"c" || head == L"cpp" || head == L"python" || head == L"py" ||
+           head == L"js" || head == L"ts" || head == L"cs" || head == L"java" ||
+           head == L"rust" || head == L"masm" || head == L"hlsl" ||
+           head == L"think" || head == L"refactor" || head == L"explain-code" ||
+           head == L"refactor-code" || head == L"rename-code" || head == L"fix-code" ||
+           head == L"code-action" || head == L"hover-code" || head == L"hover" ||
+           head == L"task-run" || head == L"task" || head == L"task-plan" ||
+           head == L"masm-toolchain" || head == L"masm-build" || head == L"toolchain-status" ||
+           head == L"gnut" || head == L"verify-skill" || head == L"correct" ||
+           head == L"compositions" || head == L"context-ask" || head == L"context-status";
 }
 
 // GMG mind replies print "verified 1" only after independent acceptance.
@@ -713,7 +727,7 @@ void Win32IDE::handleGenesisCommand(int commandId)
         selectOnLine(m_hwndEditor, rel.line, symbol);
         SetFocus(m_hwndEditor);
     };
-    auto lookup = [=, this](const std::wstring& symbol, bool definitionOnly) {
+    auto lookup = [=](const std::wstring& symbol, bool definitionOnly) {
         Work work = [=](Job& j) {
             Result r = runEngine(j, exe, {L"--refresh", root, index.wstring()}, dir);
             if (!r.ok()) return r;
@@ -724,7 +738,7 @@ void Win32IDE::handleGenesisCommand(int commandId)
             r = runEngine(j, exe, ingest, dir);
             return r.ok() ? runEngine(j, exe, find, dir) : r;
         };
-        launch((indexed ? "looking up " : "indexing the workspace for ") + narrow(symbol), work, [=, this](const Result& r) {
+        launch((indexed ? "looking up " : "indexing the workspace for ") + narrow(symbol), work, [=](const Result& r) {
             const std::string name = narrow(symbol);
             if (r.code == 9 && r.reason() == "symbol not found") {
                 publish("'" + name + "' is not in the index. Save the file that contains it and try again.", "", false);
@@ -754,6 +768,50 @@ void Win32IDE::handleGenesisCommand(int commandId)
             showLocationPicker(symbol, labels, [open, rels, symbol](size_t i) { open(rels[i], symbol); });
         });
     };
+
+    auto runMindText = [=, this](const std::string& what, const std::wstring& req) {
+        const fs::path mind = mindRoot(dir);
+        std::error_code mec;
+        fs::create_directories(mind, mec);
+        const std::wstring session = loadMindSession(mind);
+        std::wstring full = L"session " + session + L" " + req;
+        launch(what, [=](Job& j) {
+            return runEngine(j, exe, {L"--mind", mind.wstring(), full}, mind);
+        }, [=, this](const Result& r) {
+            std::string body;
+            const std::string dec = mindField(r, "decision");
+            const std::string ans = mindField(r, "answer").empty() ? mindField(r, "final_answer") : mindField(r, "answer");
+            const std::string rsn = mindField(r, "reason");
+            std::string text = mindField(r, "detail");
+            std::string sig = mindField(r, "signature");
+            body += "  session " + narrow(session) + "\r\n";
+            if (!sig.empty()) body += "  signature " + sig + "\r\n";
+            if (!text.empty()) body += "  " + text + "\r\n";
+            if (!dec.empty()) body += "  decision " + dec + "\r\n";
+            if (!ans.empty()) body += "  answer " + ans + "\r\n";
+            if (!rsn.empty()) body += "  reason " + rsn + "\r\n";
+            std::vector<GenesisGeneratedArtifact> arts = parseGenesisGeneratedArtifacts(r.raw);
+            if (!arts.empty()) {
+                publishGenesisGeneratedArtifacts(arts);
+                createGenesisSourceControls();
+                adoptGenesisGeneratedArtifacts();
+                for (const auto& a : arts) body += "  artifact " + a.name + " (use Preview Diff / Replace Selection / Insert at Cursor)\r\n";
+            } else {
+                publishGenesisGeneratedArtifacts({});
+                clearGenesisGeneratedArtifacts();
+            }
+            if (r.cancelled || !r.ok()) { fail(what + " failed", r); return; }
+            if (dec == "abstain") publish(narrow(req) + ": abstain", body, false);
+            else publish(narrow(req), body, false);
+        });
+    };
+    auto absCurrentFile = [=](const char*) -> std::string {
+        if (m_currentFile.empty()) return std::string();
+        fs::path p(widen(m_currentFile, CP_ACP));
+        if (!p.is_absolute()) p = fs::path(root) / p;
+        return narrow(p.wstring());
+    };
+
 
     switch (commandId) {
     case IDM_GENESIS_FIND_SYMBOL: {
@@ -880,7 +938,7 @@ void Win32IDE::handleGenesisCommand(int commandId)
             Result r = runEngine(j, exe, {L"--mind", mind.wstring(), request}, mind);
             if (!contextNote.empty()) r.lines.insert(r.lines.begin(), "ide_context " + contextNote);
             return r;
-        }, [=, this](const Result& r) {
+        }, [=](const Result& r) {
             const std::string sessionName = narrow(session);
             const std::string contextNote = mindField(r, "ide_context");
             std::string body = mindBody(r, sessionName, fileName, selText, contextNote);
@@ -898,8 +956,15 @@ void Win32IDE::handleGenesisCommand(int commandId)
             std::string answer = mindField(r, "answer");
             if (answer.empty()) answer = mindField(r, "final_answer");
             const std::string reason = mindField(r, "reason");
+            std::vector<GenesisGeneratedArtifact> allArts = parseGenesisGeneratedArtifacts(r.raw);
             const GenesisGeneratedArtifact art = verifiedGmgArtifact(r);
-            if (!art.source.empty()) {
+            if (allArts.size() > 1 || (allArts.size() == 1 && art.source.empty() && mindField(r, "decision") == "accept")) {
+                publishGenesisGeneratedArtifacts(allArts);
+                createGenesisSourceControls();
+                adoptGenesisGeneratedArtifacts();
+                for (const auto& a : allArts) body += "  generated " + a.name + "\r\n";
+                body += "  Review with Preview Diff / Replace Selection / Insert at Cursor.\r\n";
+            } else if (!art.source.empty()) {
                 publishGenesisGeneratedArtifacts({art});
                 createGenesisSourceControls();
                 adoptGenesisGeneratedArtifacts();
@@ -924,7 +989,7 @@ void Win32IDE::handleGenesisCommand(int commandId)
         Args args;
         ramf(args, L"versions");
         ramf(args, L"audit 200");
-        simple("reading history", args, dir, [=, this](const Result& r) {
+        simple("reading history", args, dir, [=](const Result& r) {
             if (!r.ok()) { fail("History", r); return; }
             publish("knowledge history", joined(r.lines), false);
             auto field = [](const std::string& l, const std::string& k) {
@@ -998,7 +1063,7 @@ void Win32IDE::handleGenesisCommand(int commandId)
         break;
     }
     case IDM_GENESIS_SKILLS:
-        skilled("reading skills", {L"--skills"}, [=, this](const Result& r) {
+        skilled("reading skills", {L"--skills"}, [=](const Result& r) {
             if (!r.ok()) { fail("Skills", r); return; }
             std::vector<std::wstring> names, labels;
             std::string body, arity;
@@ -1081,6 +1146,58 @@ void Win32IDE::handleGenesisCommand(int commandId)
         });
         break;
     }
+    case IDM_GENESIS_EXPLAIN_CODE: {
+        std::string fp = absCurrentFile("");
+        if (fp.empty() && selection(m_hwndEditor).empty()) {
+            std::wstring s = h.lastAsk;
+            if (!prompt(m_hwndMain, L"Genesis: Explain Code", L"C file path or inline C source to explain", s)) break;
+            runMindText("explaining code", L"explain-code " + s);
+            break;
+        }
+        std::wstring deflt = fp.empty() ? selection(m_hwndEditor) : widen(fp);
+        std::wstring s = deflt;
+        if (!prompt(m_hwndMain, L"Genesis: Explain Code", L"C file path or code snippet", s)) break;
+        runMindText("explaining code", L"explain-code " + s);
+        break;
+    }
+    case IDM_GENESIS_FIX_CODE: {
+        std::string fp = absCurrentFile("");
+        std::wstring s = fp.empty() ? selection(m_hwndEditor) : widen(fp);
+        if (!prompt(m_hwndMain, L"Genesis: Fix Code (Verified)", L"C file path, optionally followed by a test driver .c path", s)) break;
+        runMindText("fixing code with verification", L"fix-code " + s);
+        break;
+    }
+    case IDM_GENESIS_RENAME: {
+        std::string fp = absCurrentFile("");
+        std::wstring s = symbolAtCaret(m_hwndEditor);
+        if (!s.empty()) s += L" ";
+        if (fp.empty()) {
+            std::wstring pth;
+            if (!prompt(m_hwndMain, L"Genesis: Rename Symbol", L"Source .c file path", pth)) break;
+            fp = narrow(pth);
+        }
+        s = widen(fp) + L" " + s;
+        if (!prompt(m_hwndMain, L"Genesis: Rename Symbol (Verified)", L"File, old name, new name (e.g. C:\\x.c krel krel_new)", s)) break;
+        runMindText("verifying symbol rename", L"refactor-code " + s);
+        break;
+    }
+    case IDM_GENESIS_HOVER: {
+        std::string fp = absCurrentFile("");
+        std::wstring sym = symbolAtCaret(m_hwndEditor);
+        std::wstring s = fp.empty() ? sym : (widen(fp) + L" " + sym);
+        if (!prompt(m_hwndMain, L"Genesis: Symbol Hover Info", L"Source file and symbol name", s)) break;
+        runMindText("reading symbol hover", L"hover-code " + s);
+        break;
+    }
+    case IDM_GENESIS_THINK: {
+        std::wstring s = h.lastAsk.empty() ? L"high" : h.lastAsk;
+        if (!prompt(m_hwndMain, L"Genesis: Think (Deliberate)", L"Think budget and optional question, e.g. high krel of 5", s)) break;
+        runMindText("deliberating", L"think " + s);
+        break;
+    }
+    case IDM_GENESIS_TOOLCHAIN:
+        runMindText("checking C:\\ toolchains", L"toolchain-status");
+        break;
     default: break;
     }
 }

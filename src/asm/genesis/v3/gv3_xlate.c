@@ -732,6 +732,7 @@ static int xc_stmt(XEmit *e, const XFn *fn, int id, u32 depth, u32 ind)
     return 0;
 }
 
+static int x_always_ret(const XFn *fn, int id, u32 depth);
 static int xc_fn(XEmit *e, const XFn *fn, u32 lang)
 {
     u32 i;
@@ -748,6 +749,7 @@ static int xc_fn(XEmit *e, const XFn *fn, u32 lang)
     }
     if (!xput(e, ")\r\n{\r\n")) return 0;
     if (!xc_stmt(e, fn, fn->body, 0, 1)) return 0;
+    if (!x_always_ret(fn, fn->body, 0) && !xput(e, "    return 0;\r\n")) return 0;
     return xput(e, "}\r\n");
 }
 
@@ -966,6 +968,22 @@ static int xm_stmt(XEmit *e, const XFn *fn, int id, u32 depth)
     return 0;
 }
 
+static int x_always_ret(const XFn *fn, int id, u32 depth)
+{
+    if (!xokn(fn, id) || depth > XDEPTH) return 0;
+    if (fn->node[id].kind == XN_RET) return 1;
+    if (fn->node[id].kind == XN_SEQ) {
+        if (fn->node[id].c >= 0) return x_always_ret(fn, fn->node[id].c, depth + 1);
+        return fn->node[id].a >= 0 && x_always_ret(fn, fn->node[id].a, depth + 1);
+    }
+    if (fn->node[id].kind == XN_IF) {
+        if (fn->node[id].num < 0) return 0;
+        return x_always_ret(fn, fn->node[id].b, depth + 1) &&
+               x_always_ret(fn, (int)fn->node[id].num, depth + 1);
+    }
+    return 0;
+}
+
 static int xm_fn(XEmit *e, const XFn *fn)
 {
     u32 i, bytes;
@@ -1005,7 +1023,9 @@ static int xm_fn(XEmit *e, const XFn *fn)
         }
     }
     if (!xm_stmt(e, fn, fn->body, 0)) return 0;
-    if (!xput(e, "    xor eax, eax\r\n") || !xm_epilog(e)) return 0;
+    if (!x_always_ret(fn, fn->body, 0)) {
+        if (!xput(e, "    xor eax, eax\r\n") || !xm_epilog(e)) return 0;
+    }
     if (!xput(e, fn->fname) || !xput(e, " ENDP\r\n")) return 0;
     return 1;
 }

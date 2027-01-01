@@ -18,7 +18,8 @@ add_library(rawrxd_computer_use STATIC
   ScreenCapture.cpp
   ComputerUseBridge.cpp
   ComputerUseParse.cpp
-  ComputerUseLoop.cpp)
+  ComputerUseLoop.cpp
+  ScreenshotPerception.cpp)
 target_compile_features(rawrxd_computer_use PUBLIC cxx_std_20)
 target_include_directories(rawrxd_computer_use PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}

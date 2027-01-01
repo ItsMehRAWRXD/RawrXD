@@ -13015,7 +13015,17 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
                 else {
                     gv3_diagnostic_ir_parse(log, ds);
                     gv3_diagnose_all(src, n, &full, dlog, sizeof dlog);
-                    if (full.n > ds->n) *ds = full;
+                    {
+                        u32 fi, fj;
+                        for (fi = 0; fi < full.n && ds->n < GV3_DIAG_MAX; fi++) {
+                            int dup = 0;
+                            for (fj = 0; fj < ds->n; fj++) {
+                                if (ds->item[fj].constraint == full.item[fi].constraint && full.item[fi].constraint != GV3_CON_NONE) dup = 1;
+                                else if (ds->item[fj].line == full.item[fi].line && gv_eq(ds->item[fj].code, full.item[fi].code)) dup = 1;
+                            }
+                            if (!dup) ds->item[ds->n++] = full.item[fi];
+                        }
+                    }
                     kn("errors", ds->errors); kn("warnings", ds->warnings); kn("diagnostics", ds->n);
                     for (i = 0; i < ds->n && i < 8; i++) {
                         ks("code", ds->item[i].code);

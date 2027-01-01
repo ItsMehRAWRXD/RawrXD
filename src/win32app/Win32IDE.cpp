@@ -29,6 +29,8 @@
 void rawrxdSetEditorTextColor(HWND editor, COLORREF color); // Win32IDE_SyntaxHighlight.cpp
 
 #include "Win32IDE_Deep2Bridge.h"
+#include "Win32IDE_LiveAudio.h"
+#include <shellapi.h>
 #include "../core/native_hotpatch.hpp"
 
 #include "GeneratedChatRouteMenu.h"
@@ -6657,6 +6659,12 @@ void Win32IDE::createMenuBar(HWND hwnd)
     AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_EVAL, "&Evaluate Expression...");
     AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_LEARN, "&Learn from Document");
     AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_ASK, "&Ask...");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_EXPLAIN_CODE, "&Explain Code");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_FIX_CODE, "&Fix Code (Verified)...");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_RENAME, "Re&name Symbol (Verified)...");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_HOVER, "Symbol &Hover Info");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_THINK, "&Think (Deliberate)...");
+    AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_TOOLCHAIN, "&C:\\ Toolchain Status");
     AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_HISTORY, "Knowledge &History...");
     AppendMenuA(hGenesisMenu, MF_STRING, IDM_GENESIS_RECOVER, "Rec&over Knowledge");
     AppendMenuA(hGenesisMenu, MF_SEPARATOR, 0, nullptr);
@@ -15215,11 +15223,45 @@ bool genesisMindHead(const std::wstring& s) {
            head == L"synth-flow" || head == L"synth-ds" || head == L"synth-mod" ||
            head == L"scene" || head == L"shape" || head == L"noise" ||
            head == L"understand" || head == L"recur-eval" || head == L"science" ||
-           head == L"emit-lang" || head == L"repo-sem" || head == L"algo-induce" ||
+           head == L"emit-lang" || head == L"emit-skill" || head == L"emit-header" ||
+           head == L"emit-prog" || head == L"complete" || head == L"complete-code" ||
+           head == L"continue-code" || head == L"digest" || head == L"digest-inventory" ||
+           head == L"repo-sem" || head == L"repo-ask" || head == L"algo-induce" ||
            head == L"app-synth" || head == L"xlate" || head == L"light" ||
            head == L"material" || head == L"relate" || head == L"causal" ||
            head == L"cx-solve" || head == L"xfer" ||
-           head == L"gmg" || head == L"manifest-gen" || head == L"capability-gen";
+           head == L"gmg" || head == L"manifest-gen" || head == L"capability-gen" ||
+           head == L"gnut" || head == L"toolchain" || head == L"qscore" ||
+           head == L"live" || head == L"svg" || head == L"dm" ||
+           head == L"gpwr" || head == L"rpg" ||
+           head == L"c" || head == L"c-compile" || head == L"cpp" || head == L"c++" ||
+           head == L"cpp-compile" || head == L"python" || head == L"py" || head == L"py-compile" ||
+           head == L"js" || head == L"javascript" || head == L"js-compile" ||
+           head == L"ts" || head == L"typescript" || head == L"ts-compile" ||
+           head == L"cs" || head == L"csharp" || head == L"cs-compile" ||
+           head == L"java" || head == L"java-compile" || head == L"rust" || head == L"rs" ||
+           head == L"rust-compile" || head == L"masm" || head == L"asm" || head == L"masm-compile" ||
+           head == L"hlsl" || head == L"hlsl-compile" || head == L"digest-model" ||
+           head == L"think" || head == L"deliberate" || head == L"refactor" ||
+           head == L"explain-code" || head == L"code-explain" || head == L"refactor-code" ||
+           head == L"rename-code" || head == L"fix-code" || head == L"code-action" ||
+           head == L"hover" || head == L"hover-code" || head == L"task-run" ||
+           head == L"task" || head == L"task-plan" || head == L"audit" ||
+           head == L"verify-skill" || head == L"verify-correction" || head == L"corrections" ||
+           head == L"compositions" || head == L"context-ask" || head == L"context-recall" ||
+           head == L"context-status" || head == L"context" || head == L"masm-toolchain" ||
+           head == L"masm-build" || head == L"toolchain-status" || head == L"gnut" ||
+           head == L"verify" || head == L"deduce" || head == L"induce" ||
+           head == L"abduce" || head == L"reason" || head == L"solve" || head == L"math" ||
+           head == L"learn" || head == L"latent" || head == L"latent-discover" ||
+           head == L"compose-skill" || head == L"gap-close" || head == L"skills" ||
+           head == L"retain" || head == L"correct" || head == L"feedback" ||
+           head == L"provenance" || head == L"repo" || head == L"lookup" ||
+           head == L"callers" || head == L"callees" || head == L"arch" ||
+           head == L"search" || head == L"files" || head == L"symbols" ||
+           head == L"defines" || head == L"headers" || head == L"unused" ||
+           head == L"includes" || head == L"forget" ||
+           false;
 }
 
 void cancelGenesisChatJob() {
@@ -15388,7 +15430,72 @@ GenesisAssistanceResult invokeGenesisAssistance(const std::wstring& workspaceRoo
         }
     }
     std::wstring user = genesisTrim(genesisUtf8ToWide(prompt));
-    const std::wstring request = genesisMindHead(user) ? (L"session ide " + user) : (L"session ide ask " + user);
+    // Route natural explain requests through explain-code with file context when available.
+    if (user.size() > 8 && (user.compare(0, 8, L"explain ") == 0 || user.compare(0, 8, L"Explain ") == 0)) {
+        std::wstring rest = genesisTrim(user.substr(8));
+        if (rest == L"this code" || rest == L"this" || rest == L"code" || rest == L"selection" || rest.find(L" ") == std::wstring::npos) {
+            if (!currentFile.empty()) {
+                std::wstring fp = genesisAcpToWide(currentFile);
+                std::wstring absf = std::filesystem::absolute(std::filesystem::path(workspaceRoot) / std::filesystem::path(fp)).wstring();
+                std::wstring cmd = L"explain-code " + absf;
+                if (rest.find(L" ") == std::wstring::npos && rest != L"this" && rest != L"code") cmd += L" " + rest;
+                else if (!prompt.empty()) {
+                    // If a symbol is in prompt and differs from generic phrase, pass it.
+                }
+                user = cmd;
+            }
+        }
+    }
+    std::wstring liveUser = user;
+    const bool liveSpoken = liveUser.size() >= 11 &&
+        (liveUser.compare(0, 11, L"live spoken") == 0 || liveUser.compare(0, 11, L"Live spoken") == 0);
+    std::filesystem::path liveWav;
+    if (liveSpoken) {
+        std::vector<int16_t> pcm;
+        unsigned int mm = 0;
+        std::string audioErr;
+        if (!LiveAudioCaptureMs(1200, 8000, &pcm, &mm, &audioErr) || pcm.empty()) {
+            out.text = "GENESIS_ONLY: live spoken capture failed" +
+                (audioErr.empty() ? std::string(".") : (": " + audioErr));
+            return out;
+        }
+        liveWav = mind / L"live_in.wav";
+        const uint32_t dataBytes = static_cast<uint32_t>(pcm.size() * 2);
+        std::vector<uint8_t> wav(44 + dataBytes, 0);
+        auto put32 = [&](size_t o, uint32_t v) {
+            wav[o] = static_cast<uint8_t>(v);
+            wav[o + 1] = static_cast<uint8_t>(v >> 8);
+            wav[o + 2] = static_cast<uint8_t>(v >> 16);
+            wav[o + 3] = static_cast<uint8_t>(v >> 24);
+        };
+        auto put16 = [&](size_t o, uint16_t v) {
+            wav[o] = static_cast<uint8_t>(v);
+            wav[o + 1] = static_cast<uint8_t>(v >> 8);
+        };
+        wav[0] = 'R'; wav[1] = 'I'; wav[2] = 'F'; wav[3] = 'F';
+        put32(4, 36 + dataBytes);
+        wav[8] = 'W'; wav[9] = 'A'; wav[10] = 'V'; wav[11] = 'E';
+        wav[12] = 'f'; wav[13] = 'm'; wav[14] = 't'; wav[15] = ' ';
+        put32(16, 16); put16(20, 1); put16(22, 1); put32(24, 8000); put32(28, 16000); put16(32, 2); put16(34, 16);
+        wav[36] = 'd'; wav[37] = 'a'; wav[38] = 't'; wav[39] = 'a';
+        put32(40, dataBytes);
+        for (size_t i = 0; i < pcm.size(); ++i) {
+            wav[44 + i * 2] = static_cast<uint8_t>(pcm[i]);
+            wav[45 + i * 2] = static_cast<uint8_t>(static_cast<uint16_t>(pcm[i]) >> 8);
+        }
+        HANDLE wf = CreateFileW(liveWav.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (wf == INVALID_HANDLE_VALUE) {
+            out.text = "GENESIS_ONLY: cannot write live spoken WAVE.";
+            return out;
+        }
+        DWORD wrote = 0;
+        WriteFile(wf, wav.data(), static_cast<DWORD>(wav.size()), &wrote, nullptr);
+        CloseHandle(wf);
+        liveUser = L"live wav " + liveWav.wstring();
+    }
+    const std::wstring request = genesisMindHead(liveSpoken ? liveUser : user)
+        ? (L"session ide " + (liveSpoken ? liveUser : user))
+        : (L"session ide ask " + user);
     if (request.size() > 30000) {
         out.text = "GENESIS_ONLY: prompt exceeds the Genesis command-line limit.";
         return out;
@@ -15426,6 +15533,33 @@ GenesisAssistanceResult invokeGenesisAssistance(const std::wstring& workspaceRoo
     out.success = true;
     if (!artifacts.empty()) out.text = formatGenesisGeneratedChat(artifacts);
     else out.text = answer.empty() ? decision : answer;
+    const std::string svgPath = genesisMindField(r.lines, "svg_path");
+    if (!svgPath.empty()) {
+        out.text += "\nScene: " + svgPath;
+        const std::wstring svgW = genesisUtf8ToWide(svgPath);
+        if (!svgW.empty())
+            ShellExecuteW(nullptr, L"open", svgW.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        const std::string predicted = genesisMindField(r.lines, "predicted");
+        if (!predicted.empty()) out.text += "\nPredicted neighbors: " + predicted;
+    }
+    const std::string wavPath = genesisMindField(r.lines, "wav_path");
+    if (!wavPath.empty()) {
+        HANDLE rf = CreateFileW(genesisUtf8ToWide(wavPath).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (rf != INVALID_HANDLE_VALUE) {
+            const DWORD sz = GetFileSize(rf, nullptr);
+            if (sz > 44 && sz < (1u << 20)) {
+                std::vector<uint8_t> wav(sz);
+                DWORD got = 0;
+                if (ReadFile(rf, wav.data(), sz, &got, nullptr) && got == sz) {
+                    unsigned int mm = 0;
+                    std::string playErr;
+                    LiveAudioPlayWav(wav.data(), sz, &mm, &playErr);
+                }
+            }
+            CloseHandle(rf);
+        }
+    }
     return out;
 }
 
@@ -16094,7 +16228,7 @@ void Win32IDE::generateResponseAsync(
                                      requestMaxTokens, requestContextTokens, reasoningMode,
 
                                      webBrowsingEnabled, requestGeneration, deep2Route, routeError, progress, chatRequest,
-                                     genesisWorkspace, genesisCurrentFile]() {
+                                     genesisWorkspace, genesisCurrentFile]() mutable {
 
         auto finishIfCurrent = [this, callback, requestGeneration](
 

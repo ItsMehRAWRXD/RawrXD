@@ -23,7 +23,9 @@ int gv3_learn_retain(const char *spec, char *why, u32 cap) {
     {
         const char *s = "REC learned\nrule ";
         while (*s && n + 1 < sizeof block) block[n++] = *s++;
-        s = formula; while (*s && n + 1 < sizeof block) block[n++] = *s++;
+        s = spec;
+        while (*s == ' ') s++;
+        while (*s && n + 1 < sizeof block) block[n++] = *s++;
         if (n + 1 < sizeof block) block[n++] = '\n';
         s = "procedure "; while (*s && n + 1 < sizeof block) block[n++] = *s++;
         s = name; while (*s && n + 1 < sizeof block) block[n++] = *s++;

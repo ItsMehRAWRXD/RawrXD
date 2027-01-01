@@ -1,10 +1,16 @@
 #include "Win32IDE_GhostTextGenesis.h"
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
@@ -642,12 +648,47 @@ void addCandidate(std::vector<Candidate>& out, std::string text, std::string mec
     out.push_back(Candidate{std::move(text), std::move(mechanism), score});
 }
 
-std::string leadingInsertSpace(const std::string& prefix, const std::string& body) {
+bool identifierRemainderMechanism(const std::string& mechanism) {
+    return mechanism.find("identifier_prefix") != std::string::npos ||
+           mechanism.find("member_access") != std::string::npos;
+}
+
+bool completeTokenKeyword(const std::string& idp) {
+    static const char* kWords[] = {
+        "alignas", "alignof", "auto", "bool", "break", "case", "catch", "char", "class",
+        "const", "constexpr", "continue", "decltype", "default", "delete", "do", "double",
+        "else", "enum", "explicit", "export", "extern", "false", "float", "for", "friend",
+        "goto", "if", "inline", "int", "long", "mutable", "namespace", "new", "noexcept",
+        "nullptr", "operator", "private", "protected", "public", "register", "return",
+        "short", "signed", "sizeof", "static", "struct", "switch", "template", "this",
+        "throw", "true", "try", "typedef", "typename", "union", "unsigned", "using",
+        "virtual", "void", "volatile", "while"
+    };
+    for (const char* word : kWords) {
+        if (idp == word) return true;
+    }
+    return false;
+}
+
+std::string leadingInsertSpace(const std::string& prefix, const std::string& body,
+                               const std::string& mechanism) {
     if (body.empty()) return body;
     if (prefix.empty()) return body;
     const unsigned char last = static_cast<unsigned char>(prefix.back());
     if (isSpace(last) || last == '(' || last == '[' || last == '{' || last == ',') return body;
     if (body.front() == ' ' || body.front() == '\n' || body.front() == ';' || body.front() == ')') return body;
+    // Identifier remainders stay inside the current token: ret+urn => return, Len+gth => Length.
+    if (identifierRemainderMechanism(mechanism) &&
+        isIdentCont(static_cast<unsigned char>(body.front()))) {
+        return body;
+    }
+    {
+        const std::string idp = identPrefixAtCaret(prefix);
+        if (!idp.empty() && !completeTokenKeyword(idp) &&
+            isIdentCont(static_cast<unsigned char>(body.front()))) {
+            return body;
+        }
+    }
     if (isIdentCont(last) && (isIdentStart(static_cast<unsigned char>(body.front())) || body.front() == ':')) {
         return std::string(" ") + body;
     }
@@ -1418,6 +1459,240 @@ bool parseGhostTextGenesisPrompt(const std::string& prompt, GhostTextGenesisRequ
     return !request.prefix.empty();
 }
 
+namespace {
+
+std::wstring utf8ToWide(const std::string& s) {
+    if (s.empty()) return {};
+    const int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), nullptr, 0);
+    if (n <= 0) return {};
+    std::wstring w(static_cast<size_t>(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), w.data(), n);
+    return w;
+}
+
+std::string identPrefixAtCaretLocal(const std::string& prefix) {
+    size_t i = prefix.size();
+    while (i > 0) {
+        const unsigned char c = static_cast<unsigned char>(prefix[i - 1]);
+        if (!(std::isalnum(c) || c == '_' || c == '$')) break;
+        --i;
+    }
+    if (i < prefix.size() && (std::isalpha(static_cast<unsigned char>(prefix[i])) || prefix[i] == '_' || prefix[i] == '$'))
+        return prefix.substr(i);
+    return {};
+}
+
+bool fileExistsW(const std::wstring& path) {
+    const DWORD attr = GetFileAttributesW(path.c_str());
+    return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+std::wstring findGenesisExe() {
+    wchar_t buf[4096] = {};
+    const DWORD n = GetEnvironmentVariableW(L"RAWRXD_GENESIS_EXE", buf, 4096);
+    if (n > 0 && n < 4096 && fileExistsW(buf)) return buf;
+    const DWORD len = GetModuleFileNameW(nullptr, buf, 4096);
+    if (!len || len >= 4096) return {};
+    std::wstring dir(buf);
+    const size_t slash = dir.find_last_of(L"\\/");
+    if (slash == std::wstring::npos) return {};
+    dir.resize(slash);
+    const std::wstring cand[] = {
+        dir + L"\\genesis.exe",
+        dir + L"\\genesis\\genesis.exe",
+        dir + L"\\genesis\\Release\\genesis.exe"
+    };
+    for (const auto& c : cand) if (fileExistsW(c)) return c;
+    return {};
+}
+
+std::wstring genesisMindRoot() {
+    wchar_t buf[4096] = {};
+    const DWORD n = GetEnvironmentVariableW(L"RAWRXD_GENESIS_MIND", buf, 4096);
+    if (n > 0 && n < 4096) {
+        CreateDirectoryW(buf, nullptr);
+        return buf;
+    }
+    wchar_t tmp[MAX_PATH] = {};
+    if (!GetTempPathW(MAX_PATH, tmp)) return {};
+    std::wstring root = std::wstring(tmp) + L"rawrxd_ghost_mind";
+    CreateDirectoryW(root.c_str(), nullptr);
+    return root;
+}
+
+std::string parseMindAnswer(const std::string& out) {
+    const std::string key = "\nanswer ";
+    size_t at = out.find(key);
+    if (at == std::string::npos) {
+        if (out.compare(0, 7, "answer ") == 0) at = 0;
+        else return {};
+        at += 7;
+    } else {
+        at += key.size();
+    }
+    size_t end = out.find('\n', at);
+    if (end == std::string::npos) end = out.size();
+    std::string ans = out.substr(at, end - at);
+    while (!ans.empty() && (ans.back() == '\r' || ans.back() == ' ')) ans.pop_back();
+    return ans;
+}
+
+bool writeTextFileW(const std::wstring& path, const std::string& data) {
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD wr = 0;
+    const bool ok = WriteFile(h, data.data(), static_cast<DWORD>(data.size()), &wr, nullptr) != FALSE &&
+                    wr == data.size();
+    CloseHandle(h);
+    return ok;
+    }
+    
+    std::wstring quoteWinArg(const std::wstring& a) {
+    std::wstring out = L"\"";
+    size_t bs = 0;
+    for (wchar_t c : a) {
+        if (c == L'\\') { ++bs; continue; }
+        out.append(c == L'"' ? bs * 2 + 1 : bs, L'\\');
+        bs = 0;
+        out += c;
+    }
+    out.append(bs * 2, L'\\');
+    out += L'"';
+    return out;
+    }
+    
+    bool runMindComplete(const std::wstring& exe, const std::wstring& mind, const std::string& request, std::string& answer) {
+    SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
+    HANDLE rd = nullptr, wr = nullptr;
+    if (!CreatePipe(&rd, &wr, &sa, 0)) return false;
+    SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+    HANDLE in = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
+    
+    STARTUPINFOEXW si{};
+    si.StartupInfo.cb = sizeof si;
+    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.hStdOutput = wr;
+    si.StartupInfo.hStdError = wr;
+    si.StartupInfo.hStdInput = (in != INVALID_HANDLE_VALUE) ? in : GetStdHandle(STD_INPUT_HANDLE);
+    
+    HANDLE handles[2] = {wr, (in != INVALID_HANDLE_VALUE) ? in : wr};
+    SIZE_T attrSize = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &attrSize);
+    std::vector<char> attrBuf(attrSize ? attrSize : 1);
+    BOOL haveList = InitializeProcThreadAttributeList(reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attrBuf.data()), 1, 0, &attrSize) != FALSE;
+    if (haveList) {
+        si.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attrBuf.data());
+        if (in != INVALID_HANDLE_VALUE)
+            UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, 2 * sizeof(HANDLE), nullptr, nullptr);
+        else
+            UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &wr, sizeof(HANDLE), nullptr, nullptr);
+    }
+    
+    std::wstring cmd = quoteWinArg(exe) + L" --mind " + quoteWinArg(mind) + L" " + quoteWinArg(utf8ToWide(request));
+    HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    if (job) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim{};
+        lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(job, JobObjectExtendedLimitInformation, &lim, sizeof lim);
+    }
+    
+    PROCESS_INFORMATION pi{};
+    const BOOL started = CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, TRUE,
+                                        CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr,
+                                        mind.c_str(), &si.StartupInfo, &pi);
+    if (haveList) DeleteProcThreadAttributeList(si.lpAttributeList);
+    CloseHandle(wr);
+    if (in != INVALID_HANDLE_VALUE) CloseHandle(in);
+    if (!started) {
+        if (job) CloseHandle(job);
+        CloseHandle(rd);
+        return false;
+    }
+    if (job) AssignProcessToJobObject(job, pi.hProcess);
+    
+    /* Drain stdout WHILE the child runs so pipe buffer pressure never deadlocks. */
+    std::string out;
+    char buf[4096];
+    DWORD got = 0, avail = 0;
+    const ULONGLONG deadline = GetTickCount64() + 8000;
+    bool exited = false;
+    for (;;) {
+        const ULONGLONG now = GetTickCount64();
+        if (now >= deadline) {
+            TerminateProcess(pi.hProcess, 1);
+            WaitForSingleObject(pi.hProcess, 1000);
+            break;
+        }
+        if (PeekNamedPipe(rd, nullptr, 0, nullptr, &avail, nullptr) && avail > 0) {
+            DWORD toRead = avail < sizeof buf ? avail : static_cast<DWORD>(sizeof buf);
+            if (ReadFile(rd, buf, toRead, &got, nullptr) && got) out.append(buf, buf + got);
+            continue;
+        }
+        const DWORD wait = WaitForSingleObject(pi.hProcess, 15);
+        if (wait == WAIT_OBJECT_0) {
+            exited = true;
+            /* Final drain */
+            while (PeekNamedPipe(rd, nullptr, 0, nullptr, &avail, nullptr) && avail > 0) {
+                DWORD toRead = avail < sizeof buf ? avail : static_cast<DWORD>(sizeof buf);
+                if (!ReadFile(rd, buf, toRead, &got, nullptr) || !got) break;
+                out.append(buf, buf + got);
+            }
+            break;
+        }
+    }
+    DWORD code = 1;
+    if (exited) GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    if (job) CloseHandle(job);
+    CloseHandle(rd);
+    
+    if (!exited || code != 0) return false;
+    if (out.find("decision accept") == std::string::npos) return false;
+    answer = parseMindAnswer(out);
+    return !answer.empty();
+    }
+    
+    bool tryMindComplete(const GhostTextGenesisRequest& request, GhostTextGenesisResult& result) {
+    const std::string prefix = identPrefixAtCaretLocal(request.prefix);
+    if (prefix.size() < 2) return false;
+    const std::wstring exe = findGenesisExe();
+    const std::wstring mind = genesisMindRoot();
+    if (exe.empty() || mind.empty()) return false;
+    
+    /* Write live prefix+suffix snapshot so unsaved identifiers are visible to `complete`. */
+    std::wstring snap = mind + L"\\ghost_live_buffer.c";
+    const std::string full = request.prefix + request.suffix;
+    if (!full.empty()) writeTextFileW(snap, full);
+    
+    std::string answer;
+    std::string reqSnap = "complete \"" + std::string(snap.begin(), snap.end()) + "\" " + prefix;
+    if (!runMindComplete(exe, mind, reqSnap, answer) || answer.empty()) {
+        std::string req;
+        if (!request.currentFile.empty()) req = "complete \"" + request.currentFile + "\" " + prefix;
+        else req = "complete " + prefix;
+        if (!runMindComplete(exe, mind, req, answer) && !request.currentFile.empty()) {
+            if (!runMindComplete(exe, mind, "complete " + prefix, answer)) return false;
+        }
+    }
+    if (answer.empty()) return false;
+    std::string insert = answer;
+    if (insert.size() >= prefix.size() &&
+        _strnicmp(insert.c_str(), prefix.c_str(), prefix.size()) == 0) {
+        insert = insert.substr(prefix.size());
+    }
+    if (insert.empty()) return false;
+    if (!request.suffix.empty() && request.suffix.compare(0, insert.size(), insert) == 0) return false;
+    result.emitted = true;
+    result.text = insert;
+    result.mechanism = "MIND_COMPLETE";
+    result.abstainReason.clear();
+    if (result.language.empty()) result.language = "cpp";
+    return true;
+    }
+    
+    }  // namespace
+
 GhostTextGenesisResult completeGhostTextGenesis(const GhostTextGenesisRequest& request) {
     const auto start = std::chrono::steady_clock::now();
     GhostTextGenesisResult result;
@@ -1434,19 +1709,61 @@ GhostTextGenesisResult completeGhostTextGenesis(const GhostTextGenesisRequest& r
         return finish();
     }
 
-    const Lang lang = detectLanguage(request);
+    Lang lang = detectLanguage(request);
     if (lang == Lang::Unwired) {
         result.language = request.languageHint.empty() ? "unwired" : request.languageHint;
-        result.abstainReason = "LANGUAGE_NOT_WIRED";
-        return finish();
-    }
-    if (lang == Lang::Unknown) {
-        result.language = "unknown";
-        result.abstainReason = "LANGUAGE_UNKNOWN";
-        return finish();
+        lang = Lang::Script;
+    } else if (lang == Lang::Unknown) {
+        result.language = "generic";
+        /* Generic buffers still get identifier/mind completion below. */
+        lang = Lang::Script;
     }
     if (lang == Lang::Masm) {
         reconstructMasm(request, result);
+        if (!result.emitted && tryMindComplete(request, result)) return finish();
+        return finish();
+    }
+    if (lang == Lang::Script) {
+        /* Generic / script identifier completion from the visible buffer + Genesis mind. */
+        const std::string ident = identPrefixAtCaretLocal(request.prefix);
+        if (!ident.empty()) {
+            /* Collect unique identifiers in buffer that start with ident (case-insensitive preferred). */
+            std::vector<std::string> hits;
+            const std::string& buf = request.prefix;
+            size_t i = 0;
+            while (i < buf.size()) {
+                unsigned char c = static_cast<unsigned char>(buf[i]);
+                if (std::isalpha(c) || c == '_' || c == '$') {
+                    size_t j = i;
+                    while (j < buf.size()) {
+                        unsigned char cc = static_cast<unsigned char>(buf[j]);
+                        if (!(std::isalnum(cc) || cc == '_' || cc == '$')) break;
+                        ++j;
+                    }
+                    std::string w = buf.substr(i, j - i);
+                    if (w.size() > ident.size() && w.size() < 64 &&
+                        _strnicmp(w.c_str(), ident.c_str(), ident.size()) == 0) {
+                        bool seen = false;
+                        for (const auto& h : hits) if (h == w) { seen = true; break; }
+                        if (!seen) hits.push_back(w);
+                    }
+                    i = j;
+                } else ++i;
+            }
+            if (hits.size() == 1) {
+                result.emitted = true;
+                result.text = hits[0].substr(ident.size());
+                result.mechanism = "BUFFER_IDENT";
+                result.language = result.language.empty() ? "script" : result.language;
+                return finish();
+            }
+        }
+        if (tryMindComplete(request, result)) {
+            if (result.language.empty()) result.language = "script";
+            return finish();
+        }
+        result.language = result.language.empty() ? "script" : result.language;
+        result.abstainReason = result.abstainReason.empty() ? "INTENT_NOT_UNIQUE" : result.abstainReason;
         return finish();
     }
 
@@ -1487,6 +1804,7 @@ GhostTextGenesisResult completeGhostTextGenesis(const GhostTextGenesisRequest& r
     }
 
     if (cands.empty()) {
+        if (tryMindComplete(request, result)) return finish();
         if (result.abstainReason.empty()) result.abstainReason = "INTENT_NOT_UNIQUE";
         return finish();
     }
@@ -1494,10 +1812,11 @@ GhostTextGenesisResult completeGhostTextGenesis(const GhostTextGenesisRequest& r
         return a.score > b.score;
     });
     if (cands.size() > 1 && cands[0].score - cands[1].score < 8) {
+        if (tryMindComplete(request, result)) return finish();
         result.abstainReason = "RANKED_TIE";
         return finish();
     }
-    std::string text = leadingInsertSpace(request.prefix, cands[0].text);
+    std::string text = leadingInsertSpace(request.prefix, cands[0].text, cands[0].mechanism);
     if (suffixStartsWithCompletion(request.suffix, text)) {
         result.abstainReason = "ALREADY_PRESENT";
         return finish();

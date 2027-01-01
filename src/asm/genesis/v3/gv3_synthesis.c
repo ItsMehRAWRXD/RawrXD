@@ -1067,11 +1067,23 @@ static void syn_bind_sub_from(SynSpec *sp) {
         return;
     }
 }
+static int syn_article_noun(const char *w) {
+    return sem_ieq(w, "function") || sem_ieq(w, "procedure") || sem_ieq(w, "method") ||
+           sem_ieq(w, "fn") || sem_ieq(w, "program") || sem_ieq(w, "code") ||
+           sem_ieq(w, "helper") || sem_ieq(w, "module") || sem_ieq(w, "library") ||
+           sem_ieq(w, "unit");
+}
+
 static void syn_bind_loose_params(SynSpec *sp) {
     u32 i, n = 0;
     if (!sp || sp->saw_sig || sp->nparam || !sp->have_op) return;
     for (i = 0; i < sp->ntok; i++) {
         if (sp->tok[i].is_num || sp->used[i]) continue;
+        if ((sem_ieq(sp->tok[i].text, "a") || sem_ieq(sp->tok[i].text, "an")) &&
+            i + 1 < sp->ntok && syn_article_noun(sp->tok[i + 1].text)) {
+            syn_mark(sp, i);
+            continue;
+        }
         if (!syn_operand_name(sp->tok[i].text)) continue;
         if (n >= SYN_PARAM_MAX) return;
         sem_copy(sp->pname[n], SEM_WORD, sp->tok[i].text);

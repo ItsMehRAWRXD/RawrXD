@@ -349,7 +349,7 @@ bool Win32IDE::routeCommand(int commandId) {
     case IDM_HOTPATCH_X1111_VERIFY: case IDM_HOTPATCH_X1111_SAVE:
         handleHotpatchCommand(commandId); return true;
     case IDM_GENESIS_FIND_SYMBOL: case IDM_GENESIS_DEFINITION: case IDM_GENESIS_INDEX: case IDM_GENESIS_EVAL: case IDM_GENESIS_LEARN: case IDM_GENESIS_ASK: case IDM_GENESIS_HISTORY: case IDM_GENESIS_RUN: case IDM_GENESIS_CANCEL:
-    case IDM_GENESIS_TRAIN: case IDM_GENESIS_SKILLS: case IDM_GENESIS_SESSION: case IDM_GENESIS_CREATE: case IDM_GENESIS_RECOVER:
+    case IDM_GENESIS_TRAIN: case IDM_GENESIS_SKILLS: case IDM_GENESIS_SESSION: case IDM_GENESIS_CREATE: case IDM_GENESIS_RECOVER: case IDM_GENESIS_EXPLAIN_CODE: case IDM_GENESIS_FIX_CODE: case IDM_GENESIS_RENAME: case IDM_GENESIS_HOVER: case IDM_GENESIS_THINK: case IDM_GENESIS_TOOLCHAIN:
         handleGenesisCommand(commandId); return true;
     case IDM_REPAIR_PLAN: case IDM_REPAIR_RUN: case IDM_REPAIR_CANCEL:
         handleRepairCommand(commandId); return true;
@@ -1446,6 +1446,12 @@ void Win32IDE::buildCommandRegistry()
     m_commandRegistry.push_back({IDM_GENESIS_CREATE, "Genesis: Create Scene", "", "Genesis"});
     m_commandRegistry.push_back({IDM_GENESIS_RECOVER, "Genesis: Recover Knowledge", "", "Genesis"});
     m_commandRegistry.push_back({IDM_GENESIS_CANCEL, "Genesis: Cancel", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_EXPLAIN_CODE, "Genesis: Explain Code", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_FIX_CODE, "Genesis: Fix Code (Verified)", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_RENAME, "Genesis: Rename Symbol (Verified)", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_HOVER, "Genesis: Symbol Hover Info", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_THINK, "Genesis: Think (Deliberate)", "", "Genesis"});
+    m_commandRegistry.push_back({IDM_GENESIS_TOOLCHAIN, "Genesis: C:\\ Toolchain Status", "", "Genesis"});
 
     m_commandRegistry.push_back({IDM_REPAIR_PLAN, "Agent: Plan Task", "", "Agent"});
     m_commandRegistry.push_back({IDM_REPAIR_RUN, "Agent: Run Bounded Repair", "", "Agent"});

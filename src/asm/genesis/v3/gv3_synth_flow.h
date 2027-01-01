@@ -23,7 +23,10 @@
      python and other unsupported languages, class/struct requests,
      missing do-body or incomplete if/while/for clauses, unknown names,
      duplicate names, recursive flag without a self-call, leftover tokens,
-     capacity overflow
+     capacity overflow, missing return on any reachable path of a non-void
+     function, if without else that returns only in the then-branch,
+     loop body return used as the sole proof of function return,
+     statements after an unconditional return
 
    Parent CMake/Mind wiring is required before canonical genesis.exe can
    expose this API.

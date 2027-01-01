@@ -1,6 +1,7 @@
 /* Genesis Universal Reverse Reasoning Engine.
    One goal-directed entry reconstructs unknowns, induces algorithms from
-   examples, applies retained procedures to unfamiliar inputs, retrieves
+   examples, induces affine procedures from observations, composes retained
+   skills, applies retained procedures to unfamiliar inputs, retrieves
    retained evidence, then independently verifies the reconstructed result.
    Forward solvers remain computational primitives.
    Kernel32 only. No CRT. */

@@ -145,6 +145,13 @@ int gv3_repo_sem_scan_file(const char *path, Gv3RsFacts *out);
 int gv3_repo_sem_find_fn(const Gv3RsFacts *f, const char *name, u32 *idx);
 int gv3_repo_sem_find_rel(const Gv3RsFacts *f, const char *name, u32 kind, u32 *idx);
 int gv3_repo_sem_format(const Gv3RsFacts *f, char *out, u32 cap);
+int gv3_repo_sem_persist(const wchar_t *root, const char *formatted);
+int gv3_repo_sem_load(const wchar_t *root, char *out, u32 cap);
+/* Ground a unique name in persisted facts. A header DECL plus matching source
+   DEF is one function; prefer the DEF record. Two distinct DEF files conflict.
+   Unique TYPE, RELFN, or RELCALL facts are returned when no function matches. */
+int gv3_repo_sem_query(const char *facts, const char *name, char *answer, u32 cap);
+int gv3_repo_sem_complete(const char *facts, const char *prefix, char *out, u32 cap);
 const char *gv3_repo_sem_status(int rc);
 
 #endif

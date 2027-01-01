@@ -7,6 +7,9 @@
 
 int gv3_intel_bind(const wchar_t *root);
 u64 gv3_intel_bytes(void);
+u64 gv3_intel_physical_bytes(void);
+u64 gv3_intel_backup_bytes(void);
+int gv3_intel_room(u64 extra);
 u32 gv3_intel_records(void);
 int gv3_intel_append(const char *text, u32 n);
 char *gv3_intel_load(u32 *n);
@@ -15,6 +18,11 @@ u64 gv3_intel_last_us(void);
 
 int gv3_digest_one(const wchar_t *mind_root, const char *path, char *out, u32 cap);
 int gv3_digest_inventory(const wchar_t *mind_root, const char *root, char *out, u32 cap);
+int gv3_digest_scrape(const wchar_t *mind_root, const char *root, char *out, u32 cap);
+int gv3_digest_reevaluate(const wchar_t *mind_root, char *out, u32 cap);
+int gv3_digest_1111x(const wchar_t *mind_root, const char *args, char *out, u32 cap);
+void gv3_digest_1111x_load(const wchar_t *mind_root);
+u32 gv3_digest_1111x_demonstrated(void);
 
 u32 gv3_compress_store(char *out, u32 cap);
 int gv3_undigest(const char *query, char *out, u32 cap);

@@ -366,6 +366,39 @@ static int math_token(const char *p) {
            ieq_word(p, "minus") || ieq_word(p, "times");
 }
 
+static int reserved_reverse_word(const char *s, u32 n) {
+    char tmp[24];
+    u32 i;
+    if (!s || !n || n >= sizeof tmp) return 0;
+    for (i = 0; i < n; i++) {
+        char c = s[i];
+        tmp[i] = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
+    }
+    tmp[n] = 0;
+    if (n == 1 && (tmp[0] == 'x' || tmp[0] == '?')) return 1;
+    return math_token(tmp) || filler_word(tmp) || ieq_word(tmp, "equals") || ieq_word(tmp, "equal") ||
+           ieq_word(tmp, "nonnegative") || ieq_word(tmp, "non") || ieq_word(tmp, "negative") ||
+           ieq_word(tmp, "hold") || ieq_word(tmp, "train") || ieq_word(tmp, "observe") ||
+           ieq_word(tmp, "after") || ieq_word(tmp, "on") || ieq_word(tmp, "and") || ieq_word(tmp, "or");
+}
+
+static int has_foreign_name(const char *q) {
+    u32 i = 0;
+    if (!q) return 0;
+    while (q[i]) {
+        u32 n = 0, start;
+        char c = q[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_')) { i++; continue; }
+        start = i;
+        while (q[i] && (((q[i] >= 'a' && q[i] <= 'z') || (q[i] >= 'A' && q[i] <= 'Z') ||
+                         (q[i] >= '0' && q[i] <= '9') || q[i] == '_'))) {
+            i++; n++;
+        }
+        if (!reserved_reverse_word(q + start, n)) return 1;
+    }
+    return 0;
+}
+
 static int emit_math(const char *p, char *eq, u32 *n, u32 cap, int map_what) {
     if (*p >= '0' && *p <= '9') {
         while (*p >= '0' && *p <= '9') {
@@ -552,6 +585,7 @@ int gv3_reverse_query(const char *q, char *out, u32 cap) {
     if (!out || cap < 8) return RV_SYNTAX;
     out[0] = 0;
     if (!looks_reverse(q)) return RV_NONE;
+    if (has_foreign_name(q)) return RV_NONE;
     if (!normalize(q, eq, sizeof eq)) {
         put(out, 0, cap, status_text(RV_SYNTAX));
         return RV_SYNTAX;

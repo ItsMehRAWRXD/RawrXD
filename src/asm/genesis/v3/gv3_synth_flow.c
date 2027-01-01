@@ -1056,18 +1056,19 @@ static int flow_mut_ok(const FlowProg *g, const char *name)
     return 1;
 }
 
-static int flow_check_chain(const FlowProg *g, int s, int *saw_ret);
+static int flow_check_chain(const FlowProg *g, int s, int *def_ret);
 
-static int flow_check_one_stmt(const FlowProg *g, int id, int *saw_ret)
+static int flow_check_one_stmt(const FlowProg *g, int id, int *def_ret)
 {
     const FlowStmt *s;
-    if (id < 0 || (u32)id >= g->nstmt)
+    if (!def_ret || id < 0 || (u32)id >= g->nstmt)
         return 0;
+    *def_ret = 0;
     s = &g->stmt[id];
     if (s->kind == ST_BLOCK)
-        return flow_check_chain(g, s->body_s, saw_ret);
+        return flow_check_chain(g, s->body_s, def_ret);
     if (s->kind == ST_RET) {
-        *saw_ret = 1;
+        *def_ret = 1;
         return flow_check_expr(g, s->e0, 0);
     }
     if (s->kind == ST_SET || s->kind == ST_ADD || s->kind == ST_SUB || s->kind == ST_MUL)
@@ -1080,24 +1081,25 @@ static int flow_check_one_stmt(const FlowProg *g, int id, int *saw_ret)
             return 0;
         if (!flow_check_one_stmt(g, s->body_s, &tr))
             return 0;
-        if (s->else_n > 0 && !flow_check_one_stmt(g, s->else_s, &er))
-            return 0;
-        if (tr || er)
-            *saw_ret = 1;
+        if (s->else_n > 0) {
+            if (!flow_check_one_stmt(g, s->else_s, &er))
+                return 0;
+            if (tr && er)
+                *def_ret = 1;
+        }
         return 1;
     }
     if (s->kind == ST_WHILE) {
-        int br = 0;
+        int body_ret = 0;
         if (!flow_check_expr(g, s->e0, 0))
             return 0;
-        if (!flow_check_one_stmt(g, s->body_s, &br))
+        if (!flow_check_one_stmt(g, s->body_s, &body_ret))
             return 0;
-        if (br)
-            *saw_ret = 1;
+        (void)body_ret;
         return 1;
     }
     if (s->kind == ST_FOR) {
-        int br = 0;
+        int body_ret = 0;
         if (flow_local_index(g, s->name) < 0)
             return 0;
         if (!flow_check_expr(g, s->e0, 0) || !flow_check_expr(g, s->e1, 0) ||
@@ -1105,28 +1107,34 @@ static int flow_check_one_stmt(const FlowProg *g, int id, int *saw_ret)
             return 0;
         if (g->expr[s->e2].kind == EX_NUM && g->expr[s->e2].num == 0)
             return 0;
-        if (!flow_check_one_stmt(g, s->body_s, &br))
+        if (!flow_check_one_stmt(g, s->body_s, &body_ret))
             return 0;
-        if (br)
-            *saw_ret = 1;
+        (void)body_ret;
         return 1;
     }
     return 0;
 }
 
-static int flow_check_chain(const FlowProg *g, int s, int *saw_ret)
+static int flow_check_chain(const FlowProg *g, int s, int *def_ret)
 {
-    int id, guard = 0;
+    int id, guard = 0, returned = 0, stmt_ret;
     if (s < 0)
         return 0;
     id = s;
     while (id >= 0) {
-        if (!flow_check_one_stmt(g, id, saw_ret))
+        if (returned)
             return 0;
+        stmt_ret = 0;
+        if (!flow_check_one_stmt(g, id, &stmt_ret))
+            return 0;
+        if (stmt_ret)
+            returned = 1;
         id = g->stmt[id].next;
         if (++guard > FLOW_STMT_MAX)
             return 0;
     }
+    if (def_ret)
+        *def_ret = returned;
     return 1;
 }
 

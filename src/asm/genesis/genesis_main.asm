@@ -52,6 +52,8 @@ EXTERNDEF Gv3_LogicLearnSourceW:PROC
 EXTERNDEF Gv3_LogicSaveW:PROC
 EXTERNDEF Gv3_LogicLoadW:PROC
 EXTERNDEF Gv3_LogicAskW:PROC
+EXTERNDEF Gv3_DigestLearnSourceW:PROC
+EXTERNDEF Gv3_DigestLoadW:PROC
 EXTERNDEF Gv3_ProgAskW:PROC
 EXTERNDEF Gv3_SemAskW:PROC
 EXTERNDEF Gv3_CtrlTryW:PROC
@@ -703,6 +705,11 @@ mainCRTStartup PROC FRAME
     mov     r12d, eax
     test    eax, eax
     jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pLoadPathW
+    call    Gv3_DigestLoadW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
     mov     rcx, rbx
     call    Genesis_PlanHydrate
     mov     rcx, rbx
@@ -843,6 +850,12 @@ mainCRTStartup PROC FRAME
     jnz     @@fail_step
     mov     rcx, [rbx].GENESIS_CTX.pLearnSourcePathW
     call    Gv3_LogicLearnSourceW
+    mov     r12d, eax
+    test    eax, eax
+    jnz     @@fail_step
+    mov     rcx, [rbx].GENESIS_CTX.pLearnSourcePathW
+    mov     rdx, [rbx].GENESIS_CTX.pSavePathW
+    call    Gv3_DigestLearnSourceW
     mov     r12d, eax
     test    eax, eax
     jnz     @@fail_step

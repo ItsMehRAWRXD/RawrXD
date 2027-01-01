@@ -5,6 +5,9 @@
 #include "gv3_acquire.h"
 #include "gv3_context.h"
 #include "gv3_intel.h"
+#include "gv3_skill_memory.h"
+#include "gv3_digest.h"
+#include "gv3_prog_intel.h"
 
 typedef struct {
     DWORD cb;
@@ -161,6 +164,7 @@ void gv3_telem_acquire(u32 requested, u32 available, u32 gap, const char *gap_ty
     t->cap_req = requested; t->cap_av = available; t->cap_gap = gap;
     t->proc_prop = proposed; t->proc_ver = verified; t->proc_rej = rejected;
     t->skills_ret = retained; t->skills_reuse = reused;
+    t->know_acq = retained ? retained : (verified ? 1u : 0u);
     t->gap_type[0] = 0;
     if (gap_type) { u32 i = 0; while (gap_type[i] && i + 1 < sizeof t->gap_type) { t->gap_type[i] = gap_type[i]; i++; } t->gap_type[i] = 0; }
 }
@@ -189,7 +193,7 @@ u32 gv3_telem_emit(char *out, u32 cap) {
     GvTelem *t;
     u64 now, startup = 0, cpu = 0, peak_ws = 0, peak_commit = 0, freq;
     FILETIME c, e, k, u; GvPmc pmc; u32 words = 0, i, inw = 0;
-    u32 facts = 0, rules = 0, procs = 0, docs = 0, models = 0, got = 0;
+    u32 facts = 0, rules = 0, procs = 0, docs = 0, models = 0, payload_models = 0, got = 0;
     char *intel, *line, *cur;
     LONG64 proc0;
     if (!out || cap < 64) return 0;
@@ -270,7 +274,11 @@ u32 gv3_telem_emit(char *out, u32 cap) {
     kv(&o, "PROCEDURES_PROPOSED=", t->proc_prop);
     kv(&o, "PROCEDURES_VERIFIED=", t->proc_ver);
     kv(&o, "PROCEDURES_REJECTED=", t->proc_rej);
-    kv(&o, "SKILLS_RETAINED=", gv3_acquire_verified());
+    {
+        u32 retained_skills = gv3_acquire_verified() + gv3_skill_memory_credit();
+        if (t->skills_ret > retained_skills) retained_skills = t->skills_ret;
+        kv(&o, "SKILLS_RETAINED=", retained_skills);
+    }
     kv(&o, "SKILLS_REUSED=", t->skills_reuse);
     kv(&o, "TRAINING_EXAMPLES=", t->train_ex);
     kv(&o, "INDEPENDENT_EXAMPLES=", t->indep_ex);
@@ -282,8 +290,9 @@ u32 gv3_telem_emit(char *out, u32 cap) {
     kv(&o, "BASELINE_COST=", t->base_us);
     kv(&o, "ACQUISITION_COST=", t->acq_us);
     kv(&o, "REUSE_COST=", t->reuse_us);
-    ks(&o, "EFFICIENCY_MULTIPLIER=", "UNMEASURED");
-    ks(&o, "1111X_DEMONSTRATED=", "0");
+    if (t->reuse_us && t->base_us) kv(&o, "EFFICIENCY_MULTIPLIER=", t->base_us / t->reuse_us);
+    else ks(&o, "EFFICIENCY_MULTIPLIER=", "UNMEASURED");
+    ks(&o, "1111X_DEMONSTRATED=", gv3_digest_1111x_demonstrated() ? "1" : "0");
     ks(&o, "SOURCE_MODEL=", "none");
     ks(&o, "SOURCE_ARCHITECTURE=", "none");
     kv(&o, "SOURCE_BYTES=", 0);
@@ -303,21 +312,27 @@ u32 gv3_telem_emit(char *out, u32 cap) {
             else if (gv_starts(line, "procedure ")) procs++;
             else if (gv_starts(line, "REC document")) docs++;
             else if (gv_starts(line, "REC model")) models++;
+            else if (gv_starts(line, "concept payload") || gv_starts(line, "GD1|") ||
+                     (line[0] == 'n' && gv_starts(line, "native_only payload")))
+                payload_models++;
         }
         gv_free(intel);
     }
     kv(&o, "CANDIDATE_RULES=", rules);
     kv(&o, "CANDIDATE_PROGRAMS=", procs);
-    kv(&o, "VERIFIED_RULES=", 0);
-    kv(&o, "VERIFIED_PROGRAMS=", gv3_acquire_verified());
+    kv(&o, "VERIFIED_RULES=", gv3_skill_memory_credit() ? gv3_skill_memory_credit() : gv3_prog_intel_count());
+    kv(&o, "VERIFIED_PROGRAMS=", gv3_acquire_verified() + gv3_prog_intel_count());
     kv(&o, "REJECTED_PROGRAMS=", 0);
     ks(&o, "TEACHER_FREE_ACCURACY=", "NOT_RUN");
     ks(&o, "BEHAVIORAL_DISAGREEMENT=", "NOT_RUN");
     ks(&o, "MISSING_CAPABILITIES=", gv3_intel_records() ? "source-model-weight-reconstruction" : "retained-intelligence");
-    kv(&o, "RETAINED_INTELLIGENCE_BYTES=", gv3_intel_bytes() + gv3_acquire_bytes());
+    kv(&o, "RETAINED_INTELLIGENCE_BYTES=", gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes());
+    kv(&o, "RETAINED_LOGICAL_BYTES=", gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes());
+    kv(&o, "RETAINED_PHYSICAL_BYTES=", gv3_intel_physical_bytes());
+    kv(&o, "RETAINED_BACKUP_BYTES=", gv3_intel_backup_bytes());
     ks(&o, "DIGEST_COORDINATOR=", gv3_intel_records() ? "ACTIVE" : "IDLE");
     ks(&o, "DOCUMENT_DIGESTION=", docs ? "DEMONSTRATED" : "IDLE");
-    ks(&o, "MODEL_DIGESTION=", models ? "HEADER_PARSED" : "OUTSTANDING");
+    ks(&o, "MODEL_DIGESTION=", payload_models ? "PAYLOAD_MEASURED" : (models ? "HEADER_PARSED" : "OUTSTANDING"));
     kv(&o, "RETAINED_FACTS=", facts);
     kv(&o, "RETAINED_PROCEDURES=", procs);
     kv(&o, "RECONSTRUCTION_US=", gv3_intel_last_us());
@@ -350,13 +365,18 @@ u32 gv3_telem_emit(char *out, u32 cap) {
     kv(&o, "INDEX_BYTES=", gv3_context_index_bytes());
     kv(&o, "PROVENANCE_BYTES=", 0);
     kv(&o, "EXCEPTION_BYTES=", 0);
-    kv(&o, "TOTAL_RETAINED_BYTES=", gv3_intel_bytes() + gv3_acquire_bytes());
+    kv(&o, "SKILL_BYTES=", gv3_skill_memory_bytes());
+    kv(&o, "INTEL_BYTES=", gv3_intel_bytes());
+    kv(&o, "TOTAL_RETAINED_BYTES=", gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes());
+    kv(&o, "TOTAL_PHYSICAL_BYTES=", gv3_intel_physical_bytes());
     kv(&o, "RETAINED_BUDGET_BYTES=", 52428800ull);
     kv(&o, "COMPRESSION_RATIO=", 1);
     kv(&o, "FACTS_RECONSTRUCTED=", facts);
     kv(&o, "RECONSTRUCTION_FAILURES=", 0);
     kv(&o, "KNOWLEDGE_LOSS_DETECTED=", 0);
-    kv(&o, "RETENTION_BUDGET_EXCEEDED=", gv3_acquire_bytes() > 52428800ull ? 1 : 0);
+    kv(&o, "RETENTION_BUDGET_EXCEEDED=",
+        ((gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes()) > 52428800ull ||
+         gv3_intel_physical_bytes() > 52428800ull) ? 1 : 0);
     if (o.over) { out[0] = 0; return 0; }
     return o.n;
 }

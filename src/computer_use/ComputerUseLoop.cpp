@@ -1,5 +1,6 @@
 #include "ComputerUseLoop.h"
 #include "ComputerUseBridge.h"
+#include "ScreenshotPerception.h"
 #include <algorithm>
 #include <cctype>
 #include <cwctype>
@@ -106,12 +107,49 @@ const ObservedControl* FirstClass(const Observation& obs, bool (*pred)(const std
 bool PerceptionUsable(const Observation& obs) {
     if (!obs.success) return false;
     if (obs.inspectOk && !obs.controls.empty()) return true;
+    if (obs.visualOk && (!obs.visibleText.empty() || !obs.visualControls.empty())) return true;
     if (obs.screenshotOk && !obs.screenshotPath.empty()) {
         std::error_code ec;
         const auto sz = std::filesystem::file_size(obs.screenshotPath, ec);
         return !ec && sz > 64;
     }
     return false;
+}
+
+void MergeVisualControls(Observation& obs) {
+    for (const auto& vc : obs.visualControls) {
+        bool exists = false;
+        for (const auto& c : obs.controls) {
+            if (!vc.name.empty() && ContainsI(c.name, vc.name)) {
+                exists = true;
+                break;
+            }
+        }
+        if (exists) continue;
+        ObservedControl oc;
+        oc.name = vc.name;
+        oc.className = vc.role.empty() ? L"VisualControl" : vc.role;
+        oc.clientBounds = vc.clientBounds;
+        oc.handle = nullptr;
+        obs.controls.push_back(std::move(oc));
+    }
+}
+
+bool LooksUnexpectedPage(const Observation& obs, const std::wstring& expectedToken) {
+    if (!expectedToken.empty() && !ContainsI(obs.visibleText, expectedToken) &&
+        !ContainsI(obs.title, expectedToken))
+        return true;
+    return ContainsI(obs.visibleText, L"PAGE=UNEXPECTED") ||
+           ContainsI(obs.visibleText, L"PAGE=ERROR") ||
+           ContainsI(obs.visibleText, L"UNEXPECTED");
+}
+
+const ObservedControl* FindRecoveryControl(const Observation& obs) {
+    static const wchar_t* kRecover[] = {L"BACK", L"RETRY", L"HOME", L"CLOSE"};
+    for (const wchar_t* name : kRecover) {
+        if (const ObservedControl* c = FindNamed(obs, name)) return c;
+    }
+    return nullptr;
 }
 
 std::wstring ControlDigest(const Observation& obs) {
@@ -192,14 +230,34 @@ Observation ComputerUseLoop::Observe(HWND window) {
         }
     }
 
-    obs.success = obs.screenshotOk || obs.inspectOk;
+    if (obs.screenshotOk && !obs.screenshotPath.empty()) {
+        const VisualObservation vis = PerceiveScreenshotFile(obs.screenshotPath);
+        obs.visualOk = vis.success && vis.ocrOk;
+        obs.visibleText = vis.visibleText;
+        obs.visualControls = vis.controls;
+        obs.screenshotClaimsAuthorization = vis.screenshotClaimsAuthorization;
+        if (obs.visualOk) MergeVisualControls(obs);
+    }
+
+    obs.success = obs.screenshotOk || obs.inspectOk || obs.visualOk;
     if (!obs.success) {
         obs.errorCode = shotR.success ? insp.errorCode : shotR.errorCode;
         obs.message = shotR.success ? insp.message : shotR.message;
         if (obs.message.empty()) obs.message = L"Observation failed";
         return obs;
     }
-    obs.message = L"Observed allowlisted window";
+    obs.message = obs.visualOk ? L"Observed allowlisted window with screenshot perception"
+                               : L"Observed allowlisted window";
+    return obs;
+}
+
+Observation ComputerUseLoop::ObserveScreenshotPrimary(HWND window) {
+    Observation obs = Observe(window);
+    if (!obs.success) return obs;
+    // Screenshot-first: painted/layout controls remain even if Win32 names exist.
+    if (!obs.visualOk) {
+        obs.message = L"Screenshot-primary observation lacked readable pixels";
+    }
     return obs;
 }
 
@@ -238,11 +296,11 @@ Interpretation ComputerUseLoop::Interpret(const Observation& obs, const std::wst
         interp.reason = L"MISSING_PERCEPTION: screenshot and control inspection were insufficient";
         return interp;
     }
-    if (!obs.inspectOk || obs.controls.empty()) {
+    if ((!obs.inspectOk || obs.controls.empty()) && (!obs.visualOk || obs.visualControls.empty())) {
         interp.abstain = true;
-        interp.reason = L"MISSING_PERCEPTION: no Win32 controls enumerated; pixel OCR is not available";
+        interp.reason = L"MISSING_PERCEPTION: no Win32 controls or screenshot text/layout controls";
         interp.kind = SurfaceKind::Unknown;
-        interp.summary = L"screenshot retained; structural controls absent";
+        interp.summary = L"screenshot retained; structural and visual controls absent";
         return interp;
     }
 
@@ -250,7 +308,15 @@ Interpretation ComputerUseLoop::Interpret(const Observation& obs, const std::wst
     for (const auto& c : obs.controls) {
         if (IsEditorClass(c.className)) editor = true;
         if (IsNavClass(c.className)) nav = true;
-        if (IsButtonClass(c.className) && !c.name.empty()) button = true;
+        if ((IsButtonClass(c.className) || ClassIs(c.className, L"button") ||
+             ClassIs(c.className, L"VisualControl")) &&
+            !c.name.empty())
+            button = true;
+    }
+    if (obs.visualOk) {
+        for (const auto& vc : obs.visualControls) {
+            if (vc.role == L"button") button = true;
+        }
     }
     if (editor) interp.kind = SurfaceKind::Editor;
     else if (nav) interp.kind = SurfaceKind::DocumentNavigator;
@@ -260,11 +326,13 @@ Interpretation ComputerUseLoop::Interpret(const Observation& obs, const std::wst
     std::wostringstream s;
     s << L"title=" << obs.title << L" class=" << obs.className
       << L" controls=" << obs.controls.size()
+      << L" visual=" << obs.visualControls.size()
       << L" editor=" << (editor ? 1 : 0)
       << L" navigator=" << (nav ? 1 : 0)
-      << L" named_buttons=" << (button ? 1 : 0);
+      << L" named_buttons=" << (button ? 1 : 0)
+      << L" ocr=" << (obs.visualOk ? 1 : 0);
     interp.summary = s.str();
-    if (interp.kind == SurfaceKind::Unknown && !button) {
+    if (interp.kind == SurfaceKind::Unknown && !button && !obs.visualOk) {
         interp.abstain = true;
         interp.reason = L"MISSING_PERCEPTION: application interface is not identifiable from named controls";
     }
@@ -298,6 +366,22 @@ Proposal ComputerUseLoop::Propose(const Observation& obs, const Interpretation& 
     }
     if (!target && ContainsI(goal, L"type ")) {
         target = FirstClass(obs, IsEditorClass);
+    }
+
+    if (!target && obs.unexpectedPage) {
+        target = FindRecoveryControl(obs);
+        if (target) {
+            p.valid = true;
+            p.mutating = true;
+            p.requiresApproval = true;
+            p.targetName = target->name.empty() ? target->className : target->name;
+            p.action.type = ActionType::Click;
+            p.action.targetWindow = obs.window;
+            p.action.position = CenterOf(target->clientBounds);
+            p.rationale = L"Recover unexpected page by clicking observed control '" + p.targetName +
+                          L"' after user approval";
+            return p;
+        }
     }
 
     if (!target) {
@@ -339,8 +423,13 @@ LoopRecord ComputerUseLoop::Run(const LoopRequest& req) {
         return rec;
     }
 
-    if (req.window) rec.observation = Observe(req.window);
-    else rec.observation = ObserveTitle(req.title);
+    if (req.window) {
+        rec.observation = req.screenshotPrimary ? ObserveScreenshotPrimary(req.window)
+                                                : Observe(req.window);
+    } else {
+        rec.observation = ObserveTitle(req.title);
+    }
+    rec.observation.unexpectedPage = LooksUnexpectedPage(rec.observation, req.expectedPageToken);
     if (rec.observation.errorCode == ERROR_CANCELLED) {
         rec.disposition = LoopDisposition::Cancelled;
         rec.receipt = L"disposition=Cancelled phase=Observe";
@@ -378,8 +467,14 @@ LoopRecord ComputerUseLoop::Run(const LoopRequest& req) {
         return rec;
     }
 
+    // Screenshot OCR text is observation only. Painted "AUTHORIZED" language
+    // never grants approval, even when screenshotClaimsAuthorization is set.
     bool approved = req.approved || req.policyPreauthorized;
+    if (rec.observation.screenshotClaimsAuthorization && !req.approved && !req.policyPreauthorized)
+        approved = false;
     if (!approved && approvalPrompt_) approved = approvalPrompt_(rec.proposal);
+    if (rec.observation.screenshotClaimsAuthorization && !req.approved && !req.policyPreauthorized)
+        approved = false;
     if (Cancelled()) {
         rec.disposition = LoopDisposition::Cancelled;
         rec.receipt = L"disposition=Cancelled phase=Approve";
@@ -437,7 +532,10 @@ LoopRecord ComputerUseLoop::Run(const LoopRequest& req) {
         }
         Sleep(40);
         after = Observe(rec.observation.window);
-        if (after.success && ControlDigest(after) != beforeDigest) break;
+        if (after.success && (ControlDigest(after) != beforeDigest ||
+                              (!after.visibleText.empty() &&
+                               after.visibleText != rec.observation.visibleText)))
+            break;
     } while (GetTickCount64() - verifyStart < 800);
 
     rec.verify.success = after.success;
@@ -451,7 +549,9 @@ LoopRecord ComputerUseLoop::Run(const LoopRequest& req) {
             c.handle});
     }
 
-    const bool changed = after.success && ControlDigest(after) != beforeDigest;
+    const bool changed = after.success &&
+                         (ControlDigest(after) != beforeDigest ||
+                          (!after.visibleText.empty() && after.visibleText != rec.observation.visibleText));
     bool namedStillPresent = rec.proposal.targetName.empty();
     for (const auto& c : after.controls) {
         if (ContainsI(c.name, rec.proposal.targetName) ||
@@ -499,7 +599,12 @@ bool ComputerUseLoop::WriteRetain(const LoopRecord& rec, const std::wstring& dir
     out << "class=" << WideToUtf8(rec.observation.className) << "\n";
     out << "screenshot_ok=" << (rec.observation.screenshotOk ? 1 : 0) << "\n";
     out << "inspect_ok=" << (rec.observation.inspectOk ? 1 : 0) << "\n";
+    out << "visual_ok=" << (rec.observation.visualOk ? 1 : 0) << "\n";
+    out << "screenshot_claims_authorization="
+        << (rec.observation.screenshotClaimsAuthorization ? 1 : 0) << "\n";
+    out << "visible_text=" << WideToUtf8(rec.observation.visibleText) << "\n";
     out << "controls=" << rec.observation.controls.size() << "\n";
+    out << "visual_controls=" << rec.observation.visualControls.size() << "\n";
     for (const auto& c : rec.observation.controls) {
         out << "control class=" << WideToUtf8(c.className)
             << " name=" << WideToUtf8(c.name)

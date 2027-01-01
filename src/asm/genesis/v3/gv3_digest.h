@@ -71,8 +71,20 @@ u32 gv3_digest_compress(const GdRec *r, char *out, u32 cap);
 int gv3_digest_verify(const wchar_t *path, const GdRec *r);
 u32 gv3_digest_receipt(const GdRec *r, char *out, u32 cap);
 
+int gv3_model_behavior_acquire(const wchar_t *mind_root, const char *path, const GdRec *r, char *out, u32 cap);
+int gv3_prog_intel_retain_rules(void);
+int gv3_prog_intel_emit(const char *name, const char *lang, char *out, u32 cap);
+int gv3_prog_intel_complete(const char *prefix, char *out, u32 cap);
 int gv3_digest_one(const wchar_t *mind_root, const char *path, char *out, u32 cap);
 int gv3_digest_inventory(const wchar_t *mind_root, const char *root, char *out, u32 cap);
+int gv3_digest_scrape(const wchar_t *mind_root, const char *root, char *out, u32 cap);
+int gv3_digest_reevaluate(const wchar_t *mind_root, char *out, u32 cap);
+/* In-process digestive acquire/reuse/baseline measurement. Does not claim 1111X. */
+int gv3_digest_1111x(const wchar_t *mind_root, const char *args, char *out, u32 cap);
+void gv3_digest_1111x_load(const wchar_t *mind_root);
+u32 gv3_digest_1111x_demonstrated(void);
+int Gv3_DigestLearnSourceW(const wchar_t *path, const wchar_t *save_ramf);
+int Gv3_DigestLoadW(const wchar_t *ramf);
 
 /* Bounded tensor-structure analysis and compact neural feature records.
    Header/table only: never a full weight dump. Kernel32 only. */

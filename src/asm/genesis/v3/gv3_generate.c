@@ -310,6 +310,7 @@ static int sy_stmt(const SynProg *p, int id, char *out, u32 cap, u32 *n, u32 dep
     return 0;
 }
 
+static int sy_always_ret(const SynProg *p, int id, u32 depth);
 static int sy_c_emit_to(const SynProg *p, char *out, u32 cap, u32 *n) {
     u32 i;
     if (!p->fname[0] || p->body < 0) return 0;
@@ -324,9 +325,10 @@ static int sy_c_emit_to(const SynProg *p, char *out, u32 cap, u32 *n) {
             !em_put(out, cap, n, p->pname[i]))
             return 0;
     }
-    if (!em_put(out, cap, n, ") { ") || !sy_stmt(p, p->body, out, cap, n, 0) ||
-        !em_put(out, cap, n, "}\r\n"))
+    if (!em_put(out, cap, n, ") { ") || !sy_stmt(p, p->body, out, cap, n, 0))
         return 0;
+    if (!sy_always_ret(p, p->body, 0) && !em_put(out, cap, n, " return 0;")) return 0;
+    if (!em_put(out, cap, n, "}\r\n")) return 0;
     return 1;
 }
 
@@ -476,6 +478,26 @@ static int sy_masm_stmt(const SynProg *p, int id, char *out, u32 cap, u32 *n, u3
     }
     return 0;
 }
+static int sy_always_ret(const SynProg *p, int id, u32 depth) {
+    int cur, last = -1;
+    if (!sy_ok(p, id) || depth > 24) return 0;
+    if (p->node[id].kind == SYN_RET) return 1;
+    if (p->node[id].kind == SYN_SEQ) {
+        cur = p->node[id].a;
+        while (sy_ok(p, cur)) {
+            last = cur;
+            cur = p->node[cur].c;
+        }
+        return last >= 0 && sy_always_ret(p, last, depth + 1);
+    }
+    if (p->node[id].kind == SYN_IF) {
+        if (p->node[id].num < 0) return 0;
+        return sy_always_ret(p, p->node[id].b, depth + 1) &&
+               sy_always_ret(p, (int)p->node[id].num, depth + 1);
+    }
+    return 0;
+}
+
 static int sy_masm_fn(const SynProg *p, char *out, u32 cap, u32 *n, u32 *lab) {
     if (!p->fname[0] || p->body < 0) return 0;
     if (p->nparam > 4) return 0;
@@ -489,6 +511,9 @@ static int sy_masm_fn(const SynProg *p, char *out, u32 cap, u32 *n, u32 *lab) {
     if (p->nparam > 2 && !em_put(out, cap, n, "    mov DWORD PTR [rbp-12], r8d\r\n")) return 0;
     if (p->nparam > 3 && !em_put(out, cap, n, "    mov DWORD PTR [rbp-16], r9d\r\n")) return 0;
     if (!sy_masm_stmt(p, p->body, out, cap, n, lab, 0)) return 0;
+    if (!sy_always_ret(p, p->body, 0)) {
+        if (!em_put(out, cap, n, "    xor eax, eax\r\n    mov rsp, rbp\r\n    pop rbp\r\n    ret\r\n")) return 0;
+    }
     if (!em_put(out, cap, n, p->fname) || !em_put(out, cap, n, " ENDP\r\n")) return 0;
     return 1;
 }

@@ -22,7 +22,8 @@ static RelRec g_rel[K_MAX];
 static RuleRec g_rule[K_MAX];
 static ProcRec g_proc[K_MAX];
 static DurRec g_dur[K_MAX];
-static u32 g_nrel, g_nrule, g_nproc, g_ndur;
+static char g_sq[K_MAX][K_WORD];
+static u32 g_nrel, g_nrule, g_nproc, g_ndur, g_nsq;
 static wchar_t g_mind_know[MAX_PATH];
 
 static u32 slen(const char *s) {
@@ -203,6 +204,22 @@ static int add_proc(const char *name, i64 mul, i64 add) {
     return 1;
 }
 
+static int add_square(const char *name) {
+    u32 i;
+    char nn[K_WORD], why[96];
+    slower(nn, K_WORD, name);
+    if (!nn[0]) return 0;
+    for (i = 0; i < g_nsq; i++) if (ieq(g_sq[i], nn)) {
+        gv3_skill_memory_retain_verified(GV3_SKILL_MECHANISM, nn, "square", "know-square", 1, why, sizeof why);
+        return 1;
+    }
+    if (g_nsq >= K_MAX) return 0;
+    scpy(g_sq[g_nsq], K_WORD, nn);
+    g_nsq++;
+    gv3_skill_memory_retain_verified(GV3_SKILL_MECHANISM, nn, "square", "know-square", 1, why, sizeof why);
+    return 1;
+}
+
 static int add_dur(const char *ev, i64 n, const char *unit) {
     u32 i;
     char ne[K_WORD], nu[K_WORD];
@@ -265,7 +282,7 @@ int gv3_know_learn_sentence(const char *sent) {
         }
     }
 
-    if (ieq(tok[0], "to") && n >= 6) {
+    if (ieq(tok[0], "to") && n >= 5) {
         /* To double a number multiply it by 2. */
         int by = -1;
         for (i = 2; i < n; i++) if (ieq(tok[i], "by")) { by = i; break; }
@@ -274,6 +291,10 @@ int gv3_know_learn_sentence(const char *sent) {
                 return add_proc(tok[1], q, 0);
             if (ieq(tok[by - 1], "add") || (by >= 2 && ieq(tok[by - 2], "add")))
                 return add_proc(tok[1], 1, q);
+        }
+        for (i = 2; i < n; i++) {
+            if (ieq(tok[i], "square"))
+                return add_square(tok[1]);
         }
     }
 
@@ -845,6 +866,15 @@ static int save_path(const wchar_t *path) {
         line[k] = 0;
         put_line(buf, sizeof buf, &n, line);
     }
+    for (i = 0; i < g_nsq; i++) {
+        char line[80];
+        u32 k = 0;
+        put_line(line, sizeof line, &k, "square ");
+        put_line(line, sizeof line, &k, g_sq[i]);
+        if (k + 1 < sizeof line) line[k++] = '\n';
+        line[k] = 0;
+        put_line(buf, sizeof buf, &n, line);
+    }
     for (i = 0; i < g_ndur; i++) {
         char line[128], ns[24];
         u32 k = 0;
@@ -870,7 +900,7 @@ static int load_path(const wchar_t *path, int replace) {
     b = gv_read(path, 1u << 20, &len);
     if (!b) return 0;
     b[len] = 0;
-    if (replace) { g_nrel = g_nrule = g_nproc = g_ndur = 0; }
+    if (replace) { g_nrel = g_nrule = g_nproc = g_ndur = g_nsq = 0; }
     cur = b;
     while (cur && *cur) {
         char *line = gv_line(&cur);
@@ -900,8 +930,10 @@ static int load_path(const wchar_t *path, int replace) {
                 scpy(cons, K_TEXT, arrow);
                 add_rule(cond, cons);
             }
-        } else if (k >= 4 && ieq(t[0], "proc") && parse_i64(t[2], &q) && parse_i64(t[3], &a))
+        }         else if (k >= 4 && ieq(t[0], "proc") && parse_i64(t[2], &q) && parse_i64(t[3], &a))
             add_proc(t[1], q, a);
+        else if (k >= 2 && ieq(t[0], "square"))
+            add_square(t[1]);
         else if (k >= 4 && ieq(t[0], "dur") && parse_i64(t[2], &q))
             add_dur(t[1], q, t[3]);
     }

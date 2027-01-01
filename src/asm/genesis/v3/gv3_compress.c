@@ -2,6 +2,8 @@
    Bind, path, byte/record counts and cost cache are TLS-owned so concurrent
    Mind sessions can reconstruct independent stores without cross-talk. */
 #include "gv3_intel.h"
+#include "gv3_skill_memory.h"
+#include "gv3_acquire.h"
 
 typedef struct {
     wchar_t root[MAX_PATH], path[MAX_PATH], cost[MAX_PATH];
@@ -110,6 +112,76 @@ int gv3_intel_bind(const wchar_t *root) {
 u64 gv3_intel_bytes(void) { IntelTls *s = intel(); return s ? s->bytes : 0; }
 u32 gv3_intel_records(void) { IntelTls *s = intel(); return s ? s->recs : 0; }
 
+static u64 leaf_bytes(const wchar_t *root, const wchar_t *leaf) {
+    wchar_t path[MAX_PATH];
+    u32 i = 0, k = 0;
+    HANDLE h;
+    LARGE_INTEGER sz;
+    if (!root || !leaf) return 0;
+    while (root[i] && i + 1 < MAX_PATH) { path[i] = root[i]; i++; }
+    if (i && path[i - 1] != L'\\' && path[i - 1] != L'/' && i + 1 < MAX_PATH) path[i++] = L'\\';
+    while (leaf[k] && i + 1 < MAX_PATH) path[i++] = leaf[k++];
+    path[i] = 0;
+    h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    if (!GetFileSizeEx(h, &sz) || sz.QuadPart < 0) { CloseHandle(h); return 0; }
+    CloseHandle(h);
+    return (u64)sz.QuadPart;
+}
+
+static int join_child(wchar_t *out, u32 cap, const wchar_t *dir, const wchar_t *name) {
+    u32 i = 0, k = 0;
+    if (!out || !cap || !dir || !name) return 0;
+    while (dir[i] && i + 1 < cap) { out[i] = dir[i]; i++; }
+    if (i && out[i - 1] != L'\\' && out[i - 1] != L'/' && i + 1 < cap) out[i++] = L'\\';
+    while (name[k] && i + 1 < cap) out[i++] = name[k++];
+    if (name[k]) return 0;
+    out[i] = 0;
+    return 1;
+}
+
+static u64 walk_bytes(const wchar_t *dir, u32 depth) {
+    wchar_t pat[MAX_PATH], child[MAX_PATH];
+    WIN32_FIND_DATAW fd;
+    HANDLE h;
+    u64 n = 0;
+    if (!dir || !dir[0] || depth > 16) return 0;
+    if (!join_child(pat, MAX_PATH, dir, L"*")) return 0;
+    h = FindFirstFileW(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do {
+        if (fd.cFileName[0] == L'.' && (!fd.cFileName[1] || (fd.cFileName[1] == L'.' && !fd.cFileName[2])))
+            continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
+        if (!join_child(child, MAX_PATH, dir, fd.cFileName)) continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) n += walk_bytes(child, depth + 1);
+        else n += ((u64)fd.nFileSizeHigh << 32) | (u64)fd.nFileSizeLow;
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return n;
+}
+
+u64 gv3_intel_backup_bytes(void) {
+    IntelTls *s = intel();
+    if (!s || !s->root[0]) return 0;
+    return leaf_bytes(s->root, L"skill.ramf.bak") + leaf_bytes(s->root, L"intel.acq.bak");
+}
+
+u64 gv3_intel_physical_bytes(void) {
+    IntelTls *s = intel();
+    if (!s || !s->root[0]) return gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes();
+    return walk_bytes(s->root, 0);
+}
+
+int gv3_intel_room(u64 extra) {
+    u64 logical = gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes();
+    u64 physical = gv3_intel_physical_bytes();
+    if (logical > INTEL_BUDGET || physical > INTEL_BUDGET) return 0;
+    if (extra > INTEL_BUDGET - logical) return 0;
+    if (extra > INTEL_BUDGET - physical) return 0;
+    return 1;
+}
+
 char *gv3_intel_load(u32 *n) {
     IntelTls *s = intel();
     u32 got = 0; char *t;
@@ -129,7 +201,8 @@ int gv3_intel_append(const char *text, u32 n) {
     if (!s || !text || !n) return 0;
     path_of(s);
     old = gv3_intel_load(&oldn);
-    if (s->bytes + n > INTEL_BUDGET) { gv_free(old); return 0; }
+    if (s->bytes + n + gv3_skill_memory_bytes() + gv3_acquire_bytes() > INTEL_BUDGET) { gv_free(old); return 0; }
+    if (!gv3_intel_room((u64)n + 2ull)) { gv_free(old); return 0; }
     all = (char *)gv_alloc((u64)oldn + n + 2);
     if (!all) { gv_free(old); return 0; }
     if (old && oldn) gv_copy(all, old, oldn);
@@ -137,8 +210,19 @@ int gv3_intel_append(const char *text, u32 n) {
     if (!n || text[n - 1] != '\n') all[oldn + n++] = '\n';
     all[oldn + n] = 0;
     ok = gv_write(s->path, all, oldn + n);
-    gv_free(old); gv_free(all);
-    if (ok) { s->bytes = file_bytes(s); s->recs++; }
+    gv_free(all);
+    if (ok) {
+        s->bytes = file_bytes(s); s->recs++;
+        if (gv3_intel_physical_bytes() > INTEL_BUDGET ||
+            (gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes()) > INTEL_BUDGET) {
+            if (old && oldn) gv_write(s->path, old, oldn);
+            else DeleteFileW(s->path);
+            s->bytes = file_bytes(s);
+            if (s->recs) s->recs--;
+            ok = 0;
+        }
+    }
+    gv_free(old);
     return ok;
 }
 
