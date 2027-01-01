@@ -1,7 +1,8 @@
 /* Genesis Universal Reverse Reasoning Engine.
    One goal-directed entry reconstructs unknowns, induces algorithms from
-   examples, retrieves retained evidence, then independently verifies the
-   reconstructed result. Forward solvers remain computational primitives.
+   examples, applies retained procedures to unfamiliar inputs, retrieves
+   retained evidence, then independently verifies the reconstructed result.
+   Forward solvers remain computational primitives.
    Kernel32 only. No CRT. */
 #ifndef GV3_GURRE_H
 #define GV3_GURRE_H

@@ -46,6 +46,8 @@ static int ieq(const char *a, const char *b) {
     return *a == 0 && *b == 0;
 }
 
+static void i64_dec(i64 v, char *out, u32 cap);
+
 static void scpy(char *d, u32 cap, const char *s) {
     u32 n = 0;
     if (!d || cap == 0) return;
@@ -179,6 +181,25 @@ static int add_proc(const char *name, i64 mul, i64 add) {
     g_proc[g_nproc].mul = mul;
     g_proc[g_nproc].add = add;
     g_nproc++;
+    {
+        char spec[64], why[96], ms[24], as[24];
+        u32 n = 0;
+        i64_dec(mul, ms, sizeof ms);
+        i64_dec(add, as, sizeof as);
+        spec[0] = 0;
+        while ("mul "[n]) { spec[n] = "mul "[n]; n++; }
+        {
+            u32 i = 0;
+            while (ms[i] && n + 1 < sizeof spec) spec[n++] = ms[i++];
+        }
+        if (n + 5 < sizeof spec) { spec[n++] = ' '; spec[n++] = 'a'; spec[n++] = 'd'; spec[n++] = 'd'; spec[n++] = ' '; }
+        {
+            u32 i = 0;
+            while (as[i] && n + 1 < sizeof spec) spec[n++] = as[i++];
+        }
+        spec[n] = 0;
+        gv3_skill_memory_retain_verified(GV3_SKILL_MECHANISM, nn, spec, "know-proc", 1, why, sizeof why);
+    }
     return 1;
 }
 
