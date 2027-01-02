@@ -1,0 +1,34 @@
+{
+  "scope": "externally reported Windows transcript, not execution witnessed here",
+  "source": "Pasted text(20270102-061811).txt",
+  "library_file_id": "libfile_fde3_f-9737e82ae3ac819191ffccd05b88dd48_c279c7964118819188732024bdb6e471",
+  "unified_candidate": {
+    "sha256": "B437FDC8E8C67EF7195C74FAFF6527889B3003D182B8DEA82B7BD8A429BA0226",
+    "reported_bytes": 417792,
+    "reported_dlg_passed": 12,
+    "reported_kt_passed": 21,
+    "reported_partial_page_restart_passed": 6,
+    "reported_kernel32_only": true,
+    "reported_zero_crt": true,
+    "stress_batch_progress": "batch 2 running",
+    "stress_complete": false,
+    "final_raw_receipt_supplied": false
+  },
+  "older_candidate": {
+    "sha_prefix": "B0F62947",
+    "approx_reported_turns": 69000,
+    "stress_complete": false,
+    "final_raw_receipt_supplied": false
+  },
+  "diagnostic_count_explanation_reported": {
+    "iterations": 6,
+    "turns": 72,
+    "strict_matches": 72,
+    "note": "Five shown iterations were the JSON tail; raw capture not furnished."
+  },
+  "promotion": {
+    "PROMOTE": 0,
+    "CERTIFIED": 0,
+    "RELEASE": "HELD"
+  }
+}
