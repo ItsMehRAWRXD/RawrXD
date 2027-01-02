@@ -1,0 +1,37 @@
+{
+  "scope": "Production C synthesis APIs and independently executed generated C/C++/Python/JS on hosted Linux; not Windows CLI/MASM/GPU.",
+  "status": "PASS",
+  "ubsan": false,
+  "fixtures": 15,
+  "seed": 20270102,
+  "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+  "cpp_compiler": "c++ (Debian 14.2.0-19) 14.2.0",
+  "node": "v24.24.0",
+  "counts": {
+    "native_nl_selftest_cases": 16,
+    "native_nl_independent_checks": 960,
+    "ir_independent_checks": 2175,
+    "python_generated_checks": 2175,
+    "c_generated_checks": 2175,
+    "cpp_generated_checks": 1409,
+    "javascript_generated_checks": 2164,
+    "f64_ir_checks": 128,
+    "domain_refusals": 5,
+    "python_domain_refusals": 3,
+    "invalid_specs": 9,
+    "short_buffers": 20,
+    "nl_refusals": 3
+  },
+  "sources_sha256": {
+    "gv3_aixd_ir.c": "e4355d0e9eeefae7d2227efa9312f63c8931728a24d2b72d97fca97b255d6696",
+    "gv3_lang_synth.c": "f75638eb7e7de9c75d49b9fbc662e1d025fd2e97e734bb395a1eb1d7f25b3684",
+    "gv3_py_synth.c": "2c3cfef66af61baa27b386362aaeeaff4324cd2d34dd9ff18b9052dce9ce47e3",
+    "gv3.h": "7d9a9cd53b5a87d5757aa64e1192ccb07f326b5e7ee471ba813aaf15c1ac5ae5",
+    "gv3_aixd_ir.h": "d1a4033a8f87ee7eeff6faf37267f72b0e8f0d17d5d998de1201ccf542ccc0d3",
+    "gv3_lang_synth.h": "b3e0658458df3fdf723f9a75f292fd93cfb44a806992b757364b9fd5febeda9c",
+    "gv3_sem.h": "2623fb5a78f09aa2084cb719f7b9ba5495d864ba18c00c526a4b4074512e4736",
+    "gv3_py_synth.h": "947f75816ecd2e60dfdfc12ece3c8fc5b54c14235e8cc5dfb70243ca6e198aab",
+    "gv3_py_scalar.h": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06"
+  },
+  "test_sha256": "52ab55f46ba9a8b87332ffdf876a43460900ecb4e177b0a10f055d3457c36673"
+}
