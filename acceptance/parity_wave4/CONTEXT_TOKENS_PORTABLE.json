@@ -1,0 +1,21 @@
+{
+  "scope": "Exact shared Genesis ASCII lexical scanner, capacity preflight and page planner; no Windows indexing/retrieval/persistence or BPE claim.",
+  "status": "PASS",
+  "ubsan": false,
+  "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+  "seed": 20270102,
+  "counts": {
+    "lexical_span_cases": 612,
+    "lexical_spans": 79510,
+    "page_boundary_cases": 10207,
+    "capacity_admits": 7,
+    "capacity_refusals": 6,
+    "two_million_corpus_pages": 489,
+    "two_million_exact_tokens": 2000000,
+    "corpus_bytes": 10571422
+  },
+  "admission_wall_seconds": 0.041544,
+  "header_sha256": "637a87d02f6d7f67b3652dbf9191373e82d4eb8842eab6e998c42949eda7a3d0",
+  "integration_c_sha256": "6f2b97b683752d2528de7e04d2e2e9403dfe89be5658d20712a62635a4eeb594",
+  "test_sha256": "3d89555c94d1a3fc6c6811b50462e16e2286f6e6a7fa010b89243a166afaf923"
+}

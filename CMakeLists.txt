@@ -52,7 +52,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/gpu_code31_reset_probe.cpp" AND
              COMMAND deep2_gpu_code31_pnp_probe)
 endif()
 
-# AGGREGATE_DECODE_E2E_001 â?" single/multi aggregate decode smokes (Ollama live;
+# AGGREGATE_DECODE_E2E_001 Ã¢?" single/multi aggregate decode smokes (Ollama live;
 # Deep2Engine optional via AGGREGATE_DECODE_USE_DEEP2). CERTIFIED=0 PROMOTE=0.
 # Deep2 link applied after deep2_engine_lib (see AGGREGATE_DECODE_DEEP2 block).
 option(AGGREGATE_DECODE_USE_DEEP2
@@ -98,7 +98,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # ============================================================
 enable_language(ASM_MASM)
 set(CMAKE_ASM_MASM_FLAGS "/nologo /W3 /Cx /Zi")
-message(STATUS "ÃZâ?oÃ,Â£ÃfÂ´ MASM assembler enabled for custom ZLIB compression")
+message(STATUS "ÃƒZÃ¢?oÃƒ,Ã‚Â£ÃƒfÃ‚Â´ MASM assembler enabled for custom ZLIB compression")
 
 # ============================================================
 # RawrXD Fabric - 3,200 GiB logical tensor memory (MASM)
@@ -434,7 +434,7 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         endif()
     endforeach()
     # GNUT is additive. Existing gv3_lang_* frontends stay in _gv3_c.
-    foreach(_gnut_leaf gv3_lang_synth.c gv3_gnut.c gv3_gnut_rust.c gv3_gnut_ts.c)
+    foreach(_gnut_leaf gv3_lang_synth.c gv3_native_bundle.c gv3_gnut.c gv3_gnut_rust.c gv3_gnut_ts.c)
         set(_gnut_path ${_gv3_dir}/${_gnut_leaf})
         if(EXISTS "${_gnut_path}" AND NOT _gnut_path IN_LIST _gv3_c)
             list(APPEND _gv3_c ${_gnut_path})
@@ -932,7 +932,7 @@ set(RAWRXD_QT_TARGETS "")
 if(RAWRXD_BUILD_TESTS)
     enable_testing()
     include(CTest)
-    message(STATUS "ÃZâ?oÃ,Â£ÃfÂ´ CTest infrastructure enabled - tests will be discoverable")
+    message(STATUS "ÃƒZÃ¢?oÃƒ,Ã‚Â£ÃƒfÃ‚Â´ CTest infrastructure enabled - tests will be discoverable")
 endif()
 
 # ZLIB Configuration - optional compression library
@@ -949,7 +949,7 @@ if(ZLIB_FOUND)
 elseif(USE_ZLIB_FETCHCONTENT)
     # Auto-fetch zlib if not found on system
     include(FetchContent)
-    message(STATUS "ÃZâ?oÃfÂ¤Ã¢â?¢Â£ ZLIB not found - attempting to auto-download from GitHub...")
+    message(STATUS "ÃƒZÃ¢?oÃƒfÃ‚Â¤ÃƒÂ¢Ã¢?Â¢Ã‚Â£ ZLIB not found - attempting to auto-download from GitHub...")
     
     FetchContent_Declare(zlib
         URL https://github.com/madler/zlib/archive/refs/tags/v1.3.tar.gz
@@ -960,14 +960,14 @@ elseif(USE_ZLIB_FETCHCONTENT)
     set(ZLIB_FOUND TRUE)
     set(HAVE_ZLIB 1)
     set(HAVE_COMPRESSION 1)
-    message(STATUS "ÃZâ?oÃ,Â£ÃfÂ´ ZLIB auto-downloaded and built successfully")
+    message(STATUS "ÃƒZÃ¢?oÃƒ,Ã‚Â£ÃƒfÃ‚Â´ ZLIB auto-downloaded and built successfully")
 else()
     # Auto-fetch zlib if not found on system (optional - can be enabled with FETCHCONTENT_ZLIB=ON)
     option(FETCHCONTENT_ZLIB "Auto-download and build zlib if not found" OFF)
     
     if(FETCHCONTENT_ZLIB)
         include(FetchContent)
-        message(STATUS "ÃZâ?oÃfÂ¤Ã¢â?¢Â£ ZLIB not found - attempting to auto-download from GitHub...")
+        message(STATUS "ÃƒZÃ¢?oÃƒfÃ‚Â¤ÃƒÂ¢Ã¢?Â¢Ã‚Â£ ZLIB not found - attempting to auto-download from GitHub...")
         
         FetchContent_Declare(zlib
             URL https://github.com/madler/zlib/archive/refs/tags/v1.3.tar.gz
@@ -977,9 +977,9 @@ else()
         set(ZLIB_FOUND TRUE)
         set(HAVE_ZLIB 1)
         set(HAVE_COMPRESSION 1)
-        message(STATUS "ÃZâ?oÃ,Â£ÃfÂ´ ZLIB auto-downloaded and built successfully")
+        message(STATUS "ÃƒZÃ¢?oÃƒ,Ã‚Â£ÃƒfÃ‚Â´ ZLIB auto-downloaded and built successfully")
     else()
-        message(STATUS "ÃZâ?oÃfÂ¤Ã¢â?¢Â£ ZLIB not installed - Using built-in MASM-based compression (BrutalGzip/Deflate)")
+        message(STATUS "ÃƒZÃ¢?oÃƒfÃ‚Â¤ÃƒÂ¢Ã¢?Â¢Ã‚Â£ ZLIB not installed - Using built-in MASM-based compression (BrutalGzip/Deflate)")
         message(STATUS "  MASM Compression Engines: BrutalGzip (MASM optimized), Deflate (fallback)")
         message(STATUS "  To use native zlib compression:")
         message(STATUS "    Option 1: vcpkg install zlib:x64-windows")
@@ -1378,7 +1378,7 @@ if(WIN32)
         message(STATUS "rawrxd_production_hardening EXCLUDED: src/production not present")
     endif()
 
-    # Native Computer Use (Win32 C++20) â?" new candidate IDE path only.
+    # Native Computer Use (Win32 C++20) Ã¢?" new candidate IDE path only.
     if(EXISTS "${CMAKE_SOURCE_DIR}/src/computer_use/CMakeLists.txt")
         add_subdirectory(src/computer_use)
     else()
@@ -1386,13 +1386,13 @@ if(WIN32)
     endif()
 
     add_subdirectory(src/workflow)
-    # Deep2 AutoTune â?" native C++20 tuning core (Windows-only, no Qt)
+    # Deep2 AutoTune Ã¢?" native C++20 tuning core (Windows-only, no Qt)
     if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_autotune/CMakeLists.txt")
         add_subdirectory(tools/deep2_autotune)
     else()
         message(STATUS "deep2_autotune EXCLUDED: tools/deep2_autotune/CMakeLists.txt not present")
     endif()
-    # Agent ESP â?" native C++20 event telemetry (Windows-only, no Qt)
+    # Agent ESP Ã¢?" native C++20 event telemetry (Windows-only, no Qt)
     if(EXISTS "${CMAKE_SOURCE_DIR}/tools/agent_esp/rawrxd_agent_esp/CMakeLists.txt")
         add_subdirectory(tools/agent_esp/rawrxd_agent_esp)
     else()
@@ -1506,7 +1506,7 @@ else()
     message(STATUS "deep2_token_profiler EXCLUDED: profiler source or Vulkan SDK not available")
 endif()
 
-# Gate 4 â?" native forward dispatch audit.
+# Gate 4 Ã¢?" native forward dispatch audit.
 #
 # Registered inside the SAME Vulkan guard as deep2_token_profiler, with the same
 # conventions, because this auditor had no CMake target at all: its source exists
@@ -1788,7 +1788,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_production_generate_verify.cpp")
     endif()
 endif()
 
-# D03-F F05-G3 numerical-summary argmax fixtures (N01â?"N20).
+# D03-F F05-G3 numerical-summary argmax fixtures (N01Ã¢?"N20).
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_argmax_summary_fixtures.cpp")
     add_executable(deep2_argmax_summary_fixtures
         tests/deep2_argmax_summary_fixtures.cpp
@@ -2897,7 +2897,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_enterprise_manifest.cpp")
     message(STATUS "deep2_enterprise_manifest enabled (source-to-parity closure receipt)")
 endif()
 
-# Gate 7 D1 â?" batched multi-token prefill full-logit parity.
+# Gate 7 D1 Ã¢?" batched multi-token prefill full-logit parity.
 # RAWRXD_DEEP2_D1_PREFILL_PARITY verifies Executor::PrefillBatch against the
 # serial ExecuteToken path: full-logit BIT_EXACT over a prefix sweep + causal
 # KV via continued decode. Same source set as deep2_parity_trace so the
@@ -2963,7 +2963,7 @@ else()
     message(STATUS "deep2_d1_prefill_parity EXCLUDED: tool source or Vulkan SDK unavailable")
 endif()
 
-# Gate 8 â?" Speculative Verification Benchmark (RAWRXD_DEEP2_SPEC_VERIFY_001).
+# Gate 8 Ã¢?" Speculative Verification Benchmark (RAWRXD_DEEP2_SPEC_VERIFY_001).
 #
 # Measures Deep2 native batched speculative verification against the serial
 # greedy decode path on a REAL GGUF, with per-workload (code/prose) acceptance
@@ -3036,7 +3036,7 @@ else()
     message(STATUS "deep2_spec_bench EXCLUDED: tool source or Vulkan SDK unavailable")
 endif()
 
-# HEXMAG_PARALLEL_WORKTREE_001 â?" HexMag parallel swarm execution certification.
+# HEXMAG_PARALLEL_WORKTREE_001 Ã¢?" HexMag parallel swarm execution certification.
 # Requires MASM (RAWR_HAS_MASM) and HexMag runtime sources.
 # Note: hexmag_finalize_policy is header-only (inline); hexmag_client is not yet implemented.
 if(FALSE AND EXISTS "${CMAKE_SOURCE_DIR}/~dev/rawrxd/tests/hexmag_repeat_tuner_cert.cpp" AND
@@ -3143,7 +3143,7 @@ else()
     message(STATUS "HexMag cert targets EXCLUDED: required sources not found")
 endif()
 
-# Gate 11 â?" Long-Context KV Correctness (DEEP2_CONTEXT_SCALING_001).
+# Gate 11 Ã¢?" Long-Context KV Correctness (DEEP2_CONTEXT_SCALING_001).
 # Progress through 4K, 32K, 128K, 512K, and 1M where supported.
 # Verify KV contents, memory residency, position handling, and measured decode scaling.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_context_scaling.cpp" AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/generic_vulkan_matmul.cpp" AND Vulkan_FOUND AND _rawrxd_vk_sdk_inc)
@@ -3208,7 +3208,7 @@ else()
     message(STATUS "deep2_context_scaling EXCLUDED: tool source or Vulkan SDK unavailable")
 endif()
 
-# Gate 9 â?" GGUF Lifecycle Certification (DEEP2_GGUF_LIFECYCLE_001).
+# Gate 9 Ã¢?" GGUF Lifecycle Certification (DEEP2_GGUF_LIFECYCLE_001).
 # Tests load, generate, cancel, unload, reload, and corrupted GGUF handling
 # with memory accounting and fail-closed architecture dispatch.
 # Uses the same minimal source set as deep2_spec_bench.
@@ -3346,7 +3346,7 @@ else()
     message(STATUS "gpu_quant_dot_realweights EXCLUDED: source or Vulkan SDK unavailable")
 endif()
 
-# Gate 9 â?" Fused Speculative LM-Head Runtime (DEEP2_SPEC_FUSED_RUNTIME_001).
+# Gate 9 Ã¢?" Fused Speculative LM-Head Runtime (DEEP2_SPEC_FUSED_RUNTIME_001).
 # Verifies that DispatchGemvQ4KBatch is reached by the real speculative
 # verification path, with correct per-position logits and measured launch
 # reduction. Uses the same Vulkan guard as deep2_spec_bench.
@@ -3397,7 +3397,7 @@ else()
     message(STATUS "deep2_fused_lmhead_verify EXCLUDED: test source or Vulkan SDK unavailable")
 endif()
 
-# deep2_benchmark â?" production Deep2Engine benchmark (REAP/Deep2 matrix Aâ?"G).
+# deep2_benchmark Ã¢?" production Deep2Engine benchmark (REAP/Deep2 matrix AÃ¢?"G).
 # Drives the REAL engine (no simplified inference): GGUF load, Vulkan device
 # selection, warmup/prefill/decode timing, GPU dispatch + MoE counters, JSON.
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2_benchmark.cpp" AND Vulkan_FOUND AND
@@ -3409,7 +3409,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2_benchmark.cpp" AND Vulkan_FOUND AND
         src/deep2/QuantKernelRegistry.cpp
         src/deep2/KVCache.cpp
         src/deep2/vulkan_compute.cpp
-        # MoE timing counters (Deep2Bench_Moe* accessors) â?" standalone, no ggml.
+        # MoE timing counters (Deep2Bench_Moe* accessors) Ã¢?" standalone, no ggml.
         src/deep2/moe_timing.cpp
         src/deep2/moe_timing_graph.cpp
         src/gguf_loader.cpp
@@ -3449,7 +3449,7 @@ else()
     message(STATUS "deep2_benchmark EXCLUDED: source or Vulkan SDK unavailable")
 endif()
 
-# RAWRXD_POLYMORPHIC_NATIVE_EXECUTION_005 â?" native blackboard acceptance (Deep2).
+# RAWRXD_POLYMORPHIC_NATIVE_EXECUTION_005 Ã¢?" native blackboard acceptance (Deep2).
 if(EXISTS "${CMAKE_SOURCE_DIR}/contracts/blackboard_native_execution_test.cpp" AND Vulkan_FOUND AND
    _rawrxd_vk_sdk_inc)
     add_executable(deep2_blackboard_native
@@ -3495,7 +3495,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/contracts/blackboard_native_execution_test.cpp" A
     message(STATUS "deep2_blackboard_native enabled (native polymorphic blackboard; Deep2Engine)")
 endif()
 
-# Gate 10 â?" Q6_K Row-Level Differential Test
+# Gate 10 Ã¢?" Q6_K Row-Level Differential Test
 # Verifies Q6_K GEMV kernel produces identical results for direct call vs row-sliced call
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/q6k_row_differential_test.cpp")
     add_executable(q6k_row_differential_test
@@ -3581,7 +3581,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tools/deep2_agentic_loop.cpp" AND EXISTS "${CMAKE
         src/utils/input_sanitizer.cpp
         src/utils/secure_buffer.cpp
         src/utils/crash_handler.cpp
-        # Cloud API client (Qt-free, WinHTTP native) â?" required by
+        # Cloud API client (Qt-free, WinHTTP native) Ã¢?" required by
         # tools/deep2_agentic_loop.cpp CloudApiClient path (LNK2019 if omitted).
         src/universal_model_router.cpp
         src/cloud_api_client.cpp
@@ -4896,7 +4896,7 @@ endif()
     endif()
 endif()
 
-# AGGREGATE_DECODE_DEEP2_RUNTIME_001 â?" wire Deep2 after engine lib exists.
+# AGGREGATE_DECODE_DEEP2_RUNTIME_001 Ã¢?" wire Deep2 after engine lib exists.
 # Subdir configures before deep2_engine_lib; late link closes the residual.
 # CERTIFIED=0 PROMOTE=0; SOURCE_WIRED != RUNTIME_REACHED until smoke.
 if(TARGET aggregate_decode_lib AND TARGET deep2_engine_lib AND AGGREGATE_DECODE_USE_DEEP2)
@@ -4911,7 +4911,7 @@ endif()
 # Deep2 OpenAI-compatible HTTP server (documented native port 11436).
 # Sources recovered from orphan worktree onto tip; fail-closed if engine lib
 # is not configured (RAWRXD_BUILD_DEEP2_ENGINE=ON required for this target).
-# PROMOTE=0 â?" wiring/build != generation PASS.
+# PROMOTE=0 Ã¢?" wiring/build != generation PASS.
 # ---------------------------------------------------------------------------
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/deep2_openai_server.cpp"
    AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/deep2_openai_server_main.cpp"
@@ -5015,7 +5015,7 @@ endif()
 # ---------------------------------------------------------------------------
 # H11 prefill parity gate (H11-P1..P4).  Runs the real engine on a real GGUF
 # and compares the chunked-causal prefill against the faithful serial path for
-# chunk sizes 1, 2, 16 and 128 â?" KV bytes and logits.
+# chunk sizes 1, 2, 16 and 128 Ã¢?" KV bytes and logits.
 #
 # This gate exists to make GPU command fusion (H11-P5) safe: submission-count
 # optimisation must not land while any parity gate fails, because a fused path
@@ -5054,7 +5054,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_h11_prefill_parity.cpp" AND TARGET de
         SKIP_RETURN_CODE 77)
 endif()
 
-# Gate 8 â?" GPU Decode Roofline Profiling (DEEP2_GPU_DECODE_ROOFLINE_001).
+# Gate 8 Ã¢?" GPU Decode Roofline Profiling (DEEP2_GPU_DECODE_ROOFLINE_001).
 # Measures kernel execution, launch overhead, memory bandwidth, synchronization,
 # KV reads, and LM-head costs per token. Optimizes the largest measured bottleneck.
 # Now placed AFTER deep2_engine_lib definition so target_link_libraries can resolve it.
@@ -5092,7 +5092,7 @@ else()
     message(STATUS "deep2_gpu_decode_roofline EXCLUDED: deep2_engine_lib not available or test source/Vulkan SDK unavailable")
 endif()
 
-# Gate 10 diagnostic â?" uneven tensor-parallel GEMV microbenchmark. This proves
+# Gate 10 diagnostic Ã¢?" uneven tensor-parallel GEMV microbenchmark. This proves
 # only shard math and Vulkan timing on the local AMD devices; it is not a real
 # Deep2 tensor-parallel inference certification.
 if(TARGET rawrxd_gpu_compute AND TARGET deep2_engine_lib AND Vulkan_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/tools/gpu_profiler/deep2_uneven_tp_gemv.cpp")
@@ -5643,7 +5643,7 @@ src/win32app/Win32IDE_Commands.cpp
         add_dependencies(debug_backend_verify debuggee_fixture)
 
         # ------------------------------------------------------------------
-        # Product ExtensionHost worker (BATCH_22) â?" NOT Native-Ext OUTPUT_NAME,
+        # Product ExtensionHost worker (BATCH_22) Ã¢?" NOT Native-Ext OUTPUT_NAME,
         # NOT SmokeE2EIPC EXCLUDE_FROM_ALL companion. Link-safe: kernel32 only.
         # Side-by-side with RawrXD-Win32IDE-Native.exe as RawrXD-ExtensionHost.exe.
         # ------------------------------------------------------------------
@@ -5678,7 +5678,7 @@ src/win32app/Win32IDE_Commands.cpp
         endif()
 
         # ------------------------------------------------------------------
-        # tip_ext_host_001 lane â?" separate full-feature ExtensionHost target.
+        # tip_ext_host_001 lane Ã¢?" separate full-feature ExtensionHost target.
         # Default OFF keeps slim RawrXD-Win32IDE-Native identical to A4F lineage.
         # NEVER writes to package\RawrXD-Win32IDE-Native.exe (immutable A4F).
         # ------------------------------------------------------------------
@@ -5824,7 +5824,7 @@ src/win32app/Win32IDE_Commands.cpp
                 endif()
                 # H01 / Issue #49: AgentSession is compiled into Ext sources
                 # (see RAWRXD_NATIVE_IDE_EXT_SOURCES). Do not also link
-                # rawrxd_agentic_backend here â?" that duplicates AgentSession.
+                # rawrxd_agentic_backend here Ã¢?" that duplicates AgentSession.
                 target_compile_definitions(RawrXD-Win32IDE-Native-Ext PRIVATE
                     RAWRXD_HAS_AGENT_SESSION=1)
                 message(STATUS "RawrXD-Win32IDE-Native-Ext: AgentSession compiled into Ext (Issue #49 H57)")
@@ -6707,7 +6707,7 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     endif()
 endif()
 
-# Deep2 device-loss quarantine state machine â?" CPU-only failure-injection
+# Deep2 device-loss quarantine state machine Ã¢?" CPU-only failure-injection
 # (no physical Vulkan device). Certifies GpuLost::Seq Mark/RunReset/fail_closed.
 if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/deep2_lostseq_failure_injection.cpp"
    AND EXISTS "${CMAKE_SOURCE_DIR}/src/deep2/lavapath/GpuDeviceLostReset.cpp")
@@ -7130,7 +7130,7 @@ endif()
 enable_testing()
 add_test(NAME deep2_transfer_preflight_test COMMAND deep2_transfer_preflight_test)
 
-# Centralized submission-completion decision (ReapSubmissionCompletion.hpp) â?"
+# Centralized submission-completion decision (ReapSubmissionCompletion.hpp) Ã¢?"
 # CPU-only certification of the reclaim/retain/terminal-teardown contract.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/deep2_submission_completion_test.cpp")
     add_executable(deep2_submission_completion_test
@@ -7149,7 +7149,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/deep2_submission_completion_test.cpp"
     add_test(NAME deep2_submission_completion_test COMMAND deep2_submission_completion_test)
 endif()
 
-# Deep2 submission lifecycle state machine â?" CPU-only adversarial controls.
+# Deep2 submission lifecycle state machine Ã¢?" CPU-only adversarial controls.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/submission_lifecycle_test.cpp")
     add_executable(deep2_submission_lifecycle_test
         tests/deep2/submission_lifecycle_test.cpp)
@@ -7203,7 +7203,7 @@ if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/tests/debugger/native_debug_session_tes
     set_tests_properties(native_debug_session PROPERTIES TIMEOUT 45)
 endif()
 
-# Owned submission-quarantine registry (QuarantineRegistry.hpp) â?" CPU-only
+# Owned submission-quarantine registry (QuarantineRegistry.hpp) Ã¢?" CPU-only
 # certification of transitive resource ownership across all resource kinds.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2/quarantine_registry_test.cpp")
     add_executable(quarantine_registry_test
@@ -7570,7 +7570,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/rawr_cli.cpp")
         src/core/crash_minidump.cpp
         src/win32app/context/context_mention_parser.cpp
         src/win32app/Win32NativeDebugBackend.cpp
-        # C43 product ExtensionHost runtime â?" same TUs as Native GUI
+        # C43 product ExtensionHost runtime Ã¢?" same TUs as Native GUI
         src/win32app/ProductExtensionRuntime.hpp
         src/win32app/ProductExtensionRuntime_Internal.hpp
         src/win32app/ProductExtensionRuntime_State.cpp
@@ -8071,7 +8071,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap_replay_cli.cpp" AND TARGET deep2_engine_
   set_target_properties(rawr-reap-replay PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-${COMPILER_SUFFIX}")
 endif()
 
-# REAP structural floor auditor â?" standalone C++20, no third-party dependencies.
+# REAP structural floor auditor Ã¢?" standalone C++20, no third-party dependencies.
 # Reads a TSV tensor inventory (exported from existing GGUFLoader) and computes
 # structural size bounds. Fail-closed: never authorizes a rewrite.
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_floor.cpp")
@@ -8115,7 +8115,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_reference_receipt.cpp")
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc")
 endif()
 
-# REAP independent reference extractor â?" standalone C++20, no GGUFLoader dependency.
+# REAP independent reference extractor Ã¢?" standalone C++20, no GGUFLoader dependency.
 # Parses GGUF v3 shard manually and extracts packed expert slices using an
 # independently implemented stride calculation. Used to certify the production
 # writer byte-for-byte.
@@ -8130,7 +8130,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_ref_extract.cpp")
     set_target_properties(reap-ref-extract PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc")
 endif()
 
-# REAP tensor name enumerator â?" uses existing GGUFLoader to list tensor names
+# REAP tensor name enumerator Ã¢?" uses existing GGUFLoader to list tensor names
 # and geometry from a shard. Metadata-only: no tensor payloads read.
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_tensor_enum.cpp")
     add_executable(reap-tensor-enum src/reap/reap_tensor_enum.cpp)
@@ -8161,7 +8161,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_cert_parity.cpp")
     set_target_properties(reap-cert-parity PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc")
 endif()
 
-# REAP tokenizer metadata inspector â?" uses existing GGUFLoader to read
+# REAP tokenizer metadata inspector Ã¢?" uses existing GGUFLoader to read
 # tokenizer metadata keys from a GGUF shard.
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_tok_inspect.cpp")
     add_executable(reap-tok-inspect src/reap/reap_tok_inspect.cpp)
@@ -8177,7 +8177,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/reap/reap_tok_inspect.cpp")
     set_target_properties(reap-tok-inspect PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin-msvc")
 endif()
 
-# CPU engine E2E test â?" links against all required GGML components via deep2_engine_lib
+# CPU engine E2E test Ã¢?" links against all required GGML components via deep2_engine_lib
 if(EXISTS "${CMAKE_SOURCE_DIR}/build_ide/cpu_engine_e2e.cpp")
     add_executable(cpu_engine_e2e
         build_ide/cpu_engine_e2e.cpp
@@ -8453,7 +8453,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_n02_numerical_correctness.cpp" AND TA
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/$<CONFIG>")
 endif()
 
-# N03 session isolation (â?¥2 Deep2Engine instances; CERTIFIED=0).
+# N03 session isolation (Ã¢?Â¥2 Deep2Engine instances; CERTIFIED=0).
 if(EXISTS "${CMAKE_SOURCE_DIR}/tests/deep2_n03_session_isolation.cpp" AND TARGET deep2_engine_lib)
     add_executable(deep2_n03_session_isolation
         tests/deep2_n03_session_isolation.cpp)
@@ -8902,7 +8902,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/src/config/AppPaths.cpp")
 endif()
 
 # ===========================================================================
-# rawrxd_tts â?" native Windows SAPI text-to-speech (no external deps, no Qt)
+# rawrxd_tts Ã¢?" native Windows SAPI text-to-speech (no external deps, no Qt)
 # ===========================================================================
 if(EXISTS "${CMAKE_SOURCE_DIR}/src/win32app/tts/tts_sapi.cpp")
     add_library(rawrxd_tts STATIC src/win32app/tts/tts_sapi.cpp)

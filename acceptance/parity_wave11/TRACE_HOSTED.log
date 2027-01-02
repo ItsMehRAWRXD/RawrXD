@@ -1,0 +1,13 @@
+test_child_exit (__main__.CaptureTests.test_child_exit) ... ok
+test_creation_policy (__main__.CaptureTests.test_creation_policy) ... ok
+test_launch_error (__main__.CaptureTests.test_launch_error) ... ok
+test_malformed_and_empty (__main__.CaptureTests.test_malformed_and_empty) ... ok
+test_timeout (__main__.CaptureTests.test_timeout) ... ok
+test_valid_and_strict_score (__main__.CaptureTests.test_valid_and_strict_score) ... ok
+test_windows_interrupt_status (__main__.CaptureTests.test_windows_interrupt_status) ... ok
+test_windows_no_console_actual_child (__main__.CaptureTests.test_windows_no_console_actual_child) ... skipped 'requires real Windows console APIs'
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.689s
+
+OK (skipped=1)

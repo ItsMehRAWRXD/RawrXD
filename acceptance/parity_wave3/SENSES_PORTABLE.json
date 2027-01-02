@@ -1,0 +1,32 @@
+{
+  "scope": "Exact native lexical helper plus actual gv3_lang.c object compile; in-memory focus restoration only, not Windows file persistence, Genesis_Digest or large-dictionary DLG gates.",
+  "integration_object_compiles": true,
+  "status": "PASS",
+  "ubsan": false,
+  "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+  "dictionary_sets": 2,
+  "learned_senses_per_set": 48,
+  "seed": 20270102,
+  "counts": {
+    "explicit_subject": 500,
+    "implicit_domain_switch": 500,
+    "explanatory_followup": 500,
+    "correction_abstention": 500,
+    "post_correction": 500,
+    "focus_restore_in_memory": 500,
+    "fresh_subject_switch": 500,
+    "independent_random_rank": 600,
+    "alias_transitive": 100,
+    "duplicate_cue_rejection": 100,
+    "unknown_ambiguous": 8,
+    "capacity_refusals": 4,
+    "invalid_restore": 4,
+    "continuous_context_turns": 1500,
+    "explanation_cue_collision": 1,
+    "explicit_correction_subject": 1,
+    "max_synonym_chain": 1
+  },
+  "header_sha256": "4a63cf4ca208e4a922185eee1daeb97d9e4de6a90b34a187f9e1998bf69abc22",
+  "integration_c_sha256": "e959c12fd37bc45e328a265bbcac1e58a79652095b50256d1f81889e10a32380",
+  "test_sha256": "a70c9283631f4b5ac9767f07ff27784ea01aa82ca43249b3226513f4e9ba7e7b"
+}

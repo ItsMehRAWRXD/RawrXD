@@ -1,0 +1,15 @@
+{
+  "scope": "Exact production scalar helper and emitted functions; not native integration.",
+  "status": "PASS",
+  "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+  "ubsan": false,
+  "expressions": 39,
+  "vectors_per_expression": 657,
+  "checked_successful_evaluations": 22735,
+  "checked_domain_refusals": 2888,
+  "emitted_python_crosschecks": 22735,
+  "invalid_expressions_rejected": 21,
+  "bad_identifiers_rejected": 4,
+  "truncation_cases_rejected": 42,
+  "header_sha256": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06"
+}

@@ -1,11 +1,11 @@
 /* Native persistent context engine for Genesis (Kernel32 only, zero CRT). */
 #include "gv3_context.h"
 #include "gv3_context_cfg.h"
+#include "gv3_context_tokens.h"
 #include "gv3_retention_ledger.h"
 
 #define CX_WORD        80u
 #define CX_SESS_MAX    80u
-#define CX_SENT_MAX    4096u
 #define CX_VOCAB_CAP   (1u << 20)
 #define CX_VOCAB_H     (1u << 21)
 #define CX_FACT0       512u
@@ -80,12 +80,9 @@ static u32 chash(const char *s, u32 len) {
     for (i = 0; i < len; i++) { h ^= (u8)clow(s[i]); h *= 16777619u; }
     return h ? h : 1u;
 }
-static int cis_alnum(char c) { char l = clow(c); return (l >= 'a' && l <= 'z') || (l >= '0' && l <= '9'); }
-static int cis_idch(char c) { return cis_alnum(c) || c == '-' || c == '_'; }
-static int cis_dec_point(const char *s, u64 len, u64 i) {
-    return s[i] == '.' && i > 0 && i + 1 < len && s[i - 1] >= '0' && s[i - 1] <= '9' && s[i + 1] >= '0' && s[i + 1] <= '9';
-}
-static int tok_boundary(const char *s, u64 len, u64 i) { return cis_idch(s[i]) || cis_dec_point(s, len, i); }
+static int cis_alnum(char c) { return cx_lex_alnum(c); }
+static int cis_dec_point(const char *s,u64 len,u64 i) { return cx_lex_decimal(s,len,i); }
+static int tok_boundary(const char *s,u64 len,u64 i) { return cx_lex_boundary(s,len,i); }
 static u64 cnow_us(void) {
     LARGE_INTEGER v, f;
     if (!g_freq) {
@@ -416,30 +413,25 @@ static u32 phrase_id(CxSess *c, const char *s, u32 a, u32 b, const CTok *tk, u32
     return v_intern(c, buf, n, 1);
 }
 
-static void parse_sentence(CxSess *c, const char *sent, u32 slen, u32 page_id, int index_tokens) {
+static int parse_sentence(CxSess *c,const char *sent,u32 slen,u32 page_id,int index_tokens) {
     CTok tk[256];
-    u32 nt = 0;
-    u64 i = 0, tok_start = c->tokens;
-    while (i < slen) {
-        u32 st;
-        while (i < slen && !tok_boundary(sent, slen, i)) i++;
-        if (i >= slen) break;
-        st = (u32)i;
-        while (i < slen && tok_boundary(sent, slen, i)) i++;
-        if (nt < 256) {
-            tk[nt].s_off = st; tk[nt].e_off = (u32)i;
-            tk[nt].id = v_intern(c, sent + st, (u32)i - st, 1);
-            if (index_tokens && v_grow_arrays(c, c->vocab_used + 1u, c->tokens + 1ull)) {
-                c->ids[c->tokens] = tk[nt].id;
-            }
-            nt++;
-        } else if (index_tokens && v_grow_arrays(c, c->vocab_used + 1u, c->tokens + 1ull)) {
-            c->ids[c->tokens] = v_intern(c, sent + st, (u32)i - st, 1);
+    u32 nt=0, excess=0;
+    u64 i=0, st, en, tok_start=c->tokens;
+    while (cx_lex_next(sent,slen,&i,&st,&en)) {
+        u32 id=v_intern(c,sent+st,(u32)(en-st),1);
+        if (!id) return 0;
+        if (index_tokens) {
+            if (!v_grow_arrays(c,c->vocab_used+1u,c->tokens+1ull)) return 0;
+            c->ids[c->tokens++]=id;
         }
-        if (index_tokens) c->tokens++;
+        if (nt<256u) {
+            tk[nt].s_off=(u32)st; tk[nt].e_off=(u32)en; tk[nt].id=id; ++nt;
+        } else excess=1;
     }
-    if (index_tokens) c->dirty_idx = 1;
-    if (nt < 2) return;
+    if (index_tokens) c->dirty_idx=1;
+    /* Index every token, even when a sentence is too long for bounded fact
+       extraction. Do not create a fact from a silently truncated clause. */
+    if (nt<2 || excess) return 1;
 
     /* 1. Placement event */
     for (u32 vi = 1; vi + 3 < nt; vi++) {
@@ -510,31 +502,32 @@ static void parse_sentence(CxSess *c, const char *sent, u32 slen, u32 page_id, i
         u32 p = 0;
         while (p < slen) {
             u32 eq = p, has_eq = 0;
-            while (eq < slen && sent[eq] != ' ' && sent[eq] != '\n') {
+            while (eq < slen && sent[eq] != ' ' && sent[eq] != '\t' && sent[eq] != '\n') {
                 if (sent[eq] == '=') { has_eq = 1; break; }
                 eq++;
             }
             if (has_eq && eq > p) {
                 u32 k_end = eq, v_beg = eq + 1, v_end = v_beg;
                 while (k_end > p && sent[k_end - 1] == ' ') k_end--;
-                while (v_beg < slen && sent[v_beg] == ' ') v_beg++;
-                while (v_end < slen && sent[v_end] != ' ' && sent[v_end] != ',' && sent[v_end] != '\n' && sent[v_end] != '.' ) v_end++;
+                while (v_beg < slen && (sent[v_beg] == ' ' || sent[v_beg] == '\t')) v_beg++;
+                while (v_end < slen && sent[v_end] != ' ' && sent[v_end] != '\t' && sent[v_end] != ',' && sent[v_end] != '\n' && sent[v_end] != '.' ) v_end++;
                 if (v_end > v_beg && v_end - v_beg <= 40 && k_end > p && k_end - p <= 40) {
                     u32 kid = v_intern(c, sent + p, k_end - p, 1);
                     u32 vid = v_intern(c, sent + v_beg, v_end - v_beg, 1);
                     if (kid && vid) fact_append(c, kid, 0, vid, 0, 0, CXF_ATTR, page_id, tok_start);
                 }
             }
-            while (p < slen && sent[p] != ' ' && sent[p] != '\n') p++;
+            while (p < slen && sent[p] != ' ' && sent[p] != '\t' && sent[p] != '\n') p++;
             while (p < slen && (sent[p] == ' ' || sent[p] == '\n' || sent[p] == '\t')) p++;
         }
     }
+    return 1;
 }
 
 static int ingest_into(CxSess *c, const char *text, u64 len, int reset) {
     u64 pos = 0, page_tok_limit = gv3_context_cfg()->context_page_tokens;
     u32 start_pi = 0;
-    if (!text || !len) return 1;
+    if (!text) return 0;
     if (reset) {
         for (u32 i = 0; i < c->npages; i++) page_unload(c, i);
         /* Clear stale page files on reset so page IDs never collide with stale disk content */
@@ -549,6 +542,7 @@ static int ingest_into(CxSess *c, const char *text, u64 len, int reset) {
         /* Re-parse only the last open page (its page boundary may absorb new tokens). */
         start_pi = c->npages - 1u;
     }
+    if (!len) return 1;
     cmkdirs(c->pages_dir);
     while (pos < len) {
         u32 cur_pg;
@@ -560,7 +554,7 @@ static int ingest_into(CxSess *c, const char *text, u64 len, int reset) {
             c->pages[cur_pg - 1u].first_tok = c->tokens;
             c->pages[cur_pg - 1u].ntok = 0;
             c->pages[cur_pg - 1u].bytes = 0;
-            if (c->npages >= 2u) page_flush(c, c->npages - 1u);
+            if (c->npages>=2u && !page_flush(c,c->npages-1u)) return 0;
         } else {
             cur_pg = c->npages;
         }
@@ -570,19 +564,16 @@ static int ingest_into(CxSess *c, const char *text, u64 len, int reset) {
             if (p->ntok && !p->ram_text) {
                 /* Tail page was restored from index without resident text: load it from disk first
                    so new text appends at the real end and earlier facts on this page survive. */
-                (void)page_load_text(c, cur_pg);
+                if (!page_load_text(c,cur_pg)) return 0;
                 p = &c->pages[cur_pg - 1u];
             }
-            u32 got = 0, seg;
-            room_tok = page_tok_limit - p->ntok;
-            if (room_tok < 1) room_tok = 1;
-            while (b < len && got < room_tok) {
-                while (b < len && !tok_boundary(text, len, b)) b++;
-                if (b >= len) break;
-                got++;
-                while (b < len && tok_boundary(text, len, b)) b++;
-            }
-            seg = (u32)(b - pos);   /* length of this segment = end_offset - start_offset */
+            u64 got=0;
+            u32 seg;
+            room_tok=page_tok_limit-p->ntok;
+            if (room_tok<1) room_tok=1;
+            if (!cx_lex_page(text,len,pos,room_tok,&b,&got) || b<=pos ||
+                b-pos>0xffffffffull) return 0;
+            seg=(u32)(b-pos);
             np = (char *)gv_alloc(p->bytes + seg + 4ull);
             if (!np) return 0;
             if (p->ram_text) { gv_copy(np, p->ram_text, p->bytes); gv_free(p->ram_text); }
@@ -621,13 +612,11 @@ static int ingest_into(CxSess *c, const char *text, u64 len, int reset) {
         for (u32 pi = start_pi; pi < c->npages; pi++) {
             char *pt = page_load_text(c, pi + 1u);
             u64 n, s = 0, tok_at_start = c->tokens;
-            if (!pt) continue;
+            if (!pt) return 0;
             n = (u64)c->pages[pi].bytes;
             c->pages[pi].first_tok = tok_at_start;
             while (s < n) {
                 u64 st, end;
-                char sent[CX_SENT_MAX];
-                u32 sn = 0;
                 while (s < n && (pt[s] == ' ' || pt[s] == '\t' || pt[s] == '\n' || pt[s] == '\r')) s++;
                 if (s >= n) break;
                 st = s; end = s;
@@ -639,16 +628,13 @@ static int ingest_into(CxSess *c, const char *text, u64 len, int reset) {
                 }
                 s = end;
                 while (s < n && (pt[s] == '.' || pt[s] == ';' || pt[s] == '!' || pt[s] == '\r' || pt[s] == '\n' || pt[s] == ' ' || pt[s] == '\t')) s++;
-                if (end - st >= sizeof sent - 1) end = st + sizeof sent - 2;
-                for (u64 k = st; k < end && sn + 1 < sizeof sent; k++) {
-                    char ch = pt[k];
-                    sent[sn++] = (ch == '\n' || ch == '\r' || ch == '\t') ? ' ' : ch;
+                if (end>st) {
+                    if (end-st>0xffffffffull ||
+                        !parse_sentence(c,pt+st,(u32)(end-st),pi+1u,1)) return 0;
                 }
-                sent[sn] = 0;
-                if (sn > 2) parse_sentence(c, sent, sn, pi + 1u, 1);
             }
             c->pages[pi].ntok = (u64)(c->tokens - c->pages[pi].first_tok);
-            page_flush(c, pi + 1u);
+            if (!page_flush(c,pi+1u)) return 0;
         }
         page_evict_lru(c, c->npages ? c->npages - 1u : 0u);
     }
@@ -996,7 +982,7 @@ int gv3_context_flush(char *why, u32 wcap) {
 
 int gv3_context_ingest_text(const char *text, u64 bytes, const char *source_label, int reset, char *why, u32 wcap) {
     CxSess *c = cx_get();
-    u64 cfg_max;
+    u64 cfg_max, expected_tokens=0;
     char plabel[64];
     u64 plen = 0;
     (void)source_label;
@@ -1005,14 +991,20 @@ int gv3_context_ingest_text(const char *text, u64 bytes, const char *source_labe
     if (!text && bytes) { if (why && wcap) ccopy(why, wcap, "context text buffer is null"); return 0; }
     cfg_max = gv3_context_cfg()->context_tokens;
     {
-        u64 approx_bytes = bytes / 3ull;
-        if ((!reset && c->tokens + approx_bytes > cfg_max && bytes > cfg_max * 4ull) || (bytes > cfg_max * 24ull)) {
-            if (why && wcap) ccopy(why, wcap, "context exceeds configured GENESIS_CONTEXT_TOKENS capacity");
+        u64 added=0;
+        if ((cfg_max<=0xffffffffffffffffull/24ull && bytes>cfg_max*24ull) ||
+            !cx_lex_admit(text ? text : "",bytes,c->tokens,reset,cfg_max,&added)) {
+            if (why && wcap) ccopy(why,wcap,"context exceeds configured GENESIS_CONTEXT_TOKENS capacity");
             return 0;
         }
+        expected_tokens=(reset ? 0ull : c->tokens)+added;
     }
     if (!ingest_into(c, text ? text : "", bytes, reset)) {
         if (why && wcap) ccopy(why, wcap, "context incremental indexing could not allocate storage");
+        return 0;
+    }
+    if (c->tokens!=expected_tokens) {
+        if (why && wcap) ccopy(why,wcap,"context token count mismatch; rebuild this session from source");
         return 0;
     }
     (void)plabel; (void)plen;

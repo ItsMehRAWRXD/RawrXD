@@ -5,10 +5,17 @@
    not call another model. Unknown requests abstain. Kernel32 only. */
 #include "gv3.h"
 #include "gv3_sem.h"
+#include "gv3_lang_senses.h"
 
 int gv3_compose_eval(const char *expr, i64 *out);
+#ifdef _WIN32
 void *memcpy(void *d, const void *s, unsigned long long n);
 void *memset(void *d, int c, unsigned long long n);
+#define GL_STORE_PATH MAX_PATH
+#else
+#include <string.h>
+#define GL_STORE_PATH 260 /* same bounded store-path storage as Windows */
+#endif
 
 #define WMAX 32
 #define TOKMAX 96
@@ -22,9 +29,9 @@ void *memset(void *d, int c, unsigned long long n);
 #define DOCMAX 24000
 #define SURF 96
 
-typedef struct { char a[WMAX], b[WMAX]; } Syn;
+typedef GlSyn Syn;
 typedef struct { char name[WMAX], text[SURF]; } Intent;
-typedef struct { char word[WMAX], sense[WMAX], cue[CUEMAX][WMAX]; u32 ncue; } Sense;
+typedef GlSense Sense;
 typedef struct { char lang[WMAX], src[SURF], dst[SURF]; } Pair;
 typedef struct { char s[WMAX], r[WMAX], o[WMAX]; } Fact;
 typedef struct { char text[SURF]; Fact f; int have; } Turn;
@@ -36,12 +43,13 @@ static struct {
     Pair pr[PAIRMAX]; u32 npr;
     Fact fa[FACTMAX]; u32 nfa;
     Turn tu[TURNMAX]; u32 ntu;
+    GlFocus sense_focus;
     char focus[WMAX], doc[DOCMAX];
     u32 docn;
 } L;
 
 static char req[1 << 16];
-static wchar_t g_store[MAX_PATH], g_tmp[MAX_PATH];
+static wchar_t g_store[GL_STORE_PATH], g_tmp[GL_STORE_PATH];
 static char tokA[TOKMAX][WMAX], tokB[TOKMAX][WMAX];
 static Fact savedFacts[FACTMAX];
 typedef struct { char *b; u32 n, cap; int over; } Buf;
@@ -352,11 +360,16 @@ static int save_store(void) {
     for (i = 0; i < L.nfa; i++) { bs(&b, "fact "); bs(&b, L.fa[i].s); bs(&b, " "); bs(&b, L.fa[i].r); bs(&b, " "); bs(&b, L.fa[i].o); bs(&b, "\n"); }
     for (i = 0; i < L.ntu; i++) { bs(&b, "turn "); bs(&b, L.tu[i].text); bs(&b, "\n"); }
     if (L.focus[0]) { bs(&b, "focus "); bs(&b, L.focus); bs(&b, "\n"); }
+    if (L.sense_focus.subject[0]) {
+        bs(&b,"sensefocus "); bs(&b,L.sense_focus.subject);
+        if (L.sense_focus.label[0]) { bs(&b," "); bs(&b,L.sense_focus.label); }
+        bs(&b,"\n");
+    }
     bs(&b, "doc "); bu(&b, L.docn); bs(&b, "\n");
     if (L.docn) bn(&b, L.doc, L.docn);
     if (b.over) return 0;
     if (!g_tmp[0]) {
-        u32 n = 0; while (g_store[n] && n + 5 < MAX_PATH) { g_tmp[n] = g_store[n]; n++; }
+        u32 n = 0; while (g_store[n] && n + 5 < GL_STORE_PATH) { g_tmp[n] = g_store[n]; n++; }
         g_tmp[n++] = L'.'; g_tmp[n++] = L't'; g_tmp[n++] = L'm'; g_tmp[n++] = L'p'; g_tmp[n] = 0;
     }
     return gv_replace(g_store, g_tmp, buf, b.n);
@@ -428,6 +441,8 @@ static void load_store(void) {
             L.tu[L.ntu].have = nt > 0 && parse_svo(tokA, nt, &L.tu[L.ntu].f);
             L.ntu++;
         } else if (gv_eq(t[0], "focus") && k == 2) cpy(L.focus, t[1], WMAX);
+        else if (gv_eq(t[0],"sensefocus") && (k==2 || k==3))
+            gl_focus_restore(&L.sense_focus,L.se,L.nse,t[1],k==3?t[2]:"");
     }
     gv_free(text);
 }
@@ -464,21 +479,15 @@ static int compare_cmd(const char *a, const char *b) {
     return accept();
 }
 
-static int disambiguate(const char *text) {
-    int n, i, best = -1; u32 bests = 0, second = 0, cues = 0;
-    n = tokenize(text, tokA, TOKMAX);
-    if (n < 1) return abstain("the sentence has no words");
-    for (i = 0; i < (int)L.nse; i++) {
-        u32 s = 0, c;
-        if (!has_tok(tokA, n, L.se[i].word)) continue;
-        for (c = 0; c < L.se[i].ncue; c++) if (has_tok(tokA, n, L.se[i].cue[c])) s++;
-        if (s > bests) { second = bests; bests = s; best = i; }
-        else if (s > second) second = s;
-        cues++;
-    }
-    if (!cues) return abstain("no learned sense matches this sentence");
-    if (best < 0 || bests < 1 || bests == second) return abstain("the word sense is still ambiguous");
-    ks("word", L.se[best].word); ks("sense", L.se[best].sense); kn("cues", bests);
+static int disambiguate(const char *text,int *dirty) {
+    GlResult result;
+    int status=gl_select(L.syn,L.nsyn,L.se,L.nse,text,&L.sense_focus,&result);
+    if (result.changed) *dirty=1;
+    if (status==GL_INVALID) return abstain("the sentence exceeds bounded lexical capacity");
+    if (status==GL_UNKNOWN) return abstain("no learned sense matches this sentence");
+    if (status!=GL_MATCH) return abstain("the word sense is still ambiguous");
+    ks("word",L.se[result.index].word); ks("sense",L.se[result.index].sense);
+    kn("cues",result.cues);
     return accept();
 }
 
@@ -730,7 +739,9 @@ static int teach_cmd(char *body) {
     if (gv_eq(kind, "sense")) {
         u32 i;
         k = gv_split(rest, t, 16, "");
-        if (k < 4 || L.nse == SENSEMAX) return refuse(GV3_ARGS, "sense needs a word, a label and cues");
+        if (k < 4 || (u32)k > CUEMAX+2u || L.nse == SENSEMAX) return refuse(GV3_ARGS, "sense needs a word, a label and bounded cues");
+        for (i=0;i<(u32)k;++i) if (!t[i][0] || gv_len(t[i])>=WMAX)
+            return refuse(GV3_ARGS,"sense field is too long");
         cpy(L.se[L.nse].word, t[0], WMAX); cpy(L.se[L.nse].sense, t[1], WMAX); L.se[L.nse].ncue = 0;
         for (i = 2; i < (u32)k && L.se[L.nse].ncue < CUEMAX; i++) cpy(L.se[L.nse].cue[L.se[L.nse].ncue++], t[i], WMAX);
         L.nse++; return accept();
@@ -760,7 +771,7 @@ int gv3_lang(const wchar_t *store, const char *request, char *reply, u32 cap) {
     u32 i;
     if (!store || !request || !reply || cap < 256) return GV3_ARGS;
     out.b = reply; out.n = 0; out.cap = cap; out.over = 0; reply[0] = 0;
-    for (i = 0; store[i] && i + 1 < MAX_PATH; i++) g_store[i] = store[i];
+    for (i = 0; store[i] && i + 1 < GL_STORE_PATH; i++) g_store[i] = store[i];
     g_store[i] = 0; g_tmp[0] = 0;
     if (!cpy(req, request, sizeof req)) return refuse(GV3_CAPACITY, "request too large");
     load_store();
@@ -781,7 +792,7 @@ int gv3_lang(const wchar_t *store, const char *request, char *reply, u32 cap) {
         if (!a || !sep || !b || !gv_eq(sep, "||")) rc = refuse(GV3_ARGS, "compare needs two sentences separated by ||");
         else rc = compare_cmd(a, b);
     }
-    else if (gv_eq(t[0], "disambiguate")) rc = disambiguate(args);
+    else if (gv_eq(t[0], "disambiguate")) rc = disambiguate(args,&dirty);
     else if (gv_eq(t[0], "say")) { rc = say_cmd(args); dirty = rc == 0 && gv_starts(reply, "subject"); }
     else if (gv_eq(t[0], "ask")) rc = ask_cmd(args);
     else if (gv_eq(t[0], "ground")) rc = ground_cmd(args);

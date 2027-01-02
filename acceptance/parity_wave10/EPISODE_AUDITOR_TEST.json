@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "unit_tests_passed": 18,
+  "unit_tests_total": 18,
+  "scope": "Synthetic audit contract fixtures only; no runtime record or P09 closure",
+  "sources_sha256": {
+    "genesis_episode_audit.py": "f3d4615f8062fd1bf0acc2d85bf0388d142d4c5925cdf7219ddc159efb242002",
+    "test_genesis_episode_audit.py": "ce8fec4746b9e7e6e2b64c91b639208a930d4fe9cb59a185c88179bdd2351e69"
+  }
+}

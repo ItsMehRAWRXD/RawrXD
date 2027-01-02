@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "scope": "Synthetic fixture tests for joined audit; no native stress or DLG closure",
+  "combined_audit_tests_passed": 9,
+  "episode_audit_regression_tests_passed": 18,
+  "dialogue_rescore_regression_tests_passed": 18,
+  "sources_sha256": {
+    "genesis_same_candidate_audit.py": "7647ee65e7e3667f82d9923d29c11aa61473938fdacacf09de5d30150451a841",
+    "test_genesis_same_candidate_audit.py": "3c3dae9e6963b5545e4bff62b1ebf0471d77bc13be6551b7e64fefdd3934ebe7",
+    "genesis_episode_audit.py": "f3d4615f8062fd1bf0acc2d85bf0388d142d4c5925cdf7219ddc159efb242002",
+    "test_genesis_episode_audit.py": "ce8fec4746b9e7e6e2b64c91b639208a930d4fe9cb59a185c88179bdd2351e69",
+    "genesis_dialogue_rescore.py": "511cdcd13ca707f9da6efdd10a9f070ac4da885e8fbe59cc4144d331ac59e247",
+    "test_genesis_dialogue_rescore.py": "6fcd340d96a66207dfdf67326638215d746cc6924a4bc4aad68dc049ec9104e5",
+    "genesis_dialogue_trace.py": "8b4c1a0dfe35d331650ff21a2a1fdf5755667f4bd015fcfccf68fdb2bea74d77"
+  }
+}

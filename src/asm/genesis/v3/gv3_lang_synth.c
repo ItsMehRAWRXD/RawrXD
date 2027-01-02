@@ -191,18 +191,20 @@ static int ls_u32(LsOut *o, u32 v)
     return ls_i64(o, (i64)v);
 }
 
-static double ls_f64_of(u64 bits)
-{
+static double ls_f64_of(u64 bits) {
     double d;
-    u64 *p = (u64 *)&d;
-    *p = bits;
+    u8 *dst = (u8 *)&d;
+    const u8 *src = (const u8 *)&bits;
+    for (u32 i = 0; i < sizeof d; ++i) dst[i] = src[i];
     return d;
 }
 
-static u64 ls_bits_of(double d)
-{
-    u64 *p = (u64 *)&d;
-    return *p;
+static u64 ls_bits_of(double d) {
+    u64 bits;
+    u8 *dst = (u8 *)&bits;
+    const u8 *src = (const u8 *)&d;
+    for (u32 i = 0; i < sizeof bits; ++i) dst[i] = src[i];
+    return bits;
 }
 
 static int ls_f64_put(LsOut *o, u64 bits)
@@ -215,6 +217,7 @@ static int ls_f64_put(LsOut *o, u64 bits)
         neg = 1;
         d = -d;
     }
+    if (d != d || d >= 9223372036854775808.0) return 0;
     ip = (i64)d;
     d = d - (double)ip;
     scale = 1000000;
@@ -245,18 +248,6 @@ static int ls_empty(char *out, u32 cap)
 static int ls_node_ok(const AixdIr *ir, int id)
 {
     return ir && id >= 0 && (u32)id < ir->count;
-}
-
-static int ls_find_fn(const AixdIr *ir, const char *name)
-{
-    u32 i;
-    if (!ir || !name)
-        return -1;
-    for (i = 0; i < ir->count; i++) {
-        if (ir->node[i].kind == AIXD_FN && ls_eq(ir->node[i].name, name))
-            return (int)i;
-    }
-    return -1;
 }
 
 static int ls_fn_at(const AixdIr *ir, u32 index)
@@ -462,25 +453,28 @@ static int ls_add_local(LsP *p, const char *name, u32 ty)
 
 static int ls_pexpr(LsP *p);
 
+/* Parse the complete checked signed literal without a platform dependency.
+   Magnitude is unsigned so INT64_MIN is representable and never negated. */
 static int ls_parse_i64_lit(LsP *p, i64 *out)
 {
-    char buf[24];
-    u32 n = 0;
+    u64 value = 0, limit;
     int neg = 0;
     ls_skip(p);
     if (p->s[p->i] == '-') {
         neg = 1;
-        p->i++;
+        ++p->i;
     }
-    if (!ls_digit(p->s[p->i]))
-        return 0;
-    while (ls_digit(p->s[p->i]) && n + 1 < 24)
-        buf[n++] = p->s[p->i++];
-    buf[n] = 0;
-    if (!sem_parse_i64(buf, out))
-        return 0;
-    if (neg)
-        *out = -*out;
+    if (!ls_digit(p->s[p->i])) return 0;
+    limit = 9223372036854775807ull + (neg ? 1ull : 0ull);
+    while (ls_digit(p->s[p->i])) {
+        u64 digit = (u64)(p->s[p->i++] - '0');
+        if (value > (limit - digit) / 10ull) return 0;
+        value = value * 10ull + digit;
+    }
+    if (neg && value == 9223372036854775808ull)
+        *out = (-9223372036854775807LL - 1LL);
+    else
+        *out = neg ? -(i64)value : (i64)value;
     return 1;
 }
 
@@ -496,7 +490,9 @@ static int ls_parse_f64_lit(LsP *p, u64 *bits)
     }
     while (ls_digit(p->s[p->i])) {
         any = 1;
-        ip = ip * 10 + (p->s[p->i] - '0');
+        int digit = p->s[p->i] - '0';
+        if (ip > (9223372036854775807LL - digit) / 10LL) return 0;
+        ip = ip * 10 + digit;
         p->i++;
     }
     if (p->s[p->i] == '.') {
@@ -533,8 +529,10 @@ static int ls_pprimary(LsP *p)
         return a;
     }
     save = p->i;
-    if (ls_digit(p->s[p->i]) || (p->s[p->i] == '.' && ls_digit(p->s[p->i + 1]))) {
-        u32 j = p->i;
+    if (ls_digit(p->s[p->i]) ||
+        (p->s[p->i] == '-' && ls_digit(p->s[p->i + 1])) ||
+        (p->s[p->i] == '.' && ls_digit(p->s[p->i + 1]))) {
+        u32 j = p->i + (p->s[p->i] == '-' ? 1u : 0u);
         int isf = 0;
         if (p->s[j] == '.')
             isf = 1;
@@ -1176,6 +1174,9 @@ static int ls_eexpr(LsE *e, int id, u32 depth)
             return ls_f64_put(&e->o, n->fbits);
         if (e->lang == GV3_LS_JAVA)
             return ls_i64(&e->o, n->num) && ls_put(&e->o, "L");
+        if ((e->lang == GV3_LS_C || e->lang == GV3_LS_CPP) &&
+            n->num == (-9223372036854775807LL - 1LL))
+            return ls_put(&e->o, "(-9223372036854775807LL - 1LL)");
         return ls_i64(&e->o, n->num);
     }
     if (n->kind == AIXD_VAR)
@@ -1222,8 +1223,33 @@ static int ls_eexpr(LsE *e, int id, u32 depth)
             op = e->lang == GV3_LS_PY ? "or" : "||";
         else
             return 0;
-        if (n->op == AIXD_OP_DIV && e->lang == GV3_LS_PY)
-            op = "//";
+        /* AixdIr uses truncation toward zero. Python uses floor division
+           and divisor-signed remainder, so lower these to an expression
+           with single evaluation of both operands. It needs no globals. */
+        if (e->lang == GV3_LS_PY &&
+            (n->op == AIXD_OP_DIV || n->op == AIXD_OP_MOD)) {
+            const char *prefix = n->op == AIXD_OP_DIV ?
+                "((lambda a,b: a//b + ((a%b != 0) and ((a<0) != (b<0))))(" :
+                "((lambda a,b: a%b - (b if (a%b != 0 and ((a<0) != (b<0))) else 0))(";
+            return ls_put(&e->o, prefix) && ls_eexpr(e,n->a,depth+1) &&
+                ls_put(&e->o,", ") && ls_eexpr(e,n->b,depth+1) && ls_put(&e->o,"))");
+        }
+        if (e->lang == GV3_LS_PY &&
+            (n->op == AIXD_OP_AND || n->op == AIXD_OP_OR)) {
+            return ls_put(&e->o,"(not not (") && ls_eexpr(e,n->a,depth+1) &&
+                ls_put(&e->o,n->op == AIXD_OP_AND ? " and " : " or ") &&
+                ls_eexpr(e,n->b,depth+1) && ls_put(&e->o,"))");
+        }
+        if ((e->lang == GV3_LS_JS || e->lang == GV3_LS_TS) && n->op == AIXD_OP_DIV) {
+            return ls_put(&e->o,"Math.trunc(") && ls_eexpr(e,n->a,depth+1) &&
+                ls_put(&e->o," / ") && ls_eexpr(e,n->b,depth+1) && ls_put(&e->o,")");
+        }
+        if ((e->lang == GV3_LS_JS || e->lang == GV3_LS_TS) &&
+            (n->op == AIXD_OP_AND || n->op == AIXD_OP_OR)) {
+            return ls_put(&e->o,"(!!(") && ls_eexpr(e,n->a,depth+1) &&
+                ls_put(&e->o,n->op == AIXD_OP_AND ? " && " : " || ") &&
+                ls_eexpr(e,n->b,depth+1) && ls_put(&e->o,"))");
+        }
         if (!ls_put(&e->o, "(") || !ls_eexpr(e, n->a, depth + 1) || !ls_put(&e->o, " ") ||
             !ls_put(&e->o, op) || !ls_put(&e->o, " ") || !ls_eexpr(e, n->b, depth + 1) ||
             !ls_put(&e->o, ")"))
@@ -1241,6 +1267,9 @@ static int ls_eexpr(LsE *e, int id, u32 depth)
         return 1;
     }
     if (n->kind == AIXD_INDEX) {
+        if (e->lang == GV3_LS_PY)
+            return ls_put(&e->o,"__gv3_index(") && ls_eexpr(e,n->a,depth+1) &&
+                ls_put(&e->o,", ") && ls_eexpr(e,n->b,depth+1) && ls_put(&e->o,")");
         if (!ls_eexpr(e, n->a, depth + 1) || !ls_put(&e->o, "[") ||
             !ls_eexpr(e, n->b, depth + 1) || !ls_put(&e->o, "]"))
             return 0;
@@ -1430,56 +1459,21 @@ static int ls_estmt(LsE *e, int id, u32 ind, u32 depth)
     }
     if (n->kind == AIXD_WHILE) {
         if (e->lang == GV3_LS_PY) {
-            /* Python frontend rejects while/break. Lower a bounded while
-               onto for-in-range plus a live flag derived from the condition. */
-            if (!ls_put(&e->o, "_ls_g = 1\n"))
+            /* Unique per-loop counter: nested loops cannot share flags.
+               Evaluate the condition before each body, just like AixdIr;
+               a live condition after the last permitted iteration raises. */
+            if (!ls_put(&e->o, "__gv3_steps_") || !ls_u32(&e->o,(u32)id) ||
+                !ls_put(&e->o," = 0\n") || !ls_indent_c(e,ind) ||
+                !ls_put(&e->o,"while ") || !ls_eexpr(e,n->a,0) ||
+                !ls_put(&e->o,":\n") || !ls_indent_c(e,ind+1) ||
+                !ls_put(&e->o,"if __gv3_steps_") || !ls_u32(&e->o,(u32)id) ||
+                !ls_put(&e->o," >= ") || !ls_u32(&e->o,AIXD_LOOP_MAX) ||
+                !ls_put(&e->o,":\n") || !ls_indent_c(e,ind+2) ||
+                !ls_put(&e->o,"raise RuntimeError('Genesis loop limit')\n") ||
+                !ls_indent_c(e,ind+1) || !ls_put(&e->o,"__gv3_steps_") ||
+                !ls_u32(&e->o,(u32)id) || !ls_put(&e->o," += 1\n"))
                 return 0;
-            {
-                u32 i;
-                for (i = 0; i < ind; i++) {
-                    if (!ls_put(&e->o, "    "))
-                        return 0;
-                }
-            }
-            if (!ls_put(&e->o, "for _ls_k in range(4096):\n"))
-                return 0;
-            {
-                u32 i;
-                for (i = 0; i < ind + 1; i++) {
-                    if (!ls_put(&e->o, "    "))
-                        return 0;
-                }
-            }
-            if (!ls_put(&e->o, "if _ls_g != 0:\n"))
-                return 0;
-            {
-                u32 i;
-                for (i = 0; i < ind + 2; i++) {
-                    if (!ls_put(&e->o, "    "))
-                        return 0;
-                }
-            }
-            if (!ls_put(&e->o, "if ") || !ls_eexpr(e, n->a, 0) || !ls_put(&e->o, ":\n"))
-                return 0;
-            if (!ls_estmts(e, n->b, ind + 3, depth + 1))
-                return 0;
-            {
-                u32 i;
-                for (i = 0; i < ind + 2; i++) {
-                    if (!ls_put(&e->o, "    "))
-                        return 0;
-                }
-            }
-            if (!ls_put(&e->o, "else:\n"))
-                return 0;
-            {
-                u32 i;
-                for (i = 0; i < ind + 3; i++) {
-                    if (!ls_put(&e->o, "    "))
-                        return 0;
-                }
-            }
-            return ls_put(&e->o, "_ls_g = 0\n");
+            return ls_estmts(e,n->b,ind+1,depth+1);
         }
         if (!ls_put(&e->o, "while (") || !ls_eexpr(e, n->a, 0) || !ls_put(&e->o, ") {\n"))
             return 0;
@@ -1521,6 +1515,7 @@ static int ls_fn_sig_c(LsE *e, int fn)
         n++;
         p = e->ir->node[p].c;
     }
+    if (!n && !ls_put(&e->o,"void")) return 0;
     return ls_put(&e->o, ")");
 }
 
@@ -1558,8 +1553,11 @@ static int ls_eexpr_c(LsE *e, int id, u32 depth)
             return 0;
         return ls_put(&e->o, "n_") && ls_put(&e->o, e->ir->node[n->a].name);
     }
-    if (n->kind == AIXD_CONST)
+    if (n->kind == AIXD_CONST) {
+        if (n->num == (-9223372036854775807LL - 1LL))
+            return ls_put(&e->o,"(-9223372036854775807LL - 1LL)");
         return ls_i64(&e->o, n->num);
+    }
     if (n->kind == AIXD_VAR)
         return ls_put(&e->o, n->name);
     if (n->kind == AIXD_UNARY) {
@@ -1616,6 +1614,19 @@ static int ls_eexpr_c(LsE *e, int id, u32 depth)
         return 1;
     }
     return 0;
+}
+
+/* Binary and unary expressions already emit their own parentheses. Reuse
+   that pair as the control statement delimiter instead of wrapping it twice.
+   Clang diagnoses redundant equality parentheses under -Wall -Werror. */
+static int ls_econdition_c(LsE *e, int id)
+{
+    int kind;
+    if (!ls_node_ok(e->ir, id)) return 0;
+    kind = e->ir->node[id].kind;
+    if (kind == AIXD_BINARY || kind == AIXD_UNARY)
+        return ls_eexpr_c(e, id, 0);
+    return ls_put(&e->o, "(") && ls_eexpr_c(e, id, 0) && ls_put(&e->o, ")");
 }
 
 static int ls_estmt_c(LsE *e, int id, u32 ind, u32 depth);
@@ -1676,7 +1687,7 @@ static int ls_estmt_c(LsE *e, int id, u32 ind, u32 depth)
         return ls_put(&e->o, ";\n");
     }
     if (n->kind == AIXD_IF) {
-        if (!ls_put(&e->o, "if (") || !ls_eexpr_c(e, n->a, 0) || !ls_put(&e->o, ") {\n"))
+        if (!ls_put(&e->o, "if ") || !ls_econdition_c(e, n->a) || !ls_put(&e->o, " {\n"))
             return 0;
         if (!ls_estmts_c(e, n->b, ind + 1, depth + 1) || !ls_indent_c(e, ind) || !ls_put(&e->o, "}"))
             return 0;
@@ -1688,7 +1699,7 @@ static int ls_estmt_c(LsE *e, int id, u32 ind, u32 depth)
         return ls_put(&e->o, "\n");
     }
     if (n->kind == AIXD_WHILE) {
-        if (!ls_put(&e->o, "while (") || !ls_eexpr_c(e, n->a, 0) || !ls_put(&e->o, ") {\n"))
+        if (!ls_put(&e->o, "while ") || !ls_econdition_c(e, n->a) || !ls_put(&e->o, " {\n"))
             return 0;
         if (!ls_estmts_c(e, n->b, ind + 1, depth + 1) || !ls_indent_c(e, ind) || !ls_put(&e->o, "}\n"))
             return 0;
@@ -1706,6 +1717,12 @@ static int ls_emit_c(LsE *e)
 {
     u32 i;
     int fn;
+    for (i = 0; i < gv3_aixd_fn_count(e->ir); ++i) {
+        fn = ls_fn_at(e->ir,i);
+        if (fn < 0 || !ls_fn_sig_c(e,fn) || !ls_put(&e->o,";\n"))
+            return 0;
+    }
+    if (!ls_put(&e->o,"\n")) return 0;
     for (i = 0; i < gv3_aixd_fn_count(e->ir); i++) {
         fn = ls_fn_at(e->ir, i);
         if (fn < 0 || !ls_fn_sig_c(e, fn) || !ls_put(&e->o, " {\n"))
@@ -1790,6 +1807,12 @@ static int ls_emit_py(LsE *e)
 {
     u32 i, nfn = gv3_aixd_fn_count(e->ir);
     int fn, p;
+    if (ls_has_kind(e->ir,AIXD_INDEX) &&
+        !ls_put(&e->o,
+            "def __gv3_index(a, i):\n"
+            "    if i < 0 or i >= len(a):\n"
+            "        raise IndexError('Genesis array index')\n"
+            "    return a[i]\n\n")) return 0;
     for (i = 0; i < nfn; i++) {
         u32 n = 0;
         fn = ls_fn_at(e->ir, i);
@@ -2314,6 +2337,18 @@ static int ls_emit_masm(LsE *e)
     return ls_put(&e->o, "END\r\n");
 }
 
+static int ls_python_name_ok(const char *name) {
+    static const char *const keywords[] = {
+        "False","None","True","and","as","assert","async","await","break","class",
+        "continue","def","del","elif","else","except","finally","for","from",
+        "global","if","import","in","is","lambda","nonlocal","not","or",
+        "pass","raise","return","try","while","with","yield"
+    };
+    for (u32 i=0; i<sizeof keywords/sizeof keywords[0]; ++i)
+        if (ls_eq(name,keywords[i])) return 0;
+    return 1;
+}
+
 static int ls_subset_ok(const AixdIr *ir, u32 lang)
 {
     if (ls_has_ty(ir, AIXD_TY_OBJECT) || ls_has_kind(ir, AIXD_OBJECT) || ls_has_kind(ir, AIXD_ALLOC))
@@ -2329,8 +2364,37 @@ static int ls_subset_ok(const AixdIr *ir, u32 lang)
         return 0;
     if (lang == GV3_LS_MASM && ls_has_array(ir))
         return 0;
-    if (lang == GV3_LS_PY && ls_has_array(ir))
-        return 0;
+    /* Read-only sequence indexing and length already have real Python
+       emitters. Keep writes out of this subset: evaluators copy array input. */
+    if (lang == GV3_LS_PY) {
+        u32 i;
+        int indexed=ls_has_kind(ir,AIXD_INDEX);
+        int loop=ls_has_kind(ir,AIXD_WHILE);
+        int length=ls_has_kind(ir,AIXD_LEN);
+        if (ls_has_array(ir) && ls_has_kind(ir, AIXD_STORE)) return 0;
+        for (i = 0; i < ir->count; ++i) {
+            const char *name = ir->node[i].name;
+            if (!ls_python_name_ok(name)) return 0;
+            if ((indexed && (ls_eq(name,"__gv3_index") || ls_eq(name,"IndexError"))) ||
+                (loop && ls_eq(name,"RuntimeError")) ||
+                ((indexed || length) && ls_eq(name,"len"))) return 0;
+            if (loop && ls_len(name) >= 12 && name[0]=='_' && name[1]=='_' &&
+                name[2]=='g' && name[3]=='v' && name[4]=='3' &&
+                name[5]=='_' && name[6]=='s' && name[7]=='t' &&
+                name[8]=='e' && name[9]=='p' && name[10]=='s' && name[11]=='_') return 0;
+        }
+    }
+    /* The JS/TS integer division lowering uses Math.trunc. Only reserve
+       this name when the actual IR contains division. */
+    if (lang == GV3_LS_JS || lang == GV3_LS_TS) {
+        u32 i;
+        int div=0;
+        for (i = 0; i < ir->count; ++i)
+            if (ir->node[i].kind == AIXD_BINARY && ir->node[i].op == AIXD_OP_DIV) div=1;
+        if (div)
+            for (i = 0; i < ir->count; ++i)
+                if (ls_eq(ir->node[i].name,"Math")) return 0;
+    }
     if ((lang == GV3_LS_C || lang == GV3_LS_CPP) && ls_has_ty(ir, AIXD_TY_F64))
         return 0;
     return 1;
@@ -2484,13 +2548,7 @@ int gv3_lang_synth_eval(const AixdIr *ir, u32 fn, const i64 *args, u32 nargs, i6
 
 int gv3_lang_synth_eval_arr(const AixdIr *ir, u32 fn, const i64 *vals, u32 n, i64 *out)
 {
-    AixdVal arg, ov;
-    int rc;
-    (void)fn;
-    rc = gv3_aixd_eval_sum(ir, vals, n, out);
-    (void)arg;
-    (void)ov;
-    return rc;
+    return gv3_aixd_eval_array(ir,fn,vals,n,out);
 }
 
 int gv3_lang_synth_eval_f64(const AixdIr *ir, u32 fn, const u64 *argbits, u32 nargs, u64 *outbits)
@@ -2561,7 +2619,7 @@ int gv3_lang_synth_subset(u32 lang, char *out, u32 cap)
     else if (lang == GV3_LS_TS)
         s = "typescript:number,if,while,array";
     else if (lang == GV3_LS_PY)
-        s = "python:int,if,while-lowered-for";
+        s = "python:int,if,while,read-only-array";
     else if (lang == GV3_LS_RUST)
         s = "rust:i64,if,while,slice";
     else if (lang == GV3_LS_MASM)

@@ -1,0 +1,8 @@
+{
+  "scope": "Process-capture and independent DLG01 score tests only; no Genesis executable invoked",
+  "tests": 5,
+  "passed": 5,
+  "failed": 0,
+  "test_command": "python tests/test_genesis_dialogue_trace.py -v",
+  "status": "PASS"
+}

@@ -1,0 +1,314 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2027-01-02",
+  "evidence_origin": "User-supplied prior Windows transcripts; checked arithmetic and source identity where available; not rerun here.",
+  "provenance": [
+    {
+      "filename": "Pasted text(20270102-053725).txt",
+      "sha256": "a70f989bcec919937a010b278baa624b111ef5c2014cf15bf5aa1480b43a2911"
+    },
+    {
+      "filename": "Pasted text (2)(6).txt",
+      "sha256": "12069a7370ca66306e305b424a33a4da40b96326a07e91fa63edfd53537c9a61"
+    },
+    {
+      "filename": "Pasted text(20270102-054632).txt",
+      "sha256": "f29e2973bd0a5e65d423f8ae47ae7a49494737e39c634b9e70d0aa5922aa9347"
+    },
+    {
+      "filename": "Pasted text(20270102-054955).txt",
+      "sha256": "7579707010bcbb2f1baa55b351dfbca7a332ca9398251ce5e7b281c3f38fcf62"
+    }
+  ],
+  "wave1_windows": {
+    "header_sha256": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06",
+    "local_header_hash_matches": true,
+    "portable_vectors": 25623,
+    "computed": 22735,
+    "domain_refusals": 2888,
+    "invalid_rejected": 21,
+    "native_selftest_passed": 16,
+    "native_selftest_total": 16,
+    "ubsan_acceptance_passed": 7,
+    "ubsan_acceptance_total": 7,
+    "ubsan_probe_checks": 1024,
+    "ubsan_mismatches": 0,
+    "reported_kernel32_only": true,
+    "scope": "Wave 1 scalar component, not full RawrXD / Genesis release executable."
+  },
+  "candidates": [
+    {
+      "exe_sha256": "127C00C448C8CB32349EF199E510C1BC673DB8A5001A6DEB54C47B32C6644B19",
+      "exe_bytes": 295936,
+      "dialogue": [
+        {
+          "id": "DLG01",
+          "measured_pct": 91.668,
+          "target_pct": 100,
+          "comparison": "at_least",
+          "meets_target": false
+        },
+        {
+          "id": "DLG02",
+          "measured_pct": 100.0,
+          "target_pct": 98,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG03",
+          "measured_pct": 100.0,
+          "target_pct": 98,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG04",
+          "measured_pct": 100.0,
+          "target_pct": 98,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG05",
+          "measured_pct": 100.0,
+          "target_pct": 98,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG06",
+          "measured_pct": 100.0,
+          "target_pct": 98,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG07",
+          "measured_pct": 100.0,
+          "target_pct": 98,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG08",
+          "measured_pct": 0.0,
+          "target_pct": 5,
+          "comparison": "at_most",
+          "meets_target": true
+        },
+        {
+          "id": "DLG09",
+          "measured_pct": 100.0,
+          "target_pct": 100,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG10",
+          "measured_pct": 100.0,
+          "target_pct": 98,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG11",
+          "measured_pct": 100.0,
+          "target_pct": 100,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG12",
+          "measured_pct": 100.0,
+          "target_pct": 100,
+          "comparison": "at_least",
+          "meets_target": true
+        }
+      ],
+      "dialogue_passed": 11,
+      "dlg08_unique": 10000,
+      "dlg08_total": 10000,
+      "dlg08_top_skeleton_pct": 5.14,
+      "dialogue_retained_bytes": 14033718,
+      "stress": {
+        "turns_submitted": 100000,
+        "episodes": 100000,
+        "pages": 1250,
+        "index_pages": 20,
+        "write_failures": 0,
+        "journal_write_failures": 0,
+        "silent_drops": 0,
+        "unindexed_records": 0,
+        "capacity_rejects": 0,
+        "sequence_probes": 57,
+        "sequence_mismatches": 0,
+        "cross_process_recall_passed": 5,
+        "cross_process_recall_total": 5,
+        "peak_bytes": 23654750,
+        "final_bytes": 21058400,
+        "final_page_partial_exercised": false
+      }
+    },
+    {
+      "exe_sha256": "F974B9B69434A2AD2877BB77D9DBCBBE3617198872E69C34BB9FE2B1534C3B8D",
+      "knowledge_transfer": {
+        "unseen_recall": [
+          5,
+          5
+        ],
+        "definition": [
+          9,
+          9
+        ],
+        "transfer": [
+          4,
+          4
+        ],
+        "oos_mech": [
+          3,
+          3
+        ],
+        "baseline_ok": true,
+        "regression_ok": true,
+        "second_ok": true
+      },
+      "partial_page_probe": {
+        "episodes": 3,
+        "pages": 1,
+        "index_pages": 1,
+        "recall_example_passed": true
+      }
+    },
+    {
+      "exe_sha256": "B0F62947AF3392A2E013AB6898A8C929AFBEBD5BD7501082DA797877CA38AFD7",
+      "exe_bytes": 313344,
+      "dialogue": [
+        {
+          "id": "DLG01",
+          "measured_pct": 91.668,
+          "target_pct": 100,
+          "comparison": "at_least",
+          "meets_target": false
+        },
+        {
+          "id": "DLG02",
+          "measured_pct": 100.0,
+          "target_pct": 98,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG03",
+          "measured_pct": 100.0,
+          "target_pct": 98,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG04",
+          "measured_pct": 100.0,
+          "target_pct": 98,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG05",
+          "measured_pct": 100.0,
+          "target_pct": 98,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG06",
+          "measured_pct": 100.0,
+          "target_pct": 98,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG07",
+          "measured_pct": 100.0,
+          "target_pct": 98,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG08",
+          "measured_pct": 0.0,
+          "target_pct": 5,
+          "comparison": "at_most",
+          "meets_target": true
+        },
+        {
+          "id": "DLG09",
+          "measured_pct": 100.0,
+          "target_pct": 100,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG10",
+          "measured_pct": 100.0,
+          "target_pct": 98,
+          "comparison": "at_least",
+          "meets_target": true
+        },
+        {
+          "id": "DLG11",
+          "measured_pct": 98.84,
+          "target_pct": 100,
+          "comparison": "at_least",
+          "meets_target": false
+        },
+        {
+          "id": "DLG12",
+          "measured_pct": 100.0,
+          "target_pct": 100,
+          "comparison": "at_least",
+          "meets_target": true
+        }
+      ],
+      "full_dialogue_passed": 10,
+      "dlg01_isolated": {
+        "subchecks": [
+          12,
+          12
+        ],
+        "repeat_runs": [
+          6,
+          6
+        ],
+        "repeat_subchecks": [
+          72,
+          72
+        ],
+        "exact_replication": [
+          12,
+          12
+        ]
+      },
+      "dlg01_full_suite": {
+        "thread_pct": 66.67,
+        "thread_second_sense_empty": true,
+        "other_3_topics_pct": 100,
+        "aggregate_from_subcheck_counts": 91.66666666666667,
+        "reported_rounded_aggregate_pct": 91.668,
+        "cause": "Unresolved: child failure hypothesis not proven; prior hypotheses contradicted by reproductions."
+      },
+      "dlg08_unique": 10000,
+      "dlg08_total": 10000,
+      "holdout_lemmas": 30,
+      "holdout_subject_pct": 100,
+      "holdout_sense_pct": 100,
+      "knowledge_transfer_retest": false,
+      "100k_stress_retest": false,
+      "scope": "Latest full run summary reported in transcript; no raw latest full per-turn receipt. DLG01 and DLG11 below target; isolated DLG01 pass must not replace full-suite failure."
+    }
+  ],
+  "release": {
+    "PROMOTE": 0,
+    "CERTIFIED": 0,
+    "RELEASE": "HELD"
+  }
+}
