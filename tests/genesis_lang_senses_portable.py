@@ -63,7 +63,7 @@ def run(ubsan):
        "correction_abstention":0,"post_correction":0,"focus_restore_in_memory":0,
        "fresh_subject_switch":0,"independent_random_rank":0,"alias_transitive":0,
        "duplicate_cue_rejection":0,"unknown_ambiguous":0,"capacity_refusals":0,
-       "invalid_restore":0,"continuous_context_turns":0,"explanation_cue_collision":0,"explicit_correction_subject":0,"max_synonym_chain":0}
+       "invalid_restore":0,"continuous_context_turns":0,"explanation_cue_collision":0,"explicit_correction_subject":0,"max_synonym_chain":0,"pronoun_focus":0,"short_explanation":0,"no_antecedent":0,"prefixed_explicit_switch":0}
     rng=random.Random(20270102)
     flags=["-std=c11","-O2","-Wall","-Wextra","-Werror","-shared","-fPIC","-Wl,--no-undefined"]
     if ubsan: flags+=["-fsanitize=undefined","-fno-sanitize-recover=undefined"]
@@ -130,6 +130,32 @@ int restore(GlFocus *f,const GlSense *s,unsigned ns,const char *word,const char 
                 other,os=rows[(wi+7)%len(rows)]
                 choose(ar,sy,focus,f"Tell me what {other} means for {os[0][1].split()[0]}",(other,os[0][0]));c["fresh_subject_switch"]+=1
 
+            # Test every learned sense, with another sense's cue and an unrelated
+            # registered lemma as deliberately misleading secondary context.
+            for wi,(word,ss) in enumerate(rows):
+                other=rows[(wi+1)%len(rows)][0]
+                for si,(label,cues) in enumerate(ss):
+                    conflicting=ss[(si+1)%len(ss)][1].split()[0]
+                    f=Focus()
+                    choose(ar,sy,f,f"Explain {word} in {cues.split()[0]}",(word,label))
+                    for q in ("What is it made of?",f"How does it relate to {conflicting} {other}?",
+                              f"How is it used in {conflicting}?",f"Why is it useful for {other}?",
+                              f"What does that do with {conflicting}?",f"How can this help {other}?"):
+                        choose(ar,sy,f,q,(word,label)); c["pronoun_focus"]+=1
+                    for q in ("why?","how?","how so?","go on","explain more","elaborate"):
+                        choose(ar,sy,f,q,(word,label)); c["short_explanation"]+=1
+                    for q in (f"How does it relate to {conflicting} {other}?","Why?"):
+                        assert choose(ar,sy,Focus(),q)[0]!=1
+                        unresolved=Focus()
+                        assert restore(ar,unresolved,word.encode(),b"")==1
+                        assert choose(ar,sy,unresolved,q)[0]!=1
+                        c["no_antecedent"]+=2
+                    # A genuine explicit topic change must still override the old subject.
+                    ow,oss=rows[(wi+1)%len(rows)];ol,oc=oss[0]
+                    for form in ("Now what about {w} in {c}?","And what about a {w} with {c}?",
+                                 "Now explain {w} in {c}"):
+                        choose(ar,sy,f,form.format(w=ow,c=oc.split()[0]),(ow,ol))
+                        c["prefixed_explicit_switch"]+=1
             # Independent scoring on randomly combined lexical cues. Generate
             # the expected result using set intersections, not C scoring.
             for _ in range(300):
