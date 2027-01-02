@@ -1,0 +1,160 @@
+{
+  "source": "Pasted text(20270102-060428).txt",
+  "source_sha256": "e7f38cb7daa8245dd908d14b69576bf5ddd30f69286faecb6bb8eb19d2f781d8",
+  "source_class": "user_supplied_Windows_transcript_not_rerun_or_raw_receipts_here",
+  "candidate_exe_sha256": "B0F62947AF3392A2E013AB6898A8C929AFBEBD5BD7501082DA797877CA38AFD7",
+  "prior_failure": {
+    "gate": "DLG01",
+    "child_unsigned_rc": 3221225786,
+    "child_signed_rc": -1073741510,
+    "hex": "0xC000013A",
+    "meaning": "STATUS_CONTROL_C_EXIT",
+    "reported_reason": "external interactive console interrupt",
+    "raw_per_turn_record_supplied": false
+  },
+  "latest_canonical_dialogue": {
+    "reported_passed_targets": 12,
+    "total_targets": 12,
+    "reported_creationflags": "CREATE_NO_WINDOW",
+    "concurrent_probes": 0,
+    "results": {
+      "DLG01": {
+        "measured_pct": 100,
+        "reported_target_met": true
+      },
+      "DLG02": {
+        "measured_pct": 100,
+        "reported_target_met": true
+      },
+      "DLG03": {
+        "measured_pct": 100,
+        "reported_target_met": true
+      },
+      "DLG04": {
+        "measured_pct": 100,
+        "reported_target_met": true
+      },
+      "DLG05": {
+        "measured_pct": 100,
+        "reported_target_met": true
+      },
+      "DLG06": {
+        "measured_pct": 100,
+        "reported_target_met": true
+      },
+      "DLG07": {
+        "measured_pct": 100,
+        "reported_target_met": true
+      },
+      "DLG08": {
+        "measured_pct": 0,
+        "reported_target_met": true,
+        "unique_utterances": 10000,
+        "total_utterances": 10000
+      },
+      "DLG09": {
+        "measured_pct": 100,
+        "reported_target_met": true
+      },
+      "DLG10": {
+        "measured_pct": 100,
+        "reported_target_met": true,
+        "passed": 1500,
+        "total": 1500
+      },
+      "DLG11": {
+        "measured_pct": 100,
+        "reported_target_met": true,
+        "passed": 86,
+        "total": 86
+      },
+      "DLG12": {
+        "measured_pct": 100,
+        "reported_target_met": true
+      }
+    },
+    "holdout_retention_pct": 100,
+    "holdout_switch_pct": 100,
+    "native_raw_receipt_supplied": false
+  },
+  "knowledge_transfer": {
+    "reported_passed": 21,
+    "total": 21,
+    "unseen_recall": [
+      5,
+      5
+    ],
+    "definitions": [
+      9,
+      9
+    ],
+    "transfer": [
+      4,
+      4
+    ],
+    "oos_mechanisms": [
+      3,
+      3
+    ]
+  },
+  "partial_page_restart": {
+    "reported_passed": 6,
+    "total": 6,
+    "turn_counts": [
+      1,
+      37,
+      79,
+      81,
+      161,
+      250
+    ],
+    "page_size": 80,
+    "sequence_mismatches": 0,
+    "tail_recall_pct": 100,
+    "phantom_records": 0
+  },
+  "partial_page_long_stress": {
+    "status": "IN_FLIGHT_NOT_PASSED",
+    "planned_turns": 100123,
+    "page_size": 80,
+    "final_full_pages": 1251,
+    "final_partial_slots": 43,
+    "reported_approx_completed": 16000,
+    "reported_wf": 0,
+    "reported_sd": 0,
+    "reported_unidx": 0,
+    "reported_jwf": 0,
+    "expected_receipt": "RAMF_P09_100123_PARTIAL_ON_B0F62947.json"
+  },
+  "diagnostic": {
+    "reported_child_records": 72,
+    "reported_passed": 72,
+    "reported_errors": 0,
+    "reported_iterations": 5,
+    "turns_per_iteration": 12,
+    "count_inconsistent": true,
+    "raw_receipt_supplied": false
+  },
+  "reported_wave5_windows": {
+    "rawrxd_commit_prefix": "073c050",
+    "genesisai_commit_prefix": "09135d4",
+    "changed_slots_verified": [
+      70,
+      70
+    ],
+    "anaphora_checks_per_mode": 1824,
+    "normal_pass": true,
+    "ubsan_pass": true,
+    "native_build_rc": 0,
+    "dependency_check_rc": 0,
+    "native_exe_rc": 0,
+    "closure_test_exe_rc": 0,
+    "reported_kernel32_only": true,
+    "separate_candidate_from_dialogue_exe": true
+  },
+  "release": {
+    "PROMOTE": 0,
+    "CERTIFIED": 0,
+    "RELEASE": "HELD"
+  }
+}
