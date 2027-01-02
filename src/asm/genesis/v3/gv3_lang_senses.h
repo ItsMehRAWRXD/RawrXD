@@ -136,12 +136,35 @@ static void gl_set(GlFocus *f,const char *sub,const char *label) {
 static int gl_is(char t[GL_TOKENS][GL_WORD],int n,int i,const char *w) {
     return i<n && gl_equal(t[i],w);
 }
+/* Anaphoric questions ask about the established sense, not a new lemma.
+   These are bounded English constructions, not a general pronoun parser.
+   Pure explanation and pronoun questions may mention secondary cue words. */
+static int gl_pronoun(char t[GL_TOKENS][GL_WORD],int n,int i) {
+    return gl_is(t,n,i,"it") || gl_is(t,n,i,"that") || gl_is(t,n,i,"this") ||
+           gl_is(t,n,i,"they");
+}
+static int gl_anaphora(char t[GL_TOKENS][GL_WORD],int n,int p) {
+    int aux;
+    if ((gl_is(t,n,p,"what") || gl_is(t,n,p,"how") || gl_is(t,n,p,"why") ||
+         gl_is(t,n,p,"where") || gl_is(t,n,p,"when")) && p+2<n) {
+        aux=gl_is(t,n,p+1,"is") || gl_is(t,n,p+1,"are") ||
+            gl_is(t,n,p+1,"does") || gl_is(t,n,p+1,"do") ||
+            gl_is(t,n,p+1,"can") || gl_is(t,n,p+1,"could") ||
+            gl_is(t,n,p+1,"would") || gl_is(t,n,p+1,"was");
+        if (aux && gl_pronoun(t,n,p+2)) return 1;
+    }
+    return (p+1==n && (gl_is(t,n,p,"why") || gl_is(t,n,p,"how") ||
+                       gl_is(t,n,p,"elaborate"))) ||
+           (p+2==n && ((gl_is(t,n,p,"how") && gl_is(t,n,p+1,"so")) ||
+                       (gl_is(t,n,p,"go") && gl_is(t,n,p+1,"on")) ||
+                       (gl_is(t,n,p,"explain") && gl_is(t,n,p+1,"more"))));
+}
 static int gl_select(const GlSyn *syn,unsigned nsy,const GlSense *s,unsigned ns,
                      const char *text,GlFocus *focus,GlResult *out) {
     GlMap map;
     char t[GL_TOKENS][GL_WORD];
     GlFocus old,next;
-    int n,p=0,topic=-1,forced=0,follow=0,explain=0,correction=0,best=-1,tie=0;
+    int n,p=0,topic=-1,forced=0,follow=0,explain=0,anaphora=0,correction=0,best=-1,tie=0;
     unsigned best_score=0;
     if (!out) return GL_INVALID;
     out->index=-1; out->cues=0; out->changed=0;
@@ -151,8 +174,16 @@ static int gl_select(const GlSyn *syn,unsigned nsy,const GlSense *s,unsigned ns,
     if (n<1) return n<0 ? GL_INVALID : GL_UNKNOWN;
     if (gl_is(t,n,p,"please")) ++p;
     if (p>=n) return GL_UNKNOWN;
+    /* Do not let an introductory conjunction conceal an explicit question.
+       Leave "and in ..." / "and for ..." as domain follow-ups. */
+    if ((gl_is(t,n,p,"now") || gl_is(t,n,p,"and")) &&
+        (gl_is(t,n,p+1,"what") || gl_is(t,n,p+1,"how") ||
+         gl_is(t,n,p+1,"why") || gl_is(t,n,p+1,"explain") ||
+         gl_is(t,n,p+1,"tell") || gl_is(t,n,p+1,"define"))) ++p;
     /* Only a syntactically named topic overrides active discourse. */
-    if (gl_is(t,n,p,"define") && p+1<n) {
+    if (gl_anaphora(t,n,p)) {
+        follow=1; anaphora=1;
+    } else if (gl_is(t,n,p,"define") && p+1<n) {
         forced=1; topic=gl_lemma(&map,s,ns,t[p+1]);
     } else if (gl_is(t,n,p,"what") && gl_is(t,n,p+1,"does") && p+3<n &&
                gl_is(t,n,p+3,"mean")) {
@@ -172,8 +203,9 @@ static int gl_select(const GlSyn *syn,unsigned nsy,const GlSense *s,unsigned ns,
     } else if (gl_is(t,n,p,"what") && gl_is(t,n,p+1,"about")) {
         int j=p+2;
         follow=1;
+        if (gl_is(t,n,j,"a") || gl_is(t,n,j,"an") || gl_is(t,n,j,"the")) ++j;
         if (j<n && (j+1==n || gl_is(t,n,j+1,"in") || gl_is(t,n,j+1,"with") ||
-                    gl_is(t,n,j+1,"for")) && !gl_is(t,n,j,"in") &&
+                    gl_is(t,n,j+1,"for") || gl_is(t,n,j+1,"of")) && !gl_is(t,n,j,"in") &&
                     !gl_is(t,n,j,"with") && !gl_is(t,n,j,"it")) {
             int named=gl_lemma(&map,s,ns,t[j]);
             if (named>=0) { forced=1; topic=named; }
@@ -197,6 +229,12 @@ static int gl_select(const GlSyn *syn,unsigned nsy,const GlSense *s,unsigned ns,
                 (gl_is(t,n,p+1,"that") || gl_is(t,n,p+1,"it"))) ||
                (gl_is(t,n,p,"tell") && gl_is(t,n,p+1,"me") && gl_is(t,n,p+2,"more"))) {
         follow=1; explain=1;
+    } else if (gl_is(t,n,p,"explain") && p+1<n) {
+        int j=p+1;
+        if (gl_is(t,n,j,"a") || gl_is(t,n,j,"an") || gl_is(t,n,j,"the")) ++j;
+        if (j<n) {
+            forced=1; topic=gl_lemma(&map,s,ns,t[j]);
+        }
     }
     if (forced) {
         if (topic<0) { gl_set(&next,"",""); goto done; }
@@ -209,9 +247,9 @@ static int gl_select(const GlSyn *syn,unsigned nsy,const GlSense *s,unsigned ns,
     }
     /* Pure explanatory ellipsis is not new evidence. A cue named
        "meaning" or "more" must not hijack a follow-up about the active sense. */
-    if (explain && topic>=0 && next.label[0]) {
+    if ((explain || anaphora) && topic>=0 && next.label[0]) {
         int pure=1;
-        for (int i=p;i<n;++i) {
+        for (int i=p;!anaphora && i<n;++i) {
             if (!gl_is(t,n,i,"explain") && !gl_is(t,n,i,"that") &&
                 !gl_is(t,n,i,"it") && !gl_is(t,n,i,"meaning") &&
                 !gl_is(t,n,i,"more") && !gl_is(t,n,i,"tell") &&
@@ -224,14 +262,15 @@ static int gl_select(const GlSyn *syn,unsigned nsy,const GlSense *s,unsigned ns,
             }
         }
     }
+    if (anaphora) goto done; /* no verified antecedent: abstain */
     /* A named/follow-up topic is a hard filter. A fresh sentence may
        contain several lemmas; all compete, but a tie is an abstention. */
     for (unsigned i=0;i<ns;++i) {
         unsigned score;
         if (!*s[i].word || !*s[i].sense) continue;
         if (topic>=0) { if (!gl_equal(s[i].word,s[topic].word)) continue; }
-        else if (!gl_has(t,n,&map,s[i].word)) continue;
-        score=gl_score(&s[i],t,n,&map);
+        else if (!gl_has(t+p,n-p,&map,s[i].word)) continue;
+        score=gl_score(&s[i],t+p,n-p,&map);
         if (score>best_score) { best=(int)i; best_score=score; tie=0; }
         else if (score && score==best_score && best>=0 &&
                  (!gl_equal(s[best].word,s[i].word) || !gl_equal(s[best].sense,s[i].sense))) tie=1;
