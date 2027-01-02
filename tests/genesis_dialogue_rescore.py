@@ -1,4 +1,4 @@
-"""Independent audit of Wave 6 DLG01 diagnostic receipts.
+"""Independent audit of Wave 6/8 DLG01 diagnostic receipts.
 
 Does not import the runner or use its cached turn labels as scoring inputs.
 Requires exact input executable and dictionary bytes for identity comparison.
@@ -74,7 +74,16 @@ def audit(root,exe,dict_path,expected_sha):
     manifest=json.loads((root/"manifest.json").read_text(encoding="utf-8"))
     claimed=json.loads((root/"summary.json").read_text(encoding="utf-8"))
     data=(root/"processes.jsonl").read_bytes()
-    require(manifest["schema_version"]==claimed["schema_version"]==2,"unsupported trace version")
+    version=manifest["schema_version"]
+    require(version==claimed["schema_version"] and version in (2,3),"unsupported trace version")
+    if version==3:
+        platform=manifest["launch_platform"]
+        flags=0x08000000 if platform=="nt" else 0
+        require(platform in ("nt","posix"),"unsupported child platform")
+        require(manifest["child_creationflags"]==flags,"child launch policy mismatch")
+    else:
+        platform=None
+        flags=None
     exe_hash,dict_hash=hash_file(exe),hash_file(dict_path)
     require(exe_hash==expected_sha.lower()==manifest["exe_sha256"]==claimed["exe_sha256"],
             "executable identity mismatch")
@@ -85,7 +94,7 @@ def audit(root,exe,dict_path,expected_sha):
     lines=data.splitlines()
     require(len(lines)==12*repetitions==manifest["expected_turns"],"missing or extra turns")
     groups=[]; errors=Counter(); identity_unchanged=True
-    pos=0
+    pos=0; console_interrupts=0
     for i in range(repetitions):
         for term,prompts,senses,cue in EXPECT:
             legacy=[]; strict=[]
@@ -98,6 +107,16 @@ def audit(root,exe,dict_path,expected_sha):
                 same=(r["exe_sha256_after"]==exe_hash and r["dictionary_sha256_after"]==dict_hash)
                 require(same==(r["error"]!="identity_changed"),"post-process identity classification mismatch")
                 identity_unchanged &= same
+                if version==3:
+                    require(r["launch_platform"]==platform and r["creationflags"]==flags,
+                            "per-child creation policy mismatch")
+                    rc=r["returncode"]
+                    require(rc is None or type(rc) is int,"invalid child exit status")
+                    kind=(None if rc is None else "ok" if rc==0 else
+                          "console_control_c" if platform=="nt" and rc%2**32==3221225786 else
+                          "signal_interrupt" if platform=="posix" and rc==-2 else "nonzero_exit")
+                    require(r["exit_kind"]==kind,"child exit classification mismatch")
+                    console_interrupts+=int(kind=="console_control_c")
                 turn,error=decode_output(r,prompt)
                 if error:errors[error]+=1
                 label=turn.get("senses","").partition(",")[0].strip()
@@ -122,6 +141,8 @@ def audit(root,exe,dict_path,expected_sha):
                          process_errors=sum(errors.values()),error_counts=dict(errors),
                          unchanged_inputs=identity_unchanged,
                          pass_diagnostic=identity_unchanged and not errors and legacy_total==strict_total==pos)
+    if version==3:
+        expected_fields.update(launch_platform=platform,child_creationflags=flags,console_interrupts=console_interrupts)
     aggregate_mismatches={k:{"claimed":claimed.get(k),"recomputed":v} for k,v in expected_fields.items() if claimed.get(k)!=v}
     return dict(scope="Independent reconstruction of isolated DLG01 only; not canonical DLG11",
                 exe_sha256=exe_hash,dictionary_sha256=dict_hash,transcript_sha256=digest(data),
