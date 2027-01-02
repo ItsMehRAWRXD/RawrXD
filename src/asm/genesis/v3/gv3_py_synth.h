@@ -1,15 +1,15 @@
-/* Native Python synthesis and independent verification (Kernel32 only, zero CRT).
-   Parses general natural-language function specifications (any function name,
-   parameters and supported body semantics), lowers to verified AixdIr where
-   applicable, verifies behavior on independently constructed input vectors
-   using an independent C reference oracle, and emits clean Python source.
-   Fails closed on unsupported specifications. No external interpreter needed. */
+/* Native bounded Python synthesis (Kernel32 only, zero CRT).
+   Recognizes supported natural-language function specifications. Scalar
+   expressions use a checked Python integer grammar; unsupported expressions
+   abstain. The internal checks are not equivalent to executing emitted code.
+   Independent portable scalar emission tests live in tests/genesis_py_scalar_portable.py.
+   Other lowering paths remain bounded and require separate native validation. */
 #ifndef GV3_PY_SYNTH_H
 #define GV3_PY_SYNTH_H
 #include "gv3.h"
 
 /* Returns 1 and fills out with "def name(...):\n ..." only when the specification
-   was recognized AND passed internal independent behavioral verification.
+   was recognized AND passed bounded internal candidate checks.
    Returns 0 on non-code prompt or unsupported/unverifiable spec. */
 int gv3_py_synth_nl(const char *query, char *out, u32 cap, char *why, u32 wcap);
 
