@@ -1,0 +1,21 @@
+{
+  "status": "PASS_WITH_WINDOWS_ONLY_SKIP",
+  "scope": "Hosted harness tests only, not the native model",
+  "capture_tests": {
+    "passed": 7,
+    "skipped": 1,
+    "total": 8
+  },
+  "rescore_tests": {
+    "passed": 15,
+    "total": 15
+  },
+  "total_passed": 22,
+  "total_skipped": 1,
+  "test_source_sha256": {
+    "genesis_dialogue_trace.py": "5f42aa36e583db025970ee93c8f040724ef7e91b77e3caa735c6f5507530a670",
+    "genesis_dialogue_rescore.py": "6813cb1fe5d1fa94140664a19efd23e055a90bf1bb86de95771a9dcdb841960d",
+    "test_genesis_dialogue_trace.py": "5c70035aa36070b459ba94f67446d234eb8a89e60e7401726b5470970b64f081",
+    "test_genesis_dialogue_rescore.py": "5957b1b6975b463a97e7739dbbd8891717098cb66e2d9e8f0676401ba9cd3eb2"
+  }
+}
