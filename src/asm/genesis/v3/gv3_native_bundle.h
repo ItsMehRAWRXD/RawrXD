@@ -30,4 +30,12 @@ int gv3_bundle_page(const char *s, u64 len, u64 from, u64 cap, u64 *end, u64 *co
 /* Explicit synthesis routes, using linked production implementation. */
 int gv3_bundle_synth(const char *spec, const char *lang, char *out, u32 cap);
 int gv3_bundle_synth_nl(const char *query, char *out, u32 cap, char *why, u32 wcap);
+/* Versioned portable focus checkpoint, not a RAMF episode.
+   Exact size; little endian; canonical text fields; accidental-corruption
+   checksum. Callers persist the bytes and own crash consistency.
+   Input/output buffers must not overlap caller state. */
+#define GV3_BUNDLE_CHECKPOINT_BYTES 92u
+int gv3_bundle_checkpoint_encode(const Gv3BundleState *state, u8 *out, u32 n);
+int gv3_bundle_checkpoint_decode(Gv3BundleState *state, const GlSense *senses, u32 ns,
+                                const u8 *data, u32 n, u64 token_cap);
 #endif
