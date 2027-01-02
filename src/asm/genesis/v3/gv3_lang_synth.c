@@ -1616,6 +1616,19 @@ static int ls_eexpr_c(LsE *e, int id, u32 depth)
     return 0;
 }
 
+/* Binary and unary expressions already emit their own parentheses. Reuse
+   that pair as the control statement delimiter instead of wrapping it twice.
+   Clang diagnoses redundant equality parentheses under -Wall -Werror. */
+static int ls_econdition_c(LsE *e, int id)
+{
+    int kind;
+    if (!ls_node_ok(e->ir, id)) return 0;
+    kind = e->ir->node[id].kind;
+    if (kind == AIXD_BINARY || kind == AIXD_UNARY)
+        return ls_eexpr_c(e, id, 0);
+    return ls_put(&e->o, "(") && ls_eexpr_c(e, id, 0) && ls_put(&e->o, ")");
+}
+
 static int ls_estmt_c(LsE *e, int id, u32 ind, u32 depth);
 
 static int ls_estmts_c(LsE *e, int id, u32 ind, u32 depth)
@@ -1674,7 +1687,7 @@ static int ls_estmt_c(LsE *e, int id, u32 ind, u32 depth)
         return ls_put(&e->o, ";\n");
     }
     if (n->kind == AIXD_IF) {
-        if (!ls_put(&e->o, "if (") || !ls_eexpr_c(e, n->a, 0) || !ls_put(&e->o, ") {\n"))
+        if (!ls_put(&e->o, "if ") || !ls_econdition_c(e, n->a) || !ls_put(&e->o, " {\n"))
             return 0;
         if (!ls_estmts_c(e, n->b, ind + 1, depth + 1) || !ls_indent_c(e, ind) || !ls_put(&e->o, "}"))
             return 0;
@@ -1686,7 +1699,7 @@ static int ls_estmt_c(LsE *e, int id, u32 ind, u32 depth)
         return ls_put(&e->o, "\n");
     }
     if (n->kind == AIXD_WHILE) {
-        if (!ls_put(&e->o, "while (") || !ls_eexpr_c(e, n->a, 0) || !ls_put(&e->o, ") {\n"))
+        if (!ls_put(&e->o, "while ") || !ls_econdition_c(e, n->a) || !ls_put(&e->o, " {\n"))
             return 0;
         if (!ls_estmts_c(e, n->b, ind + 1, depth + 1) || !ls_indent_c(e, ind) || !ls_put(&e->o, "}\n"))
             return 0;
