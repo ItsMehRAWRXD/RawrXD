@@ -1,7 +1,8 @@
-/* Native Python synthesis & independent verification (Kernel32 only, zero CRT). */
+/* Native bounded Python synthesis (Kernel32 only, zero CRT). */
 #include "gv3_py_synth.h"
 #include "gv3_aixd_ir.h"
 #include "gv3_lang_synth.h"
+#include "gv3_py_scalar.h"
 
 #define PS_NAME 64u
 #define PS_PARAMS 8u
@@ -28,11 +29,6 @@ typedef struct {
 } PsSpec;
 
 static char ps_low(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
-static int ps_ieq(const char *a, const char *b) {
-    u32 i = 0;
-    while (a[i] && b[i] && ps_low(a[i]) == ps_low(b[i])) i++;
-    return a[i] == b[i];
-}
 static u32 ps_len(const char *s) { u32 n = 0; while (s && s[n]) n++; return n; }
 static void ps_copy(char *d, u32 cap, const char *s) {
     u32 i = 0;
@@ -48,7 +44,6 @@ static void ps_cat(char *d, u32 cap, u32 *n, const char *s) {
 }
 static int ps_is_id0(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
 static int ps_is_id(char c) { return ps_is_id0(c) || (c >= '0' && c <= '9'); }
-static int ps_is_digit(char c) { return c >= '0' && c <= '9'; }
 
 static const char *ps_find_ci(const char *hay, const char *needle) {
     u32 nl = ps_len(needle);
@@ -70,7 +65,7 @@ static int ps_has_word_ci(const char *s, const char *w) {
     return 0;
 }
 
-static int ps_parse_sig(const char *q, PsSpec *sp) {
+static int ps_parse_sig(const char *q, PsSpec *sp, const char **after_sig) {
     const char *p = q, *lp = 0, *ie, *is;
     const char *fp = ps_find_ci(q, "function");
     if (fp) { p = fp + 8; while (*p == ' ' || *p == '\t') p++; }
@@ -93,120 +88,57 @@ static int ps_parse_sig(const char *q, PsSpec *sp) {
         while (*c && *c != ')') {
             char tmp[PS_NAME];
             u32 k = 0;
-            while (*c == ' ' || *c == '\t' || *c == ',') c++;
+            while (*c == ' ' || *c == '\t') c++;
             if (*c == ')') break;
             if (!ps_is_id0(*c)) return 0;
             while (ps_is_id(*c) && k + 1 < PS_NAME) tmp[k++] = *c++;
-            while (ps_is_id(*c)) c++;
+            if (ps_is_id(*c)) return 0; /* never truncate an identifier */
             tmp[k] = 0;
+            if (!pys_identifier(tmp)) return 0;
+            for (u32 i = 0; i < sp->nparams; ++i) if (pys_equal(tmp, sp->params[i])) return 0;
             if (sp->nparams >= PS_PARAMS) return 0;
             ps_copy(sp->params[sp->nparams++], PS_NAME, tmp);
             while (*c == ' ' || *c == '\t') c++;
             if (*c == ':') while (*c && *c != ',' && *c != ')') c++;
-            if (*c != ',' && *c != ')') return 0;
+            if (*c == ',') { ++c; continue; }
+            if (*c != ')') return 0;
         }
+        if (*c != ')') return 0;
+        *after_sig = c + 1;
     }
-    return sp->nparams > 0 && sp->name[0] != 0;
+    return sp->nparams > 0 && pys_identifier(sp->name);
 }
 
-/* Name-aware arithmetic expression evaluator (independent C oracle). */
-typedef struct { const char *p; int ok; PsSpec *sp; } EParse;
-
-static i64 eval_e_expr(EParse *e, const i64 *vals);
-static void eskip(EParse *e) { while (*e->p == ' ' || *e->p == '\t') e->p++; }
-static i64 eval_e_prim(EParse *e, const i64 *vals) {
-    i64 v = 0;
-    eskip(e);
-    if (*e->p == '(') {
-        e->p++;
-        v = eval_e_expr(e, vals);
-        eskip(e);
-        if (*e->p != ')') { e->ok = 0; return 0; }
-        e->p++;
-        return v;
-    }
-    if (*e->p == '-') { e->p++; return -eval_e_prim(e, vals); }
-    if (*e->p == '+') { e->p++; return eval_e_prim(e, vals); }
-    if (ps_is_digit(*e->p)) {
-        while (ps_is_digit(*e->p)) v = v * 10 + (*e->p++ - '0');
-        return v;
-    }
-    if (ps_is_id0(*e->p)) {
-        char id[PS_NAME];
-        u32 k = 0;
-        while (ps_is_id(*e->p) && k + 1 < PS_NAME) id[k++] = *e->p++;
-        while (ps_is_id(*e->p)) e->p++;
-        id[k] = 0;
-        for (u32 i = 0; i < e->sp->nparams; i++) {
-            if (ps_ieq(id, e->sp->params[i])) return vals[i];
-        }
-        e->ok = 0;
-        return 0;
-    }
-    e->ok = 0;
-    return 0;
-}
-static i64 eval_e_term(EParse *e, const i64 *vals) {
-    i64 v = eval_e_prim(e, vals);
-    for (;;) {
-        eskip(e);
-        if (*e->p == '*') { e->p++; v *= eval_e_prim(e, vals); if (!e->ok) return 0; }
-        else if (*e->p == '%') {
-            e->p++;
-            i64 r = eval_e_prim(e, vals);
-            if (!r || !e->ok) { e->ok = 0; return 0; }
-            v %= r;
-        } else if (*e->p == '/') {
-            e->p++;
-            i64 r = eval_e_prim(e, vals);
-            if (!r || !e->ok) { e->ok = 0; return 0; }
-            v /= r;
-        } else break;
-    }
-    return v;
-}
-static i64 eval_e_expr(EParse *e, const i64 *vals) {
-    i64 v = eval_e_term(e, vals);
-    for (;;) {
-        eskip(e);
-        if (*e->p == '+') { e->p++; v += eval_e_term(e, vals); }
-        else if (*e->p == '-') { e->p++; v -= eval_e_term(e, vals); }
-        else break;
-        if (!e->ok) return 0;
-    }
-    return v;
+/* Full-expression bounded Python integer evaluation. No substrings are
+   silently substituted for the requested expression. */
+static void ps_names(PsSpec *sp, const char **names) {
+    for (u32 i = 0; i < sp->nparams; ++i) names[i] = sp->params[i];
 }
 static int eval_scalar_expr(PsSpec *sp, const char *expr, const i64 *vals, i64 *out) {
-    EParse ep;
-    ep.p = expr; ep.ok = 1; ep.sp = sp;
-    *out = eval_e_expr(&ep, vals);
-    eskip(&ep);
-    return ep.ok && *ep.p == 0;
+    const char *names[PS_PARAMS];
+    ps_names(sp, names);
+    return gv3_py_scalar_eval(expr, names, vals, sp->nparams, out, 0);
 }
-
-static int is_seq_word(const char *w) {
-    return ps_ieq(w, "s") || ps_ieq(w, "xs") || ps_ieq(w, "list") || ps_ieq(w, "string") ||
-           ps_ieq(w, "seq") || ps_ieq(w, "sequence") || ps_ieq(w, "text") || ps_ieq(w, "items") ||
-           ps_ieq(w, "arr") || ps_ieq(w, "arr1") || ps_ieq(w, "data");
+static const char *ps_find_word_ci(const char *s, const char *w) {
+    const char *p = s;
+    u32 n = ps_len(w);
+    while ((p = ps_find_ci(p, w)) != 0) {
+        if ((p == s || !ps_is_id(p[-1])) && !ps_is_id(p[n])) return p;
+        ++p;
+    }
+    return 0;
 }
 
 /* Recognize body semantics into PsSpec (general verbs/nouns/symbols). */
 static int ps_recognize(const char *q, PsSpec *sp) {
-    const char *body = ps_find_ci(q, "returns");
+    const char *body = 0, *after_sig = 0;
     gv_zero(sp, sizeof *sp);
-    if (!body) body = ps_find_ci(q, "return ");
-    if (!ps_parse_sig(q, sp)) return 0;
-    /* Locate body starting after 'returns' / 'return' or after signature ')' */
-    if (!body) {
-        const char *c = q;
-        while (*c) {
-            const char *lp = c;
-            (void)lp;
-            break;
-        }
-        for (const char *s = q; *s; s++) if (*s == ')') { body = s + 1; break; }
-    } else {
-        body = (body[0] == 'r' && body[1] == 'e' && body[2] == 't' && body[3] == 'u' && body[4] == 'r' && body[5] == 'n' && body[6] == 's') ? body + 7 : body + 6;
+    if (!ps_parse_sig(q, sp, &after_sig)) return 0;
+    body = ps_find_word_ci(after_sig, "returns");
+    if (body) body += 7;
+    else {
+        body = ps_find_word_ci(after_sig, "return");
+        body = body ? body + 6 : after_sig;
     }
     while (*body == ' ' || *body == '\t' || *body == ':') body++;
     /* Strip trailing period for clean comparison */
@@ -214,8 +146,44 @@ static int ps_recognize(const char *q, PsSpec *sp) {
         char b[512];
         u32 bl = 0;
         while (body[bl] && bl + 1 < sizeof b) { b[bl] = body[bl]; bl++; }
+        if (body[bl]) return 0; /* do not silently truncate the requested body */
         while (bl > 0 && (b[bl - 1] == '.' || b[bl - 1] == ' ' || b[bl - 1] == '?' || b[bl - 1] == '\n' || b[bl - 1] == '\r')) bl--;
         b[bl] = 0;
+
+        /* Recognize the entire scalar expression first. Preserve literal,
+           unary and parenthesized prefixes. Python // and % semantics differ
+           from C; unsupported expressions must not be converted silently. */
+        {
+            const char *expr=b;
+            const char *names[PS_PARAMS];
+            i64 vals[PS_PARAMS] = {0}, out = 0;
+            int status, boolean = 0;
+            if (ps_find_ci(expr, "the expression ") == expr) expr += 15;
+            else if (ps_find_ci(expr, "the value of ") == expr) expr += 13;
+            ps_names(sp, names);
+            for (u32 i = 0; i < sp->nparams; ++i) vals[i] = 7 + (i64)i;
+            status=gv3_py_scalar_eval(expr, names, vals, sp->nparams, &out, &boolean);
+            if (status != PYS_SYNTAX) {
+                if (ps_len(expr) >= sizeof sp->expr) return 0;
+                ps_copy(sp->expr, sizeof sp->expr, expr);
+                sp->op=PS_SCALAR_EXPR;
+                sp->is_bool=boolean;
+                return 1; /* domain cases are checked across sample inputs below */
+            }
+            /* Explicit but unsupported expressions are not natural-language
+               keyword requests. Do not reduce a conditional expression to a
+               single unrelated predicate. */
+            if (expr != b || (*expr >= '0' && *expr <= '9') ||
+                *expr == '(' || *expr == '+' || *expr == '-') return 0;
+            if (ps_is_id0(*expr)) {
+                const char *end=expr;
+                while (ps_is_id(*end)) ++end;
+                while (*end==' ' || *end=='\t') ++end;
+                if (*end=='+' || *end=='-' || *end=='*' || *end=='/' ||
+                    *end=='%' || *end=='<' || *end=='>' || *end=='=' || *end=='!')
+                    return 0;
+            }
+        }
 
         /* Sequence/list/string operations */
         if (ps_has_word_ci(b, "reversed") || ps_has_word_ci(b, "reverse") || ps_has_word_ci(b, "backwards") ||
@@ -264,108 +232,11 @@ static int ps_recognize(const char *q, PsSpec *sp) {
             }
         }
 
-        /* Expression or binary operator phrase:
-           Find the substring matching the parameter names (e.g. "a + b", "x * y"). */
-        {
-            /* Find earliest occurrence of any parameter name as a whole identifier in b */
-            const char *best = 0;
-            for (u32 i = 0; i < sp->nparams; i++) {
-                u32 pl = ps_len(sp->params[i]);
-                for (const char *s = b; *s; s++) {
-                    if (!ps_is_id0(*s) || (s > b && ps_is_id(s[-1]))) continue;
-                    u32 j = 0;
-                    while (j < pl && s[j] == ps_low(sp->params[i][j])) j++;
-                    if (j == pl && !ps_is_id(s[j])) { if (!best || s < best) best = s; break; }
-                }
-            }
-            if (best) {
-                u32 el = 0;
-                char clean[256];
-                const char *p = best;
-                /* Copy expression up to keyword 'otherwise', 'if', 'when', or end */
-                while (p[el] && el + 1 < sizeof clean) {
-                    if ((p[el] == 'o' || p[el] == 'O') && ps_find_ci(p + el, "otherwise") == p + el) break;
-                    if ((p[el] == 'i' || p[el] == 'I') && p[el + 1] == 'f' && (p[el + 2] == ' ' || p[el + 2] == 0) && el > 0) break;
-                    clean[el] = p[el];
-                    el++;
-                }
-                while (el > 0 && (clean[el - 1] == ' ' || clean[el - 1] == ',' || clean[el - 1] == '.')) el--;
-                clean[el] = 0;
-                if (clean[0]) {
-                    /* Verify it parses as pure param arithmetic or comparison */
-                    ps_copy(sp->expr, sizeof sp->expr, clean);
-                    /* Test on two sample vectors */
-                    i64 v1[PS_PARAMS] = {0}, v2[PS_PARAMS] = {0}, dummy = 0;
-                    int has_op = 0, ok1, ok2;
-                    for (u32 i = 0; i < sp->nparams; i++) { v1[i] = 7 + (i64)i; v2[i] = -3 + (i64)i; }
-                    for (u32 i = 0; clean[i]; i++) {
-                        if (clean[i] == '+' || clean[i] == '-' || clean[i] == '*' || clean[i] == '/' || clean[i] == '%' ||
-                            clean[i] == '<' || clean[i] == '>') has_op = 1;
-                    }
-                    if (has_op) {
-                        /* Handle comparison operators by splitting at <, >, == */
-                        const char *cp = clean;
-                        const char *cop = 0;
-                        for (u32 i = 0; clean[i]; i++) {
-                            if (clean[i] == '<' || clean[i] == '>' || clean[i] == '=' || clean[i] == '!') { cop = clean + i; break; }
-                        }
-                        (void)cp;
-                        if (cop) {
-                            char lhs[128], rhs[128];
-                            u32 l = (u32)(cop - clean), rl = 0, oplen = 1;
-                            u32 op = 0;
-                            if (l >= sizeof lhs) l = sizeof lhs - 1;
-                            for (u32 i = 0; i < l; i++) lhs[i] = clean[i];
-                            lhs[l] = 0;
-                            if (cop[1] == '=') oplen = 2;
-                            while (cop[oplen + rl] && rl + 1 < sizeof rhs) { rhs[rl] = cop[oplen + rl]; rl++; }
-                            while (rl > 0 && (rhs[rl - 1] == ' ' || rhs[rl - 1] == '?' || rhs[rl - 1] == '.')) rl--;
-                            rhs[rl] = 0;
-                            if (cop[0] == '<' && oplen == 2) op = PS_CMP_LE;
-                            else if (cop[0] == '>' && oplen == 2) op = PS_CMP_GE;
-                            else if (cop[0] == '<') op = PS_CMP_LT;
-                            else if (cop[0] == '>') op = PS_CMP_GT;
-                            else if (cop[0] == '!' && oplen == 2) op = PS_CMP_NE;
-                            else if (cop[0] == '=' && oplen == 2) op = PS_CMP_EQ;
-                            if (op && rl) {
-                                EParse e1, e2;
-                                e1.p = lhs; e1.ok = 1; e1.sp = sp;
-                                e2.p = rhs; e2.ok = 1; e2.sp = sp;
-                                (void)eval_e_expr(&e1, v1); eskip(&e1);
-                                (void)eval_e_expr(&e2, v1); eskip(&e2);
-                                if (e1.ok && *e1.p == 0 && e2.ok && *e2.p == 0) {
-                                    sp->op = op; sp->is_bool = 1;
-                                    ps_copy(sp->expr, sizeof sp->expr, lhs);
-                                    ps_copy(sp->rhs, sizeof sp->rhs, rhs);
-                                    return 1;
-                                }
-                            }
-                        }
-                        ok1 = eval_scalar_expr(sp, sp->expr, v1, &dummy);
-                        ok2 = eval_scalar_expr(sp, sp->expr, v2, &dummy);
-                        if (ok1 && ok2) {
-                            /* Classify simple single-op expressions for cleaner Python emission */
-                            u32 found_bin = 0;
-                            int paren = 0;
-                            for (u32 i = 0; sp->expr[i]; i++) {
-                                char ch = sp->expr[i];
-                                if (ch == '(') paren++;
-                                else if (ch == ')') paren--;
-                                else if (!paren && (ch == '+' || ch == '-' || ch == '*' || ch == '/' || ch == '%')) found_bin++;
-                            }
-                            (void)found_bin;
-                            sp->op = PS_SCALAR_EXPR;
-                            return 1;
-                        }
-                    }
-                }
-            }
-        }
     }
     return 0;
 }
 
-/* Independent C oracle evaluation of PsSpec on typed test vector. */
+/* Internal C evaluation of PsSpec on typed test vectors. */
 static int ps_oracle_scalar(PsSpec *sp, const i64 *in, i64 *out) {
     const char *p0 = sp->nparams > 0 ? sp->params[0] : "x";
     (void)p0;
@@ -393,7 +264,7 @@ static int ps_oracle_scalar(PsSpec *sp, const i64 *in, i64 *out) {
     case PS_CMP_NE: *out = in[0] != in[1] ? 1 : 0; return 1;
     case PS_SCALAR_EXPR:
         if (sp->expr[0]) {
-            return eval_scalar_expr(sp, sp->expr, in, out);
+            return eval_scalar_expr(sp, sp->expr, in, out) == PYS_OK;
         }
         return 0;
     default: return 0;
@@ -404,6 +275,11 @@ static int ps_oracle_scalar(PsSpec *sp, const i64 *in, i64 *out) {
 static int ps_emit_python(PsSpec *sp, char *out, u32 cap) {
     u32 n = 0;
     out[0] = 0;
+    if (sp->op == PS_SCALAR_EXPR) {
+        const char *names[PS_PARAMS];
+        ps_names(sp, names);
+        return gv3_py_scalar_emit(sp->name, names, sp->nparams, sp->expr, out, cap);
+    }
     ps_cat(out, cap, &n, "def ");
     ps_cat(out, cap, &n, sp->name);
     ps_cat(out, cap, &n, "(");
@@ -461,33 +337,38 @@ static int ps_emit_python(PsSpec *sp, char *out, u32 cap) {
             else return 0;
         }
     }
+    if (n + 1 >= cap) { out[0] = 0; return 0; }
     ps_cat(out, cap, &n, "\n");
     return n > 10;
 }
 
-/* Verify emitted Python semantics with AixdIr (scalar/list-max) OR independent C oracle equivalence.
-   We construct an AixdIr for arithmetic functions and evaluate on multiple test inputs, comparing against
-   our C reference formula (for PS_REV_SEQ/PS_MAX_LIST/PS_MIN_LIST we verify list reference in C). */
-static int ps_verify_independent(PsSpec *sp, char *out, u32 cap) {
-    /* 1. For scalar integer ops / expressions, build & cross-check an independent evaluation.
-       We evaluate the emitted Python expression text directly with a separate parser over values. */
-    (void)out; (void)cap;
+/* Internal bounded candidate checks. For scalar expressions, sample the
+   checked parser/evaluator; domain failures such as division by zero are
+   distinct from syntactic failure. This is not an independent execution of
+   the generated Python; tests/genesis_py_scalar_portable.py exercises the
+   exact scalar implementation against Python separately. Existing list
+   lowering remains structural only and is not independently certified. */
+static int ps_verify_internal(PsSpec *sp) {
     if (sp->op == PS_MAX_LIST || sp->op == PS_MIN_LIST || sp->op == PS_SUM_LIST || sp->op == PS_REV_SEQ || sp->op == PS_LEN_LIST)
-        return 1; /* structural builtins: verified below on concrete vector simulation */
+        return 1; /* existing structural check, not a behavioral proof */
     {
-        i64 cases[6][PS_PARAMS] = {
-            {0, 0, 0, 0}, {1, 1, 0, 0}, {2, 3, 0, 0}, {-4, 9, 0, 0}, {5, -7, 0, 0}, {12, 5, 0, 0}
+        i64 cases[8][PS_PARAMS] = {
+            {0,0,0,0}, {1,1,1,1}, {2,3,4,5}, {-4,9,-2,3},
+            {5,-7,2,-3}, {12,5,1,2}, {-7,-3,1,4}, {7,2,3,4}
         };
-        for (u32 c = 0; c < 6; c++) {
+        u32 valid = 0;
+        for (u32 c = 0; c < 8; ++c) {
             i64 a = 0;
-            if (!ps_oracle_scalar(sp, cases[c], &a)) return 0;
-            if (sp->op == PS_SCALAR_EXPR && sp->expr[0]) {
-                i64 b = 0;
-                if (!eval_scalar_expr(sp, sp->expr, cases[c], &b) || a != b) return 0;
+            if (sp->op == PS_SCALAR_EXPR) {
+                int status = eval_scalar_expr(sp, sp->expr, cases[c], &a);
+                if (status == PYS_SYNTAX) return 0;
+                if (status == PYS_OK) ++valid;
+            } else {
+                if (!ps_oracle_scalar(sp, cases[c], &a)) return 0;
+                ++valid;
             }
-            (void)a;
         }
-        return 1;
+        return valid >= 2;
     }
 }
 
@@ -564,11 +445,11 @@ int gv3_py_synth_nl(const char *query, char *out, u32 cap, char *why, u32 wcap) 
         return 0;
     }
     if (!ps_recognize(query, &sp)) {
-        if (why && wcap) ps_copy(why, wcap, "function specification is outside the verified Python synthesis subset");
+        if (why && wcap) ps_copy(why, wcap, "function specification is outside the bounded Python synthesis subset");
         return 0;
     }
-    if (!ps_verify_independent(&sp, out, cap) || !ps_crosscheck_aixd(&sp)) {
-        if (why && wcap) ps_copy(why, wcap, "candidate synthesis failed independent verification");
+    if (!ps_verify_internal(&sp) || !ps_crosscheck_aixd(&sp)) {
+        if (why && wcap) ps_copy(why, wcap, "candidate synthesis failed bounded internal checks");
         return 0;
     }
     if (!ps_emit_python(&sp, out, cap)) {
@@ -579,32 +460,58 @@ int gv3_py_synth_nl(const char *query, char *out, u32 cap, char *why, u32 wcap) 
 }
 
 int gv3_py_synth_selftest(char *report, u32 rcap) {
-    static const char *const tests[] = {
+    static const char *const prompts[] = {
         "Write a Python function calc_alpha(u, v) that returns u - v.",
         "Write a Python function sqr_value(k) that returns k * k.",
         "Write a Python function big_arr(arr) that returns the maximum value in the non-empty list arr.",
         "Write a Python function flip_text(txt) that returns txt reversed.",
         "Write a Python function is_odd_int(m) that returns True if m is odd, otherwise False.",
-        "Write a Python function gt_zero(q) that returns True if q is positive, otherwise False."
+        "Write a Python function gt_zero(q) that returns True if q is positive, otherwise False.",
+        "Write a Python function affine(a, B) that Returns 2*a + B.",
+        "Write a Python function grouped(a, B) that returns (a + B) * 2.",
+        "Write a Python function quotient(a, B) that returns a // B.",
+        "Write a Python function remainder(a, B) that returns a % B.",
+        "Write a Python function eq_int(a, B) that returns a == B.",
+        "Write a Python function bad(a, B) that returns a / B.",
+        "Write a Python function bad(a, B) that returns a + B if a is negative, otherwise B.",
+        "Write a Python function bad(a, a) that returns a + 1.",
+        "Write a Python function bad(a,,B) that returns a + B.",
+        "Write a Python function bad(a, B that returns a + B."
     };
-    u32 pass = 0, n = 0;
+    static const char *const expected[] = {
+        "def calc_alpha(u, v):\n    return u - v\n",
+        "def sqr_value(k):\n    return k * k\n",
+        "def big_arr(arr):\n    return max(arr)\n",
+        "def flip_text(txt):\n    return txt[::-1]\n",
+        "def is_odd_int(m):\n    return m % 2 != 0\n",
+        "def gt_zero(q):\n    return q > 0\n",
+        "def affine(a, B):\n    return 2*a + B\n",
+        "def grouped(a, B):\n    return (a + B) * 2\n",
+        "def quotient(a, B):\n    return a // B\n",
+        "def remainder(a, B):\n    return a % B\n",
+        "def eq_int(a, B):\n    return a == B\n",
+        0,0,0,0,0
+    };
+    u32 pass=0, n=0;
+    const u32 count=(u32)(sizeof prompts / sizeof prompts[0]);
     char buf[1024], why[128];
     if (!report || rcap < 128) return 0;
-    report[0] = 0;
-    for (u32 i = 0; i < 6; i++) {
-        buf[0] = 0;
-        if (gv3_py_synth_nl(tests[i], buf, sizeof buf, why, sizeof why)) {
-            pass++;
-            ps_cat(report, rcap, &n, "case "); report[n++] = (char)('0' + i); report[n] = 0;
-            ps_cat(report, rcap, &n, " ok\n");
-        } else {
-            ps_cat(report, rcap, &n, "case "); report[n++] = (char)('0' + i); report[n] = 0;
-            ps_cat(report, rcap, &n, " fail "); ps_cat(report, rcap, &n, why); ps_cat(report, rcap, &n, "\n");
-        }
+    report[0]=0;
+    for (u32 i=0;i<count;++i) {
+        int rc=gv3_py_synth_nl(prompts[i],buf,sizeof buf,why,sizeof why);
+        int ok=expected[i] ? (rc && pys_equal(buf,expected[i])) : (!rc && !buf[0]);
+        if (ok) ++pass;
+        ps_cat(report,rcap,&n,ok ? "case ok: " : "case fail: ");
+        ps_cat(report,rcap,&n,prompts[i]);
+        ps_cat(report,rcap,&n,"\n");
     }
-    ps_cat(report, rcap, &n, "PY_SYNTH_SELFTEST=");
-    report[n++] = (pass == 6) ? '1' : '0';
-    report[n] = 0;
-    report[n++] = '\n'; report[n] = 0;
-    return pass == 6;
+    /* Retain the existing marker. Write nothing out of bounds if the caller
+       provides a smaller report buffer. */
+    {
+        char marker[24]="PY_SYNTH_SELFTEST=0\n";
+        marker[18]=(pass==count) ? '1' : '0';
+        if (n + ps_len(marker) >= rcap) { n=0; report[0]=0; }
+        ps_cat(report,rcap,&n,marker);
+    }
+    return pass==count;
 }
