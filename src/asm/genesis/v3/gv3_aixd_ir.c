@@ -76,13 +76,17 @@ static int ax_mul_ok(i64 a, i64 b, i64 *out) {
 }
 static double ax_f64(u64 bits) {
     double d;
-    u64 *p = (u64 *)&d;
-    *p = bits;
+    u8 *dst = (u8 *)&d;
+    const u8 *src = (const u8 *)&bits;
+    for (u32 i = 0; i < sizeof d; ++i) dst[i] = src[i];
     return d;
 }
 static u64 ax_bits(double d) {
-    u64 *p = (u64 *)&d;
-    return *p;
+    u64 bits;
+    u8 *dst = (u8 *)&bits;
+    const u8 *src = (const u8 *)&d;
+    for (u32 i = 0; i < sizeof bits; ++i) dst[i] = src[i];
+    return bits;
 }
 static int ax_int_ty(u32 ty) {
     return ty == AIXD_TY_I64 || ty == AIXD_TY_U32 || ty == AIXD_TY_BOOL || ty == AIXD_TY_NONE;
@@ -934,35 +938,44 @@ int gv3_aixd_eval_i64(const AixdIr *ir, u32 fn, const i64 *args, u32 nargs, i64 
     return SEM_OK;
 }
 
-int gv3_aixd_eval_sum(const AixdIr *ir, const i64 *vals, u32 n, i64 *out) {
+static int ax_eval_array_id(const AixdIr *ir, int fn, const i64 *vals, u32 n, i64 *out) {
     AixdVal arg, ov;
     AixdHeap heap;
     u32 i, h;
-    int rc, fn;
-    rc = gv3_aixd_typecheck(ir);
-    if (rc != SEM_OK) return rc;
-    if (!out) return SEM_INVALID;
-    if (n && !vals) return SEM_INVALID;
+    int rc, param;
+    if (!out || (n && !vals)) return SEM_INVALID;
     if (n > AIXD_ELEM_MAX) return SEM_CAPACITY;
-    fn = ax_find_fn(ir, "sum");
-    if (fn < 0) fn = ax_fn_at(ir, 0);
     if (fn < 0) return SEM_UNKNOWN;
+    param = ir->node[fn].a;
+    if (!ax_child(ir,param) || param < 0 || ir->node[param].kind != AIXD_PARAM ||
+        ir->node[param].ty != AIXD_TY_ARRAY || ir->node[param].c >= 0) return SEM_INVALID;
     ax_zero(&heap, (u32)sizeof heap);
     rc = ax_arr_new(&heap, AIXD_TY_I64, n, &h);
     if (rc != SEM_OK) return rc;
-    for (i = 0; i < n; i++) {
-        if (heap.arr[h].ety != AIXD_TY_I64 && heap.arr[h].ety != AIXD_TY_U32)
-            return SEM_UNKNOWN;
-        heap.arr[h].e[i] = vals[i];
-    }
+    for (i = 0; i < n; i++) heap.arr[h].e[i] = vals[i];
     ax_zero(&arg, (u32)sizeof arg);
     arg.ty = AIXD_TY_ARRAY;
     arg.handle = h;
     arg.i = (i64)h;
     rc = ax_eval_fn(ir, fn, &arg, 1, &heap, 0, 0, &ov);
     if (rc != SEM_OK) return rc;
+    if (!ax_int_ty(ov.ty)) return SEM_UNKNOWN;
     *out = ov.i;
     return SEM_OK;
+}
+
+int gv3_aixd_eval_array(const AixdIr *ir, u32 fn, const i64 *vals, u32 n, i64 *out) {
+    int rc = gv3_aixd_typecheck(ir);
+    if (rc != SEM_OK) return rc;
+    return ax_eval_array_id(ir,ax_fn_at(ir,fn),vals,n,out);
+}
+
+int gv3_aixd_eval_sum(const AixdIr *ir, const i64 *vals, u32 n, i64 *out) {
+    int fn, rc = gv3_aixd_typecheck(ir);
+    if (rc != SEM_OK) return rc;
+    fn = ax_find_fn(ir,"sum");
+    if (fn < 0) fn = ax_fn_at(ir,0);
+    return ax_eval_array_id(ir,fn,vals,n,out);
 }
 
 static int ax_put(char *out, u32 cap, u32 *n, const char *s) {
