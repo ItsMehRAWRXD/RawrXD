@@ -5,6 +5,7 @@
 // second engine. Cursor and Codex use official CLI binaries only.
 
 #include "Win32IDE_Providers.h"
+#include "Win32IDE_GenesisEngine.h"
 
 #include <windows.h>
 #include <winhttp.h>
@@ -83,22 +84,8 @@ std::string firstExisting(const std::vector<std::string>& paths)
 
 std::string genesisExe()
 {
-    const std::string configured = envValue("RAWRXD_GENESIS_EXE");
-    if (fileExists(configured)) return configured;
-    char module[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, module, MAX_PATH);
-    std::string dir(module);
-    const auto slash = dir.find_last_of("\\/");
-    if (slash != std::string::npos) dir.resize(slash);
-    const std::string beside = dir + "\\genesis.exe";
-    if (fileExists(beside)) return beside;
-    const std::string nested = dir + "\\genesis\\Release\\genesis.exe";
-    if (fileExists(nested)) return nested;
-    if (fileExists("F:\\rawrxd\\build\\genesis\\Release\\genesis.exe"))
-        return "F:\\rawrxd\\build\\genesis\\Release\\genesis.exe";
-    if (fileExists("F:\\rawrxd\\build\\bin\\Release\\genesis.exe"))
-        return "F:\\rawrxd\\build\\bin\\Release\\genesis.exe";
-    return {};
+    const rawrxd::genesis::EngineIdentity id = rawrxd::genesis::resolveEngine();
+    return id.compatible ? narrow(id.path) : std::string();
 }
 
 std::string findCli(ProviderId id)
@@ -336,14 +323,15 @@ Probe probeGenesis()
     Probe p;
     p.id = ProviderId::Genesis;
     p.identity = "genesis-aixd";
-    p.endpoint = genesisExe();
-    if (p.endpoint.empty()) {
-        p.status = Status::Missing;
-        p.detail = "genesis.exe was not found";
+    const rawrxd::genesis::EngineIdentity id = rawrxd::genesis::resolveEngine();
+    p.endpoint = id.compatible ? narrow(id.path) : std::string();
+    if (!id.compatible) {
+        p.status = id.found ? Status::Unavailable : Status::Missing;
+        p.detail = id.diagnostic;
         return p;
     }
     p.status = Status::Ready;
-    p.detail = "Genesis standalone route";
+    p.detail = id.diagnostic;
     p.costKnown = true;
     p.cost = "0";
     p.credits = "n/a";

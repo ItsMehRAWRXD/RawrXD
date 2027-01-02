@@ -1,4 +1,5 @@
 #include "Win32IDE_GhostTextGenesis.h"
+#include "Win32IDE_GenesisEngine.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -1488,38 +1489,16 @@ bool fileExistsW(const std::wstring& path) {
 }
 
 std::wstring findGenesisExe() {
-    wchar_t buf[4096] = {};
-    const DWORD n = GetEnvironmentVariableW(L"RAWRXD_GENESIS_EXE", buf, 4096);
-    if (n > 0 && n < 4096 && fileExistsW(buf)) return buf;
-    const DWORD len = GetModuleFileNameW(nullptr, buf, 4096);
-    if (!len || len >= 4096) return {};
-    std::wstring dir(buf);
-    const size_t slash = dir.find_last_of(L"\\/");
-    if (slash == std::wstring::npos) return {};
-    dir.resize(slash);
-    const std::wstring cand[] = {
-        dir + L"\\genesis.exe",
-        dir + L"\\genesis\\genesis.exe",
-        dir + L"\\genesis\\Release\\genesis.exe"
-    };
-    for (const auto& c : cand) if (fileExistsW(c)) return c;
-    return {};
+    const rawrxd::genesis::EngineIdentity id = rawrxd::genesis::resolveEngine();
+    return id.compatible ? id.path : std::wstring();
 }
 
 std::wstring genesisMindRoot() {
-    wchar_t buf[4096] = {};
-    const DWORD n = GetEnvironmentVariableW(L"RAWRXD_GENESIS_MIND", buf, 4096);
-    if (n > 0 && n < 4096) {
-        CreateDirectoryW(buf, nullptr);
-        return buf;
-    }
-    wchar_t tmp[MAX_PATH] = {};
-    if (!GetTempPathW(MAX_PATH, tmp)) return {};
-    std::wstring root = std::wstring(tmp) + L"rawrxd_ghost_mind";
-    CreateDirectoryW(root.c_str(), nullptr);
-    return root;
+    wchar_t wsBuf[4096] = {};
+    const DWORD wn = GetEnvironmentVariableW(L"RAWRXD_GENESIS_WORKSPACE", wsBuf, 4096);
+    std::wstring ws = (wn > 0 && wn < 4096) ? std::wstring(wsBuf, wsBuf + wn) : std::wstring();
+    return rawrxd::genesis::workspaceMindRoot(ws).wstring();
 }
-
 std::string parseMindAnswer(const std::string& out) {
     const std::string key = "\nanswer ";
     size_t at = out.find(key);
@@ -1656,9 +1635,15 @@ bool writeTextFileW(const std::wstring& path, const std::string& data) {
     bool tryMindComplete(const GhostTextGenesisRequest& request, GhostTextGenesisResult& result) {
     const std::string prefix = identPrefixAtCaretLocal(request.prefix);
     if (prefix.size() < 2) return false;
-    const std::wstring exe = findGenesisExe();
+    const rawrxd::genesis::EngineIdentity id = rawrxd::genesis::resolveEngine();
+    const std::wstring exe = id.compatible ? id.path : std::wstring();
     const std::wstring mind = genesisMindRoot();
-    if (exe.empty() || mind.empty()) return false;
+    if (exe.empty() || mind.empty()) {
+        result.abstainReason = id.diagnostic.empty()
+            ? "GENESIS_ENGINE_UNAVAILABLE"
+            : id.diagnostic;
+        return false;
+    }
     
     /* Write live prefix+suffix snapshot so unsaved identifiers are visible to `complete`. */
     std::wstring snap = mind + L"\\ghost_live_buffer.c";

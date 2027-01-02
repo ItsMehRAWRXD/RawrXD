@@ -321,8 +321,8 @@ static const struct { const char *name; int argc; } opts[] = {
     { "--eval", 1 }, { "--train", 1 }, { "--emit", 2 }, { "--snapshot", 1 }, { "--replay", 1 },
     { "--ingest", 2 }, { "--lookup", 2 }, { "--chat", 2 }, { "--solve", 1 },
     { "--ramf", 2 }, { "--engine", 1 }, { "--refresh", 2 }, { "--session", 2 }, { "--skills", 0 },
-    { "--lang", 2 }, { "--mind", 2 } };
-#define NOPTS 16
+    { "--lang", 2 }, { "--mind", 2 }, { "--mind-script", 2 } };
+#define NOPTS 17
 static struct { int op; wchar_t **arg; } cmds[64];
 static int ncmds;
 
@@ -348,7 +348,7 @@ void Gv3_Usage(void) {
             "                   [--ingest <dir> <index>] [--lookup <index> <symbol>] [--chat <corpus> <question>] [--solve <request>]\r\n"
             "                   [--ramf <store> <command>] [--engine <script>]\r\n"
             "                   [--refresh <dir> <index>] [--session <journal> <script>] [--skills]\r\n"
-            "                   [--lang <store> <request>] [--mind <root> <request>]\r\n");
+            "                   [--lang <store> <request>] [--mind <root> <request>] [--mind-script <root> <file>]\r\n");
     gv_flush();
 }
 
@@ -426,6 +426,35 @@ static int runone(int op, wchar_t **w, void *ctx) {
         if (r) r = gv_error(r, "mind request failed");
         gv_free(reply);
         gv_free(q);
+        break;
+    }
+    case 16: {
+        u32 cap = (u32)INTEL_BUDGET + 65536u, len = 0;
+        char *reply, *text, *cur;
+        reply = (char *)gv_alloc(cap);
+        text = gv_read(w[1], 32u << 20, &len);
+        if (!reply || !text) { if (reply) gv_free(reply); if (text) gv_free(text); r = gv_error(GV3_IO, "cannot read mind script"); break; }
+        cur = text;
+        while (cur && *cur && !r) {
+            char *line = gv_line(&cur), *trim = line;
+            u32 ll = 0;
+            if (!line) break;
+            while (*trim == ' ' || *trim == '\t' || *trim == '\r') trim++;
+            if (!*trim || *trim == '#') continue;
+            ll = (u32)gv_len(trim);
+            {
+                char *copy = (char *)gv_alloc((u64)ll + 2ull);
+                if (!copy) { r = GV3_OOM; break; }
+                gv_copy(copy, trim, ll); copy[ll] = 0;
+                reply[0] = 0;
+                r = gv3_mind(w[0], copy, reply, cap);
+                gv_puts(reply);
+                if (r) r = gv_error(r, "mind script line failed");
+                gv_free(copy);
+            }
+        }
+        gv_free(reply);
+        gv_free(text);
         break;
     }
     }

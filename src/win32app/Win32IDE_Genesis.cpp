@@ -8,6 +8,7 @@
 // ============================================================================
 
 #include "Win32IDE.h"
+#include "Win32IDE_GenesisEngine.h"
 #include "Win32IDE_CommandIDs.h"
 #include "DialogBoxWithInput.h"
 #include "IDELogger.h"
@@ -80,22 +81,12 @@ bool writeFile(const fs::path& p, const std::string& data) {
 }
 
 // An explicit override wins. Otherwise genesis.exe sits beside the IDE or in
-// the CMake output directory of the same build tree.
+// the CMake output directory of the same build tree. All IDE consumers share
+// rawrxd::genesis::resolveEngine so provider, chat, Genesis ops, and ghost text
+// cannot silently select different binaries.
 fs::path findEngine() {
-    wchar_t buf[4096] = {};
-    const DWORD n = GetEnvironmentVariableW(L"RAWRXD_GENESIS_EXE", buf, 4096);
-    if (n > 0) return n < 4096 && present(buf) ? fs::path(buf) : fs::path();
-    const DWORD len = GetModuleFileNameW(nullptr, buf, 4096);
-    if (!len || len >= 4096) return {};
-    const fs::path dir = fs::path(buf).parent_path();
-    const fs::path config = dir.filename();
-    for (const fs::path& c : {dir / L"genesis.exe", dir / L"genesis" / L"genesis.exe",
-                              dir / L"genesis" / L"Release" / L"genesis.exe",
-                              dir.parent_path().parent_path() / L"genesis" / config / L"genesis.exe",
-                              dir.parent_path().parent_path() / L"genesis" / L"Release" / L"genesis.exe"}) {
-        if (present(c)) return c;
-    }
-    return {};
+    const rawrxd::genesis::EngineIdentity id = rawrxd::genesis::resolveEngine();
+    return id.compatible ? fs::path(id.path) : fs::path();
 }
 
 std::wstring quote(const std::wstring& arg) {
@@ -382,12 +373,7 @@ bool prompt(HWND owner, const wchar_t* title, const wchar_t* label, std::wstring
 
 // Per-workspace state directory inside the user profile.
 fs::path stateDir(std::wstring root) {
-    if (!root.empty()) CharLowerBuffW(root.data(), static_cast<DWORD>(root.size()));
-    uint64_t h = 14695981039346656037ull;
-    for (wchar_t c : root) { h ^= c; h *= 1099511628211ull; }
-    wchar_t name[24];
-    swprintf_s(name, L"%016llx", static_cast<unsigned long long>(h));
-    return RawrXD::NativeProfile::directory() / L"genesis" / name;
+    return rawrxd::genesis::workspaceStateRoot(root);
 }
 
 using Work = std::function<Result(Job&)>;
@@ -482,40 +468,7 @@ std::string mindField(const Result& r, const std::string& key) {
 }
 
 bool mindHead(const std::wstring& s) {
-    std::wstring head;
-    for (wchar_t c : s) {
-        if (c == L' ' || c == L'\t') break;
-        head += (c >= L'A' && c <= L'Z') ? static_cast<wchar_t>(c - L'A' + L'a') : c;
-    }
-    return head == L"ask" || head == L"question" || head == L"tell" || head == L"say" ||
-           head == L"synthesize" || head == L"synth" || head == L"program-ask" ||
-           head == L"program" || head == L"code" || head == L"texture" || head == L"tex" ||
-           head == L"uvtex" || head == L"graphics-ask" || head == L"graphics" ||
-           head == L"art-spec" || head == L"visual-spec" || head == L"art-compose" ||
-           head == L"compose-art" || head == L"repair-c" || head == L"compile-repair" ||
-           head == L"diagnose-c" || head == L"compiler-repair" ||
-           head == L"synth-flow" || head == L"synth-ds" || head == L"synth-mod" ||
-           head == L"scene" || head == L"shape" || head == L"noise" ||
-           head == L"understand" || head == L"recur-eval" || head == L"science" ||
-           head == L"emit-lang" || head == L"emit-skill" || head == L"emit-header" ||
-           head == L"emit-prog" || head == L"complete" || head == L"complete-code" ||
-           head == L"continue-code" || head == L"digest" || head == L"digest-inventory" ||
-           head == L"digest-model" || head == L"repo-sem" || head == L"repo-ask" || head == L"algo-induce" ||
-           head == L"app-synth" || head == L"xlate" || head == L"light" ||
-           head == L"material" || head == L"relate" || head == L"causal" ||
-           head == L"cx-solve" || head == L"xfer" ||
-           head == L"gmg" || head == L"manifest-gen" || head == L"capability-gen" ||
-           head == L"gnut" || head == L"toolchain" ||
-           head == L"c" || head == L"cpp" || head == L"python" || head == L"py" ||
-           head == L"js" || head == L"ts" || head == L"cs" || head == L"java" ||
-           head == L"rust" || head == L"masm" || head == L"hlsl" ||
-           head == L"think" || head == L"refactor" || head == L"explain-code" ||
-           head == L"refactor-code" || head == L"rename-code" || head == L"fix-code" ||
-           head == L"code-action" || head == L"hover-code" || head == L"hover" ||
-           head == L"task-run" || head == L"task" || head == L"task-plan" ||
-           head == L"masm-toolchain" || head == L"masm-build" || head == L"toolchain-status" ||
-           head == L"gnut" || head == L"verify-skill" || head == L"correct" ||
-           head == L"compositions" || head == L"context-ask" || head == L"context-status";
+    return rawrxd::genesis::isMindHead(s);
 }
 
 // GMG mind replies print "verified 1" only after independent acceptance.
@@ -582,7 +535,13 @@ bool validSession(const std::wstring& name) {
 }
 
 // One mind root and session identity per workspace, reused across asks.
-fs::path mindRoot(const fs::path& dir) { return dir / L"mind"; }
+fs::path mindRoot(const fs::path& dir) {
+    (void)dir;
+    wchar_t wsBuf[4096] = {};
+    const DWORD wn = GetEnvironmentVariableW(L"RAWRXD_GENESIS_WORKSPACE", wsBuf, 4096);
+    std::wstring ws = (wn > 0 && wn < 4096) ? std::wstring(wsBuf, wsBuf + wn) : std::wstring();
+    return rawrxd::genesis::workspaceMindRoot(ws);
+}
 
 std::wstring loadMindSession(const fs::path& mind) {
     const fs::path idFile = mind / L"ide.session";
@@ -676,10 +635,12 @@ void Win32IDE::handleGenesisCommand(int commandId)
     if (h.job) { status("Genesis is busy. Wait for it or use Genesis > Cancel."); return; }
     const fs::path exe = findEngine();
     if (exe.empty()) {
-        publish("genesis.exe was not found.", "  Build the 'genesis' target, place genesis.exe beside the IDE, or set RAWRXD_GENESIS_EXE.\r\n", true);
+        const rawrxd::genesis::EngineIdentity id = rawrxd::genesis::resolveEngine();
+        publish("genesis.exe was not usable.", "  " + id.diagnostic + "\r\n", true);
         return;
     }
     std::wstring root = quickOpenRoot();
+    if (!root.empty()) SetEnvironmentVariableW(L"RAWRXD_GENESIS_WORKSPACE", root.c_str());
     // A generated file open in the editor still belongs to the workspace that made it.
     if (!h.generatedFor.empty() && _wcsicmp(root.c_str(), (stateDir(h.generatedFor) / L"generated").c_str()) == 0) root = h.generatedFor;
     const fs::path dir = stateDir(root);

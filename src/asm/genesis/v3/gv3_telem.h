@@ -16,6 +16,10 @@ void gv3_telem_answer(int present, int relevant, int complete, int false_accept)
 void gv3_telem_acquire(u32 requested, u32 available, u32 gap, const char *gap_type, u32 proposed, u32 verified, u32 rejected, u32 retained, u32 reused);
 void gv3_telem_times(u64 parse_us, u64 bind_us, u64 reason_us, u64 verify_us, u64 gen_us);
 void gv3_telem_acq_cost(u64 acq_us, u64 reuse_us, u64 baseline_us);
+/* Semantic fact engine measured counters (populate entity/relation/contradiction fields that
+   previously had no writers, plus binding/composition/verification counters) */
+void gv3_telem_sem_facts(u32 entities, u32 relations, u32 contradictions, u32 alternatives, u32 ambiguities);
+void gv3_telem_sem_compose_detail(u32 methods_avail, u32 methods_sel, u32 methods_exec, u32 nodes, u32 edges, u32 depth, u32 dep, u32 indep, u32 intermediates);
 u32 gv3_telem_emit(char *out, u32 cap);
 u64 gv3_telem_now_us(void);
 /* Free this thread's telemetry block. Safe when no block is bound. */

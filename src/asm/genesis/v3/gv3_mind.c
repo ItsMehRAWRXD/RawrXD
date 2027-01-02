@@ -13,6 +13,11 @@
 #include "gv3_domain.h"
 #include "gv3_correct.h"
 #include "gv3_context.h"
+#include "gv3_context_cfg.h"
+#include "gv3_retention_ledger.h"
+#include "gv3_py_synth.h"
+#include "gv3_sem_facts.h"
+int gv3_unified_answer(const char *query, char *out, u32 cap, char *why, u32 wcap, u32 flags);
 #include "gv3_intel.h"
 #include "gv3_formula_induction.h"
 #include "gv3_parallel.h"
@@ -66,6 +71,9 @@
 #include "gv3_xfer_apply.h"
 #include "gv3_prog_intel.h"
 #include "gv3_ide_parity.h"
+#include "gv3_ollama_rag.h"
+#include "gv3_xform.h"
+#include "gv3_bridge.h"
 #include "gv3_discover.h"
 #include "gv3_objective.h"
 #include "gv3_mechanism_ir.h"
@@ -120,7 +128,8 @@ static struct {
     char doc[DOCMAX], session[WMAX], focus[WMAX], role[WMAX];
     char focus_subj[WMAX], focus_rel[WMAX], focus_obj[WMAX], focus_ref[WMAX], focus_sec[WMAX], focus_qty[WMAX];
     u32 focus_ambig;
-    u32 docn, steps, limit, turns, renewals;
+    u32 docn, steps, limit, renewals;
+    u64 turns;
     char ckpt[SRCMAX];
     u32 energy, live;
     u32 think, hops, alts, verifies, refine, passes, effort, budget_steps;
@@ -1529,7 +1538,7 @@ static void load_file(const wchar_t *path, int shared) {
         else if (!shared && k == 2 && gv_eq(t[0], "role")) cpy(M.role, t[1], WMAX);
         else if (!shared && k == 2 && gv_eq(t[0], "steps")) gv_u32(t[1], &M.steps);
         else if (!shared && k == 2 && gv_eq(t[0], "limit")) gv_u32(t[1], &M.limit);
-        else if (!shared && k == 2 && gv_eq(t[0], "turns")) gv_u32(t[1], &M.turns);
+        else if (!shared && k == 2 && gv_eq(t[0], "turns")) { u64 tv = 0; gv_u64(t[1], &tv); M.turns = tv; }
         else if (!shared && k == 2 && gv_eq(t[0], "renewals")) gv_u32(t[1], &M.renewals);
         else if (!shared && k == 2 && gv_eq(t[0], "think")) gv_u32(t[1], &M.think);
         else if (!shared && k >= 5 && gv_eq(t[0], "alloc")) { gv_u32(t[1], &M.alloc_hops); gv_u32(t[2], &M.alloc_alts); gv_u32(t[3], &M.alloc_verify); gv_u32(t[4], &M.alloc_steps); }
@@ -1960,7 +1969,7 @@ static int select_session(const char *name) {
     gv3_ss_clear_cancel(gv3_ss_cur());
     M.live = 1;
     apply_think(0);
-    M.limit = 64;
+    M.limit = (u32)gv3_context_cfg()->session_max_turns;
     gv3_si_read_lock();
     load_file(g_shared, 1);
     gv3_si_read_unlock();
@@ -1969,7 +1978,7 @@ static int select_session(const char *name) {
     load_file(g_sess, 0);
     cpy(M.session, id, WMAX);
     apply_think(M.think);
-    if (!M.limit) M.limit = 64;
+    if (!M.limit) M.limit = (u32)gv3_context_cfg()->session_max_turns;
     if (!M.turns && M.steps) M.turns = M.steps;
     {
         wchar_t ap[MAX_PATH];
@@ -8228,6 +8237,12 @@ static const char *path_base(const char *path) {
     for (i = 0; path[i]; i++) if (path[i] == '\\' || path[i] == '/') b = path + i + 1;
     return b[0] ? b : "document";
 }
+static int s_rag_auto_enabled(void) {
+    char b[8];
+    DWORD n = GetEnvironmentVariableA("RAWRXD_MIND_AUTO_RAG", b, 8);
+    if (n && b[0] == '0') return 0;
+    return 1;
+}
 static int ingest_path(const char *path) {
     wchar_t *w = gv_wide(path); DWORD a; u32 n = 0; char *text; const char *base;
     if (!w) return refuse(GV3_ARGS, "invalid ingest path");
@@ -8245,6 +8260,13 @@ static int ingest_path(const char *path) {
     if (n >= DOCMAX) { gv_free(text); return refuse(GV3_CAPACITY, "document exceeds the ingest bound"); }
     gv_copy(M.doc, text, n); M.doc[n] = 0; M.docn = n;
     base = path_base(path);
+    {
+        char cwhy[128];
+        gv3_context_ingest_text(text, (u64)n, base, 0, cwhy, sizeof cwhy);
+    }
+    if (s_rag_auto_enabled()) {
+        gv3_rag_add_file(path, 16u << 20);
+    }
     gv3_qty_learn_text(text);
     gv3_know_learn_text(text);
     gv3_plan_learn_text(text);
@@ -8283,6 +8305,8 @@ int mind_bind(const wchar_t *root) {
     gv3_acquire_bind(g_root);
     gv3_correct_bind(g_root);
     gv3_context_bind(g_root, M.session[0] ? M.session : "default");
+    gv3_retention_bind(g_root);
+    gv3_sem_facts_bind(g_root);
     gv3_correct_session_bind(M.session[0] ? M.session : "default");
     gv3_intel_bind(g_root);
     gv3_si_bind(g_root);
@@ -8296,6 +8320,7 @@ int mind_bind(const wchar_t *root) {
 int mind_select(const char *session) { return select_session(session && session[0] ? session : "default"); }
 int mind_save(void) {
     int ok = M.session[0] ? save_file(g_sess, 0) : 0;
+    gv3_context_flush(0, 0);
     if (ok) { gv3_qty_save_mind(); gv3_know_save_mind(); gv3_plan_save_mind(); gv3_logic_save_mind(); }
     return ok;
 }
@@ -9473,6 +9498,11 @@ static int tell_nl(const char *text) {
     }
     {
         u32 wrote = ingest_text(mapped[0] ? mapped : body, hyp ? "overlay" : (correcting ? "correction" : "utterance"));
+        if (!hyp) {
+            char cwhy[128];
+            const char *cs = mapped[0] ? mapped : body;
+            gv3_context_ingest_text(cs, (u64)gv_len(cs), "conversation", 0, cwhy, sizeof cwhy);
+        }
         if (hyp) {
             if (M.ov_full) { overlay_end(); return abstain("the hypothetical overlay is full"); }
             ks("hypothetical", "isolated"); kn("overlay", M.nov); kn("facts", M.nfa);
@@ -10968,11 +10998,48 @@ static int ask_nl(const char *text) {
     const char *sp;
     i64 v;
     if (!text || !text[0]) return abstain("the question is empty");
+    /* Grounded native conversational intents (CP01): greet, identity, capability help — no external model. */
+    {
+        char lw[256]; u32 k = 0, ls = (u32)gv_len(text);
+        for (u32 i = 0; i < ls && i + 1 < sizeof lw; i++) { char ch = text[i]; lw[k++] = (ch >= 'A' && ch <= 'Z') ? (char)(ch + 32) : ch; }
+        while (k && (lw[k-1] == '?' || lw[k-1] == '.' || lw[k-1] == '!' || lw[k-1] == ' ')) k--;
+        lw[k] = 0;
+        if (gv_eq(lw, "hello") || gv_eq(lw, "hi") || gv_eq(lw, "hey") || gv_eq(lw, "good morning") || gv_eq(lw, "good evening")) {
+            ks("answer", "Hello — I am Genesis, running on the native C/MASM engine with persistent context and verified synthesis tools. How can I help?");
+            ks("final_answer", "Hello — I am Genesis, running on the native C/MASM engine with persistent context and verified synthesis tools. How can I help?");
+            ks("engine", "native-persona"); ks("context_grounded", "0"); return accept();
+        }
+        if (gv_eq(lw, "who are you") || gv_eq(lw, "what are you")) {
+            ks("answer", "I am Genesis, a native zero-CRT C/MASM reasoning engine with 2,000,000-token paged context, verifiable code synthesis, and tool-integrated repository analysis.");
+            ks("final_answer", "I am Genesis, a native zero-CRT C/MASM reasoning engine with 2,000,000-token paged context, verifiable code synthesis, and tool-integrated repository analysis.");
+            ks("engine", "native-persona"); return accept();
+        }
+        if (gv_eq(lw, "help") || gv_eq(lw, "what can you do") || gv_eq(lw, "list your skills")) {
+            ks("answer", "I can ingest and recall long context, answer fact/placement/code questions, synthesize and compile-verify C and Python functions, repair C syntax errors, analyze repositories (repo-sem/repo-ask), and run native proofs (deduce/prove).");
+            ks("final_answer", "I can ingest and recall long context, answer fact/placement/code questions, synthesize and compile-verify C and Python functions, repair C syntax errors, analyze repositories (repo-sem/repo-ask), and run native proofs (deduce/prove).");
+            ks("engine", "native-persona"); return accept();
+        }
+    }
     if (looks_discovery_objective(text) || looks_teacher_implementation(text))
         return discover_cmd(text);
     {
-        char ctxans[1024];
-        if (gv3_ide_context_answer(g_root, M.session[0] ? M.session : "default", text, ctxans, sizeof ctxans)) {
+        char ctxans[1024], cwhy[128];
+        int uans = 0;
+        ctxans[0] = cwhy[0] = 0;
+        /* Python / function synthesis requests route to verified Python synthesizer first. */
+        if (gv3_py_synth_nl(text, ctxans, sizeof ctxans, cwhy, sizeof cwhy)) {
+            ks("program", ctxans); ks("answer", ctxans); ks("final_answer", ctxans);
+            ks("verified", "1"); ks("engine", "py-synth-verified");
+            telem_prog(1, 1, 1);
+            return accept();
+        }
+        if (gv3_context_ask(text, ctxans, sizeof ctxans, cwhy, sizeof cwhy) && ctxans[0]) uans = 1;
+        if (!uans) {
+            int ur = gv3_unified_answer(text, ctxans, sizeof ctxans, cwhy, sizeof cwhy, 2);
+            if (ur == 1 && ctxans[0]) uans = 1;
+            else if (ur == -1) { ask_ov_close(&ovask); return abstain(cwhy[0] ? cwhy : "semantic grounding rejected the candidate answer"); }
+        }
+        if (uans && ctxans[0]) {
             ks("answer", ctxans); ks("final_answer", ctxans);
             ks("context_grounded", "1"); ks("verified", "1");
             ks("engine", "context-index");
@@ -11439,6 +11506,13 @@ static int ask_nl(const char *text) {
     }
     if (gv_eq(tok[q0], "what") && i0 < n && (gv_eq(tok[i0], "color") || gv_eq(tok[i0], "colour"))) {
         const char *subj = i0 + 1 < n ? tok[n - 1] : "";
+        {
+            char cans[256], cwhy[128];
+            if (gv3_context_ask(text, cans, sizeof cans, cwhy, sizeof cwhy) && cans[0]) {
+                ks("answer", cans); ks("final_answer", cans); ks("question", "color");
+                emit_think_metrics(); return accept();
+            }
+        }
         hit = find_ro(subj, "color");
         if (!hit) hit = find_ro(subj, "colour");
         if (!hit) hit = find_ro(subj, "is");
@@ -11517,6 +11591,11 @@ static int ask_nl(const char *text) {
             if (!hit) hit = find_so("isa", subj);
             if (!hit && n - q0 >= 3) hit = find_so(tok[q0 + 1], subj);
         } else if (gv_eq(tok[q0], "where")) {
+            char cans[1024], cwhy[128];
+            if (gv3_context_ask(text, cans, sizeof cans, cwhy, sizeof cwhy) && cans[0]) {
+                ks("answer", cans); ks("final_answer", cans); ks("question", "where");
+                emit_think_metrics(); ask_ov_close(&ovask); return accept();
+            }
             const char *hits[16]; u32 nh = gather_rel(subj, "in", hits, 16);
             if (nh) {
                 u32 hi;
@@ -11806,14 +11885,29 @@ static int ask_nl(const char *text) {
             }
             if (found) break;
         }
-        if (found) { emit_think_metrics(); return accept(); }
+        if (found) {
+            char cans[1024], cwhy[128];
+            emit_think_metrics();
+            cwhy[0] = cans[0] = 0;
+            if (gv3_context_ask(text, cans, sizeof cans, cwhy, sizeof cwhy) && cans[0]) {
+                ks("answer", cans); ks("final_answer", cans);
+                return accept();
+            }
+            if (gv3_unified_answer(text, cans, sizeof cans, cwhy, sizeof cwhy, 2) == 1 && cans[0]) {
+                ks("answer", cans); ks("final_answer", cans);
+                return accept();
+            }
+            ask_ov_close(&ovask);
+            return abstain("the document mentions the query term but does not establish a specific answer");
+        }
     }
     emit_think_metrics();
     if (hit) return accept();
     if (act && i0 < n) {
-        for (i = 0; i < act; i++) {
-            MindFact *f = mind_fact(idx[i]);
-            if (f && (gv_eq(f->s, tok[i0]) || gv_eq(f->o, tok[i0]))) { ask_ov_close(&ovask); return accept(); }
+        char cans2[1024], cwhy2[128];
+        cwhy2[0] = 0;
+        if (gv3_context_ask(text, cans2, sizeof cans2, cwhy2, sizeof cwhy2) && cans2[0]) {
+            ask_ov_close(&ovask); ks("answer", cans2); ks("final_answer", cans2); return accept();
         }
     }
     do { char ctxans[1024]; if (gv3_ide_context_answer(g_root, M.session[0] ? M.session : "default", text, ctxans, sizeof ctxans)) { ks("answer", ctxans); ks("final_answer", ctxans); ks("context_grounded", "1"); ask_ov_close(&ovask); emit_think_metrics(); return accept(); } } while (0); return compose_fallback(text, "no retained knowledge answers the question", &ovask);
@@ -12228,6 +12322,7 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
         else args = rest;
         gv3_ss_engine_lock();
         if (!select_session(name)) { gv3_ss_engine_unlock(); rc = refuse(GV3_ARGS, "invalid or exhausted session"); goto done; }
+        gv3_context_bind(g_root, M.session[0] ? M.session : "default");
         gv3_ss_engine_unlock();
         if (!mind_lock_current()) { rc = refuse(GV3_FAIL, "cannot lock session"); goto done; }
         if (gv3_ss_cancelled(gv3_ss_cur())) { rc = abstain("the session was cancelled"); goto done; }
@@ -12255,21 +12350,22 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
     gv3_context_bind(g_root, M.session[0] ? M.session : "default");
     gv3_correct_session_bind(M.session[0] ? M.session : "default");
     gv3_intel_bind(g_root);
-    if (!M.limit) M.limit = 64;
+    if (!M.limit) M.limit = (u32)gv3_context_cfg()->session_max_turns;
     if (M.steps >= M.limit && !gv_eq(head, "status") && !gv_eq(head, "sessions") && !gv_eq(head, "renew")) {
         if (!renew_session_window()) { rc = abstain("the session resource window cannot be renewed"); goto done; }
         renewed = 1;
         kn("session_renewed", M.renewals);
     }
-    if (!gv_eq(head, "status") && !gv_eq(head, "renew")) {
+    if (!gv_eq(head, "status") && !gv_eq(head, "renew") && !gv_eq(head, "context-status") && !gv_eq(head, "context") && !gv_eq(head, "context-config")) {
         M.steps++;
-        if (M.turns < 0xffffffffu) M.turns++;
+        if (M.turns < 0x7fffffffffffffffull) M.turns++;
+        gv3_context_note_turn(0);   /* Count conversational turn in persistent context session state (RAMF metadata). */
     }
     if (!gv_eq(head, "status") && !gv_eq(head, "think") && !gv_eq(head, "sessions") && !gv_eq(head, "open")) {
         reset_used();
         allocate_effort(args);
     }
-    if (gv_eq(head, "status")) { kn("facts", M.nfa); kn("rules", M.nru); kn("hypotheses", M.nhy); kn("steps", M.steps); kn("limit", M.limit); kn("turns", M.turns); kn("renewals", M.renewals); ks("session", M.session); if (M.role[0]) ks("role", M.role); emit_think_metrics(); rc = accept(); }
+    if (gv_eq(head, "status")) { kn("facts", M.nfa); kn("context_tokens", gv3_context_tokens()); kn("context_turns", gv3_context_turns()); kn("context_turn_cap", gv3_context_cfg()->session_max_turns); kn("rules", M.nru); kn("hypotheses", M.nhy); kn("steps", M.steps); kn("limit", M.limit); kn("turns", M.turns); kn("renewals", M.renewals); ks("session", M.session); if (M.role[0]) ks("role", M.role); emit_think_metrics(); rc = accept(); }
     else if (gv_eq(head, "renew")) {
         if (!renew_session_window()) rc = abstain("the session resource window cannot be renewed");
         else {
@@ -12380,6 +12476,46 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
         kn("retained_bytes", gv3_skill_memory_bytes());
         rc = accept();
     }
+    else if (gv_eq(head, "sem-ask")) {
+        char sans[1200], swhy[256];
+        sans[0] = swhy[0] = 0;
+        gv3_sem_facts_bind(g_root);
+        {
+            int sr = gv3_sem_facts_try_qa(args, sans, sizeof sans, swhy, sizeof swhy);
+            if (sr == 1 && sans[0]) { ks("answer", sans); ks("final_answer", sans); ks("verified", "1"); ks("engine", "semantic-five-primitive"); rc = accept(); }
+            else rc = abstain(swhy[0] ? swhy : "semantic facts do not establish an answer to this question");
+        }
+    }
+    else if (gv_eq(head, "sem-stats")) {
+        char sbuf[1024]; sbuf[0] = 0;
+        gv3_sem_facts_bind(g_root);
+        if (gv3_sem_facts_stats(sbuf, sizeof sbuf)) { bn(&MT->buf, sbuf, gv_len(sbuf)); rc = accept(); }
+        else rc = abstain("semantic fact engine statistics unavailable");
+    }
+    else if (gv_eq(head, "sem-ingest")) {
+        wchar_t *sw = args[0] ? gv_wide(args) : 0;
+        u32 sn = 0; char *stxt = sw ? gv_read(sw, 16u << 20, &sn) : 0;
+        if (sw) gv_free(sw);
+        gv3_sem_facts_bind(g_root);
+        if (!stxt) rc = refuse(GV3_ARGS, "sem-ingest needs a readable text file path");
+        else {
+            int added = gv3_sem_facts_ingest(stxt, sn, args, 0);
+            gv_free(stxt);
+            if (added >= 0) { kn("added", (u64)added); ks("answer", "indexed"); rc = accept(); }
+            else rc = abstain("semantic fact ingestion rejected the document");
+        }
+    }
+    else if (gv_eq(head, "sem-selftest")) {
+        char sb[1024]; sb[0] = 0;
+        if (gv3_sem_facts_selftest(sb, sizeof sb)) { bn(&MT->buf, sb, gv_len(sb)); ks("answer", "pass"); rc = accept(); }
+        else rc = abstain("semantic fact self-test failed");
+    }
+    else if (gv_eq(head, "context-config")) {
+        char cb[1024]; cb[0] = 0;
+        gv3_context_cfg_emit(gv3_context_cfg(), cb, sizeof cb);
+        bn(&MT->buf, cb, gv_len(cb)); bn(&MT->buf, "\n", 1);
+        ks("answer", "native-context-configured"); rc = accept();
+    }
     else if (gv_eq(head, "context-load") || gv_eq(head, "context-append")) {
         char why[128], st[768];
         int ok = gv_eq(head, "context-load") ? gv3_context_load(args, why, sizeof why) : gv3_context_append(args, why, sizeof why);
@@ -12406,7 +12542,7 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
         }
     }
     else if (gv_eq(head, "context-status") || gv_eq(head, "context")) {
-        char st[768];
+        static char st[8192];
         gv3_context_status(st, sizeof st);
         if (st[0]) bn(&MT->buf, st, gv_len(st));
         rc = accept();
@@ -13683,6 +13819,79 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
     else if (gv_eq(head, "gnut") || gv_eq(head, "toolchain")) {
         rc = gnut_cmd(args);
     }
+    else if (gv_eq(head, "rag-status") || gv_eq(head, "rag-add") || gv_eq(head, "rag-search") ||
+              gv_eq(head, "rag-query") || gv_eq(head, "rag-ask") || gv_eq(head, "rag") ||
+              gv_eq(head, "ollama-status") || gv_eq(head, "ollama-digest") || gv_eq(head, "ollama-ingest") || gv_eq(head, "ollama-persona") ||
+              gv_eq(head, "ollama-rag") || gv_eq(head, "ollama-chat") || gv_eq(head, "speak") ||
+              gv_eq(head, "xform") || gv_eq(head, "xform-refine") || gv_eq(head, "refine-cex") ||
+              gv_eq(head, "mf-reason") || gv_eq(head, "mf-analyze") || gv_eq(head, "multiline-gen") ||
+              gv_eq(head, "xform-multiline") || gv_eq(head, "xform-recall") || gv_eq(head, "transform-recall") ||
+              gv_eq(head, "rag-bridge") || gv_eq(head, "bridge-rag") || gv_eq(head, "cap-synth") ||
+              gv_eq(head, "cap-apply") || gv_eq(head, "mech-apply") || gv_eq(head, "cap-negctl") ||
+              gv_eq(head, "mem-status") || gv_eq(head, "mem-set-cap") || gv_eq(head, "mem-test-write") ||
+              gv_eq(head, "xform-mem-write")) {
+        char *rxout = (char *)gv_alloc(393216);
+        char rxwhy[512];
+        int rxacc = 0;
+        rxwhy[0] = 0;
+        if (!rxout) {
+            rc = abstain("RAG/xform output buffer allocation failed");
+        } else {
+            int handled = 0;
+            if (gv_eq(head, "xform") || gv_eq(head, "xform-refine") || gv_eq(head, "refine-cex") ||
+                gv_eq(head, "mf-reason") || gv_eq(head, "mf-analyze") || gv_eq(head, "multiline-gen") ||
+                gv_eq(head, "xform-multiline") || gv_eq(head, "xform-recall") || gv_eq(head, "transform-recall"))
+                handled = gv3_xform_cmd(g_root, head, args, rxout, 393216, &rxacc, rxwhy, (u32)sizeof rxwhy);
+            else if (gv_eq(head, "rag-bridge") || gv_eq(head, "bridge-rag") || gv_eq(head, "cap-synth") ||
+                     gv_eq(head, "cap-apply") || gv_eq(head, "mech-apply") || gv_eq(head, "cap-negctl") ||
+                     gv_eq(head, "mem-status") || gv_eq(head, "mem-set-cap") || gv_eq(head, "mem-test-write") ||
+                     gv_eq(head, "xform-mem-write"))
+                handled = gv3_bridge_cmd(g_root, head, args, rxout, 393216, &rxacc, rxwhy, (u32)sizeof rxwhy);
+            else
+                handled = gv3_ollama_rag_cmd(g_root, head, args, rxout, 393216, &rxacc, rxwhy, (u32)sizeof rxwhy);
+            if (!handled) {
+                rc = abstain("RAG/xform command was not handled");
+            } else {
+                {
+                    char *lp = rxout;
+                    int in_art = 0;
+                    while (*lp) {
+                        char *le = lp;
+                        while (*le && *le != '\n') le++;
+                        if (*le == '\n') *le++ = 0;
+                        if (gv_starts(lp, "artifact_begin ")) in_art = 1;
+                        if (in_art || gv_eq(lp, "program") || gv_eq(lp, "program_begin") || gv_eq(lp, "program_end")) {
+                            bn(&MT->buf, lp, gv_len(lp)); bn(&MT->buf, "\n", 1);
+                        } else {
+                            /* Convert KEY=VALUE to KEY VALUE for Genesis Mind's line-based key readers */
+                            char lineb[4096];
+                            u32 li = 0;
+                            int eq_at = -1;
+                            while (lp[li] && li + 1 < sizeof lineb) {
+                                if (lp[li] == '=' && eq_at < 0 && li > 0 && lp[li + 1] != '=') eq_at = (int)li;
+                                lineb[li] = lp[li];
+                                li++;
+                            }
+                            lineb[li] = 0;
+                            if (eq_at > 0) { lineb[eq_at] = ' '; }
+                            bn(&MT->buf, lineb, gv_len(lineb)); bn(&MT->buf, "\n", 1);
+                        }
+                        if (gv_starts(lp, "artifact_end")) in_art = 0;
+                        lp = le;
+                    }
+                }
+                if (rxacc) {
+                    dirty = 1;
+                    if (!MT->buf.b) { /* already populated */ }
+                    /* Append accept markers without duplicating if command already provided answer */
+                    rc = accept();
+                } else {
+                    rc = abstain(rxwhy[0] ? rxwhy : "RAG/xform command abstained");
+                }
+            }
+            gv_free(rxout);
+        }
+    }
     else if (gv3_mind_w1_known(head)) {
         char w1out[4096], w1why[256];
         int w1acc = 0;
@@ -14570,7 +14779,11 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
                 if (hasn) { rc = ask_nl(nl); dirty = rc == 0; }
                 else {
                     rc = gv3_mindx_run(head, args, reply, cap, &dirty);
-                    if (rc == GV3_ARGS) rc = refuse(GV3_ARGS, "unknown mind request");
+                    if (rc == GV3_ARGS) {
+                        /* Unrecognized natural utterance: route through unified ask/intent path, never refuse with 'unknown mind request'. */
+                        MT->buf.n = 0; reply[0] = 0;
+                        rc = ask_nl(nl); dirty = (rc == 0);
+                    }
                 }
             }
         }
@@ -14580,6 +14793,11 @@ int gv3_mind(const wchar_t *root, const char *request, char *reply, u32 cap) {
     else if ((dirty || renewed) && !mind_save()) rc = refuse(GV3_IO, retained_bytes() > (50u << 20) ? "retained knowledge exceeds the 50 MiB target" : "cannot persist session");
     else if (tls->buf.over) rc = refuse(GV3_CAPACITY, "reply too large");
 done:
+    /* Persist context index + RAMF session state once per Mind request (not per utterance). */
+    {
+        char cwhy[128];
+        gv3_context_flush(cwhy, sizeof cwhy);
+    }
     if (tls->slot_held) {
         gv3_ss_bump_evidence(tls->held_slot);
         gv3_ss_slot_unlock(tls->held_slot);

@@ -4,6 +4,7 @@
 #include "gv3_telem.h"
 #include "gv3_acquire.h"
 #include "gv3_context.h"
+#include "gv3_retention_ledger.h"
 #include "gv3_intel.h"
 #include "gv3_skill_memory.h"
 #include "gv3_digest.h"
@@ -178,6 +179,21 @@ void gv3_telem_acq_cost(u64 acq_us, u64 reuse_us, u64 baseline_us) {
     if (!t) return;
     t->acq_us = acq_us; t->reuse_us = reuse_us; t->base_us = baseline_us;
 }
+void gv3_telem_sem_facts(u32 entities, u32 relations, u32 contradictions, u32 alternatives, u32 ambiguities) {
+    GvTelem *t = telem();
+    if (!t) return;
+    t->entities = entities;
+    t->relations = relations;
+    t->contradictions = contradictions;
+    t->alts = alternatives;
+    t->parse_amb = ambiguities;
+}
+void gv3_telem_sem_compose_detail(u32 methods_avail, u32 methods_sel, u32 methods_exec, u32 nodes, u32 edges, u32 depth, u32 dep, u32 indep, u32 intermediates) {
+    GvTelem *t = telem();
+    if (!t) return;
+    t->meth_av = methods_avail; t->meth_sel = methods_sel; t->meth_ex = methods_exec;
+    t->nodes = nodes; t->edges = edges; t->depth = depth; t->dep = dep; t->indep = indep; t->intermediates = intermediates;
+}
 
 void gv3_telem_tls_release(void) {
     GvTelem *t;
@@ -188,6 +204,14 @@ void gv3_telem_tls_release(void) {
     TlsSetValue(g_tls, 0);
 }
 
+static u64 telem_total_retained_bytes(void) {
+    u64 base = gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes();
+    if (gv3_retention_root_w()[0]) {
+        Gv3RetentionSnapshot s = gv3_retention_snapshot();
+        if (s.total_bytes > base) return s.total_bytes;
+    }
+    return base;
+}
 u32 gv3_telem_emit(char *out, u32 cap) {
     TelemOut o;
     GvTelem *t;
@@ -326,7 +350,7 @@ u32 gv3_telem_emit(char *out, u32 cap) {
     ks(&o, "TEACHER_FREE_ACCURACY=", "NOT_RUN");
     ks(&o, "BEHAVIORAL_DISAGREEMENT=", "NOT_RUN");
     ks(&o, "MISSING_CAPABILITIES=", gv3_intel_records() ? "source-model-weight-reconstruction" : "retained-intelligence");
-    kv(&o, "RETAINED_INTELLIGENCE_BYTES=", gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes());
+    kv(&o, "RETAINED_INTELLIGENCE_BYTES=", telem_total_retained_bytes());
     kv(&o, "RETAINED_LOGICAL_BYTES=", gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes());
     kv(&o, "RETAINED_PHYSICAL_BYTES=", gv3_intel_physical_bytes());
     kv(&o, "RETAINED_BACKUP_BYTES=", gv3_intel_backup_bytes());
@@ -360,14 +384,14 @@ u32 gv3_telem_emit(char *out, u32 cap) {
     kv(&o, "PEAK_WORKING_SET_BYTES=", peak_ws);
     kv(&o, "PEAK_COMMITTED_BYTES=", peak_commit);
     kv(&o, "CPU_TIME_US=", cpu);
-    kv(&o, "RAW_KNOWLEDGE_BYTES=", gv3_acquire_bytes());
+    kv(&o, "RAW_KNOWLEDGE_BYTES=", telem_total_retained_bytes());
     kv(&o, "COMPRESSED_KNOWLEDGE_BYTES=", gv3_acquire_bytes());
     kv(&o, "INDEX_BYTES=", gv3_context_index_bytes());
     kv(&o, "PROVENANCE_BYTES=", 0);
     kv(&o, "EXCEPTION_BYTES=", 0);
     kv(&o, "SKILL_BYTES=", gv3_skill_memory_bytes());
     kv(&o, "INTEL_BYTES=", gv3_intel_bytes());
-    kv(&o, "TOTAL_RETAINED_BYTES=", gv3_intel_bytes() + gv3_acquire_bytes() + gv3_skill_memory_bytes());
+    kv(&o, "TOTAL_RETAINED_BYTES=", telem_total_retained_bytes());
     kv(&o, "TOTAL_PHYSICAL_BYTES=", gv3_intel_physical_bytes());
     kv(&o, "RETAINED_BUDGET_BYTES=", 52428800ull);
     kv(&o, "COMPRESSION_RATIO=", 1);

@@ -14,6 +14,7 @@
 
 #include "Win32IDE.h"
 #include "Win32IDE_Providers.h"
+#include "Win32IDE_GenesisEngine.h"
 #include "Win32IDE_LayoutManifest.h"
 #include "Win32IDE_LayoutTheme.h"
 #include "backend/colibri_client.h"
@@ -10041,7 +10042,10 @@ void Win32IDE::createOutputTabs()
 
                 if (message == WM_SETCURSOR) {
 
-                    SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(IDC_SIZENS)));
+                    // IDC_SIZENS is already LPSTR via MAKEINTRESOURCE in the SDK; wrapping it
+                    // in MAKEINTRESOURCEW would cast char* down through WORD and warn.
+                    // Resource atoms are type-agnostic, so reinterpret directly to LPCWSTR.
+                    SetCursor(LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(IDC_SIZENS)));
 
                     return TRUE;
 
@@ -15154,29 +15158,16 @@ std::wstring genesisQuote(const std::wstring& arg) {
 }
 
 std::filesystem::path findGenesisEngine() {
-    wchar_t buf[4096] = {};
-    const DWORD n = GetEnvironmentVariableW(L"RAWRXD_GENESIS_EXE", buf, 4096);
-    if (n > 0) return n < 4096 && genesisPresent(buf) ? std::filesystem::path(buf) : std::filesystem::path();
-    const DWORD len = GetModuleFileNameW(nullptr, buf, 4096);
-    if (!len || len >= 4096) return {};
-    const std::filesystem::path dir = std::filesystem::path(buf).parent_path();
-    const std::filesystem::path config = dir.filename();
-    for (const std::filesystem::path& c : {dir / L"genesis.exe", dir / L"genesis" / L"genesis.exe",
-                                          dir / L"genesis" / L"Release" / L"genesis.exe",
-                                          dir.parent_path().parent_path() / L"genesis" / config / L"genesis.exe",
-                                          dir.parent_path().parent_path() / L"genesis" / L"Release" / L"genesis.exe"}) {
-        if (genesisPresent(c)) return c;
-    }
-    return {};
+    const rawrxd::genesis::EngineIdentity id = rawrxd::genesis::resolveEngine();
+    return id.compatible ? std::filesystem::path(id.path) : std::filesystem::path();
+}
+
+std::string findGenesisEngineDiagnostic() {
+    return rawrxd::genesis::resolveEngine().diagnostic;
 }
 
 std::filesystem::path genesisStateDir(std::wstring root) {
-    if (!root.empty()) CharLowerBuffW(root.data(), static_cast<DWORD>(root.size()));
-    uint64_t h = 14695981039346656037ull;
-    for (wchar_t c : root) { h ^= c; h *= 1099511628211ull; }
-    wchar_t name[24];
-    swprintf_s(name, L"%016llx", static_cast<unsigned long long>(h));
-    return RawrXD::NativeProfile::directory() / L"genesis" / name;
+    return rawrxd::genesis::workspaceStateRoot(root);
 }
 
 std::string genesisMindField(const std::vector<std::string>& lines, const std::string& key) {
@@ -15208,60 +15199,7 @@ std::string genesisMindProgram(const std::vector<std::string>& lines) {
 }
 
 bool genesisMindHead(const std::wstring& s) {
-    std::wstring head;
-    for (wchar_t c : s) {
-        if (c == L' ' || c == L'\t') break;
-        head += (c >= L'A' && c <= L'Z') ? static_cast<wchar_t>(c - L'A' + L'a') : c;
-    }
-    return head == L"ask" || head == L"question" || head == L"tell" || head == L"say" ||
-           head == L"synthesize" || head == L"synth" || head == L"program-ask" ||
-           head == L"program" || head == L"code" || head == L"texture" || head == L"tex" ||
-           head == L"uvtex" || head == L"graphics-ask" || head == L"graphics" ||
-           head == L"art-spec" || head == L"visual-spec" || head == L"art-compose" ||
-           head == L"compose-art" || head == L"repair-c" || head == L"compile-repair" ||
-           head == L"diagnose-c" || head == L"compiler-repair" ||
-           head == L"synth-flow" || head == L"synth-ds" || head == L"synth-mod" ||
-           head == L"scene" || head == L"shape" || head == L"noise" ||
-           head == L"understand" || head == L"recur-eval" || head == L"science" ||
-           head == L"emit-lang" || head == L"emit-skill" || head == L"emit-header" ||
-           head == L"emit-prog" || head == L"complete" || head == L"complete-code" ||
-           head == L"continue-code" || head == L"digest" || head == L"digest-inventory" ||
-           head == L"repo-sem" || head == L"repo-ask" || head == L"algo-induce" ||
-           head == L"app-synth" || head == L"xlate" || head == L"light" ||
-           head == L"material" || head == L"relate" || head == L"causal" ||
-           head == L"cx-solve" || head == L"xfer" ||
-           head == L"gmg" || head == L"manifest-gen" || head == L"capability-gen" ||
-           head == L"gnut" || head == L"toolchain" || head == L"qscore" ||
-           head == L"live" || head == L"svg" || head == L"dm" ||
-           head == L"gpwr" || head == L"rpg" ||
-           head == L"c" || head == L"c-compile" || head == L"cpp" || head == L"c++" ||
-           head == L"cpp-compile" || head == L"python" || head == L"py" || head == L"py-compile" ||
-           head == L"js" || head == L"javascript" || head == L"js-compile" ||
-           head == L"ts" || head == L"typescript" || head == L"ts-compile" ||
-           head == L"cs" || head == L"csharp" || head == L"cs-compile" ||
-           head == L"java" || head == L"java-compile" || head == L"rust" || head == L"rs" ||
-           head == L"rust-compile" || head == L"masm" || head == L"asm" || head == L"masm-compile" ||
-           head == L"hlsl" || head == L"hlsl-compile" || head == L"digest-model" ||
-           head == L"think" || head == L"deliberate" || head == L"refactor" ||
-           head == L"explain-code" || head == L"code-explain" || head == L"refactor-code" ||
-           head == L"rename-code" || head == L"fix-code" || head == L"code-action" ||
-           head == L"hover" || head == L"hover-code" || head == L"task-run" ||
-           head == L"task" || head == L"task-plan" || head == L"audit" ||
-           head == L"verify-skill" || head == L"verify-correction" || head == L"corrections" ||
-           head == L"compositions" || head == L"context-ask" || head == L"context-recall" ||
-           head == L"context-status" || head == L"context" || head == L"masm-toolchain" ||
-           head == L"masm-build" || head == L"toolchain-status" || head == L"gnut" ||
-           head == L"verify" || head == L"deduce" || head == L"induce" ||
-           head == L"abduce" || head == L"reason" || head == L"solve" || head == L"math" ||
-           head == L"learn" || head == L"latent" || head == L"latent-discover" ||
-           head == L"compose-skill" || head == L"gap-close" || head == L"skills" ||
-           head == L"retain" || head == L"correct" || head == L"feedback" ||
-           head == L"provenance" || head == L"repo" || head == L"lookup" ||
-           head == L"callers" || head == L"callees" || head == L"arch" ||
-           head == L"search" || head == L"files" || head == L"symbols" ||
-           head == L"defines" || head == L"headers" || head == L"unused" ||
-           head == L"includes" || head == L"forget" ||
-           false;
+    return rawrxd::genesis::isMindHead(s);
 }
 
 void cancelGenesisChatJob() {
@@ -15398,13 +15336,15 @@ GenesisAssistanceResult invokeGenesisAssistance(const std::wstring& workspaceRoo
     }
     const std::filesystem::path exe = findGenesisEngine();
     if (exe.empty()) {
-        out.text = "GENESIS_ONLY: genesis.exe was not found. Build the genesis target, place genesis.exe beside the IDE, or set RAWRXD_GENESIS_EXE.";
+        out.text = "GENESIS_ONLY: " + findGenesisEngineDiagnostic();
         return out;
     }
     const std::filesystem::path dir = genesisStateDir(workspaceRoot);
     std::error_code ec;
     std::filesystem::create_directories(dir / L"mind", ec);
-    const std::filesystem::path mind = dir / L"mind";
+    if (!workspaceRoot.empty())
+        SetEnvironmentVariableW(L"RAWRXD_GENESIS_WORKSPACE", workspaceRoot.c_str());
+    const std::filesystem::path mind = rawrxd::genesis::workspaceMindRoot(workspaceRoot);
     if (!genesisPresent(mind)) {
         out.text = "GENESIS_ONLY: cannot create Genesis mind directory " + genesisWideToUtf8(mind.wstring());
         return out;

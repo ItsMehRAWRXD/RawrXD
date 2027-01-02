@@ -8,6 +8,7 @@
 #include "gv3_diag.h"
 #include "gv3_context.h"
 #include "gv3_prog_intel.h"
+#include "gv3_ollama_rag.h"
 
 #define G_MAX_NM 64
 #define G_MAX_PARAMS 4
@@ -1189,7 +1190,7 @@ int gv3_ide_context_answer(const wchar_t *mind_root, const char *session, const 
     }
     if (!text || !n) {
         if (text) gv_free(text);
-        return 0;
+        return gv3_rag_try_answer(mind_root, question, answer, acap);
     }
     /* Tokenize question into lowercase content words (len >= 2, not stopwords). */
     while (*q && nq < 32) {
@@ -1212,7 +1213,7 @@ int gv3_ide_context_answer(const wchar_t *mind_root, const char *session, const 
             }
         }
     }
-    if (!nq) { gv_free(text); return 0; }
+    if (!nq) { gv_free(text); return gv3_rag_try_answer(mind_root, question, answer, acap); }
     /* Scan document lines: prefer a sentence/line that contains >=2 query content words. */
     {
         char best[512];
@@ -1286,7 +1287,8 @@ int gv3_ide_context_answer(const wchar_t *mind_root, const char *session, const 
         }
     }
     gv_free(text);
-    return 0;
+    /* Fall back to persistent document-level RAG store (indexed Ollama/GGUF/docs corpus). */
+    return gv3_rag_try_answer(mind_root, question, answer, acap);
 }
 
 int gv3_ide_parity_known(const char *head) {
