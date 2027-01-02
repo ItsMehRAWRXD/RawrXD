@@ -1,8 +1,12 @@
 /* Freestanding support layer for the Genesis V3 command line. Kernel32 only. */
 #ifndef GV3_H
 #define GV3_H
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <stddef.h> /* wchar_t for platform-independent core declarations */
+#endif
 
 typedef unsigned long long u64;
 typedef long long i64;
