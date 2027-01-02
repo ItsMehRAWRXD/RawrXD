@@ -1,0 +1,39 @@
+{
+  "source_name": "Pasted text(20270102-055611).txt",
+  "source_sha256": "dfe0d79032cdba5e807a97953fbea9a43801141149a7babc0d7b1e652f4faac3",
+  "source_class": "user_reported_windows_transcript_not_independently_rerun_here",
+  "tested_ref": "c5326320f986f6c68cc13998ba0ecdfe0738d3e2",
+  "native_isolated_genesis_build": {
+    "reported_rc": 0,
+    "reported_seconds": 53.1,
+    "genesis_exe_bytes": 4366848,
+    "genesis_api_dll_bytes": 4296192,
+    "closure_test_exe_bytes": 1092096,
+    "reported_dependency_check_rc": 0,
+    "reported_exe_runs_rc": 0,
+    "full_root_configure_passed": false,
+    "scope": "isolated verbatim Genesis CMake block; pre-existing missing ScreenshotPerception.cpp reference in root build; no executable hash furnished"
+  },
+  "portable": {
+    "waves_1_3_4_as_committed_passed": 6,
+    "total_as_committed": 8,
+    "wave2_after_two_hunks_and_toolchain_adjustments_passed": 2,
+    "total_after_adjustments": 8,
+    "windows_amended_wave6_exact_sha_retest": false
+  },
+  "changed_file_integrity": {
+    "windows_changed_slots": [
+      56,
+      56
+    ],
+    "prior_local_verification_including_unchanged_dependency_slots": [
+      60,
+      60
+    ]
+  },
+  "release": {
+    "PROMOTE": 0,
+    "CERTIFIED": 0,
+    "RELEASE": "HELD"
+  }
+}
