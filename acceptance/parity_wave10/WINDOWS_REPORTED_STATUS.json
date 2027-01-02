@@ -1,0 +1,80 @@
+{
+  "source": "Pasted text(20270102-060854).txt",
+  "source_sha256": "12891b9a2af63fa08b19cff54b76a49647b0ba5940499af2cc87374460dce7c4",
+  "source_class": "user-supplied Windows transcript, not raw evidence or independently rerun in this workspace",
+  "repo_engine": {
+    "rawrxd_commit": "2ef30836dd054cdf361e25b51bb0d0612d745fe4",
+    "genesisai_commit_prefix": "f331f0d",
+    "changed_file_comparison_reported": [
+      92,
+      92
+    ],
+    "same_artifact_portable_reported": [
+      8,
+      8
+    ],
+    "diagnostic_tests_reported": [
+      15,
+      15
+    ],
+    "control_condition_shape_reported": 36,
+    "native_build_rc_reported": 0,
+    "build_seconds_reported": 49.9,
+    "kernel32_only_dependency_check_reported": [
+      3,
+      3
+    ],
+    "executables_reported_rc0": 2
+  },
+  "digest_engine": {
+    "sha256": "B0F62947AF3392A2E013AB6898A8C929AFBEBD5BD7501082DA797877CA38AFD7",
+    "canonical_dlg_reported": [
+      12,
+      12
+    ],
+    "canonical_dlg11_reported": [
+      86,
+      86
+    ],
+    "two_step_trace_strict_reported": [
+      72,
+      72
+    ],
+    "trace_agreement_reported": true,
+    "trace_process_errors_reported": 0,
+    "bounded_kt_reported": [
+      21,
+      21
+    ],
+    "small_partial_page_restart_reported": [
+      6,
+      6
+    ]
+  },
+  "p09": {
+    "target_turns": 100123,
+    "approximate_latest_turns": 36000,
+    "completed": false,
+    "page_capacity": 80,
+    "expected_final_page": 1252,
+    "expected_final_slots": 43,
+    "reported_zero_failure_counters": [
+      "wf",
+      "sd",
+      "unidx",
+      "jwf"
+    ],
+    "approximate_retained_mib": 21.6,
+    "final_receipt_expected": "E:\\Genesis_Digest\\receipts\\RAMF_P09_100123_PARTIAL_ON_B0F62947.json",
+    "final_raw_receipt_supplied": false
+  },
+  "native_consolidation": {
+    "repo_and_digest_are_distinct": true,
+    "windows_integrated_binary_verified_here": false
+  },
+  "promotion": {
+    "PROMOTE": 0,
+    "CERTIFIED": 0,
+    "RELEASE": "HELD"
+  }
+}
