@@ -11,7 +11,7 @@ class CaptureTests(unittest.TestCase):
         return capture([sys.executable, "-c", source], timeout)
 
     def test_creation_policy(self):
-        self.assertEqual(child_launch_flags("nt"),0x08000000)
+        self.assertEqual(child_launch_flags("nt"),0x08000008)
         self.assertEqual(child_launch_flags("posix"),0)
         r=self.child("import sys; print('stdin-eof' if sys.stdin.read()=='' else 'stdin-present')")
         self.assertEqual(r["launch_platform"],os.name)
@@ -32,7 +32,7 @@ class CaptureTests(unittest.TestCase):
         r=self.child("import ctypes; print(ctypes.windll.kernel32.GetConsoleCP())")
         self.assertEqual(r["returncode"],0)
         self.assertEqual(r["stdout"].strip(),"0")
-        self.assertEqual(r["creationflags"],0x08000000)
+        self.assertEqual(r["creationflags"],0x08000008)
 
     def test_child_exit(self):
         r=self.child("import sys; print('child out'); print('child diagnostic', file=sys.stderr); sys.exit(7)")

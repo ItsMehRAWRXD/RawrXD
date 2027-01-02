@@ -75,10 +75,10 @@ def audit(root,exe,dict_path,expected_sha):
     claimed=json.loads((root/"summary.json").read_text(encoding="utf-8"))
     data=(root/"processes.jsonl").read_bytes()
     version=manifest["schema_version"]
-    require(version==claimed["schema_version"] and version in (2,3),"unsupported trace version")
-    if version==3:
+    require(version==claimed["schema_version"] and version in (2,3,4),"unsupported trace version")
+    if version in (3,4):
         platform=manifest["launch_platform"]
-        flags=0x08000000 if platform=="nt" else 0
+        flags=(0x08000008 if version==4 else 0x08000000) if platform=="nt" else 0
         require(platform in ("nt","posix"),"unsupported child platform")
         require(manifest["child_creationflags"]==flags,"child launch policy mismatch")
     else:
@@ -107,7 +107,7 @@ def audit(root,exe,dict_path,expected_sha):
                 same=(r["exe_sha256_after"]==exe_hash and r["dictionary_sha256_after"]==dict_hash)
                 require(same==(r["error"]!="identity_changed"),"post-process identity classification mismatch")
                 identity_unchanged &= same
-                if version==3:
+                if version in (3,4):
                     require(r["launch_platform"]==platform and r["creationflags"]==flags,
                             "per-child creation policy mismatch")
                     rc=r["returncode"]
@@ -141,7 +141,7 @@ def audit(root,exe,dict_path,expected_sha):
                          process_errors=sum(errors.values()),error_counts=dict(errors),
                          unchanged_inputs=identity_unchanged,
                          pass_diagnostic=identity_unchanged and not errors and legacy_total==strict_total==pos)
-    if version==3:
+    if version in (3,4):
         expected_fields.update(launch_platform=platform,child_creationflags=flags,console_interrupts=console_interrupts)
     aggregate_mismatches={k:{"claimed":claimed.get(k),"recomputed":v} for k,v in expected_fields.items() if claimed.get(k)!=v}
     return dict(scope="Independent reconstruction of isolated DLG01 only; not canonical DLG11",

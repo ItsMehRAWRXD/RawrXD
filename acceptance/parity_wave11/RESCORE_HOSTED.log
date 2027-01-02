@@ -1,0 +1,23 @@
+test_bad_aggregate (__main__.AuditTests.test_bad_aggregate) ... ok
+test_cached_turn_mismatch (__main__.AuditTests.test_cached_turn_mismatch) ... ok
+test_duplicate_position (__main__.AuditTests.test_duplicate_position) ... ok
+test_failed_child_kept (__main__.AuditTests.test_failed_child_kept) ... ok
+test_full_agreement (__main__.AuditTests.test_full_agreement) ... ok
+test_mixed_candidate (__main__.AuditTests.test_mixed_candidate) ... ok
+test_omitted_turn (__main__.AuditTests.test_omitted_turn) ... ok
+test_raw_bytes_changed (__main__.AuditTests.test_raw_bytes_changed) ... ok
+test_v3_incorrect_interrupt_classification_fails (__main__.AuditTests.test_v3_incorrect_interrupt_classification_fails) ... ok
+test_v3_interrupted_child_not_counted_as_valid (__main__.AuditTests.test_v3_interrupted_child_not_counted_as_valid) ... ok
+test_v3_windows_policy_agrees (__main__.AuditTests.test_v3_windows_policy_agrees) ... ok
+test_v3_wrong_creation_policy_fails (__main__.AuditTests.test_v3_wrong_creation_policy_fails) ... ok
+test_v3_wrong_interrupt_aggregate_disagrees (__main__.AuditTests.test_v3_wrong_interrupt_aggregate_disagrees) ... ok
+test_v4_rejects_legacy_policy (__main__.AuditTests.test_v4_rejects_legacy_policy) ... ok
+test_v4_rejects_mixed_child_policy (__main__.AuditTests.test_v4_rejects_mixed_child_policy) ... ok
+test_v4_windows_policy_agrees (__main__.AuditTests.test_v4_windows_policy_agrees) ... ok
+test_wrong_candidate_file (__main__.AuditTests.test_wrong_candidate_file) ... ok
+test_wrong_sense_separate_from_legacy (__main__.AuditTests.test_wrong_sense_separate_from_legacy) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 0.032s
+
+OK

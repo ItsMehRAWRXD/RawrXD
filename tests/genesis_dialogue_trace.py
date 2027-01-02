@@ -32,10 +32,12 @@ def sha(path):
 # Preserve the caller's control of the test. On Windows, the test child
 # must not share the interactive console's Ctrl+C signaling state.
 CREATE_NO_WINDOW = 0x08000000
+DETACHED_PROCESS = 0x00000008
+TRACE_SCHEMA_VERSION = 4
 STATUS_CONTROL_C_EXIT = 0xC000013A
 
 def child_launch_flags(platform):
-    return CREATE_NO_WINDOW if platform == "nt" else 0
+    return (CREATE_NO_WINDOW | DETACHED_PROCESS) if platform == "nt" else 0
 
 def child_exit_kind(platform, rc):
     if rc is None: return None
@@ -114,7 +116,7 @@ def run(exe, dictionary, output, iterations, timeout, expected_sha):
         raise ValueError("native executable hash does not equal requested candidate")
     dict_sha = sha(dictionary)
     output.mkdir(parents=True, exist_ok=False)
-    manifest = dict(schema_version=3, launch_platform=os.name, child_creationflags=child_launch_flags(os.name), exe_sha256=actual, dictionary_sha256=dict_sha,
+    manifest = dict(schema_version=TRACE_SCHEMA_VERSION, launch_platform=os.name, child_creationflags=child_launch_flags(os.name), exe_sha256=actual, dictionary_sha256=dict_sha,
                     iterations=iterations, expected_turns=12*iterations,
                     scope="Native DLG01 isolated diagnostic; not the full canonical suite")
     (output/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
@@ -153,7 +155,7 @@ def run(exe, dictionary, output, iterations, timeout, expected_sha):
     strict = sum(sum(g["strict"]) for g in groups)
     unchanged = (sha(exe) == actual and sha(dictionary) == dict_sha and
                  not any(r["error"]=="identity_changed" for r in all_rows))
-    report = dict(schema_version=3, launch_platform=os.name, child_creationflags=child_launch_flags(os.name), console_interrupts=sum(r["exit_kind"]=="console_control_c" for r in all_rows), processes_sha256=sha(output/"processes.jsonl"), exe_sha256=actual, dictionary_sha256=dict_sha, unchanged_inputs=unchanged,
+    report = dict(schema_version=TRACE_SCHEMA_VERSION, launch_platform=os.name, child_creationflags=child_launch_flags(os.name), console_interrupts=sum(r["exit_kind"]=="console_control_c" for r in all_rows), processes_sha256=sha(output/"processes.jsonl"), exe_sha256=actual, dictionary_sha256=dict_sha, unchanged_inputs=unchanged,
                   iterations=iterations, turns=len(all_rows), legacy_correct=legacy, strict_correct=strict,
                   denominator=12*iterations, process_errors=len(errors),
                   error_counts={k:sum(r["error"]==k for r in errors) for k in sorted({r["error"] for r in errors})},

@@ -44,7 +44,7 @@ class AuditTests(unittest.TestCase):
                      legacy_correct=legacy,strict_correct=strict,process_errors=sum(error_counts.values()),
                      error_counts=error_counts,unchanged_inputs=True,pass_diagnostic=legacy==strict==12 and not error_counts,
                      per_case=groups)
-        if self.manifest["schema_version"]==3:
+        if self.manifest["schema_version"] in (3,4):
             self.summary.update(launch_platform=self.manifest["launch_platform"],
                                 child_creationflags=self.manifest["child_creationflags"],
                                 console_interrupts=sum(r["exit_kind"]=="console_control_c" for r in self.rows))
@@ -58,6 +58,22 @@ class AuditTests(unittest.TestCase):
         for r in self.rows:
             r.update(launch_platform="nt",creationflags=0x08000000,exit_kind="ok")
         self.write()
+    def upgrade_to_v4(self):
+        self.upgrade_to_v3()
+        self.manifest.update(schema_version=4,child_creationflags=0x08000008)
+        for r in self.rows:
+            r["creationflags"]=0x08000008
+        self.write()
+    def test_v4_windows_policy_agrees(self):
+        self.upgrade_to_v4();result=self.check()
+        self.assertTrue(result["audit_agrees"] and result["pass_diagnostic"])
+        self.assertEqual(result["child_creationflags"],0x08000008)
+    def test_v4_rejects_legacy_policy(self):
+        self.upgrade_to_v4();self.manifest["child_creationflags"]=0x08000000;self.write()
+        with self.assertRaisesRegex(ValueError,"child launch policy mismatch"):self.check()
+    def test_v4_rejects_mixed_child_policy(self):
+        self.upgrade_to_v4();self.rows[1]["creationflags"]=0x08000000;self.write()
+        with self.assertRaisesRegex(ValueError,"per-child creation policy mismatch"):self.check()
     def test_v3_windows_policy_agrees(self):
         self.upgrade_to_v3();result=self.check()
         self.assertTrue(result["audit_agrees"] and result["pass_diagnostic"])

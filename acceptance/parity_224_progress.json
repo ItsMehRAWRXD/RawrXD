@@ -4503,5 +4503,29 @@
     "reported_windows_status": "acceptance/parity_wave10/WINDOWS_REPORTED_STATUS.json",
     "full_native_consolidation_verified": false,
     "digest_ramf_100123_verified": false
+  },
+  "wave11_unified_report_and_harness": {
+    "scope": "Externally reported unified runtime plus hosted verification of corrected repository diagnostic; no native rerun or certification.",
+    "reported_candidate": {
+      "sha256": "B437FDC8E8C67EF7195C74FAFF6527889B3003D182B8DEA82B7BD8A429BA0226",
+      "bytes": 417792,
+      "dlg_passed": 12,
+      "knowledge_transfer_passed": 21,
+      "partial_page_cases_passed": 6,
+      "stress_100123_complete": false,
+      "source": "Windows transcript Pasted text(20270102-061811).txt"
+    },
+    "hosted_capture_passed": 7,
+    "hosted_audit_passed": 18,
+    "windows_console_api_skipped": 1,
+    "trace_schema": 4,
+    "windows_console_regression": "Earlier Windows transcript reports legacy flag failed and amended local flag passed. Repository change pending actual Windows rerun.",
+    "evidence": [
+      "acceptance/parity_wave11/README.md",
+      "acceptance/parity_wave11/TRACE_HOSTED.log",
+      "acceptance/parity_wave11/RESCORE_HOSTED.log"
+    ],
+    "native_integration_source": "unavailable",
+    "certification_changed": false
   }
 }
