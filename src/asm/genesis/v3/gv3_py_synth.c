@@ -132,11 +132,7 @@ static const char *ps_find_word_ci(const char *s, const char *w) {
 /* Recognize body semantics into PsSpec (general verbs/nouns/symbols). */
 static int ps_recognize(const char *q, PsSpec *sp) {
     const char *body = 0, *after_sig = 0;
-#ifdef _WIN32
-    gv_zero(sp, sizeof *sp);
-#else
     for (u32 i = 0; i < sizeof *sp; ++i) ((u8 *)sp)[i] = 0;
-#endif
     if (!ps_parse_sig(q, sp, &after_sig)) return 0;
     body = ps_find_word_ci(after_sig, "returns");
     if (body) body += 7;
