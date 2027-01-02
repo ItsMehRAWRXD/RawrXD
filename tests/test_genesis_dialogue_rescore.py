@@ -39,16 +39,51 @@ class AuditTests(unittest.TestCase):
         for r in self.rows:
             if r["error"]:error_counts[r["error"]]=error_counts.get(r["error"],0)+1
         legacy=sum(sum(g["legacy"]) for g in groups); strict=sum(sum(g["strict"]) for g in groups)
-        self.summary=dict(schema_version=2,exe_sha256=self.e,dictionary_sha256=self.d,
+        self.summary=dict(schema_version=self.manifest["schema_version"],exe_sha256=self.e,dictionary_sha256=self.d,
                      processes_sha256=digest(raw),iterations=1,turns=12,denominator=12,
                      legacy_correct=legacy,strict_correct=strict,process_errors=sum(error_counts.values()),
                      error_counts=error_counts,unchanged_inputs=True,pass_diagnostic=legacy==strict==12 and not error_counts,
                      per_case=groups)
+        if self.manifest["schema_version"]==3:
+            self.summary.update(launch_platform=self.manifest["launch_platform"],
+                                child_creationflags=self.manifest["child_creationflags"],
+                                console_interrupts=sum(r["exit_kind"]=="console_control_c" for r in self.rows))
         (self.root/"manifest.json").write_text(json.dumps(self.manifest))
         (self.root/"summary.json").write_text(json.dumps(self.summary))
         (self.root/"processes.jsonl").write_bytes(raw)
     def check(self):
         return audit(self.root,self.exe,self.dictionary,self.e)
+    def upgrade_to_v3(self):
+        self.manifest.update(schema_version=3,launch_platform="nt",child_creationflags=0x08000000)
+        for r in self.rows:
+            r.update(launch_platform="nt",creationflags=0x08000000,exit_kind="ok")
+        self.write()
+    def test_v3_windows_policy_agrees(self):
+        self.upgrade_to_v3();result=self.check()
+        self.assertTrue(result["audit_agrees"] and result["pass_diagnostic"])
+        self.assertEqual(result["console_interrupts"],0)
+    def test_v3_interrupted_child_not_counted_as_valid(self):
+        self.upgrade_to_v3()
+        for rc in (3221225786,-1073741510):
+            self.rows[1].update(returncode=rc,error="child_exit",exit_kind="console_control_c")
+            self.write();result=self.check()
+            self.assertTrue(result["audit_agrees"])
+            self.assertFalse(result["pass_diagnostic"])
+            self.assertEqual((result["process_errors"],result["console_interrupts"],result["strict_correct"]),(1,1,11))
+    def test_v3_wrong_creation_policy_fails(self):
+        self.upgrade_to_v3();self.rows[1]["creationflags"]=0;self.write()
+        with self.assertRaisesRegex(ValueError,"per-child creation policy"):self.check()
+    def test_v3_incorrect_interrupt_classification_fails(self):
+        self.upgrade_to_v3()
+        self.rows[1].update(returncode=3221225786,error="child_exit",exit_kind="nonzero_exit")
+        self.write()
+        with self.assertRaisesRegex(ValueError,"exit classification"):self.check()
+    def test_v3_wrong_interrupt_aggregate_disagrees(self):
+        self.upgrade_to_v3();self.summary["console_interrupts"]=1
+        (self.root/"summary.json").write_text(json.dumps(self.summary))
+        result=self.check()
+        self.assertFalse(result["audit_agrees"])
+        self.assertIn("console_interrupts",result["aggregate_mismatches"])
     def test_full_agreement(self):
         r=self.check()
         self.assertTrue(r["audit_agrees"] and r["pass_diagnostic"])
