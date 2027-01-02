@@ -44,8 +44,18 @@
     "wave9_synthesis_execution_checks_per_mode": 400,
     "wave9_regression_suite_runs_passed": 8,
     "wave10_auditor_unit_tests_passed": 18,
-    "latest_reported_stress_100123_approximate_turns": 36000,
-    "not_evaluated_in_waves_1_10": 204
+    "latest_reported_stress_100123_approximate_turns": 69000,
+    "not_evaluated_in_waves_1_10": 204,
+    "wave13_exact_budget_modes_passed": 2,
+    "wave13_fixture_turns_per_mode": 100123,
+    "wave13_lexical_tokens_per_mode": 2000000,
+    "wave13_checkpoint_bytes": 92,
+    "wave13_checkpoint_rejections_per_mode": 8,
+    "wave13_prior_component_regression_runs_passed": 8,
+    "wave14_joined_auditor_tests_passed": 9,
+    "wave14_auditor_regression_tests_passed": 36,
+    "latest_reported_stress_approximate_turns_candidate": "B0F62947",
+    "latest_reported_unified_candidate_stress_complete": false
   },
   "promotion": {
     "PROMOTE": 0,
@@ -1982,7 +1992,7 @@
       "certified": false,
       "closure_status": "OPEN",
       "wave_status": "PARTIAL_PORTABLE_EVIDENCE",
-      "latest_wave": 9,
+      "latest_wave": 13,
       "evidence": "acceptance/parity_wave6/PIPELINE_PORTABLE.json",
       "scope": "Existing typed/scalar synthesis, cross-language execution, and corrected C control conditions; portable checks, not general inference",
       "outstanding": "Native Windows linkage and CLI end-to-end still open.",
@@ -2010,6 +2020,14 @@
         "normal": "acceptance/parity_wave9/BUNDLE_HOSTED.json",
         "ubsan": "acceptance/parity_wave9/BUNDLE_UBSAN.json",
         "scope": "Same hosted component executable per mode, 100123 fixture lexical turns and 400 independent synthesized-function calls; no final product or general capability proof."
+      },
+      "wave13_component_evidence": {
+        "scope": "Actual hosted native bundle fixture execution, exact lexical accounting and real caller-owned focus checkpoint file; not Digest episode storage, neural context or Windows build",
+        "normal": "acceptance/parity_wave13/CHECKPOINT_NORMAL.json",
+        "ubsan": "acceptance/parity_wave13/CHECKPOINT_UBSAN.json",
+        "prior_stress_regression": "acceptance/parity_wave13/WAVE9_REGRESSION.json",
+        "normal_regression": "acceptance/parity_wave13/REGRESSION_NORMAL.json",
+        "ubsan_regression": "acceptance/parity_wave13/REGRESSION_UBSAN.json"
       }
     },
     {
@@ -2020,7 +2038,7 @@
       "certified": false,
       "closure_status": "OPEN",
       "wave_status": "PARTIAL_PORTABLE_EVIDENCE",
-      "latest_wave": 9,
+      "latest_wave": 13,
       "evidence": "acceptance/parity_wave6/PIPELINE_PORTABLE.json",
       "scope": "Existing typed/scalar synthesis, cross-language execution, and corrected C control conditions; portable checks, not general inference",
       "outstanding": "Canonical unseen repository and native acceptance still open.",
@@ -2048,6 +2066,14 @@
         "normal": "acceptance/parity_wave9/BUNDLE_HOSTED.json",
         "ubsan": "acceptance/parity_wave9/BUNDLE_UBSAN.json",
         "scope": "Same hosted component executable per mode, 100123 fixture lexical turns and 400 independent synthesized-function calls; no final product or general capability proof."
+      },
+      "wave13_component_evidence": {
+        "scope": "Actual hosted native bundle fixture execution, exact lexical accounting and real caller-owned focus checkpoint file; not Digest episode storage, neural context or Windows build",
+        "normal": "acceptance/parity_wave13/CHECKPOINT_NORMAL.json",
+        "ubsan": "acceptance/parity_wave13/CHECKPOINT_UBSAN.json",
+        "prior_stress_regression": "acceptance/parity_wave13/WAVE9_REGRESSION.json",
+        "normal_regression": "acceptance/parity_wave13/REGRESSION_NORMAL.json",
+        "ubsan_regression": "acceptance/parity_wave13/REGRESSION_UBSAN.json"
       }
     },
     {
@@ -2181,6 +2207,12 @@
         "unit_receipt": "acceptance/parity_wave10/EPISODE_AUDITOR_TEST.json",
         "reported_receipt": "acceptance/parity_wave10/WINDOWS_REPORTED_STATUS.json",
         "scope": "P09 remains incomplete in latest transcript; independent comparator ready only for actual record exports."
+      },
+      "wave14_audit_support": {
+        "scope": "Joined real raw-evidence audit contract; synthetic unit tests only; actual joined native receipts absent",
+        "auditor": "acceptance/parity_wave14/JOINED_AUDITOR_TEST.json",
+        "reported": "acceptance/parity_wave14/WINDOWS_REPORTED_STATUS.json",
+        "native_raw_receipts_supplied": false
       }
     },
     {
@@ -2734,7 +2766,7 @@
       "certified": false,
       "closure_status": "OPEN",
       "wave_status": "SOURCE_AND_COMPONENT_EVIDENCE",
-      "latest_wave": 9,
+      "latest_wave": 13,
       "evidence": "acceptance/parity_wave3/SENSES_PORTABLE.json",
       "scope": "native focus source and in-memory restoration",
       "outstanding": "Completed 100123-turn raw evidence, independent restart recall/export comparison, and real consolidated Windows candidate remain open.",
@@ -2764,6 +2796,20 @@
         "unit_receipt": "acceptance/parity_wave10/EPISODE_AUDITOR_TEST.json",
         "reported_receipt": "acceptance/parity_wave10/WINDOWS_REPORTED_STATUS.json",
         "scope": "P09 remains incomplete in latest transcript; independent comparator ready only for actual record exports."
+      },
+      "wave13_component_evidence": {
+        "scope": "Actual hosted native bundle fixture execution, exact lexical accounting and real caller-owned focus checkpoint file; not Digest episode storage, neural context or Windows build",
+        "normal": "acceptance/parity_wave13/CHECKPOINT_NORMAL.json",
+        "ubsan": "acceptance/parity_wave13/CHECKPOINT_UBSAN.json",
+        "prior_stress_regression": "acceptance/parity_wave13/WAVE9_REGRESSION.json",
+        "normal_regression": "acceptance/parity_wave13/REGRESSION_NORMAL.json",
+        "ubsan_regression": "acceptance/parity_wave13/REGRESSION_UBSAN.json"
+      },
+      "wave14_audit_support": {
+        "scope": "Joined real raw-evidence audit contract; synthetic unit tests only; actual joined native receipts absent",
+        "auditor": "acceptance/parity_wave14/JOINED_AUDITOR_TEST.json",
+        "reported": "acceptance/parity_wave14/WINDOWS_REPORTED_STATUS.json",
+        "native_raw_receipts_supplied": false
       }
     },
     {
@@ -2774,7 +2820,7 @@
       "certified": false,
       "closure_status": "OPEN",
       "wave_status": "PARTIAL_PORTABLE_EVIDENCE",
-      "latest_wave": 4,
+      "latest_wave": 13,
       "evidence": "acceptance/parity_wave4/CONTEXT_TOKENS_PORTABLE.json",
       "scope": "exact 2M lexical count and page planning",
       "outstanding": "Native ingestion, retrieval, eviction and long-context reasoning not exercised.",
@@ -2783,7 +2829,15 @@
         "ubsan": "acceptance/parity_wave7/SAME_ARTIFACT_UBSAN.json",
         "scope": "Same hosted library per mode, not complete native runtime"
       },
-      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure.",
+      "wave13_component_evidence": {
+        "scope": "Actual hosted native bundle fixture execution, exact lexical accounting and real caller-owned focus checkpoint file; not Digest episode storage, neural context or Windows build",
+        "normal": "acceptance/parity_wave13/CHECKPOINT_NORMAL.json",
+        "ubsan": "acceptance/parity_wave13/CHECKPOINT_UBSAN.json",
+        "prior_stress_regression": "acceptance/parity_wave13/WAVE9_REGRESSION.json",
+        "normal_regression": "acceptance/parity_wave13/REGRESSION_NORMAL.json",
+        "ubsan_regression": "acceptance/parity_wave13/REGRESSION_UBSAN.json"
+      }
     },
     {
       "id": "GEN09",
@@ -2971,7 +3025,7 @@
       "certified": false,
       "closure_status": "OPEN",
       "wave_status": "PARTIAL_PORTABLE_EVIDENCE",
-      "latest_wave": 9,
+      "latest_wave": 13,
       "evidence": "acceptance/parity_wave5/ANAPHORA_PORTABLE.json",
       "scope": "Bounded lexical reference, short explanation and explicit subject/cue tests on actual repository C selector",
       "outstanding": "Latest scripted native target reported met; independent raw audit and final integrated candidate certification outstanding.",
@@ -3040,6 +3094,20 @@
         "normal": "acceptance/parity_wave9/BUNDLE_HOSTED.json",
         "ubsan": "acceptance/parity_wave9/BUNDLE_UBSAN.json",
         "scope": "Same hosted component executable per mode, 100123 fixture lexical turns and 400 independent synthesized-function calls; no final product or general capability proof."
+      },
+      "wave13_component_evidence": {
+        "scope": "Actual hosted native bundle fixture execution, exact lexical accounting and real caller-owned focus checkpoint file; not Digest episode storage, neural context or Windows build",
+        "normal": "acceptance/parity_wave13/CHECKPOINT_NORMAL.json",
+        "ubsan": "acceptance/parity_wave13/CHECKPOINT_UBSAN.json",
+        "prior_stress_regression": "acceptance/parity_wave13/WAVE9_REGRESSION.json",
+        "normal_regression": "acceptance/parity_wave13/REGRESSION_NORMAL.json",
+        "ubsan_regression": "acceptance/parity_wave13/REGRESSION_UBSAN.json"
+      },
+      "wave14_audit_support": {
+        "scope": "Joined real raw-evidence audit contract; synthetic unit tests only; actual joined native receipts absent",
+        "auditor": "acceptance/parity_wave14/JOINED_AUDITOR_TEST.json",
+        "reported": "acceptance/parity_wave14/WINDOWS_REPORTED_STATUS.json",
+        "native_raw_receipts_supplied": false
       }
     },
     {
@@ -3050,7 +3118,7 @@
       "certified": false,
       "closure_status": "OPEN",
       "wave_status": "PARTIAL_PORTABLE_EVIDENCE",
-      "latest_wave": 9,
+      "latest_wave": 13,
       "evidence": "acceptance/parity_wave5/ANAPHORA_PORTABLE.json",
       "scope": "Bounded lexical reference, short explanation and explicit subject/cue tests on actual repository C selector",
       "outstanding": "Latest scripted native target reported met; independent raw audit and final integrated candidate certification outstanding.",
@@ -3095,6 +3163,14 @@
         "normal": "acceptance/parity_wave9/BUNDLE_HOSTED.json",
         "ubsan": "acceptance/parity_wave9/BUNDLE_UBSAN.json",
         "scope": "Same hosted component executable per mode, 100123 fixture lexical turns and 400 independent synthesized-function calls; no final product or general capability proof."
+      },
+      "wave13_component_evidence": {
+        "scope": "Actual hosted native bundle fixture execution, exact lexical accounting and real caller-owned focus checkpoint file; not Digest episode storage, neural context or Windows build",
+        "normal": "acceptance/parity_wave13/CHECKPOINT_NORMAL.json",
+        "ubsan": "acceptance/parity_wave13/CHECKPOINT_UBSAN.json",
+        "prior_stress_regression": "acceptance/parity_wave13/WAVE9_REGRESSION.json",
+        "normal_regression": "acceptance/parity_wave13/REGRESSION_NORMAL.json",
+        "ubsan_regression": "acceptance/parity_wave13/REGRESSION_UBSAN.json"
       }
     },
     {
@@ -3105,7 +3181,7 @@
       "certified": false,
       "closure_status": "OPEN",
       "wave_status": "PARTIAL_PORTABLE_EVIDENCE",
-      "latest_wave": 9,
+      "latest_wave": 13,
       "evidence": "acceptance/parity_wave5/ANAPHORA_PORTABLE.json",
       "scope": "Bounded lexical reference, short explanation and explicit subject/cue tests on actual repository C selector",
       "outstanding": "Latest scripted native target reported met; independent raw audit and final integrated candidate certification outstanding.",
@@ -3150,6 +3226,14 @@
         "normal": "acceptance/parity_wave9/BUNDLE_HOSTED.json",
         "ubsan": "acceptance/parity_wave9/BUNDLE_UBSAN.json",
         "scope": "Same hosted component executable per mode, 100123 fixture lexical turns and 400 independent synthesized-function calls; no final product or general capability proof."
+      },
+      "wave13_component_evidence": {
+        "scope": "Actual hosted native bundle fixture execution, exact lexical accounting and real caller-owned focus checkpoint file; not Digest episode storage, neural context or Windows build",
+        "normal": "acceptance/parity_wave13/CHECKPOINT_NORMAL.json",
+        "ubsan": "acceptance/parity_wave13/CHECKPOINT_UBSAN.json",
+        "prior_stress_regression": "acceptance/parity_wave13/WAVE9_REGRESSION.json",
+        "normal_regression": "acceptance/parity_wave13/REGRESSION_NORMAL.json",
+        "ubsan_regression": "acceptance/parity_wave13/REGRESSION_UBSAN.json"
       }
     },
     {
@@ -3160,7 +3244,7 @@
       "certified": false,
       "closure_status": "OPEN",
       "wave_status": "PARTIAL_PORTABLE_EVIDENCE",
-      "latest_wave": 9,
+      "latest_wave": 13,
       "evidence": "acceptance/parity_wave5/ANAPHORA_PORTABLE.json",
       "scope": "Bounded lexical reference, short explanation and explicit subject/cue tests on actual repository C selector",
       "outstanding": "Latest scripted native target reported met; independent raw audit and final integrated candidate certification outstanding.",
@@ -3205,6 +3289,14 @@
         "normal": "acceptance/parity_wave9/BUNDLE_HOSTED.json",
         "ubsan": "acceptance/parity_wave9/BUNDLE_UBSAN.json",
         "scope": "Same hosted component executable per mode, 100123 fixture lexical turns and 400 independent synthesized-function calls; no final product or general capability proof."
+      },
+      "wave13_component_evidence": {
+        "scope": "Actual hosted native bundle fixture execution, exact lexical accounting and real caller-owned focus checkpoint file; not Digest episode storage, neural context or Windows build",
+        "normal": "acceptance/parity_wave13/CHECKPOINT_NORMAL.json",
+        "ubsan": "acceptance/parity_wave13/CHECKPOINT_UBSAN.json",
+        "prior_stress_regression": "acceptance/parity_wave13/WAVE9_REGRESSION.json",
+        "normal_regression": "acceptance/parity_wave13/REGRESSION_NORMAL.json",
+        "ubsan_regression": "acceptance/parity_wave13/REGRESSION_UBSAN.json"
       }
     },
     {
@@ -3215,7 +3307,7 @@
       "certified": false,
       "closure_status": "OPEN",
       "wave_status": "PARTIAL_PORTABLE_EVIDENCE",
-      "latest_wave": 9,
+      "latest_wave": 13,
       "evidence": "acceptance/parity_wave5/ANAPHORA_PORTABLE.json",
       "scope": "Bounded lexical reference, short explanation and explicit subject/cue tests on actual repository C selector",
       "outstanding": "Latest scripted native target reported met; independent raw audit and final integrated candidate certification outstanding.",
@@ -3260,6 +3352,14 @@
         "normal": "acceptance/parity_wave9/BUNDLE_HOSTED.json",
         "ubsan": "acceptance/parity_wave9/BUNDLE_UBSAN.json",
         "scope": "Same hosted component executable per mode, 100123 fixture lexical turns and 400 independent synthesized-function calls; no final product or general capability proof."
+      },
+      "wave13_component_evidence": {
+        "scope": "Actual hosted native bundle fixture execution, exact lexical accounting and real caller-owned focus checkpoint file; not Digest episode storage, neural context or Windows build",
+        "normal": "acceptance/parity_wave13/CHECKPOINT_NORMAL.json",
+        "ubsan": "acceptance/parity_wave13/CHECKPOINT_UBSAN.json",
+        "prior_stress_regression": "acceptance/parity_wave13/WAVE9_REGRESSION.json",
+        "normal_regression": "acceptance/parity_wave13/REGRESSION_NORMAL.json",
+        "ubsan_regression": "acceptance/parity_wave13/REGRESSION_UBSAN.json"
       }
     },
     {
@@ -3410,7 +3510,7 @@
       "certified": false,
       "closure_status": "OPEN",
       "wave_status": "SOURCE_AND_COMPONENT_EVIDENCE",
-      "latest_wave": 9,
+      "latest_wave": 13,
       "evidence": "acceptance/parity_wave3/SENSES_PORTABLE.json",
       "scope": "focus store source and in-memory validated restore",
       "outstanding": "Completed 100123-turn raw evidence, independent restart recall/export comparison, and real consolidated Windows candidate remain open.",
@@ -3454,6 +3554,20 @@
         "unit_receipt": "acceptance/parity_wave10/EPISODE_AUDITOR_TEST.json",
         "reported_receipt": "acceptance/parity_wave10/WINDOWS_REPORTED_STATUS.json",
         "scope": "P09 remains incomplete in latest transcript; independent comparator ready only for actual record exports."
+      },
+      "wave13_component_evidence": {
+        "scope": "Actual hosted native bundle fixture execution, exact lexical accounting and real caller-owned focus checkpoint file; not Digest episode storage, neural context or Windows build",
+        "normal": "acceptance/parity_wave13/CHECKPOINT_NORMAL.json",
+        "ubsan": "acceptance/parity_wave13/CHECKPOINT_UBSAN.json",
+        "prior_stress_regression": "acceptance/parity_wave13/WAVE9_REGRESSION.json",
+        "normal_regression": "acceptance/parity_wave13/REGRESSION_NORMAL.json",
+        "ubsan_regression": "acceptance/parity_wave13/REGRESSION_UBSAN.json"
+      },
+      "wave14_audit_support": {
+        "scope": "Joined real raw-evidence audit contract; synthetic unit tests only; actual joined native receipts absent",
+        "auditor": "acceptance/parity_wave14/JOINED_AUDITOR_TEST.json",
+        "reported": "acceptance/parity_wave14/WINDOWS_REPORTED_STATUS.json",
+        "native_raw_receipts_supplied": false
       }
     },
     {
@@ -3464,7 +3578,7 @@
       "certified": false,
       "closure_status": "OPEN",
       "wave_status": "PARTIAL_PORTABLE_EVIDENCE",
-      "latest_wave": 9,
+      "latest_wave": 13,
       "evidence": "acceptance/parity_wave3/SENSES_PORTABLE.json",
       "scope": "1,500 uninterrupted lexical focus turns",
       "outstanding": "Latest scripted native target reported met; independent raw audit and final integrated candidate certification outstanding.",
@@ -3511,6 +3625,14 @@
         "normal": "acceptance/parity_wave9/BUNDLE_HOSTED.json",
         "ubsan": "acceptance/parity_wave9/BUNDLE_UBSAN.json",
         "scope": "Same hosted component executable per mode, 100123 fixture lexical turns and 400 independent synthesized-function calls; no final product or general capability proof."
+      },
+      "wave13_component_evidence": {
+        "scope": "Actual hosted native bundle fixture execution, exact lexical accounting and real caller-owned focus checkpoint file; not Digest episode storage, neural context or Windows build",
+        "normal": "acceptance/parity_wave13/CHECKPOINT_NORMAL.json",
+        "ubsan": "acceptance/parity_wave13/CHECKPOINT_UBSAN.json",
+        "prior_stress_regression": "acceptance/parity_wave13/WAVE9_REGRESSION.json",
+        "normal_regression": "acceptance/parity_wave13/REGRESSION_NORMAL.json",
+        "ubsan_regression": "acceptance/parity_wave13/REGRESSION_UBSAN.json"
       }
     },
     {
@@ -3567,6 +3689,12 @@
       "wave10_reported_audit": {
         "receipt": "acceptance/parity_wave10/WINDOWS_REPORTED_STATUS.json",
         "scope": "72/72 strict two-step reported on B0F62947; separate 86/86 canonical reported; no raw data or final candidate rerun here."
+      },
+      "wave14_audit_support": {
+        "scope": "Joined real raw-evidence audit contract; synthetic unit tests only; actual joined native receipts absent",
+        "auditor": "acceptance/parity_wave14/JOINED_AUDITOR_TEST.json",
+        "reported": "acceptance/parity_wave14/WINDOWS_REPORTED_STATUS.json",
+        "native_raw_receipts_supplied": false
       }
     },
     {
@@ -3621,7 +3749,7 @@
       "certified": false,
       "closure_status": "OPEN",
       "wave_status": "PARTIAL_PORTABLE_EVIDENCE",
-      "latest_wave": 9,
+      "latest_wave": 13,
       "evidence": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
       "scope": "Four independent oracle suites use same actual hosted component shared library per mode, identity verified before/after each suite",
       "outstanding": "Exact integrated native product executable, native store/GPU/IDE and full same-SHA exams remain open.",
@@ -3642,6 +3770,20 @@
       "wave10_reported_native_build": {
         "receipt": "acceptance/parity_wave10/WINDOWS_REPORTED_STATUS.json",
         "scope": "Reported successful earlier W6-7 isolated Windows build, not new consolidated candidate."
+      },
+      "wave13_component_evidence": {
+        "scope": "Actual hosted native bundle fixture execution, exact lexical accounting and real caller-owned focus checkpoint file; not Digest episode storage, neural context or Windows build",
+        "normal": "acceptance/parity_wave13/CHECKPOINT_NORMAL.json",
+        "ubsan": "acceptance/parity_wave13/CHECKPOINT_UBSAN.json",
+        "prior_stress_regression": "acceptance/parity_wave13/WAVE9_REGRESSION.json",
+        "normal_regression": "acceptance/parity_wave13/REGRESSION_NORMAL.json",
+        "ubsan_regression": "acceptance/parity_wave13/REGRESSION_UBSAN.json"
+      },
+      "wave14_audit_support": {
+        "scope": "Joined real raw-evidence audit contract; synthetic unit tests only; actual joined native receipts absent",
+        "auditor": "acceptance/parity_wave14/JOINED_AUDITOR_TEST.json",
+        "reported": "acceptance/parity_wave14/WINDOWS_REPORTED_STATUS.json",
+        "native_raw_receipts_supplied": false
       }
     },
     {
@@ -3730,7 +3872,7 @@
       "certified": false,
       "closure_status": "OPEN",
       "wave_status": "PARTIAL_PORTABLE_EVIDENCE",
-      "latest_wave": 9,
+      "latest_wave": 13,
       "evidence": "acceptance/parity_wave6/PIPELINE_PORTABLE.json",
       "scope": "Existing typed/scalar synthesis, cross-language execution, and corrected C control conditions; portable checks, not general inference",
       "outstanding": "Full candidate-wide no-stub review and native regression still open.",
@@ -3762,6 +3904,14 @@
       "wave10_reported_native_build": {
         "receipt": "acceptance/parity_wave10/WINDOWS_REPORTED_STATUS.json",
         "scope": "Reported successful earlier W6-7 isolated Windows build, not new consolidated candidate."
+      },
+      "wave13_component_evidence": {
+        "scope": "Actual hosted native bundle fixture execution, exact lexical accounting and real caller-owned focus checkpoint file; not Digest episode storage, neural context or Windows build",
+        "normal": "acceptance/parity_wave13/CHECKPOINT_NORMAL.json",
+        "ubsan": "acceptance/parity_wave13/CHECKPOINT_UBSAN.json",
+        "prior_stress_regression": "acceptance/parity_wave13/WAVE9_REGRESSION.json",
+        "normal_regression": "acceptance/parity_wave13/REGRESSION_NORMAL.json",
+        "ubsan_regression": "acceptance/parity_wave13/REGRESSION_UBSAN.json"
       }
     },
     {
@@ -4527,5 +4677,24 @@
     ],
     "native_integration_source": "unavailable",
     "certification_changed": false
+  },
+  "wave13_14": {
+    "wave13": {
+      "scope": "Actual hosted native bundle fixture execution, exact lexical accounting and real caller-owned focus checkpoint file; not Digest episode storage, neural context or Windows build",
+      "normal": "acceptance/parity_wave13/CHECKPOINT_NORMAL.json",
+      "ubsan": "acceptance/parity_wave13/CHECKPOINT_UBSAN.json",
+      "prior_stress_regression": "acceptance/parity_wave13/WAVE9_REGRESSION.json",
+      "normal_regression": "acceptance/parity_wave13/REGRESSION_NORMAL.json",
+      "ubsan_regression": "acceptance/parity_wave13/REGRESSION_UBSAN.json"
+    },
+    "wave14": {
+      "scope": "Joined real raw-evidence audit contract; synthetic unit tests only; actual joined native receipts absent",
+      "auditor": "acceptance/parity_wave14/JOINED_AUDITOR_TEST.json",
+      "reported": "acceptance/parity_wave14/WINDOWS_REPORTED_STATUS.json",
+      "native_raw_receipts_supplied": false
+    },
+    "certification_changed": false,
+    "unified_native_reported_sha256": "B437FDC8E8C67EF7195C74FAFF6527889B3003D182B8DEA82B7BD8A429BA0226",
+    "unified_native_stress_complete": false
   }
 }
