@@ -20,7 +20,7 @@ RX=re.compile(rb"(?:[A-Za-z0-9_-]|(?<=[0-9])\.(?=[0-9]))+")
 LIMIT=2_000_000
 PAGE=4096
 
-def run(ubsan):
+def run(ubsan, artifact=None):
     counts={"lexical_span_cases":0,"lexical_spans":0,"page_boundary_cases":0,
             "capacity_admits":0,"capacity_refusals":0}
     flags=["-std=c11","-O2","-Wall","-Wextra","-Werror","-shared","-fPIC","-Wl,--no-undefined"]
@@ -33,8 +33,10 @@ int next(const char *s,GvCxSize n,GvCxSize *pos,GvCxSize *a,GvCxSize *b) { retur
 int page(const char *s,GvCxSize n,GvCxSize pos,GvCxSize cap,GvCxSize *end,GvCxSize *count) { return cx_lex_page(s,n,pos,cap,end,count); }
 int admit(const char *s,GvCxSize n,GvCxSize prev,int reset,GvCxSize cap,GvCxSize *added) { return cx_lex_admit(s,n,prev,reset,cap,added); }
 """)
-        sop=tmp/"lexer.so";S.run([CC,*flags,"-I",str(HDR.parent),str(p),"-o",str(sop)],check=True,timeout=60)
-        lib=C.CDLL(str(sop));lib.next.argtypes=[C.c_char_p,U,C.POINTER(U),C.POINTER(U),C.POINTER(U)]
+        sop=tmp/"lexer.so"
+        if artifact is None:
+            S.run([CC,*flags,"-I",str(HDR.parent),str(p),"-o",str(sop)],check=True,timeout=60)
+        lib=C.CDLL(str(artifact or sop));lib.next.argtypes=[C.c_char_p,U,C.POINTER(U),C.POINTER(U),C.POINTER(U)]
         lib.page.argtypes=[C.c_char_p,U,U,U,C.POINTER(U),C.POINTER(U)]
         lib.admit.argtypes=[C.c_char_p,U,U,C.c_int,U,C.POINTER(U)]
         lib.next.restype=lib.page.restype=lib.admit.restype=C.c_int
@@ -122,7 +124,7 @@ int admit(const char *s,GvCxSize n,GvCxSize prev,int reset,GvCxSize cap,GvCxSize
         counts["two_million_corpus_pages"]=page_count
         counts["two_million_exact_tokens"]=total
         counts["corpus_bytes"]=len(data)
-    return {"scope":"Exact shared Genesis ASCII lexical scanner, capacity preflight and page planner; no Windows indexing/retrieval/persistence or BPE claim.",
+    return {"component_artifact_sha256":hashlib.sha256(artifact.read_bytes()).hexdigest() if artifact else None,"scope":"Exact shared Genesis ASCII lexical scanner, capacity preflight and page planner; no Windows indexing/retrieval/persistence or BPE claim.",
             "status":"PASS","ubsan":ubsan,"compiler":S.check_output([CC,"--version"],text=True).splitlines()[0],
             "seed":20270102,"counts":counts,"admission_wall_seconds":round(elapsed,6),
             "header_sha256":hashlib.sha256(HDR.read_bytes()).hexdigest(),
@@ -131,5 +133,5 @@ int admit(const char *s,GvCxSize n,GvCxSize prev,int reset,GvCxSize cap,GvCxSize
 
 if __name__=="__main__":
     ap=argparse.ArgumentParser();ap.add_argument("--ubsan",action="store_true");ap.add_argument("--receipt",type=Path)
-    args=ap.parse_args();r=run(args.ubsan);print(json.dumps(r,indent=2))
+    ap.add_argument("--component-artifact",type=Path);args=ap.parse_args();r=run(args.ubsan,args.component_artifact.resolve() if args.component_artifact else None);print(json.dumps(r,indent=2))
     if args.receipt: args.receipt.write_text(json.dumps(r,indent=2)+"\n")
