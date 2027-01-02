@@ -1,0 +1,12 @@
+{
+  "status": "PASS",
+  "scope": "Harness tests only; no native engine executed",
+  "runner_tests_passed": 5,
+  "independent_rescorer_tests_passed": 10,
+  "test_source_sha256": {
+    "genesis_dialogue_trace.py": "a23ca4b50000640c06a23373cf8c62f1553ae3f2d18bfb43ae004c8aee05b12e",
+    "genesis_dialogue_rescore.py": "f49673194f95bd3c552b4e1d9cd635884645ff4dbc473b54e91f729b5f83a0d1",
+    "test_genesis_dialogue_trace.py": "6c6a2ccaa3f4f8dc4dcc30541107bcbf9863dc60f72539305fcdadce52b1da52",
+    "test_genesis_dialogue_rescore.py": "a66e07fd9448df9e4a2482fc210f05c656ebcbdc26164c4977dfb70684bf920f"
+  }
+}
