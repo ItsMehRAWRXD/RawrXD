@@ -43,7 +43,9 @@ def require(test,message):
     if not test:raise AssertionError(message)
 def main():
     ap=argparse.ArgumentParser();ap.add_argument("--ubsan",action="store_true")
+    ap.add_argument("--component-artifact",type=Path)
     args=ap.parse_args()
+    artifact=args.component_artifact.resolve() if args.component_artifact else None
     cc=os.environ.get("CC") or shutil.which("cc")
     require(cc,"No C compiler found")
     flags=["-std=c11","-Wall","-Wextra","-Werror","-O2","-shared","-fPIC"]
@@ -51,8 +53,9 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         tmp=Path(temp);(tmp/"wrapper.c").write_text(WRAPPER)
         so=tmp/"scalar.so"
-        subprocess.run([cc,*flags,"-I",str(HEADER.parent),str(tmp/"wrapper.c"),"-o",str(so)],check=True)
-        lib=C.CDLL(str(so))
+        if artifact is None:
+            subprocess.run([cc,*flags,"-I",str(HEADER.parent),str(tmp/"wrapper.c"),"-o",str(so)],check=True)
+        lib=C.CDLL(str(artifact or so))
         lib.check_eval.argtypes=[C.c_char_p,C.POINTER(C.c_char_p),C.POINTER(C.c_longlong),C.c_uint,C.POINTER(C.c_longlong),C.POINTER(C.c_int)]
         lib.check_eval.restype=C.c_int
         lib.check_emit.argtypes=[C.c_char_p,C.POINTER(C.c_char_p),C.c_uint,C.c_char_p,C.c_void_p,C.c_uint]
@@ -114,7 +117,7 @@ def main():
         for cap in range(1,len(full)+1):
             require(emit("2*a + (B-c)",cap=cap)==(0,""),f"truncated code published: {cap}")
         require(emit("2*a + (B-c)",cap=len(full)+1)==(1,full),"exact-fit emitter rejected")
-    print(json.dumps({"scope":"Exact production scalar helper and emitted functions; not native integration.",
+    print(json.dumps({"component_artifact_sha256":hashlib.sha256(artifact.read_bytes()).hexdigest() if artifact else None,"scope":"Exact production scalar helper and emitted functions; not native integration.",
        "status":"PASS","compiler":subprocess.run([cc,"--version"],capture_output=True,text=True,check=True).stdout.splitlines()[0],
        "ubsan":args.ubsan,"expressions":len(fixtures),"vectors_per_expression":len(triples),
        "checked_successful_evaluations":semantic,"checked_domain_refusals":domain,
