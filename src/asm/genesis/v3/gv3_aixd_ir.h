@@ -136,6 +136,8 @@ int gv3_aixd_validate(const AixdIr *ir);
 int gv3_aixd_typecheck(const AixdIr *ir);
 int gv3_aixd_eval(const AixdIr *ir, u32 fn, const AixdVal *args, u32 nargs, AixdVal *out);
 int gv3_aixd_eval_i64(const AixdIr *ir, u32 fn, const i64 *args, u32 nargs, i64 *out);
+/* Evaluate a specific one-array-parameter integer function by index. */
+int gv3_aixd_eval_array(const AixdIr *ir, u32 fn, const i64 *vals, u32 n, i64 *out);
 int gv3_aixd_eval_sum(const AixdIr *ir, const i64 *vals, u32 n, i64 *out);
 int gv3_aixd_raise(const AixdIr *ir, char *out, u32 cap);
 u32 gv3_aixd_fn_count(const AixdIr *ir);
