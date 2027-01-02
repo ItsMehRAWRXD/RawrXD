@@ -35,7 +35,11 @@
     "latest_reported_partial_page_restart_cases_passed": 6,
     "latest_reported_stress_100123_complete": false,
     "wave8_harness_tests_passed": 22,
-    "wave8_harness_tests_skipped": 1
+    "wave8_harness_tests_skipped": 1,
+    "fresh_hosted_component_suite_runs_passed": 16,
+    "fresh_hosted_component_suite_runs_total": 16,
+    "fresh_hosted_harness_tests_passed": 44,
+    "fresh_hosted_harness_tests_skipped": 2
   },
   "promotion": {
     "PROMOTE": 0,
@@ -774,7 +778,7 @@
     {
       "id": "FG057",
       "kind": "official",
-      "title": "Build reproducibility (same source \u2192 same binary)",
+      "title": "Build reproducibility (same source → same binary)",
       "previous_reported_status": "NO_SOURCE_FOUND",
       "certified": false,
       "closure_status": "OPEN",
@@ -1034,7 +1038,7 @@
     {
       "id": "FG077",
       "kind": "official",
-      "title": "Deterministic generation (same seed \u2192 same output)",
+      "title": "Deterministic generation (same seed → same output)",
       "previous_reported_status": "PARTIAL_RUNTIME_EVIDENCE",
       "certified": false,
       "closure_status": "OPEN",
@@ -1593,7 +1597,7 @@
     {
       "id": "FG120",
       "kind": "official",
-      "title": "Agent \u2194 IDE integration (commands executed in IDE)",
+      "title": "Agent ↔ IDE integration (commands executed in IDE)",
       "previous_reported_status": "PARTIAL_RUNTIME_EVIDENCE",
       "certified": false,
       "closure_status": "OPEN",
@@ -1946,7 +1950,7 @@
       },
       "windows_build_report": {
         "receipt": "acceptance/parity_wave6/WINDOWS_REPORTED_BUILD.json",
-        "scope": "Isolated native Genesis build on Wave 1\u20134 commit; root configuration and exact amended candidate not verified"
+        "scope": "Isolated native Genesis build on Wave 1–4 commit; root configuration and exact amended candidate not verified"
       },
       "same_component_artifact_evidence": {
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
@@ -1956,7 +1960,8 @@
       "wave5_windows_build_report": {
         "receipt": "acceptance/parity_wave8/WINDOWS_REPORTED_RECOVERY.json",
         "scope": "Reported isolated Wave 5 native build/dependency/execute pass; distinct from Genesis_Digest B0F62947 and final integrated candidate."
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "FG145",
@@ -1978,7 +1983,7 @@
       },
       "windows_build_report": {
         "receipt": "acceptance/parity_wave6/WINDOWS_REPORTED_BUILD.json",
-        "scope": "Isolated native Genesis build on Wave 1\u20134 commit; root configuration and exact amended candidate not verified"
+        "scope": "Isolated native Genesis build on Wave 1–4 commit; root configuration and exact amended candidate not verified"
       },
       "same_component_artifact_evidence": {
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
@@ -1988,7 +1993,8 @@
       "wave5_windows_build_report": {
         "receipt": "acceptance/parity_wave8/WINDOWS_REPORTED_RECOVERY.json",
         "scope": "Reported isolated Wave 5 native build/dependency/execute pass; distinct from Genesis_Digest B0F62947 and final integrated candidate."
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "FG146",
@@ -2010,7 +2016,7 @@
       },
       "windows_build_report": {
         "receipt": "acceptance/parity_wave6/WINDOWS_REPORTED_BUILD.json",
-        "scope": "Isolated native Genesis build on Wave 1\u20134 commit; root configuration and exact amended candidate not verified"
+        "scope": "Isolated native Genesis build on Wave 1–4 commit; root configuration and exact amended candidate not verified"
       },
       "same_component_artifact_evidence": {
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
@@ -2020,7 +2026,8 @@
       "wave5_windows_build_report": {
         "receipt": "acceptance/parity_wave8/WINDOWS_REPORTED_RECOVERY.json",
         "scope": "Reported isolated Wave 5 native build/dependency/execute pass; distinct from Genesis_Digest B0F62947 and final integrated candidate."
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "FG147",
@@ -2042,7 +2049,7 @@
       },
       "windows_build_report": {
         "receipt": "acceptance/parity_wave6/WINDOWS_REPORTED_BUILD.json",
-        "scope": "Isolated native Genesis build on Wave 1\u20134 commit; root configuration and exact amended candidate not verified"
+        "scope": "Isolated native Genesis build on Wave 1–4 commit; root configuration and exact amended candidate not verified"
       },
       "same_component_artifact_evidence": {
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
@@ -2052,7 +2059,8 @@
       "wave5_windows_build_report": {
         "receipt": "acceptance/parity_wave8/WINDOWS_REPORTED_RECOVERY.json",
         "scope": "Reported isolated Wave 5 native build/dependency/execute pass; distinct from Genesis_Digest B0F62947 and final integrated candidate."
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "FG148",
@@ -2366,7 +2374,7 @@
     {
       "id": "FG169",
       "kind": "official",
-      "title": "Cross-modal retrieval (image \u2194 text)",
+      "title": "Cross-modal retrieval (image ↔ text)",
       "previous_reported_status": "NO_SOURCE_FOUND",
       "certified": false,
       "closure_status": "OPEN",
@@ -2539,7 +2547,7 @@
       },
       "windows_build_report": {
         "receipt": "acceptance/parity_wave6/WINDOWS_REPORTED_BUILD.json",
-        "scope": "Isolated native Genesis build on Wave 1\u20134 commit; root configuration and exact amended candidate not verified"
+        "scope": "Isolated native Genesis build on Wave 1–4 commit; root configuration and exact amended candidate not verified"
       },
       "same_component_artifact_evidence": {
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
@@ -2549,7 +2557,8 @@
       "wave5_windows_build_report": {
         "receipt": "acceptance/parity_wave8/WINDOWS_REPORTED_RECOVERY.json",
         "scope": "Reported isolated Wave 5 native build/dependency/execute pass; distinct from Genesis_Digest B0F62947 and final integrated candidate."
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "GEN02",
@@ -2571,7 +2580,7 @@
       },
       "windows_build_report": {
         "receipt": "acceptance/parity_wave6/WINDOWS_REPORTED_BUILD.json",
-        "scope": "Isolated native Genesis build on Wave 1\u20134 commit; root configuration and exact amended candidate not verified"
+        "scope": "Isolated native Genesis build on Wave 1–4 commit; root configuration and exact amended candidate not verified"
       },
       "same_component_artifact_evidence": {
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
@@ -2581,7 +2590,8 @@
       "wave5_windows_build_report": {
         "receipt": "acceptance/parity_wave8/WINDOWS_REPORTED_RECOVERY.json",
         "scope": "Reported isolated Wave 5 native build/dependency/execute pass; distinct from Genesis_Digest B0F62947 and final integrated candidate."
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "GEN03",
@@ -2606,7 +2616,8 @@
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
         "ubsan": "acceptance/parity_wave7/SAME_ARTIFACT_UBSAN.json",
         "scope": "Same hosted library per mode, not complete native runtime"
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "GEN04",
@@ -2631,7 +2642,8 @@
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
         "ubsan": "acceptance/parity_wave7/SAME_ARTIFACT_UBSAN.json",
         "scope": "Same hosted library per mode, not complete native runtime"
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "GEN05",
@@ -2701,7 +2713,8 @@
           "exe_sha256": "B0F62947AF3392A2E013AB6898A8C929AFBEBD5BD7501082DA797877CA38AFD7",
           "scope": "Reported six partial-page restart checks; no final 100123 stress or new retained-budget proof."
         }
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "GEN08",
@@ -2719,7 +2732,8 @@
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
         "ubsan": "acceptance/parity_wave7/SAME_ARTIFACT_UBSAN.json",
         "scope": "Same hosted library per mode, not complete native runtime"
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "GEN09",
@@ -2970,7 +2984,8 @@
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
         "ubsan": "acceptance/parity_wave7/SAME_ARTIFACT_UBSAN.json",
         "scope": "Same hosted library per mode, not complete native runtime"
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "DLG02",
@@ -2997,7 +3012,7 @@
         "older_exe_sha256": "127C00C448C8CB32349EF199E510C1BC673DB8A5001A6DEB54C47B32C6644B19",
         "older_full_run": {
           "id": "DLG02",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 98,
           "comparison": "at_least",
           "meets_target": true
@@ -3007,7 +3022,7 @@
         "independently_rerun_here": false,
         "prior_full_run": {
           "id": "DLG02",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 98,
           "comparison": "at_least",
           "meets_target": true
@@ -3019,7 +3034,8 @@
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
         "ubsan": "acceptance/parity_wave7/SAME_ARTIFACT_UBSAN.json",
         "scope": "Same hosted library per mode, not complete native runtime"
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "DLG03",
@@ -3046,7 +3062,7 @@
         "older_exe_sha256": "127C00C448C8CB32349EF199E510C1BC673DB8A5001A6DEB54C47B32C6644B19",
         "older_full_run": {
           "id": "DLG03",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 98,
           "comparison": "at_least",
           "meets_target": true
@@ -3056,7 +3072,7 @@
         "independently_rerun_here": false,
         "prior_full_run": {
           "id": "DLG03",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 98,
           "comparison": "at_least",
           "meets_target": true
@@ -3068,7 +3084,8 @@
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
         "ubsan": "acceptance/parity_wave7/SAME_ARTIFACT_UBSAN.json",
         "scope": "Same hosted library per mode, not complete native runtime"
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "DLG04",
@@ -3095,7 +3112,7 @@
         "older_exe_sha256": "127C00C448C8CB32349EF199E510C1BC673DB8A5001A6DEB54C47B32C6644B19",
         "older_full_run": {
           "id": "DLG04",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 98,
           "comparison": "at_least",
           "meets_target": true
@@ -3105,7 +3122,7 @@
         "independently_rerun_here": false,
         "prior_full_run": {
           "id": "DLG04",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 98,
           "comparison": "at_least",
           "meets_target": true
@@ -3117,7 +3134,8 @@
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
         "ubsan": "acceptance/parity_wave7/SAME_ARTIFACT_UBSAN.json",
         "scope": "Same hosted library per mode, not complete native runtime"
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "DLG05",
@@ -3144,7 +3162,7 @@
         "older_exe_sha256": "127C00C448C8CB32349EF199E510C1BC673DB8A5001A6DEB54C47B32C6644B19",
         "older_full_run": {
           "id": "DLG05",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 98,
           "comparison": "at_least",
           "meets_target": true
@@ -3154,7 +3172,7 @@
         "independently_rerun_here": false,
         "prior_full_run": {
           "id": "DLG05",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 98,
           "comparison": "at_least",
           "meets_target": true
@@ -3166,7 +3184,8 @@
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
         "ubsan": "acceptance/parity_wave7/SAME_ARTIFACT_UBSAN.json",
         "scope": "Same hosted library per mode, not complete native runtime"
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "DLG06",
@@ -3193,7 +3212,7 @@
         "older_exe_sha256": "127C00C448C8CB32349EF199E510C1BC673DB8A5001A6DEB54C47B32C6644B19",
         "older_full_run": {
           "id": "DLG06",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 98,
           "comparison": "at_least",
           "meets_target": true
@@ -3203,7 +3222,7 @@
         "independently_rerun_here": false,
         "prior_full_run": {
           "id": "DLG06",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 98,
           "comparison": "at_least",
           "meets_target": true
@@ -3215,7 +3234,8 @@
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
         "ubsan": "acceptance/parity_wave7/SAME_ARTIFACT_UBSAN.json",
         "scope": "Same hosted library per mode, not complete native runtime"
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "DLG07",
@@ -3242,7 +3262,7 @@
         "older_exe_sha256": "127C00C448C8CB32349EF199E510C1BC673DB8A5001A6DEB54C47B32C6644B19",
         "older_full_run": {
           "id": "DLG07",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 98,
           "comparison": "at_least",
           "meets_target": true
@@ -3252,7 +3272,7 @@
         "independently_rerun_here": false,
         "prior_full_run": {
           "id": "DLG07",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 98,
           "comparison": "at_least",
           "meets_target": true
@@ -3288,7 +3308,7 @@
         "older_exe_sha256": "127C00C448C8CB32349EF199E510C1BC673DB8A5001A6DEB54C47B32C6644B19",
         "older_full_run": {
           "id": "DLG08",
-          "measured_pct": 0.0,
+          "measured_pct": 0,
           "target_pct": 5,
           "comparison": "at_most",
           "meets_target": true
@@ -3298,7 +3318,7 @@
         "independently_rerun_here": false,
         "prior_full_run": {
           "id": "DLG08",
-          "measured_pct": 0.0,
+          "measured_pct": 0,
           "target_pct": 5,
           "comparison": "at_most",
           "meets_target": true
@@ -3332,7 +3352,7 @@
         "older_exe_sha256": "127C00C448C8CB32349EF199E510C1BC673DB8A5001A6DEB54C47B32C6644B19",
         "older_full_run": {
           "id": "DLG09",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 100,
           "comparison": "at_least",
           "meets_target": true
@@ -3342,14 +3362,15 @@
         "independently_rerun_here": false,
         "prior_full_run": {
           "id": "DLG09",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 100,
           "comparison": "at_least",
           "meets_target": true
         },
         "prior_receipt": "acceptance/parity_wave5/WINDOWS_REPORTED_EVIDENCE.json",
         "latest_run_reported_target_met": true
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "DLG10",
@@ -3378,7 +3399,7 @@
         "older_exe_sha256": "127C00C448C8CB32349EF199E510C1BC673DB8A5001A6DEB54C47B32C6644B19",
         "older_full_run": {
           "id": "DLG10",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 98,
           "comparison": "at_least",
           "meets_target": true
@@ -3388,7 +3409,7 @@
         "independently_rerun_here": false,
         "prior_full_run": {
           "id": "DLG10",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 98,
           "comparison": "at_least",
           "meets_target": true
@@ -3400,7 +3421,8 @@
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
         "ubsan": "acceptance/parity_wave7/SAME_ARTIFACT_UBSAN.json",
         "scope": "Same hosted library per mode, not complete native runtime"
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "DLG11",
@@ -3429,7 +3451,7 @@
         "older_exe_sha256": "127C00C448C8CB32349EF199E510C1BC673DB8A5001A6DEB54C47B32C6644B19",
         "older_full_run": {
           "id": "DLG11",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 100,
           "comparison": "at_least",
           "meets_target": true
@@ -3479,7 +3501,7 @@
         "older_exe_sha256": "127C00C448C8CB32349EF199E510C1BC673DB8A5001A6DEB54C47B32C6644B19",
         "older_full_run": {
           "id": "DLG12",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 100,
           "comparison": "at_least",
           "meets_target": true
@@ -3489,7 +3511,7 @@
         "independently_rerun_here": false,
         "prior_full_run": {
           "id": "DLG12",
-          "measured_pct": 100.0,
+          "measured_pct": 100,
           "target_pct": 100,
           "comparison": "at_least",
           "meets_target": true
@@ -3512,12 +3534,13 @@
       "outstanding": "Exact integrated native product executable, native store/GPU/IDE and full same-SHA exams remain open.",
       "windows_build_report": {
         "receipt": "acceptance/parity_wave6/WINDOWS_REPORTED_BUILD.json",
-        "scope": "isolated reported Wave 1\u20134 native build, not full root configure"
+        "scope": "isolated reported Wave 1–4 native build, not full root configure"
       },
       "wave5_windows_build_report": {
         "receipt": "acceptance/parity_wave8/WINDOWS_REPORTED_RECOVERY.json",
         "scope": "Reported isolated Wave 5 native build/dependency/execute pass; distinct from Genesis_Digest B0F62947 and final integrated candidate."
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "PAR02",
@@ -3617,7 +3640,7 @@
       },
       "windows_build_report": {
         "receipt": "acceptance/parity_wave6/WINDOWS_REPORTED_BUILD.json",
-        "scope": "Isolated native Genesis build on Wave 1\u20134 commit; root configuration and exact amended candidate not verified"
+        "scope": "Isolated native Genesis build on Wave 1–4 commit; root configuration and exact amended candidate not verified"
       },
       "same_component_artifact_evidence": {
         "normal": "acceptance/parity_wave7/SAME_ARTIFACT_NORMAL.json",
@@ -3627,7 +3650,8 @@
       "wave5_windows_build_report": {
         "receipt": "acceptance/parity_wave8/WINDOWS_REPORTED_RECOVERY.json",
         "scope": "Reported isolated Wave 5 native build/dependency/execute pass; distinct from Genesis_Digest B0F62947 and final integrated candidate."
-      }
+      },
+      "hosted_reverification": "See independent_hosted_reverification: regression of existing component scope only; not full gate closure."
     },
     {
       "id": "PAR09",
@@ -3707,5 +3731,656 @@
       "scope": null,
       "outstanding": null
     }
-  ]
+  ],
+  "independent_hosted_reverification": {
+    "date": "2027-01-02",
+    "scope": "Fresh separate Linux x86_64 GCC 14.2.0 builds from byte-verified selected committed source/test blobs; identical Git tree across repositories. Hosted shared libraries, not native Windows executables. No implementation changes or stubs introduced. Initial incomplete selective materialization lacked gv3_lang.c and gv3_context.c; corrected by retrieving the exact committed files, then reran every suite from scratch. Existing local component evidence categories unchanged. No new gate certified.",
+    "native_build": "NOT_RUN: Windows MSVC/MASM toolchain unavailable; separate Digest source absent from retrieved runtime material.",
+    "stress_100123": "NOT_RUN: no native unified executable or final completed stress receipt.",
+    "unified_runtime": "NOT_VERIFIED",
+    "repos": [
+      {
+        "repo": "ItsMehRAWRXD/RawrXD",
+        "source_commit": "630c2167b683ab82ddb7e66c303055263550e384",
+        "source_tree": "002bdfeeccd449c470fd5ca17849fba6abd8e314",
+        "portable_suite_passed": 8,
+        "portable_suite_total": 8,
+        "harness_passed": 22,
+        "harness_skipped": 1,
+        "normal": {
+          "receipt_sha256": "f7f2a56e97c82d4a88a80ce98b8c418c87a6e64a2394ad65808f21a9fa42ec6f",
+          "receipt": {
+            "status": "PASS",
+            "scope": "Same hosted production component shared library per mode; not complete native executable, Windows store, or full DLG runtime",
+            "ubsan": false,
+            "artifact_sha256": "78050005bc83ffd19e1ac30091ae845cef3ed2acde1cf6480b5a6279559c44bb",
+            "artifact_bytes": 115352,
+            "compiled_inputs": {
+              "gv3_aixd_ir.c": "e4355d0e9eeefae7d2227efa9312f63c8931728a24d2b72d97fca97b255d6696",
+              "gv3_lang_synth.c": "40e945eed63145b654391b9dcfc2f20c99a6714c69cbbe510886db8c0e20e413",
+              "gv3_py_synth.c": "6fbc185bced0f16b2abfb8976ea6ed5d74e05ae42f5fce8f9c6ad7fa04a9c763",
+              "gv3.h": "7d9a9cd53b5a87d5757aa64e1192ccb07f326b5e7ee471ba813aaf15c1ac5ae5",
+              "gv3_aixd_ir.h": "d1a4033a8f87ee7eeff6faf37267f72b0e8f0d17d5d998de1201ccf542ccc0d3",
+              "gv3_lang_synth.h": "b3e0658458df3fdf723f9a75f292fd93cfb44a806992b757364b9fd5febeda9c",
+              "gv3_py_synth.h": "947f75816ecd2e60dfdfc12ece3c8fc5b54c14235e8cc5dfb70243ca6e198aab",
+              "gv3_py_scalar.h": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06",
+              "gv3_lang_senses.h": "653bc0517d21547df466ddd1b0bee000d57bb15b02e2c5cd06ae72c2badb9a4e",
+              "gv3_context_tokens.h": "637a87d02f6d7f67b3652dbf9191373e82d4eb8842eab6e998c42949eda7a3d0"
+            },
+            "glue_sha256": {
+              "scalar.c": "294511e43df07d5e226130633994c110b1e2b8015ef062dc544a6e41afc7c97a",
+              "lexical.c": "9ac4befec2e4daff3dcb3b5907f5e9a9a7f85abc6c304ebd59e611cfba372403",
+              "context.c": "7777ec06f5110f8b9b4366d3bc0466fd8006a5cad1106bede0bc4d4c87cb0348",
+              "ir_abi.c": "d290e8ad72e6a8a1c739607127a7129206998febf90763b36e46d122c27ef4c0"
+            },
+            "test_source_sha256": {
+              "genesis_py_scalar_portable.py": "1f629ed9149babd45e76032f31bf6ca98e1ae03a1b34f21ca9c790702c0dd347",
+              "genesis_synthesis_pipeline_portable.py": "0e250b47e8bd568014e8a0f49ee0ce85c96690b540c446f01586705ad307e4ed",
+              "genesis_lang_senses_portable.py": "48c02d27f9d12689b928dbdbaa53334e286439a7403773a30ba1ead948089465",
+              "genesis_context_tokens_portable.py": "e9186bc32a7a08ab71857dce6a367659abeca116b54b76973787d7a0dd2ae0d8"
+            },
+            "suites_passed": 4,
+            "suites_total": 4,
+            "reports": {
+              "genesis_py_scalar_portable.py": {
+                "component_artifact_sha256": "78050005bc83ffd19e1ac30091ae845cef3ed2acde1cf6480b5a6279559c44bb",
+                "scope": "Exact production scalar helper and emitted functions; not native integration.",
+                "status": "PASS",
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "ubsan": false,
+                "expressions": 39,
+                "vectors_per_expression": 657,
+                "checked_successful_evaluations": 22735,
+                "checked_domain_refusals": 2888,
+                "emitted_python_crosschecks": 22735,
+                "invalid_expressions_rejected": 21,
+                "bad_identifiers_rejected": 4,
+                "truncation_cases_rejected": 42,
+                "header_sha256": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06"
+              },
+              "genesis_synthesis_pipeline_portable.py": {
+                "component_artifact_sha256": "78050005bc83ffd19e1ac30091ae845cef3ed2acde1cf6480b5a6279559c44bb",
+                "scope": "Production C synthesis APIs and independently executed generated C/C++/Python/JS on hosted Linux; not Windows CLI/MASM/GPU.",
+                "status": "PASS",
+                "ubsan": false,
+                "fixtures": 15,
+                "seed": 20270102,
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "cpp_compiler": "c++ (Debian 14.2.0-19) 14.2.0",
+                "node": "v24.24.0",
+                "counts": {
+                  "native_nl_selftest_cases": 16,
+                  "native_nl_independent_checks": 960,
+                  "ir_independent_checks": 2175,
+                  "python_generated_checks": 2175,
+                  "c_generated_checks": 2175,
+                  "cpp_generated_checks": 1409,
+                  "javascript_generated_checks": 2164,
+                  "f64_ir_checks": 128,
+                  "domain_refusals": 5,
+                  "python_domain_refusals": 3,
+                  "invalid_specs": 9,
+                  "short_buffers": 20,
+                  "nl_refusals": 3,
+                  "control_condition_shape": 36
+                },
+                "sources_sha256": {
+                  "gv3_aixd_ir.c": "e4355d0e9eeefae7d2227efa9312f63c8931728a24d2b72d97fca97b255d6696",
+                  "gv3_lang_synth.c": "40e945eed63145b654391b9dcfc2f20c99a6714c69cbbe510886db8c0e20e413",
+                  "gv3_py_synth.c": "6fbc185bced0f16b2abfb8976ea6ed5d74e05ae42f5fce8f9c6ad7fa04a9c763",
+                  "gv3.h": "7d9a9cd53b5a87d5757aa64e1192ccb07f326b5e7ee471ba813aaf15c1ac5ae5",
+                  "gv3_aixd_ir.h": "d1a4033a8f87ee7eeff6faf37267f72b0e8f0d17d5d998de1201ccf542ccc0d3",
+                  "gv3_lang_synth.h": "b3e0658458df3fdf723f9a75f292fd93cfb44a806992b757364b9fd5febeda9c",
+                  "gv3_sem.h": "2623fb5a78f09aa2084cb719f7b9ba5495d864ba18c00c526a4b4074512e4736",
+                  "gv3_py_synth.h": "947f75816ecd2e60dfdfc12ece3c8fc5b54c14235e8cc5dfb70243ca6e198aab",
+                  "gv3_py_scalar.h": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06"
+                },
+                "test_sha256": "0e250b47e8bd568014e8a0f49ee0ce85c96690b540c446f01586705ad307e4ed"
+              },
+              "genesis_lang_senses_portable.py": {
+                "component_artifact_sha256": "78050005bc83ffd19e1ac30091ae845cef3ed2acde1cf6480b5a6279559c44bb",
+                "scope": "Exact native lexical helper plus actual gv3_lang.c object compile; in-memory focus restoration only, not Windows file persistence, Genesis_Digest or large-dictionary DLG gates.",
+                "integration_object_compiles": true,
+                "status": "PASS",
+                "ubsan": false,
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "dictionary_sets": 2,
+                "learned_senses_per_set": 48,
+                "seed": 20270102,
+                "counts": {
+                  "explicit_subject": 500,
+                  "implicit_domain_switch": 500,
+                  "explanatory_followup": 500,
+                  "correction_abstention": 500,
+                  "post_correction": 500,
+                  "focus_restore_in_memory": 500,
+                  "fresh_subject_switch": 500,
+                  "independent_random_rank": 600,
+                  "alias_transitive": 100,
+                  "duplicate_cue_rejection": 100,
+                  "unknown_ambiguous": 8,
+                  "capacity_refusals": 4,
+                  "invalid_restore": 4,
+                  "continuous_context_turns": 1500,
+                  "explanation_cue_collision": 1,
+                  "explicit_correction_subject": 1,
+                  "max_synonym_chain": 1,
+                  "pronoun_focus": 576,
+                  "short_explanation": 576,
+                  "no_antecedent": 384,
+                  "prefixed_explicit_switch": 288
+                },
+                "header_sha256": "653bc0517d21547df466ddd1b0bee000d57bb15b02e2c5cd06ae72c2badb9a4e",
+                "integration_c_sha256": "e959c12fd37bc45e328a265bbcac1e58a79652095b50256d1f81889e10a32380",
+                "test_sha256": "48c02d27f9d12689b928dbdbaa53334e286439a7403773a30ba1ead948089465"
+              },
+              "genesis_context_tokens_portable.py": {
+                "component_artifact_sha256": "78050005bc83ffd19e1ac30091ae845cef3ed2acde1cf6480b5a6279559c44bb",
+                "scope": "Exact shared Genesis ASCII lexical scanner, capacity preflight and page planner; no Windows indexing/retrieval/persistence or BPE claim.",
+                "status": "PASS",
+                "ubsan": false,
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "seed": 20270102,
+                "counts": {
+                  "lexical_span_cases": 612,
+                  "lexical_spans": 79510,
+                  "page_boundary_cases": 10207,
+                  "capacity_admits": 7,
+                  "capacity_refusals": 6,
+                  "two_million_corpus_pages": 489,
+                  "two_million_exact_tokens": 2000000,
+                  "corpus_bytes": 10571422
+                },
+                "admission_wall_seconds": 0.037984,
+                "header_sha256": "637a87d02f6d7f67b3652dbf9191373e82d4eb8842eab6e998c42949eda7a3d0",
+                "integration_c_sha256": "6f2b97b683752d2528de7e04d2e2e9403dfe89be5658d20712a62635a4eeb594",
+                "test_sha256": "e9186bc32a7a08ab71857dce6a367659abeca116b54b76973787d7a0dd2ae0d8"
+              }
+            }
+          }
+        },
+        "ubsan": {
+          "receipt_sha256": "db78f9911b85ee28591e103d1320858cad405e36fc70fb6a14a5fb222b62896f",
+          "receipt": {
+            "status": "PASS",
+            "scope": "Same hosted production component shared library per mode; not complete native executable, Windows store, or full DLG runtime",
+            "ubsan": true,
+            "artifact_sha256": "3f03004933c41198584444ac13da2958541bdfa1f24669148dfb8274f937c5b9",
+            "artifact_bytes": 361672,
+            "compiled_inputs": {
+              "gv3_aixd_ir.c": "e4355d0e9eeefae7d2227efa9312f63c8931728a24d2b72d97fca97b255d6696",
+              "gv3_lang_synth.c": "40e945eed63145b654391b9dcfc2f20c99a6714c69cbbe510886db8c0e20e413",
+              "gv3_py_synth.c": "6fbc185bced0f16b2abfb8976ea6ed5d74e05ae42f5fce8f9c6ad7fa04a9c763",
+              "gv3.h": "7d9a9cd53b5a87d5757aa64e1192ccb07f326b5e7ee471ba813aaf15c1ac5ae5",
+              "gv3_aixd_ir.h": "d1a4033a8f87ee7eeff6faf37267f72b0e8f0d17d5d998de1201ccf542ccc0d3",
+              "gv3_lang_synth.h": "b3e0658458df3fdf723f9a75f292fd93cfb44a806992b757364b9fd5febeda9c",
+              "gv3_py_synth.h": "947f75816ecd2e60dfdfc12ece3c8fc5b54c14235e8cc5dfb70243ca6e198aab",
+              "gv3_py_scalar.h": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06",
+              "gv3_lang_senses.h": "653bc0517d21547df466ddd1b0bee000d57bb15b02e2c5cd06ae72c2badb9a4e",
+              "gv3_context_tokens.h": "637a87d02f6d7f67b3652dbf9191373e82d4eb8842eab6e998c42949eda7a3d0"
+            },
+            "glue_sha256": {
+              "scalar.c": "294511e43df07d5e226130633994c110b1e2b8015ef062dc544a6e41afc7c97a",
+              "lexical.c": "9ac4befec2e4daff3dcb3b5907f5e9a9a7f85abc6c304ebd59e611cfba372403",
+              "context.c": "7777ec06f5110f8b9b4366d3bc0466fd8006a5cad1106bede0bc4d4c87cb0348",
+              "ir_abi.c": "d290e8ad72e6a8a1c739607127a7129206998febf90763b36e46d122c27ef4c0"
+            },
+            "test_source_sha256": {
+              "genesis_py_scalar_portable.py": "1f629ed9149babd45e76032f31bf6ca98e1ae03a1b34f21ca9c790702c0dd347",
+              "genesis_synthesis_pipeline_portable.py": "0e250b47e8bd568014e8a0f49ee0ce85c96690b540c446f01586705ad307e4ed",
+              "genesis_lang_senses_portable.py": "48c02d27f9d12689b928dbdbaa53334e286439a7403773a30ba1ead948089465",
+              "genesis_context_tokens_portable.py": "e9186bc32a7a08ab71857dce6a367659abeca116b54b76973787d7a0dd2ae0d8"
+            },
+            "suites_passed": 4,
+            "suites_total": 4,
+            "reports": {
+              "genesis_py_scalar_portable.py": {
+                "component_artifact_sha256": "3f03004933c41198584444ac13da2958541bdfa1f24669148dfb8274f937c5b9",
+                "scope": "Exact production scalar helper and emitted functions; not native integration.",
+                "status": "PASS",
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "ubsan": true,
+                "expressions": 39,
+                "vectors_per_expression": 657,
+                "checked_successful_evaluations": 22735,
+                "checked_domain_refusals": 2888,
+                "emitted_python_crosschecks": 22735,
+                "invalid_expressions_rejected": 21,
+                "bad_identifiers_rejected": 4,
+                "truncation_cases_rejected": 42,
+                "header_sha256": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06"
+              },
+              "genesis_synthesis_pipeline_portable.py": {
+                "component_artifact_sha256": "3f03004933c41198584444ac13da2958541bdfa1f24669148dfb8274f937c5b9",
+                "scope": "Production C synthesis APIs and independently executed generated C/C++/Python/JS on hosted Linux; not Windows CLI/MASM/GPU.",
+                "status": "PASS",
+                "ubsan": true,
+                "fixtures": 15,
+                "seed": 20270102,
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "cpp_compiler": "c++ (Debian 14.2.0-19) 14.2.0",
+                "node": "v24.24.0",
+                "counts": {
+                  "native_nl_selftest_cases": 16,
+                  "native_nl_independent_checks": 960,
+                  "ir_independent_checks": 2175,
+                  "python_generated_checks": 2175,
+                  "c_generated_checks": 2175,
+                  "cpp_generated_checks": 1409,
+                  "javascript_generated_checks": 2164,
+                  "f64_ir_checks": 128,
+                  "domain_refusals": 5,
+                  "python_domain_refusals": 3,
+                  "invalid_specs": 9,
+                  "short_buffers": 20,
+                  "nl_refusals": 3,
+                  "control_condition_shape": 36
+                },
+                "sources_sha256": {
+                  "gv3_aixd_ir.c": "e4355d0e9eeefae7d2227efa9312f63c8931728a24d2b72d97fca97b255d6696",
+                  "gv3_lang_synth.c": "40e945eed63145b654391b9dcfc2f20c99a6714c69cbbe510886db8c0e20e413",
+                  "gv3_py_synth.c": "6fbc185bced0f16b2abfb8976ea6ed5d74e05ae42f5fce8f9c6ad7fa04a9c763",
+                  "gv3.h": "7d9a9cd53b5a87d5757aa64e1192ccb07f326b5e7ee471ba813aaf15c1ac5ae5",
+                  "gv3_aixd_ir.h": "d1a4033a8f87ee7eeff6faf37267f72b0e8f0d17d5d998de1201ccf542ccc0d3",
+                  "gv3_lang_synth.h": "b3e0658458df3fdf723f9a75f292fd93cfb44a806992b757364b9fd5febeda9c",
+                  "gv3_sem.h": "2623fb5a78f09aa2084cb719f7b9ba5495d864ba18c00c526a4b4074512e4736",
+                  "gv3_py_synth.h": "947f75816ecd2e60dfdfc12ece3c8fc5b54c14235e8cc5dfb70243ca6e198aab",
+                  "gv3_py_scalar.h": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06"
+                },
+                "test_sha256": "0e250b47e8bd568014e8a0f49ee0ce85c96690b540c446f01586705ad307e4ed"
+              },
+              "genesis_lang_senses_portable.py": {
+                "component_artifact_sha256": "3f03004933c41198584444ac13da2958541bdfa1f24669148dfb8274f937c5b9",
+                "scope": "Exact native lexical helper plus actual gv3_lang.c object compile; in-memory focus restoration only, not Windows file persistence, Genesis_Digest or large-dictionary DLG gates.",
+                "integration_object_compiles": true,
+                "status": "PASS",
+                "ubsan": true,
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "dictionary_sets": 2,
+                "learned_senses_per_set": 48,
+                "seed": 20270102,
+                "counts": {
+                  "explicit_subject": 500,
+                  "implicit_domain_switch": 500,
+                  "explanatory_followup": 500,
+                  "correction_abstention": 500,
+                  "post_correction": 500,
+                  "focus_restore_in_memory": 500,
+                  "fresh_subject_switch": 500,
+                  "independent_random_rank": 600,
+                  "alias_transitive": 100,
+                  "duplicate_cue_rejection": 100,
+                  "unknown_ambiguous": 8,
+                  "capacity_refusals": 4,
+                  "invalid_restore": 4,
+                  "continuous_context_turns": 1500,
+                  "explanation_cue_collision": 1,
+                  "explicit_correction_subject": 1,
+                  "max_synonym_chain": 1,
+                  "pronoun_focus": 576,
+                  "short_explanation": 576,
+                  "no_antecedent": 384,
+                  "prefixed_explicit_switch": 288
+                },
+                "header_sha256": "653bc0517d21547df466ddd1b0bee000d57bb15b02e2c5cd06ae72c2badb9a4e",
+                "integration_c_sha256": "e959c12fd37bc45e328a265bbcac1e58a79652095b50256d1f81889e10a32380",
+                "test_sha256": "48c02d27f9d12689b928dbdbaa53334e286439a7403773a30ba1ead948089465"
+              },
+              "genesis_context_tokens_portable.py": {
+                "component_artifact_sha256": "3f03004933c41198584444ac13da2958541bdfa1f24669148dfb8274f937c5b9",
+                "scope": "Exact shared Genesis ASCII lexical scanner, capacity preflight and page planner; no Windows indexing/retrieval/persistence or BPE claim.",
+                "status": "PASS",
+                "ubsan": true,
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "seed": 20270102,
+                "counts": {
+                  "lexical_span_cases": 612,
+                  "lexical_spans": 79510,
+                  "page_boundary_cases": 10207,
+                  "capacity_admits": 7,
+                  "capacity_refusals": 6,
+                  "two_million_corpus_pages": 489,
+                  "two_million_exact_tokens": 2000000,
+                  "corpus_bytes": 10571422
+                },
+                "admission_wall_seconds": 0.068304,
+                "header_sha256": "637a87d02f6d7f67b3652dbf9191373e82d4eb8842eab6e998c42949eda7a3d0",
+                "integration_c_sha256": "6f2b97b683752d2528de7e04d2e2e9403dfe89be5658d20712a62635a4eeb594",
+                "test_sha256": "e9186bc32a7a08ab71857dce6a367659abeca116b54b76973787d7a0dd2ae0d8"
+              }
+            }
+          }
+        },
+        "trace": {
+          "log_sha256": "6e52d774107b0e2da1c7978438f0d6a20c015fd078fe710a1a6b0bcd22b55320",
+          "log": "test_child_exit (__main__.CaptureTests.test_child_exit) ... ok\ntest_creation_policy (__main__.CaptureTests.test_creation_policy) ... ok\ntest_launch_error (__main__.CaptureTests.test_launch_error) ... ok\ntest_malformed_and_empty (__main__.CaptureTests.test_malformed_and_empty) ... ok\ntest_timeout (__main__.CaptureTests.test_timeout) ... ok\ntest_valid_and_strict_score (__main__.CaptureTests.test_valid_and_strict_score) ... ok\ntest_windows_interrupt_status (__main__.CaptureTests.test_windows_interrupt_status) ... ok\ntest_windows_no_console_actual_child (__main__.CaptureTests.test_windows_no_console_actual_child) ... skipped 'requires real Windows console APIs'\n\n----------------------------------------------------------------------\nRan 8 tests in 0.685s\n\nOK (skipped=1)\n"
+        },
+        "rescore": {
+          "log_sha256": "2ffa312e7647bd98f4ba1d796086682e58d7e41e79cb0d2dec54da7b57c75774",
+          "log": "test_bad_aggregate (__main__.AuditTests.test_bad_aggregate) ... ok\ntest_cached_turn_mismatch (__main__.AuditTests.test_cached_turn_mismatch) ... ok\ntest_duplicate_position (__main__.AuditTests.test_duplicate_position) ... ok\ntest_failed_child_kept (__main__.AuditTests.test_failed_child_kept) ... ok\ntest_full_agreement (__main__.AuditTests.test_full_agreement) ... ok\ntest_mixed_candidate (__main__.AuditTests.test_mixed_candidate) ... ok\ntest_omitted_turn (__main__.AuditTests.test_omitted_turn) ... ok\ntest_raw_bytes_changed (__main__.AuditTests.test_raw_bytes_changed) ... ok\ntest_v3_incorrect_interrupt_classification_fails (__main__.AuditTests.test_v3_incorrect_interrupt_classification_fails) ... ok\ntest_v3_interrupted_child_not_counted_as_valid (__main__.AuditTests.test_v3_interrupted_child_not_counted_as_valid) ... ok\ntest_v3_windows_policy_agrees (__main__.AuditTests.test_v3_windows_policy_agrees) ... ok\ntest_v3_wrong_creation_policy_fails (__main__.AuditTests.test_v3_wrong_creation_policy_fails) ... ok\ntest_v3_wrong_interrupt_aggregate_disagrees (__main__.AuditTests.test_v3_wrong_interrupt_aggregate_disagrees) ... ok\ntest_wrong_candidate_file (__main__.AuditTests.test_wrong_candidate_file) ... ok\ntest_wrong_sense_separate_from_legacy (__main__.AuditTests.test_wrong_sense_separate_from_legacy) ... ok\n\n----------------------------------------------------------------------\nRan 15 tests in 0.025s\n\nOK\n"
+        }
+      },
+      {
+        "repo": "ItsMehRAWRXD/GenesisAI",
+        "source_commit": "6a5622fa6ce65b9f0d1a900f4560ef3e73aff2d8",
+        "source_tree": "002bdfeeccd449c470fd5ca17849fba6abd8e314",
+        "portable_suite_passed": 8,
+        "portable_suite_total": 8,
+        "harness_passed": 22,
+        "harness_skipped": 1,
+        "normal": {
+          "receipt_sha256": "1d4ad96e813c8eaff5531866240bcfc51938c121b8fcc1f26a3a83239e0ee744",
+          "receipt": {
+            "status": "PASS",
+            "scope": "Same hosted production component shared library per mode; not complete native executable, Windows store, or full DLG runtime",
+            "ubsan": false,
+            "artifact_sha256": "78050005bc83ffd19e1ac30091ae845cef3ed2acde1cf6480b5a6279559c44bb",
+            "artifact_bytes": 115352,
+            "compiled_inputs": {
+              "gv3_aixd_ir.c": "e4355d0e9eeefae7d2227efa9312f63c8931728a24d2b72d97fca97b255d6696",
+              "gv3_lang_synth.c": "40e945eed63145b654391b9dcfc2f20c99a6714c69cbbe510886db8c0e20e413",
+              "gv3_py_synth.c": "6fbc185bced0f16b2abfb8976ea6ed5d74e05ae42f5fce8f9c6ad7fa04a9c763",
+              "gv3.h": "7d9a9cd53b5a87d5757aa64e1192ccb07f326b5e7ee471ba813aaf15c1ac5ae5",
+              "gv3_aixd_ir.h": "d1a4033a8f87ee7eeff6faf37267f72b0e8f0d17d5d998de1201ccf542ccc0d3",
+              "gv3_lang_synth.h": "b3e0658458df3fdf723f9a75f292fd93cfb44a806992b757364b9fd5febeda9c",
+              "gv3_py_synth.h": "947f75816ecd2e60dfdfc12ece3c8fc5b54c14235e8cc5dfb70243ca6e198aab",
+              "gv3_py_scalar.h": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06",
+              "gv3_lang_senses.h": "653bc0517d21547df466ddd1b0bee000d57bb15b02e2c5cd06ae72c2badb9a4e",
+              "gv3_context_tokens.h": "637a87d02f6d7f67b3652dbf9191373e82d4eb8842eab6e998c42949eda7a3d0"
+            },
+            "glue_sha256": {
+              "scalar.c": "294511e43df07d5e226130633994c110b1e2b8015ef062dc544a6e41afc7c97a",
+              "lexical.c": "9ac4befec2e4daff3dcb3b5907f5e9a9a7f85abc6c304ebd59e611cfba372403",
+              "context.c": "7777ec06f5110f8b9b4366d3bc0466fd8006a5cad1106bede0bc4d4c87cb0348",
+              "ir_abi.c": "d290e8ad72e6a8a1c739607127a7129206998febf90763b36e46d122c27ef4c0"
+            },
+            "test_source_sha256": {
+              "genesis_py_scalar_portable.py": "1f629ed9149babd45e76032f31bf6ca98e1ae03a1b34f21ca9c790702c0dd347",
+              "genesis_synthesis_pipeline_portable.py": "0e250b47e8bd568014e8a0f49ee0ce85c96690b540c446f01586705ad307e4ed",
+              "genesis_lang_senses_portable.py": "48c02d27f9d12689b928dbdbaa53334e286439a7403773a30ba1ead948089465",
+              "genesis_context_tokens_portable.py": "e9186bc32a7a08ab71857dce6a367659abeca116b54b76973787d7a0dd2ae0d8"
+            },
+            "suites_passed": 4,
+            "suites_total": 4,
+            "reports": {
+              "genesis_py_scalar_portable.py": {
+                "component_artifact_sha256": "78050005bc83ffd19e1ac30091ae845cef3ed2acde1cf6480b5a6279559c44bb",
+                "scope": "Exact production scalar helper and emitted functions; not native integration.",
+                "status": "PASS",
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "ubsan": false,
+                "expressions": 39,
+                "vectors_per_expression": 657,
+                "checked_successful_evaluations": 22735,
+                "checked_domain_refusals": 2888,
+                "emitted_python_crosschecks": 22735,
+                "invalid_expressions_rejected": 21,
+                "bad_identifiers_rejected": 4,
+                "truncation_cases_rejected": 42,
+                "header_sha256": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06"
+              },
+              "genesis_synthesis_pipeline_portable.py": {
+                "component_artifact_sha256": "78050005bc83ffd19e1ac30091ae845cef3ed2acde1cf6480b5a6279559c44bb",
+                "scope": "Production C synthesis APIs and independently executed generated C/C++/Python/JS on hosted Linux; not Windows CLI/MASM/GPU.",
+                "status": "PASS",
+                "ubsan": false,
+                "fixtures": 15,
+                "seed": 20270102,
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "cpp_compiler": "c++ (Debian 14.2.0-19) 14.2.0",
+                "node": "v24.24.0",
+                "counts": {
+                  "native_nl_selftest_cases": 16,
+                  "native_nl_independent_checks": 960,
+                  "ir_independent_checks": 2175,
+                  "python_generated_checks": 2175,
+                  "c_generated_checks": 2175,
+                  "cpp_generated_checks": 1409,
+                  "javascript_generated_checks": 2164,
+                  "f64_ir_checks": 128,
+                  "domain_refusals": 5,
+                  "python_domain_refusals": 3,
+                  "invalid_specs": 9,
+                  "short_buffers": 20,
+                  "nl_refusals": 3,
+                  "control_condition_shape": 36
+                },
+                "sources_sha256": {
+                  "gv3_aixd_ir.c": "e4355d0e9eeefae7d2227efa9312f63c8931728a24d2b72d97fca97b255d6696",
+                  "gv3_lang_synth.c": "40e945eed63145b654391b9dcfc2f20c99a6714c69cbbe510886db8c0e20e413",
+                  "gv3_py_synth.c": "6fbc185bced0f16b2abfb8976ea6ed5d74e05ae42f5fce8f9c6ad7fa04a9c763",
+                  "gv3.h": "7d9a9cd53b5a87d5757aa64e1192ccb07f326b5e7ee471ba813aaf15c1ac5ae5",
+                  "gv3_aixd_ir.h": "d1a4033a8f87ee7eeff6faf37267f72b0e8f0d17d5d998de1201ccf542ccc0d3",
+                  "gv3_lang_synth.h": "b3e0658458df3fdf723f9a75f292fd93cfb44a806992b757364b9fd5febeda9c",
+                  "gv3_sem.h": "2623fb5a78f09aa2084cb719f7b9ba5495d864ba18c00c526a4b4074512e4736",
+                  "gv3_py_synth.h": "947f75816ecd2e60dfdfc12ece3c8fc5b54c14235e8cc5dfb70243ca6e198aab",
+                  "gv3_py_scalar.h": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06"
+                },
+                "test_sha256": "0e250b47e8bd568014e8a0f49ee0ce85c96690b540c446f01586705ad307e4ed"
+              },
+              "genesis_lang_senses_portable.py": {
+                "component_artifact_sha256": "78050005bc83ffd19e1ac30091ae845cef3ed2acde1cf6480b5a6279559c44bb",
+                "scope": "Exact native lexical helper plus actual gv3_lang.c object compile; in-memory focus restoration only, not Windows file persistence, Genesis_Digest or large-dictionary DLG gates.",
+                "integration_object_compiles": true,
+                "status": "PASS",
+                "ubsan": false,
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "dictionary_sets": 2,
+                "learned_senses_per_set": 48,
+                "seed": 20270102,
+                "counts": {
+                  "explicit_subject": 500,
+                  "implicit_domain_switch": 500,
+                  "explanatory_followup": 500,
+                  "correction_abstention": 500,
+                  "post_correction": 500,
+                  "focus_restore_in_memory": 500,
+                  "fresh_subject_switch": 500,
+                  "independent_random_rank": 600,
+                  "alias_transitive": 100,
+                  "duplicate_cue_rejection": 100,
+                  "unknown_ambiguous": 8,
+                  "capacity_refusals": 4,
+                  "invalid_restore": 4,
+                  "continuous_context_turns": 1500,
+                  "explanation_cue_collision": 1,
+                  "explicit_correction_subject": 1,
+                  "max_synonym_chain": 1,
+                  "pronoun_focus": 576,
+                  "short_explanation": 576,
+                  "no_antecedent": 384,
+                  "prefixed_explicit_switch": 288
+                },
+                "header_sha256": "653bc0517d21547df466ddd1b0bee000d57bb15b02e2c5cd06ae72c2badb9a4e",
+                "integration_c_sha256": "e959c12fd37bc45e328a265bbcac1e58a79652095b50256d1f81889e10a32380",
+                "test_sha256": "48c02d27f9d12689b928dbdbaa53334e286439a7403773a30ba1ead948089465"
+              },
+              "genesis_context_tokens_portable.py": {
+                "component_artifact_sha256": "78050005bc83ffd19e1ac30091ae845cef3ed2acde1cf6480b5a6279559c44bb",
+                "scope": "Exact shared Genesis ASCII lexical scanner, capacity preflight and page planner; no Windows indexing/retrieval/persistence or BPE claim.",
+                "status": "PASS",
+                "ubsan": false,
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "seed": 20270102,
+                "counts": {
+                  "lexical_span_cases": 612,
+                  "lexical_spans": 79510,
+                  "page_boundary_cases": 10207,
+                  "capacity_admits": 7,
+                  "capacity_refusals": 6,
+                  "two_million_corpus_pages": 489,
+                  "two_million_exact_tokens": 2000000,
+                  "corpus_bytes": 10571422
+                },
+                "admission_wall_seconds": 0.04382,
+                "header_sha256": "637a87d02f6d7f67b3652dbf9191373e82d4eb8842eab6e998c42949eda7a3d0",
+                "integration_c_sha256": "6f2b97b683752d2528de7e04d2e2e9403dfe89be5658d20712a62635a4eeb594",
+                "test_sha256": "e9186bc32a7a08ab71857dce6a367659abeca116b54b76973787d7a0dd2ae0d8"
+              }
+            }
+          }
+        },
+        "ubsan": {
+          "receipt_sha256": "ae51a89ce30f126091324f06d465ee7cbd9c69734ee954d569a62688a878a282",
+          "receipt": {
+            "status": "PASS",
+            "scope": "Same hosted production component shared library per mode; not complete native executable, Windows store, or full DLG runtime",
+            "ubsan": true,
+            "artifact_sha256": "b659473c12460fda2f8f9e4f8aeb1ce43f3cd12143a8e923f7653c58f1636149",
+            "artifact_bytes": 361672,
+            "compiled_inputs": {
+              "gv3_aixd_ir.c": "e4355d0e9eeefae7d2227efa9312f63c8931728a24d2b72d97fca97b255d6696",
+              "gv3_lang_synth.c": "40e945eed63145b654391b9dcfc2f20c99a6714c69cbbe510886db8c0e20e413",
+              "gv3_py_synth.c": "6fbc185bced0f16b2abfb8976ea6ed5d74e05ae42f5fce8f9c6ad7fa04a9c763",
+              "gv3.h": "7d9a9cd53b5a87d5757aa64e1192ccb07f326b5e7ee471ba813aaf15c1ac5ae5",
+              "gv3_aixd_ir.h": "d1a4033a8f87ee7eeff6faf37267f72b0e8f0d17d5d998de1201ccf542ccc0d3",
+              "gv3_lang_synth.h": "b3e0658458df3fdf723f9a75f292fd93cfb44a806992b757364b9fd5febeda9c",
+              "gv3_py_synth.h": "947f75816ecd2e60dfdfc12ece3c8fc5b54c14235e8cc5dfb70243ca6e198aab",
+              "gv3_py_scalar.h": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06",
+              "gv3_lang_senses.h": "653bc0517d21547df466ddd1b0bee000d57bb15b02e2c5cd06ae72c2badb9a4e",
+              "gv3_context_tokens.h": "637a87d02f6d7f67b3652dbf9191373e82d4eb8842eab6e998c42949eda7a3d0"
+            },
+            "glue_sha256": {
+              "scalar.c": "294511e43df07d5e226130633994c110b1e2b8015ef062dc544a6e41afc7c97a",
+              "lexical.c": "9ac4befec2e4daff3dcb3b5907f5e9a9a7f85abc6c304ebd59e611cfba372403",
+              "context.c": "7777ec06f5110f8b9b4366d3bc0466fd8006a5cad1106bede0bc4d4c87cb0348",
+              "ir_abi.c": "d290e8ad72e6a8a1c739607127a7129206998febf90763b36e46d122c27ef4c0"
+            },
+            "test_source_sha256": {
+              "genesis_py_scalar_portable.py": "1f629ed9149babd45e76032f31bf6ca98e1ae03a1b34f21ca9c790702c0dd347",
+              "genesis_synthesis_pipeline_portable.py": "0e250b47e8bd568014e8a0f49ee0ce85c96690b540c446f01586705ad307e4ed",
+              "genesis_lang_senses_portable.py": "48c02d27f9d12689b928dbdbaa53334e286439a7403773a30ba1ead948089465",
+              "genesis_context_tokens_portable.py": "e9186bc32a7a08ab71857dce6a367659abeca116b54b76973787d7a0dd2ae0d8"
+            },
+            "suites_passed": 4,
+            "suites_total": 4,
+            "reports": {
+              "genesis_py_scalar_portable.py": {
+                "component_artifact_sha256": "b659473c12460fda2f8f9e4f8aeb1ce43f3cd12143a8e923f7653c58f1636149",
+                "scope": "Exact production scalar helper and emitted functions; not native integration.",
+                "status": "PASS",
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "ubsan": true,
+                "expressions": 39,
+                "vectors_per_expression": 657,
+                "checked_successful_evaluations": 22735,
+                "checked_domain_refusals": 2888,
+                "emitted_python_crosschecks": 22735,
+                "invalid_expressions_rejected": 21,
+                "bad_identifiers_rejected": 4,
+                "truncation_cases_rejected": 42,
+                "header_sha256": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06"
+              },
+              "genesis_synthesis_pipeline_portable.py": {
+                "component_artifact_sha256": "b659473c12460fda2f8f9e4f8aeb1ce43f3cd12143a8e923f7653c58f1636149",
+                "scope": "Production C synthesis APIs and independently executed generated C/C++/Python/JS on hosted Linux; not Windows CLI/MASM/GPU.",
+                "status": "PASS",
+                "ubsan": true,
+                "fixtures": 15,
+                "seed": 20270102,
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "cpp_compiler": "c++ (Debian 14.2.0-19) 14.2.0",
+                "node": "v24.24.0",
+                "counts": {
+                  "native_nl_selftest_cases": 16,
+                  "native_nl_independent_checks": 960,
+                  "ir_independent_checks": 2175,
+                  "python_generated_checks": 2175,
+                  "c_generated_checks": 2175,
+                  "cpp_generated_checks": 1409,
+                  "javascript_generated_checks": 2164,
+                  "f64_ir_checks": 128,
+                  "domain_refusals": 5,
+                  "python_domain_refusals": 3,
+                  "invalid_specs": 9,
+                  "short_buffers": 20,
+                  "nl_refusals": 3,
+                  "control_condition_shape": 36
+                },
+                "sources_sha256": {
+                  "gv3_aixd_ir.c": "e4355d0e9eeefae7d2227efa9312f63c8931728a24d2b72d97fca97b255d6696",
+                  "gv3_lang_synth.c": "40e945eed63145b654391b9dcfc2f20c99a6714c69cbbe510886db8c0e20e413",
+                  "gv3_py_synth.c": "6fbc185bced0f16b2abfb8976ea6ed5d74e05ae42f5fce8f9c6ad7fa04a9c763",
+                  "gv3.h": "7d9a9cd53b5a87d5757aa64e1192ccb07f326b5e7ee471ba813aaf15c1ac5ae5",
+                  "gv3_aixd_ir.h": "d1a4033a8f87ee7eeff6faf37267f72b0e8f0d17d5d998de1201ccf542ccc0d3",
+                  "gv3_lang_synth.h": "b3e0658458df3fdf723f9a75f292fd93cfb44a806992b757364b9fd5febeda9c",
+                  "gv3_sem.h": "2623fb5a78f09aa2084cb719f7b9ba5495d864ba18c00c526a4b4074512e4736",
+                  "gv3_py_synth.h": "947f75816ecd2e60dfdfc12ece3c8fc5b54c14235e8cc5dfb70243ca6e198aab",
+                  "gv3_py_scalar.h": "d728294cb3e6ccdc26fa0f95b3c0424e4247db21253fe3990a2fd337590b0d06"
+                },
+                "test_sha256": "0e250b47e8bd568014e8a0f49ee0ce85c96690b540c446f01586705ad307e4ed"
+              },
+              "genesis_lang_senses_portable.py": {
+                "component_artifact_sha256": "b659473c12460fda2f8f9e4f8aeb1ce43f3cd12143a8e923f7653c58f1636149",
+                "scope": "Exact native lexical helper plus actual gv3_lang.c object compile; in-memory focus restoration only, not Windows file persistence, Genesis_Digest or large-dictionary DLG gates.",
+                "integration_object_compiles": true,
+                "status": "PASS",
+                "ubsan": true,
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "dictionary_sets": 2,
+                "learned_senses_per_set": 48,
+                "seed": 20270102,
+                "counts": {
+                  "explicit_subject": 500,
+                  "implicit_domain_switch": 500,
+                  "explanatory_followup": 500,
+                  "correction_abstention": 500,
+                  "post_correction": 500,
+                  "focus_restore_in_memory": 500,
+                  "fresh_subject_switch": 500,
+                  "independent_random_rank": 600,
+                  "alias_transitive": 100,
+                  "duplicate_cue_rejection": 100,
+                  "unknown_ambiguous": 8,
+                  "capacity_refusals": 4,
+                  "invalid_restore": 4,
+                  "continuous_context_turns": 1500,
+                  "explanation_cue_collision": 1,
+                  "explicit_correction_subject": 1,
+                  "max_synonym_chain": 1,
+                  "pronoun_focus": 576,
+                  "short_explanation": 576,
+                  "no_antecedent": 384,
+                  "prefixed_explicit_switch": 288
+                },
+                "header_sha256": "653bc0517d21547df466ddd1b0bee000d57bb15b02e2c5cd06ae72c2badb9a4e",
+                "integration_c_sha256": "e959c12fd37bc45e328a265bbcac1e58a79652095b50256d1f81889e10a32380",
+                "test_sha256": "48c02d27f9d12689b928dbdbaa53334e286439a7403773a30ba1ead948089465"
+              },
+              "genesis_context_tokens_portable.py": {
+                "component_artifact_sha256": "b659473c12460fda2f8f9e4f8aeb1ce43f3cd12143a8e923f7653c58f1636149",
+                "scope": "Exact shared Genesis ASCII lexical scanner, capacity preflight and page planner; no Windows indexing/retrieval/persistence or BPE claim.",
+                "status": "PASS",
+                "ubsan": true,
+                "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+                "seed": 20270102,
+                "counts": {
+                  "lexical_span_cases": 612,
+                  "lexical_spans": 79510,
+                  "page_boundary_cases": 10207,
+                  "capacity_admits": 7,
+                  "capacity_refusals": 6,
+                  "two_million_corpus_pages": 489,
+                  "two_million_exact_tokens": 2000000,
+                  "corpus_bytes": 10571422
+                },
+                "admission_wall_seconds": 0.077018,
+                "header_sha256": "637a87d02f6d7f67b3652dbf9191373e82d4eb8842eab6e998c42949eda7a3d0",
+                "integration_c_sha256": "6f2b97b683752d2528de7e04d2e2e9403dfe89be5658d20712a62635a4eeb594",
+                "test_sha256": "e9186bc32a7a08ab71857dce6a367659abeca116b54b76973787d7a0dd2ae0d8"
+              }
+            }
+          }
+        },
+        "trace": {
+          "log_sha256": "2ab56cf701e1ccb29b0654440c55f7cd4d283983a335172af0c84019346507f4",
+          "log": "test_child_exit (__main__.CaptureTests.test_child_exit) ... ok\ntest_creation_policy (__main__.CaptureTests.test_creation_policy) ... ok\ntest_launch_error (__main__.CaptureTests.test_launch_error) ... ok\ntest_malformed_and_empty (__main__.CaptureTests.test_malformed_and_empty) ... ok\ntest_timeout (__main__.CaptureTests.test_timeout) ... ok\ntest_valid_and_strict_score (__main__.CaptureTests.test_valid_and_strict_score) ... ok\ntest_windows_interrupt_status (__main__.CaptureTests.test_windows_interrupt_status) ... ok\ntest_windows_no_console_actual_child (__main__.CaptureTests.test_windows_no_console_actual_child) ... skipped 'requires real Windows console APIs'\n\n----------------------------------------------------------------------\nRan 8 tests in 0.667s\n\nOK (skipped=1)\n"
+        },
+        "rescore": {
+          "log_sha256": "89b00dd924b16b49b761c3a78ec65f66b13b22c7563a6c0125e0ea010821305d",
+          "log": "test_bad_aggregate (__main__.AuditTests.test_bad_aggregate) ... ok\ntest_cached_turn_mismatch (__main__.AuditTests.test_cached_turn_mismatch) ... ok\ntest_duplicate_position (__main__.AuditTests.test_duplicate_position) ... ok\ntest_failed_child_kept (__main__.AuditTests.test_failed_child_kept) ... ok\ntest_full_agreement (__main__.AuditTests.test_full_agreement) ... ok\ntest_mixed_candidate (__main__.AuditTests.test_mixed_candidate) ... ok\ntest_omitted_turn (__main__.AuditTests.test_omitted_turn) ... ok\ntest_raw_bytes_changed (__main__.AuditTests.test_raw_bytes_changed) ... ok\ntest_v3_incorrect_interrupt_classification_fails (__main__.AuditTests.test_v3_incorrect_interrupt_classification_fails) ... ok\ntest_v3_interrupted_child_not_counted_as_valid (__main__.AuditTests.test_v3_interrupted_child_not_counted_as_valid) ... ok\ntest_v3_windows_policy_agrees (__main__.AuditTests.test_v3_windows_policy_agrees) ... ok\ntest_v3_wrong_creation_policy_fails (__main__.AuditTests.test_v3_wrong_creation_policy_fails) ... ok\ntest_v3_wrong_interrupt_aggregate_disagrees (__main__.AuditTests.test_v3_wrong_interrupt_aggregate_disagrees) ... ok\ntest_wrong_candidate_file (__main__.AuditTests.test_wrong_candidate_file) ... ok\ntest_wrong_sense_separate_from_legacy (__main__.AuditTests.test_wrong_sense_separate_from_legacy) ... ok\n\n----------------------------------------------------------------------\nRan 15 tests in 0.019s\n\nOK\n"
+        }
+      }
+    ]
+  }
 }
