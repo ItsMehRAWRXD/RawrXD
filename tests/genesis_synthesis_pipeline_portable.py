@@ -42,7 +42,7 @@ def fixture(name, signature, body, oracle, arity, *, array=False, cpp=True, bool
                 oracle=oracle, arity=arity, array=array, cpp=cpp, boolean=bool_result, fn=0)
 
 
-def run(ubsan):
+def run(ubsan, artifact=None):
     flags = ["-O2", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared", "-Wl,--no-undefined"]
     if ubsan:
         flags += ["-fsanitize=undefined", "-fno-sanitize-recover=undefined"]
@@ -52,7 +52,7 @@ def run(ubsan):
         "c_generated_checks": 0, "cpp_generated_checks": 0,
         "javascript_generated_checks": 0, "f64_ir_checks": 0,
         "domain_refusals": 0, "python_domain_refusals": 0,
-        "invalid_specs": 0, "short_buffers": 0, "nl_refusals": 0
+        "invalid_specs": 0, "short_buffers": 0, "nl_refusals": 0, "control_condition_shape": 0
     }
     if not NODE:
         raise RuntimeError("Node is required for the independent JavaScript checks")
@@ -62,9 +62,10 @@ def run(ubsan):
         probe.write_text('#include "gv3_aixd_ir.h"\nu32 ir_size(void) { return (u32)sizeof(AixdIr); }\n')
         libpath = tmp / "native.so"
         files = ["gv3_aixd_ir.c", "gv3_lang_synth.c", "gv3_py_synth.c"]
-        S.run([CC, "-std=c11", *flags, "-I", str(SRC), *(str(SRC / f) for f in files),
-               str(probe), "-o", str(libpath)], check=True, timeout=60)
-        lib = C.CDLL(str(libpath))
+        if artifact is None:
+            S.run([CC, "-std=c11", *flags, "-I", str(SRC), *(str(SRC / f) for f in files),
+                   str(probe), "-o", str(libpath)], check=True, timeout=60)
+        lib = C.CDLL(str(artifact or libpath))
         lib.ir_size.restype = C.c_uint
         for name, args in {
             "gv3_lang_synth_parse": [C.c_char_p, C.c_void_p],
@@ -200,6 +201,42 @@ console.log(n);
 """)
         counts["javascript_generated_checks"]=int(S.check_output([NODE,str(node_script),str(jsinput)],text=True,timeout=30))
 
+        # Separate portability controls: exact syntax and compiled behavior.
+        # The frozen 15 original fixtures and their random stream stay unchanged.
+        controls=[
+            ("fn eq0(x:i64)->i64 { if x==0 { return 5; } return 7; }",
+             "eq0", "if (x == 0)", lambda x:5 if x==0 else 7),
+            ("fn truth(x:i64)->i64 { if x { return 2; } return 3; }",
+             "truth", "if (x)", lambda x:2 if x else 3),
+            ("fn notv(x:i64)->i64 { if !x { return 4; } return 6; }",
+             "notv", "if (!x)", lambda x:4 if not x else 6),
+            ("fn loop0(x:i64)->i64 { while x!=0 { x=x-1; } return x; }",
+             "loop0", "while (x != 0)", lambda x:0),
+            ("fn compound(x:i64)->i64 { if x==0 || x==3 { return 1; } return 0; }",
+             "compound", "if ((x == 0) || (x == 3))", lambda x:int(x in (0,3))),
+        ]
+        for idx,(spec,name,fragment,oracle) in enumerate(controls):
+            for language,compiler,ext in [("c",CC,"c"),("cpp",CXX,"cpp")]:
+                if name=="loop0" and language=="cpp":
+                    # The current C++ subset explicitly declines loops.
+                    assert lib.gv3_lang_synth(spec.encode(),b"cpp",out,len(out))!=1 and not out.value
+                    continue
+                source=emit(spec,language)
+                assert fragment in source, (name,language,fragment,source)
+                # Reject an extra control-statement wrapper around the full
+                # already-parenthesized expression, not nested operand groups.
+                assert fragment.replace(" ("," ((",1)+")" not in source
+                if ext=="cpp": source='extern "C" {\n'+source+'\n}\n'
+                srcpath=tmp/f"control-{idx}.{ext}"; srcpath.write_text(source)
+                sopath=tmp/f"control-{idx}-{ext}.so"
+                S.run([compiler,"-std=c11" if ext=="c" else "-std=c++17",
+                       *flags,str(srcpath),"-o",str(sopath)],check=True,timeout=30)
+                clib=C.CDLL(str(sopath)); func=getattr(clib,name)
+                func.argtypes=[I]; func.restype=I
+                for x in (0,1,3,8):
+                    assert func(x)==oracle(x),(language,name,x)
+                    counts["control_condition_shape"]+=1
+
         # Negative-domain cases: no emitted C/JS undefined/out-of-range operations
         # are executed. Actual IR and Python checks report separate refusals.
         q=cases[0]; ir=parse(q["spec"])
@@ -289,7 +326,7 @@ console.log(n);
             counts["nl_refusals"]+=1
 
     names=[*files,"gv3.h","gv3_aixd_ir.h","gv3_lang_synth.h","gv3_sem.h","gv3_py_synth.h","gv3_py_scalar.h"]
-    return {"scope":"Production C synthesis APIs and independently executed generated C/C++/Python/JS on hosted Linux; not Windows CLI/MASM/GPU.",
+    return {"component_artifact_sha256":hashlib.sha256(artifact.read_bytes()).hexdigest() if artifact else None,"scope":"Production C synthesis APIs and independently executed generated C/C++/Python/JS on hosted Linux; not Windows CLI/MASM/GPU.",
             "status":"PASS","ubsan":ubsan,"fixtures":len(cases),"seed":20270102,
             "compiler":S.check_output([CC,"--version"],text=True).splitlines()[0],
             "cpp_compiler":S.check_output([CXX,"--version"],text=True).splitlines()[0],
@@ -302,7 +339,8 @@ if __name__=="__main__":
     ap=argparse.ArgumentParser()
     ap.add_argument("--ubsan",action="store_true")
     ap.add_argument("--receipt",type=Path)
+    ap.add_argument("--component-artifact",type=Path)
     args=ap.parse_args()
-    report=run(args.ubsan)
+    report=run(args.ubsan,args.component_artifact.resolve() if args.component_artifact else None)
     print(json.dumps(report,indent=2))
     if args.receipt: args.receipt.write_text(json.dumps(report,indent=2)+"\n")
