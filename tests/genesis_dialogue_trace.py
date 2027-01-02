@@ -5,6 +5,7 @@ No native executable is bundled or mocked by this runner. A new journal per
 iteration keeps each repetition isolated; all 12 turns share that journal.
 """
 import argparse
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -48,7 +49,9 @@ def capture(command, timeout):
     row = dict(returncode=rc, error=problem, elapsed_s=round(time.monotonic()-started, 6),
                stdout=out.decode("utf-8", errors="replace"),
                stderr=err.decode("utf-8", errors="replace"),
-               stdout_sha256=hashlib.sha256(out).hexdigest(), stderr_sha256=hashlib.sha256(err).hexdigest())
+               stdout_sha256=hashlib.sha256(out).hexdigest(), stderr_sha256=hashlib.sha256(err).hexdigest(),
+               stdout_b64=base64.b64encode(out).decode("ascii"),
+               stderr_b64=base64.b64encode(err).decode("ascii"))
     if problem:
         return row
     try:
@@ -88,6 +91,10 @@ def run(exe, dictionary, output, iterations, timeout, expected_sha):
         raise ValueError("native executable hash does not equal requested candidate")
     dict_sha = sha(dictionary)
     output.mkdir(parents=True, exist_ok=False)
+    manifest = dict(schema_version=2, exe_sha256=actual, dictionary_sha256=dict_sha,
+                    iterations=iterations, expected_turns=12*iterations,
+                    scope="Native DLG01 isolated diagnostic; not the full canonical suite")
+    (output/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
     groups = []
     all_rows = []
     with (output/"processes.jsonl").open("x", encoding="utf-8") as log:
@@ -100,7 +107,15 @@ def run(exe, dictionary, output, iterations, timeout, expected_sha):
                 for j, user in enumerate((f"What does {term} mean {d1}?", f"What about {d2}?", "Explain that meaning more")):
                     prompt = output/f"prompt-{i:03d}-{term}-{j}.txt"
                     prompt.write_text(user+"\n", encoding="utf-8")
+                    pre = (sha(exe),sha(dictionary))
+                    if pre != (actual,dict_sha):
+                        raise RuntimeError("candidate or dictionary changed before process; diagnostic stopped")
                     result = capture([str(exe), "talk-file", str(dictionary), str(journal), str(prompt)], timeout)
+                    post = (sha(exe),sha(dictionary))
+                    result.update(exe_sha256_before=pre[0],dictionary_sha256_before=pre[1],
+                                  exe_sha256_after=post[0],dictionary_sha256_after=post[1])
+                    if post != pre:
+                        result["error"]="identity_changed"
                     if not result["error"] and result["turn"]["user"] != user:
                         result["error"] = "turn_mismatch"
                     row = dict(iteration=i, case=term, turn_index=j, input=user,
@@ -113,8 +128,9 @@ def run(exe, dictionary, output, iterations, timeout, expected_sha):
     errors = [r for r in all_rows if r["error"]]
     legacy = sum(sum(g["legacy"]) for g in groups)
     strict = sum(sum(g["strict"]) for g in groups)
-    unchanged = sha(exe) == actual and sha(dictionary) == dict_sha
-    report = dict(exe_sha256=actual, dictionary_sha256=dict_sha, unchanged_inputs=unchanged,
+    unchanged = (sha(exe) == actual and sha(dictionary) == dict_sha and
+                 not any(r["error"]=="identity_changed" for r in all_rows))
+    report = dict(schema_version=2, processes_sha256=sha(output/"processes.jsonl"), exe_sha256=actual, dictionary_sha256=dict_sha, unchanged_inputs=unchanged,
                   iterations=iterations, turns=len(all_rows), legacy_correct=legacy, strict_correct=strict,
                   denominator=12*iterations, process_errors=len(errors),
                   error_counts={k:sum(r["error"]==k for r in errors) for k in sorted({r["error"] for r in errors})},
