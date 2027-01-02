@@ -132,7 +132,11 @@ static const char *ps_find_word_ci(const char *s, const char *w) {
 /* Recognize body semantics into PsSpec (general verbs/nouns/symbols). */
 static int ps_recognize(const char *q, PsSpec *sp) {
     const char *body = 0, *after_sig = 0;
+#ifdef _WIN32
     gv_zero(sp, sizeof *sp);
+#else
+    for (u32 i = 0; i < sizeof *sp; ++i) ((u8 *)sp)[i] = 0;
+#endif
     if (!ps_parse_sig(q, sp, &after_sig)) return 0;
     body = ps_find_word_ci(after_sig, "returns");
     if (body) body += 7;
@@ -312,6 +316,8 @@ static int ps_emit_python(PsSpec *sp, char *out, u32 cap) {
             ps_cat(out, cap, &n, p0); ps_cat(out, cap, &n, " < 0"); break;
         case PS_SQ:
             ps_cat(out, cap, &n, p0); ps_cat(out, cap, &n, " * "); ps_cat(out, cap, &n, p0); break;
+        case PS_NEG:
+            ps_cat(out, cap, &n, "-"); ps_cat(out, cap, &n, p0); break;
         case PS_ABS:
             ps_cat(out, cap, &n, "abs("); ps_cat(out, cap, &n, p0); ps_cat(out, cap, &n, ")"); break;
         case PS_CMP_LT:
@@ -349,6 +355,12 @@ static int ps_emit_python(PsSpec *sp, char *out, u32 cap) {
    exact scalar implementation against Python separately. Existing list
    lowering remains structural only and is not independently certified. */
 static int ps_verify_internal(PsSpec *sp) {
+    if (sp->op != PS_SCALAR_EXPR) {
+        if ((sp->op >= PS_CMP_LT && sp->op <= PS_CMP_NE) ||
+            (sp->op >= PS_ADD && sp->op <= PS_MOD)) {
+            if (sp->nparams != 2) return 0;
+        } else if (sp->nparams != 1) return 0;
+    }
     if (sp->op == PS_MAX_LIST || sp->op == PS_MIN_LIST || sp->op == PS_SUM_LIST || sp->op == PS_REV_SEQ || sp->op == PS_LEN_LIST)
         return 1; /* existing structural check, not a behavioral proof */
     {
