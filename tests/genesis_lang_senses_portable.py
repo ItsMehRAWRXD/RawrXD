@@ -58,7 +58,7 @@ def synonyms(pairs):
     for i,(a,b) in enumerate(pairs): ar[i].a=a.encode();ar[i].b=b.encode()
     return ar
 
-def run(ubsan):
+def run(ubsan, artifact=None):
     c={"explicit_subject":0,"implicit_domain_switch":0,"explanatory_followup":0,
        "correction_abstention":0,"post_correction":0,"focus_restore_in_memory":0,
        "fresh_subject_switch":0,"independent_random_rank":0,"alias_transitive":0,
@@ -84,8 +84,9 @@ int restore(GlFocus *f,const GlSense *s,unsigned ns,const char *word,const char 
 }
 """)
         so=tmp/"senses.so"
-        S.run([CC,*flags,"-I",str(HDR.parent),str(bridge),"-o",str(so)],check=True,timeout=60)
-        lib=C.CDLL(str(so))
+        if artifact is None:
+            S.run([CC,*flags,"-I",str(HDR.parent),str(bridge),"-o",str(so)],check=True,timeout=60)
+        lib=C.CDLL(str(artifact or so))
         lib.choose.argtypes=[C.POINTER(Syn),C.c_uint,C.POINTER(Sense),C.c_uint,C.c_char_p,C.POINTER(Focus),C.POINTER(Result)]
         lib.restore.argtypes=[C.POINTER(Focus),C.POINTER(Sense),C.c_uint,C.c_char_p,C.c_char_p]
         lib.choose.restype=lib.restore.restype=C.c_int
@@ -237,7 +238,7 @@ int restore(GlFocus *f,const GlSense *s,unsigned ns,const char *word,const char 
         choose(ar,sy,f,"What is a graph as a chart?",("graph","chart"))
         choose(ar,sy,f,"What about with nodes and edges?",("graph","network"))
         assert choose(ar,sy,f,"No, I meant sewing fabric")[0]!=1
-    return {"scope":"Exact native lexical helper plus actual gv3_lang.c object compile; in-memory focus restoration only, not Windows file persistence, Genesis_Digest or large-dictionary DLG gates.", "integration_object_compiles":True,
+    return {"component_artifact_sha256":hashlib.sha256(artifact.read_bytes()).hexdigest() if artifact else None,"scope":"Exact native lexical helper plus actual gv3_lang.c object compile; in-memory focus restoration only, not Windows file persistence, Genesis_Digest or large-dictionary DLG gates.", "integration_object_compiles":True,
             "status":"PASS","ubsan":ubsan,"compiler":S.check_output([CC,"--version"],text=True).splitlines()[0],
             "dictionary_sets":2,"learned_senses_per_set":48,"seed":20270102,"counts":c,
             "header_sha256":hashlib.sha256(HDR.read_bytes()).hexdigest(),
@@ -245,5 +246,5 @@ int restore(GlFocus *f,const GlSense *s,unsigned ns,const char *word,const char 
             "test_sha256":hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
 if __name__=="__main__":
     a=argparse.ArgumentParser();a.add_argument("--ubsan",action="store_true");a.add_argument("--receipt",type=Path)
-    args=a.parse_args();r=run(args.ubsan);print(json.dumps(r,indent=2))
+    a.add_argument("--component-artifact",type=Path);args=a.parse_args();r=run(args.ubsan,args.component_artifact.resolve() if args.component_artifact else None);print(json.dumps(r,indent=2))
     if args.receipt: args.receipt.write_text(json.dumps(r,indent=2)+"\n")
