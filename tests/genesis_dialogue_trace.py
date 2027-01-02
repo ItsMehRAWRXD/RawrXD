@@ -8,6 +8,7 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import time
@@ -28,15 +29,35 @@ def sha(path):
             h.update(data)
     return h.hexdigest()
 
+# Preserve the caller's control of the test. On Windows, the test child
+# must not share the interactive console's Ctrl+C signaling state.
+CREATE_NO_WINDOW = 0x08000000
+STATUS_CONTROL_C_EXIT = 0xC000013A
+
+def child_launch_flags(platform):
+    return CREATE_NO_WINDOW if platform == "nt" else 0
+
+def child_exit_kind(platform, rc):
+    if rc is None: return None
+    if rc == 0: return "ok"
+    if platform == "nt" and rc & 0xffffffff == STATUS_CONTROL_C_EXIT:
+        return "console_control_c"
+    if platform == "posix" and rc == -2:
+        return "signal_interrupt"
+    return "nonzero_exit"
+
 def capture(command, timeout):
     started = time.monotonic()
     out = err = b""
     rc = None
     problem = None
+    flags = child_launch_flags(os.name)
+    # No shell; stdout/stderr remain redirected to the trace. A parent
+    # KeyboardInterrupt is not retried or interpreted as a valid reply.
     try:
         p = subprocess.run(command, stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           timeout=timeout, check=False)
+                           timeout=timeout, check=False, creationflags=flags)
         rc, out, err = p.returncode, p.stdout, p.stderr
         if rc:
             problem = "child_exit"
@@ -46,7 +67,9 @@ def capture(command, timeout):
     except OSError as exc:
         problem = "launch_error"
         err = str(exc).encode("utf-8", errors="replace")
-    row = dict(returncode=rc, error=problem, elapsed_s=round(time.monotonic()-started, 6),
+    row = dict(returncode=rc, error=problem, launch_platform=os.name,
+               creationflags=flags, exit_kind=child_exit_kind(os.name, rc),
+               elapsed_s=round(time.monotonic()-started, 6),
                stdout=out.decode("utf-8", errors="replace"),
                stderr=err.decode("utf-8", errors="replace"),
                stdout_sha256=hashlib.sha256(out).hexdigest(), stderr_sha256=hashlib.sha256(err).hexdigest(),
@@ -91,7 +114,7 @@ def run(exe, dictionary, output, iterations, timeout, expected_sha):
         raise ValueError("native executable hash does not equal requested candidate")
     dict_sha = sha(dictionary)
     output.mkdir(parents=True, exist_ok=False)
-    manifest = dict(schema_version=2, exe_sha256=actual, dictionary_sha256=dict_sha,
+    manifest = dict(schema_version=3, launch_platform=os.name, child_creationflags=child_launch_flags(os.name), exe_sha256=actual, dictionary_sha256=dict_sha,
                     iterations=iterations, expected_turns=12*iterations,
                     scope="Native DLG01 isolated diagnostic; not the full canonical suite")
     (output/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
@@ -130,7 +153,7 @@ def run(exe, dictionary, output, iterations, timeout, expected_sha):
     strict = sum(sum(g["strict"]) for g in groups)
     unchanged = (sha(exe) == actual and sha(dictionary) == dict_sha and
                  not any(r["error"]=="identity_changed" for r in all_rows))
-    report = dict(schema_version=2, processes_sha256=sha(output/"processes.jsonl"), exe_sha256=actual, dictionary_sha256=dict_sha, unchanged_inputs=unchanged,
+    report = dict(schema_version=3, launch_platform=os.name, child_creationflags=child_launch_flags(os.name), console_interrupts=sum(r["exit_kind"]=="console_control_c" for r in all_rows), processes_sha256=sha(output/"processes.jsonl"), exe_sha256=actual, dictionary_sha256=dict_sha, unchanged_inputs=unchanged,
                   iterations=iterations, turns=len(all_rows), legacy_correct=legacy, strict_correct=strict,
                   denominator=12*iterations, process_errors=len(errors),
                   error_counts={k:sum(r["error"]==k for r in errors) for k in sorted({r["error"] for r in errors})},
