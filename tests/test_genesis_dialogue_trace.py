@@ -2,12 +2,37 @@
 harness failure modes; they are not a Genesis model or native acceptance run."""
 import json
 import sys
+import os
 import unittest
-from genesis_dialogue_trace import capture, score, CASES
+from genesis_dialogue_trace import capture, score, CASES, child_launch_flags, child_exit_kind
 
 class CaptureTests(unittest.TestCase):
     def child(self, source, timeout=5):
         return capture([sys.executable, "-c", source], timeout)
+
+    def test_creation_policy(self):
+        self.assertEqual(child_launch_flags("nt"),0x08000000)
+        self.assertEqual(child_launch_flags("posix"),0)
+        r=self.child("import sys; print('stdin-eof' if sys.stdin.read()=='' else 'stdin-present')")
+        self.assertEqual(r["launch_platform"],os.name)
+        self.assertEqual(r["creationflags"],child_launch_flags(os.name))
+        self.assertIn("stdin-eof",r["stdout"])
+
+    def test_windows_interrupt_status(self):
+        for code in (3221225786, -1073741510):
+            self.assertEqual(child_exit_kind("nt",code),"console_control_c")
+        self.assertEqual(child_exit_kind("nt",7),"nonzero_exit")
+        self.assertEqual(child_exit_kind("posix",-2),"signal_interrupt")
+        self.assertEqual(child_exit_kind("posix",3221225786),"nonzero_exit")
+        self.assertEqual(child_exit_kind("nt",0),"ok")
+        self.assertIsNone(child_exit_kind("nt",None))
+
+    @unittest.skipUnless(os.name=="nt","requires real Windows console APIs")
+    def test_windows_no_console_actual_child(self):
+        r=self.child("import ctypes; print(ctypes.windll.kernel32.GetConsoleCP())")
+        self.assertEqual(r["returncode"],0)
+        self.assertEqual(r["stdout"].strip(),"0")
+        self.assertEqual(r["creationflags"],0x08000000)
 
     def test_child_exit(self):
         r=self.child("import sys; print('child out'); print('child diagnostic', file=sys.stderr); sys.exit(7)")
